@@ -5,6 +5,7 @@ using System.Linq;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 
@@ -75,7 +76,9 @@ namespace FDR.Tools.Library
                 if (config.ClearMetadata) ClearMetadata(image);
 
                 var encoder = new JpegEncoder() { Quality = config.JpgQuality };
-                await image.SaveAsync(destFullName, encoder);
+                // Without force the file is only created if it doesn't exist yet, even if a resize running in parallel has just written it
+                using var output = new FileStream(destFullName, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                await image.SaveAsync(output, encoder);
             }
 
             static void ClearMetadata(Image image)
@@ -112,29 +115,32 @@ namespace FDR.Tools.Library
             //TODO: parallel exif loading if necessary
             //TODO: configurable order
 
-            int counter = 1;
+            var orderedFiles = files.OrderBy(f => f.FullName).ToList();
+            int done = 0;
             Common.Progress(0);
-            foreach (var file in files.OrderBy(f => f.FullName).ToList())
+
+            // Several images at a time, as many as there are processors (4 on a Pi), at most 8: more brought no speed-up in the
+            // measurements, only used more memory (each image needs the memory of a whole decoded photo)
+            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) };
+            Parallel.ForEachAsync(Enumerable.Range(0, orderedFiles.Count), parallelOptions, async (index, token) =>
             {
+                var file = orderedFiles[index];
                 try
                 {
-                    var newFullName = Rename.CalculateFileName(file, config.GetNewRenameConfig(), counter);
+                    // The counter is the file's place in the ordered list, so it doesn't depend on which resize finishes first
+                    var newFullName = Rename.CalculateFileName(file, config.GetNewRenameConfig(), index + 1);
                     if (string.Compare(Path.GetExtension(newFullName), ".jpg", true) != 0)
                         newFullName = Path.ChangeExtension(newFullName, ".jpg");
 
-                    //ResizeFileAsync(file.FileInfo, newFullName, config);
-                    ResizeFileAsync(file.FileInfo, newFullName, config, force).GetAwaiter().GetResult();
-                    //Task.Run(async () => await Resize.ResizeFileAsync(file.FileInfo, newFullName, config)).Wait();
-
-                    Common.Progress(100 * counter / fileCount);
+                    await ResizeFileAsync(file.FileInfo, newFullName, config, force);
                 }
                 catch (Exception ex)
                 {
                     if (config.StopOnError) throw;
                     Common.Msg($"Failed to resize {file.Name}, skipping it: {ex.Message}", ConsoleColor.Red);
                 }
-                counter++;
-            }
+                Common.Progress(100 * Interlocked.Increment(ref done) / fileCount);
+            }).GetAwaiter().GetResult();
 
             Trace.Unindent();
         }

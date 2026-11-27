@@ -210,7 +210,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ResizeFilesInFolderWithInvalidImageStopOnErrorTrue()
         {
-            // The invalid image comes first, so nothing is resized
+            // The run stops with the error of the invalid image. The images are resized in parallel,
+            // so the ones already started at the same time (here bbb.jpg) can still finish.
             File.WriteAllText(Path.Combine(tempFolderPath, "aaa.jpg"), "not an image");
             files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized5"), "bbb.jpg", null, null, null, 200, 100);
             files.CreateFiles();
@@ -225,8 +226,6 @@ namespace FDR.Tools.Library.Test
 
             System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config);
             resize.Should().Throw<Exception>();
-
-            File.Exists(Path.Combine(tempFolderPath, "resized5", "bbb.jpg")).Should().BeFalse();
         }
 
         [Test]
@@ -252,6 +251,29 @@ namespace FDR.Tools.Library.Test
             files.ValidateImageSize(50, 50);
             File.Exists(Path.Combine(tempFolderPath, "resized6", "aaatv.jpg")).Should().BeTrue();
             File.Exists(Path.Combine(tempFolderPath, "aaatv.jpg")).Should().BeFalse();
+        }
+
+        [Test]
+        public void ResizeFilesInFolderWithCounter()
+        {
+            // The files are resized in parallel, but the counter follows the order of the names:
+            // aaa (200 wide) gets 1, bbb (300 wide) gets 2, and so on
+            var names = new[] { "aaa", "bbb", "ccc", "ddd", "eee", "fff" };
+            for (int n = 0; n < names.Length; n++)
+                files.Add(tempFolderPath, names[n] + ".jpg", Path.Combine(tempFolderPath, "resized8"), $"{n + 1}.jpg", null, null, null, 200 + 100 * n, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized8/{counter:1}";
+            config.ResizeMethod = ResizeMethod.max_height;
+            config.MaxWidth = 1000;
+            config.MaxHeight = 50;
+
+            Resize.ResizeFilesInFolder(tempFolder, config);
+
+            for (int n = 0; n < names.Length; n++)
+                Image.Identify(Path.Combine(tempFolderPath, "resized8", $"{n + 1}.jpg")).Width.Should().Be(100 + 50 * n, names[n]);
         }
 
         [Test]

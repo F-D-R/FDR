@@ -8,7 +8,13 @@ Each fix gets its own commit. Tick an item when its commit lands.
 
 - Build: 0 errors. 12 warnings, all about known vulnerabilities in SixLabors.ImageSharp 3.1.11 (4 high, 2 moderate).
 - Tests: 253 in total. `ImportYearMonth` is skipped ("Monthly folders don't work yet"). `RenameFilesInFolderToSameNameStopOnErrorFalse` is flaky (failed 3 of 7 runs; see bug 1).
-- .NET 8 support ended on 10 November 2026. .NET 10 is the current long-term release (the Pi runtime needs updating too).
+- .NET 8 support ended on 10 November 2026. .NET 10 is the current long-term release.
+
+## Hosting
+
+- FDR is built and run on a Windows notebook.
+- The photos are on a NAS, so every file open, read, date or attribute change is a network round trip. Performance work should count those, not only processor time.
+- The Raspberry Pi isn't used any more. It was meant to run regular Verify jobs because it was always on.
 
 ## How it fits together
 
@@ -21,7 +27,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - Config: named configs are read from `appsettings.json`.
 - **FDR.Web** (Razor Pages): doesn't run the work itself. It writes the form into a temp config file, starts `FDR.exe` as a child process, and shows that process's console output on the Output page.
 - **Tests**: NUnit with FluentAssertions, working on real files in temp folders.
-- **Deployment**: `copy_to_pi.bat` copies the Release builds to a Raspberry Pi.
+- **Deployment**: `copy_to_pi.bat` copies the Release builds to a Raspberry Pi (not used any more).
 
 ## Bugs reproduced
 
@@ -58,6 +64,9 @@ Each fix gets its own commit. Tick an item when its commit lands.
 
 ## Design and maintenance
 
+- [x] **Resize processes one image at a time.** Done: as many images at a time as there are processors (4 on a Pi), at most 8. Measured with 30 photos of 4000×3000: about 1.9 s instead of 5.5 s from the command line. More than 8 at a time brought no speed-up, and each image at a time needs about 40 MB more memory (more for larger photos). A `{counter}` in the pattern still follows the file order. With `StopOnError=true` the run stops at an error, but images already being resized at that moment can still finish.
+- [ ] **Parallelism is hard-coded**: 8 at a time in Import (EXIF dates), Rename, Hash and Verify, at most 8 (but no more than the processors) in Resize, 4 in Diff and Cleanup. Could become one setting if the NAS or the notebook needs a different number.
+- [ ] **Unify async and sync** (planned as a separate change). Async doesn't speed up this tool (measured: hashing took the same time with sync, today's async and truly asynchronous file reads), and several methods exist in both forms, the sync one used only by tests. Diff also blocks with `Task.WaitAll` inside an async step.
 - [ ] **Performance**: several lookups compare every file against every other file ([Verify.cs:156](../FDR.Tools.Library/Verify.cs), `Common.Merge`, and Cleanup's per-file regex scans). Fine for one day's import, slow across a whole library. A dictionary keyed by path fixes it.
 - [ ] **The library writes straight to the console** (`Msg`, `Progress`, `ReadKey`). That's the main obstacle to running operations inside the web app instead of starting `FDR.exe`. Progress reporting and logging hooks would remove it.
 - [ ] **Shared config objects get changed**: `{counter:auto}` edits the shared `FilenamePattern` and doesn't restore it if an error occurs. `-noactions` empties the config's `Actions` list.
@@ -67,9 +76,16 @@ Each fix gets its own commit. Tick an item when its commit lands.
 - [ ] **Version 8.1.4.0 is repeated in three .csproj files.** A shared `Directory.Build.props` would keep it in one place.
 - [ ] **Older packages**: the tests use NUnit 3.13, and the web project references two old unobtrusive-ajax packages.
 - [ ] **ImageSharp update** to a version without the known vulnerabilities.
-- [ ] **Move to .NET 10** (including the runtime on the Pi).
+- [ ] **Move to .NET 10** (only the notebook; the Pi isn't used any more).
 - [ ] **Port the remaining FDRTools features** (later). FDRTools still has features the library doesn't cover yet, such as FTP publishing. `FTP.cs` and the `PublishConfigs` section in `appsettings.json` are the unfinished start of that port, not unused code.
 - **The web app has no sign-in.** It can browse the whole disk and run Cleanup, which deletes files. It's only safe because Kestrel listens on `localhost` only; keep it that way, or add authentication before opening it to the network.
+
+## NAS: fewer network round trips (candidates, not measured on the NAS yet)
+
+- [ ] **Hash and Verify read each new photo twice**: once in full to check it decodes as an image ([Verify.cs:162](../FDR.Tools.Library/Verify.cs)), once for the MD5 ([Verify.cs:163](../FDR.Tools.Library/Verify.cs)). Reading it once and doing both from memory would halve the network reads for new photos.
+- [ ] **Verify asks the NAS what the folder listing already knows**: whether the `.md5` file exists ([Verify.cs:208](../FDR.Tools.Library/Verify.cs)) and its date ([Verify.cs:219](../FDR.Tools.Library/Verify.cs)), two extra round trips per photo.
+- [ ] **Writing a hash file takes about 5 file operations** per photo: an existence check, the write, setting the date, then getting and setting the hidden attribute.
+- [ ] **Re-measure the parallel settings on the NAS.** Resize's "at most 8" and the hashing timings were measured on a local disk. Over the network, more files at a time may hide the latency better. Measure with test images copied to a NAS folder, not with the real photos.
 
 ## Suggested order
 
