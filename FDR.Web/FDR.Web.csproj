@@ -11,11 +11,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="jQuery.Ajax.Unobtrusive" Version="2.0.20710" />
-    <PackageReference Include="Microsoft.jQuery.Unobtrusive.Ajax" Version="3.2.6" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\FDR.Tools.Library\FDR.Tools.Library.csproj" />
     <ProjectReference Include="..\FDR\FDR.csproj" />
   </ItemGroup>
