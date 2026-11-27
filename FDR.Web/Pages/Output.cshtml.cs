@@ -9,6 +9,9 @@ namespace FDR.Web.Pages
     {
         public Processes Processes { get; }
 
+        // A copy of the process list, so the page can be drawn while other requests change the list
+        public List<ProcessInfo> ProcessList { get; set; } = new();
+
         [BindProperty(SupportsGet = true)]
         public int Id { get; set; }
 
@@ -23,16 +26,18 @@ namespace FDR.Web.Pages
 
         public void OnGet()
         {
+            ProcessList = Processes.GetAll();
+
             // Without a valid id show the latest process
-            SelectedProcess = Processes.FirstOrDefault(p => p.Id == Id) ?? Processes.LastOrDefault();
+            SelectedProcess = ProcessList.Find(p => p.Id == Id) ?? ProcessList.LastOrDefault();
             Id = SelectedProcess?.Id ?? 0;
-            Output = SelectedProcess?.Output.ToString();
+            Output = SelectedProcess?.GetOutput();
         }
 
         public IActionResult OnPostCancel(int id)
         {
             Console.WriteLine($"OutputModel.OnPostCancel(id={id})");
-            var process = Processes.FirstOrDefault(p => p.Id == id);
+            var process = Processes.Get(id);
             if (process != null)
             {
                 process.CancellationTokenSource?.Cancel();
@@ -43,8 +48,8 @@ namespace FDR.Web.Pages
 
         public IActionResult OnGetOutput()
         {
-            var process = Processes.FirstOrDefault(p => p.Id == Id);
-            var output = process?.Output.ToString() ?? string.Empty;
+            var process = Processes.Get(Id);
+            var output = process?.GetOutput() ?? string.Empty;
             var running = process != null && !process.Task.IsCompleted;
             return new JsonResult(new { output, running });
         }

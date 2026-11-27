@@ -40,7 +40,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
 
 - [x] **5. The Output auto-refresh blanks the output.** Confirmed in the browser, then fixed: every page redirects with the process id, the Output page shows the latest process without an id, finished processes stay in the list until removed ("Remove" button), View and Cancel/Remove work by id, and the polling stops when the process has finished. Only the Hash page redirects with an `id`. Every other page sends `id=0`, which no process has, so each poll returns an empty string. A reload also removes finished processes, so their output gets blanked too. [Output.cshtml.cs:29](../FDR.Web/Pages/Output.cshtml.cs) compares an id with the list length.
 - [ ] **6. Import from the web probably hangs.** `SelectImportConfig` always waits for a key press ([Import.cs:276](../FDR.Tools.Library/Import.cs)); `-auto` only skips choosing the source. The prompt has no line break, so it never shows on the Output page either.
-- [ ] **7. `Processes` isn't thread-safe** ([Process.cs:146](../FDR.Web/Process.cs)).
+- [x] **7. `Processes` isn't thread-safe** ([Process.cs:146](../FDR.Web/Process.cs)). Fixed: the list is private and every access is locked, the Output page draws from a copy, each process's output is locked too, and the output handler writes into its own `ProcessInfo`, created before the process starts.
   - The shared list is changed by both web requests and output callbacks, without locking.
   - The first output lines can be lost, because the process is added to the list only after it has started.
   - ~~Cancel works by list position, and positions shift when finished processes are removed.~~ Fixed with bug 5: it works by id now.

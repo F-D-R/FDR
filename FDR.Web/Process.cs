@@ -31,14 +31,14 @@ namespace FDR.Web
     public class ProcessInfo
     {
         private static int lastId = 0;
+        private readonly StringBuilder output = new();
 
-        public ProcessInfo(Operation operation, CancellationTokenSource cancellationTokenSource, Task task)
+        public ProcessInfo(Operation operation, CancellationTokenSource cancellationTokenSource)
         {
             Id = Interlocked.Increment(ref lastId);
             StartedAt = DateTime.Now;
             Operation = operation;
             CancellationTokenSource = cancellationTokenSource;
-            Task = task;
         }
 
         public int Id { get; }
@@ -49,22 +49,49 @@ namespace FDR.Web
 
         public CancellationTokenSource? CancellationTokenSource { get; }
 
-        public Task Task { get; }
+        public Task Task { get; set; } = Task.CompletedTask;
 
         public int PID { get; set; }
 
-        public StringBuilder Output { get; } = new StringBuilder();
+        // The output reader of the process writes the output while web requests read it, so both are locked
+        public void AppendOutput(string? line)
+        {
+            lock (output) output.AppendLine(line);
+        }
+
+        public string GetOutput()
+        {
+            lock (output) return output.ToString();
+        }
     }
 
-    public class Processes : List<ProcessInfo>
+    public class Processes
     {
         private const string tmpKey = "tmp";
 
+        // Several web requests can start, list and remove processes at the same time, so every access is locked
+        private readonly List<ProcessInfo> list = new();
+
         public Processes() { }
 
-        public void Add(Operation operation, CancellationTokenSource cancellationTokenSource, Task task)
+        public int Count
         {
-            this.Add(new(operation, cancellationTokenSource, task));
+            get { lock (list) return list.Count; }
+        }
+
+        public List<ProcessInfo> GetAll()
+        {
+            lock (list) return new List<ProcessInfo>(list);
+        }
+
+        public ProcessInfo? Get(int id)
+        {
+            lock (list) return list.Find(p => p.Id == id);
+        }
+
+        public bool Remove(ProcessInfo process)
+        {
+            lock (list) return list.Remove(process);
         }
 
         public ProcessInfo Start(Operation operation, string? folder = null, string? reffolder = null, bool verbose = false, bool force = false, bool auto = false, bool noactions = false, ConfigPartBase? tmpConfig = null)
@@ -143,15 +170,13 @@ namespace FDR.Web
             process.StartInfo.UseShellExecute = false;
             process.StartInfo.RedirectStandardOutput = true;
 
+            // Created before the start, so the output is kept from the first line
+            ProcessInfo info = new(operation, tokenSource);
+
             process.OutputDataReceived += new DataReceivedEventHandler((sender, e) =>
             {
                 Console.WriteLine(e.Data);
-
-                if (sender is Process proc)
-                {
-                    var pi = this.Find(pi => pi.PID == proc.Id);
-                    pi?.Output?.AppendLine(e.Data);
-                }
+                info.AppendOutput(e.Data);
             });
 
             process.Exited += new EventHandler((sender, e) =>
@@ -165,12 +190,11 @@ namespace FDR.Web
 
             tokenSource.Token.Register(() => { process.Kill(); });
 
-            var task = process.WaitForExitAsync();
+            info.Task = process.WaitForExitAsync();
+            info.PID = process.Id;
+            lock (list) list.Add(info);
 
-            ProcessInfo proc = new(operation, tokenSource, task) { PID = process.Id };
-            this.Add(proc);
-
-            return proc;
+            return info;
         }
 
         public string? CreateTmpConfigFile(ConfigPartBase config)
