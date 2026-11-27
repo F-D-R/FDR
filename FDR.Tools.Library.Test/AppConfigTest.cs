@@ -63,5 +63,22 @@ namespace FDR.Tools.Library.Test
             config.ImportConfigs.Should().HaveCount(0);
             validate.Should().NotThrow();
         }
+
+        [Test]
+        public void ErrorsNameTheConfigAndTheFile()
+        {
+            // An import action that names a rename config which doesn't exist (a typo in the settings file)
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, "{ \"RenameConfigs\": { \"r\": { \"FilenamePattern\": \"{name}\" } }, \"ImportConfigs\": { \"camera\": { \"DestRoot\": \"dummy\", \"Actions\": [ { \"Type\": \"rename\", \"Config\": \"typo\" } ] } } }");
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": The rename action's Config \"typo\" isn't one of the RenameConfigs! Add it there, or correct the name.");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
     }
 }

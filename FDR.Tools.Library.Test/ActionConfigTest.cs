@@ -31,10 +31,10 @@ namespace FDR.Tools.Library.Test
 
             config.Type = ActionType.rename;
             config.Config = null;
-            validate.Should().Throw<InvalidDataException>("Missing rename config name");
+            validate.Should().Throw<InvalidDataException>("Missing rename config name").WithMessage("The rename action has no Config! Set it to the name of one of the RenameConfigs.");
             config.Type = ActionType.rename;
             config.Config = "dummy";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Missing rename config");
+            validate.Should().Throw<InvalidDataException>("Missing rename config").WithMessage("The rename action's Config \"dummy\" isn't one of the RenameConfigs! Add it there, or correct the name.");
             appConfig.RenameConfigs.Add("dummy", new RenameConfig());
             appConfig.RenameConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();
@@ -44,7 +44,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().Throw<InvalidDataException>("Missing resize config name");
             config.Type = ActionType.resize;
             config.Config = "dummy";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Missing resize config");
+            validate.Should().Throw<InvalidDataException>("Missing resize config").WithMessage("*\"dummy\" isn't one of the ResizeConfigs*");
             appConfig.ResizeConfigs.Add("dummy", new ResizeConfig());
             appConfig.ResizeConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();
@@ -54,7 +54,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().Throw<InvalidDataException>("Missing move config name");
             config.Type = ActionType.move;
             config.Config = "dummy";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Missing move config");
+            validate.Should().Throw<InvalidDataException>("Missing move config").WithMessage("*\"dummy\" isn't one of the MoveConfigs*");
             appConfig.MoveConfigs.Add("dummy", new MoveConfig());
             appConfig.MoveConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();

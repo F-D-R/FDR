@@ -28,7 +28,15 @@ namespace FDR.Tools.Library
             }
             var appConfig = JsonConvert.DeserializeObject<AppConfig>(File.ReadAllText(configPath, Encoding.UTF8));
             appConfig ??= new AppConfig();
-            appConfig.Validate();
+            try
+            {
+                appConfig.Validate();
+            }
+            catch (InvalidDataException ex)
+            {
+                // Says which file to correct: appsettings.json, another -configfile, or the web's temporary file
+                throw new InvalidDataException($"The settings file {configPath} has an error in {ex.Message}", ex);
+            }
             return appConfig;
         }
 
@@ -58,11 +66,27 @@ namespace FDR.Tools.Library
 
         public void Validate()
         {
-            RenameConfigs?.ToList().ForEach(rnc => rnc.Value.Validate());
-            ResizeConfigs?.ToList().ForEach(rsc => rsc.Value.Validate());
-            MoveConfigs?.ToList().ForEach(mc => mc.Value.Validate());
+            ValidateSection(RenameConfigs, nameof(RenameConfigs));
+            ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
+            ValidateSection(MoveConfigs, nameof(MoveConfigs));
             ImportConfigs.Where(ic => ic.Value?.AppConfig == null).ToList().ForEach(ic => ic.Value.AppConfig = this);
-            ImportConfigs.ToList().ForEach(ic => ic.Value.Validate());
+            ValidateSection(ImportConfigs, nameof(ImportConfigs));
+        }
+
+        // An error names the section and the configuration, so it can be found in the settings file
+        private static void ValidateSection<T>(Dictionary<string, T> configs, string section) where T : IValidatable
+        {
+            foreach (var config in configs)
+            {
+                try
+                {
+                    config.Value.Validate();
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw new InvalidDataException($"{section} \"{config.Key}\": {ex.Message}", ex);
+                }
+            }
         }
     }
 

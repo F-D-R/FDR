@@ -72,7 +72,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().Throw<InvalidDataException>("Rename action without ActionConfig");
             a.Type = ActionType.rename;
             a.Config = "rename";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Rename action with invalid ActionConfig");
+            validate.Should().Throw<InvalidDataException>("Rename action with invalid ActionConfig");
             appConfig.RenameConfigs.Add("rename", new RenameConfig());
             appConfig.RenameConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();
@@ -81,7 +81,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().Throw<InvalidDataException>("Resize action without ActionConfig");
             a.Type = ActionType.resize;
             a.Config = "resize";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Resize action with invalid ActionConfig");
+            validate.Should().Throw<InvalidDataException>("Resize action with invalid ActionConfig");
             appConfig.ResizeConfigs.Add("resize", new ResizeConfig());
             appConfig.ResizeConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();
@@ -90,7 +90,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().Throw<InvalidDataException>("Move action without ActionConfig");
             a.Type = ActionType.move;
             a.Config = "move";
-            validate.Should().Throw<ArgumentOutOfRangeException>("Move action with invalid ActionConfig");
+            validate.Should().Throw<InvalidDataException>("Move action with invalid ActionConfig");
             appConfig.MoveConfigs.Add("move", new MoveConfig());
             appConfig.MoveConfigs.Should().HaveCount(1);
             validate.Should().NotThrow();

@@ -83,21 +83,15 @@ namespace FDR.Tools.Library
             switch (Type)
             {
                 case ActionType.rename:
-                    if (AppConfig == null) throw new InvalidDataException("Application config cannot be empty!");
-                    if (string.IsNullOrWhiteSpace(Config)) throw new InvalidDataException("ActionConfig cannot be empty!");
-                    if (!AppConfig.RenameConfigs.TryGetValue(Config, out _)) throw new ArgumentOutOfRangeException();
+                    ValidateConfig(nameof(AppConfig.RenameConfigs), name => AppConfig!.RenameConfigs.ContainsKey(name));
                     break;
 
                 case ActionType.move:
-                    if (AppConfig == null) throw new InvalidDataException("Application config cannot be empty!");
-                    if (string.IsNullOrWhiteSpace(Config)) throw new InvalidDataException("ActionConfig cannot be empty!");
-                    if (!AppConfig.MoveConfigs.TryGetValue(Config, out _)) throw new ArgumentOutOfRangeException();
+                    ValidateConfig(nameof(AppConfig.MoveConfigs), name => AppConfig!.MoveConfigs.ContainsKey(name));
                     break;
 
                 case ActionType.resize:
-                    if (AppConfig == null) throw new InvalidDataException("Application config cannot be empty!");
-                    if (string.IsNullOrWhiteSpace(Config)) throw new InvalidDataException("ActionConfig cannot be empty!");
-                    if (!AppConfig.ResizeConfigs.TryGetValue(Config, out _)) throw new ArgumentOutOfRangeException();
+                    ValidateConfig(nameof(AppConfig.ResizeConfigs), name => AppConfig!.ResizeConfigs.ContainsKey(name));
                     break;
 
                 case ActionType.hash:
@@ -109,6 +103,14 @@ namespace FDR.Tools.Library
                 default:
                     throw new NotImplementedException("Invalid ActionType: " + Type.ToString());
             }
+        }
+
+        // The rename, move and resize actions name a configuration of their kind, which has to exist. The messages say what to correct.
+        private void ValidateConfig(string section, Func<string, bool> exists)
+        {
+            if (AppConfig == null) throw new InvalidDataException("Application config cannot be empty!");
+            if (string.IsNullOrWhiteSpace(Config)) throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
+            if (!exists(Config)) throw new InvalidDataException($"The {Type} action's Config \"{Config}\" isn't one of the {section}! Add it there, or correct the name.");
         }
     }
 
