@@ -12,9 +12,6 @@ namespace FDR.Web.Pages
         [BindProperty(SupportsGet = true)]
         public int Id { get; set; }
 
-        [BindProperty(SupportsGet = true)]
-        public int Index { get; set; }
-
         public string? Output { get; set; }
 
         public ProcessInfo? SelectedProcess { get; set; }
@@ -26,38 +23,30 @@ namespace FDR.Web.Pages
 
         public void OnGet()
         {
-            if (int.TryParse(Request.Query["id"], out int id) && Processes.Count > id)
-            {
-                SelectedProcess = Processes.FirstOrDefault(p => p.Id == id);
-                Output = SelectedProcess?.Output.ToString();
-            }
-            else if (int.TryParse(Request.Query["index"], out int index) && Processes.Count > index)
-            {
-                SelectedProcess = Processes[index];
-                Output = SelectedProcess?.Output.ToString();
-            }
-            else if (Processes.Count > 0)
-            {
-                SelectedProcess = Processes[0];
-                Output = SelectedProcess.Output.ToString();
-            }
-
-            Processes.RemoveAll(p => p.Task.IsCompleted);
+            // Without a valid id show the latest process
+            SelectedProcess = Processes.FirstOrDefault(p => p.Id == Id) ?? Processes.LastOrDefault();
+            Id = SelectedProcess?.Id ?? 0;
+            Output = SelectedProcess?.Output.ToString();
         }
 
-        public IActionResult OnPostCancel(int index)
+        public IActionResult OnPostCancel(int id)
         {
-            Console.WriteLine($"OutputModel.OnPostCancel(index={index})");
-            Processes[index]?.CancellationTokenSource?.Cancel();
-            Processes.RemoveAt(index);
-            return Processes.Count > 0 ? new PageResult() : RedirectToPage("./Index");
+            Console.WriteLine($"OutputModel.OnPostCancel(id={id})");
+            var process = Processes.FirstOrDefault(p => p.Id == id);
+            if (process != null)
+            {
+                process.CancellationTokenSource?.Cancel();
+                Processes.Remove(process);
+            }
+            return Processes.Count > 0 ? RedirectToPage("./Output") : RedirectToPage("./Index");
         }
 
         public IActionResult OnGetOutput()
         {
-            //var output = SelectedProcess?.Output.ToString() ?? string.Empty;
-            var output = (Processes.FirstOrDefault(p => p.Id == Id))?.Output.ToString() ?? string.Empty;
-            return Content(output, "text/plain");
+            var process = Processes.FirstOrDefault(p => p.Id == Id);
+            var output = process?.Output.ToString() ?? string.Empty;
+            var running = process != null && !process.Task.IsCompleted;
+            return new JsonResult(new { output, running });
         }
     }
 }

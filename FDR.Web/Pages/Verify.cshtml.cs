@@ -66,9 +66,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            _ = Processes.Start(operation: Operation.Verify, folder: Folder, verbose: Verbose);
+            var pi = Processes.Start(operation: Operation.Verify, folder: Folder, verbose: Verbose);
 
-            return RedirectToPage("./Output");
+            return RedirectToPage("./Output", new { id = pi.Id });
         }
     }
 }

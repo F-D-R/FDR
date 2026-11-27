@@ -88,9 +88,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Reference folder: {ReferenceFolder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            _ = Processes.Start(operation: Operation.Diff, folder: Folder, reffolder: ReferenceFolder, verbose: Verbose);
+            var pi = Processes.Start(operation: Operation.Diff, folder: Folder, reffolder: ReferenceFolder, verbose: Verbose);
 
-            return RedirectToPage("./Output");
+            return RedirectToPage("./Output", new { id = pi.Id });
         }
     }
 }

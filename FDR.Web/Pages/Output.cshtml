@@ -2,7 +2,6 @@
 @model FDR.Web.Pages.OutputModel
 @{
     ViewData["Title"] = "Output";
-    int i = 0;
 }
 <h1>@ViewData["Title"]</h1>
 <hr>
@@ -25,7 +24,7 @@
     <tbody>
         @foreach (var item in Model.Processes)
         {
-            <tr>
+            <tr class="@(item.Id == Model.Id ? "table-active" : "")">
                 <td>
                     @Html.DisplayFor(modelItem => item.StartedAt)
                 </td>
@@ -37,13 +36,12 @@
                 </td>
                 <td>
                     <form asp-page-handler="Cancel" method="post">
-                        <button class="btn btn-outline-secondary">Cancel</button>
-                        <input type="hidden" name="index" value="@i" />
-                        <button class="btn btn-outline-secondary" type="button" onclick="location='?index=@i';">View</button>
+                        <button class="btn btn-outline-secondary">@(item.Task.IsCompleted ? "Remove" : "Cancel")</button>
+                        <input type="hidden" name="id" value="@item.Id" />
+                        <button class="btn btn-outline-secondary" type="button" onclick="location='?id=@item.Id';">View</button>
                     </form>
                 </td>
             </tr>
-            i++;
         }
     </tbody>
 </table>
@@ -60,12 +58,15 @@
         async function refreshOutput() {
             const response = await fetch(`?handler=Output&id=${id}`);
             if (response.ok) {
-                const text = await response.text();
-                outputArea.value = text;
-                outputArea.scrollTop = outputArea.scrollHeight; // auto-scroll
+                const result = await response.json();
+                if (outputArea.value !== result.output) {
+                    outputArea.value = result.output;
+                    outputArea.scrollTop = outputArea.scrollHeight; // auto-scroll
+                }
+                if (!result.running) clearInterval(timer); // the process has finished
             }
         }
 
-        setInterval(refreshOutput, 1000); // refresh every second
+        const timer = id > 0 ? setInterval(refreshOutput, 1000) : null; // refresh every second
     </script>
 }

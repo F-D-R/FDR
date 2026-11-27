@@ -117,9 +117,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Run no actions: {NoActions}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            _ = Processes.Start(operation: Operation.Import, folder: Folder, verbose: Verbose, tmpConfig: ImportConfig, force: Force, noactions: NoActions, auto: true);
+            var pi = Processes.Start(operation: Operation.Import, folder: Folder, verbose: Verbose, tmpConfig: ImportConfig, force: Force, noactions: NoActions, auto: true);
 
-            return RedirectToPage("./Output");
+            return RedirectToPage("./Output", new { id = pi.Id });
         }
     }
 }

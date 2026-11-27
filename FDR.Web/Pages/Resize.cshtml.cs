@@ -111,9 +111,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            _ = Processes.Start(operation: Operation.Resize, folder: Folder, verbose: Verbose, force: Force, tmpConfig: ResizeConfig);
+            var pi = Processes.Start(operation: Operation.Resize, folder: Folder, verbose: Verbose, force: Force, tmpConfig: ResizeConfig);
 
-            return RedirectToPage("./Output");
+            return RedirectToPage("./Output", new { id = pi.Id });
         }
     }
 }
