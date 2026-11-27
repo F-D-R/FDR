@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -141,12 +142,15 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
-            var files = new List<ExifFile>();
-            var options = new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = recursive, AttributesToSkip = FileAttributes.System };
-            foreach (var tmpfilter in filter.Split('|'))
-                files.AddRange(folder.GetFiles(tmpfilter, options).Select(fi => new ExifFile(fi)));
-
-            return files.OrderBy(f => f.FullName).ToList();
+            // One listing of the folder for all the patterns, and the names are matched here, not by the operating system:
+            // in a folder marked case-sensitive, .NET 10 lets Windows match the pattern case-sensitively for a single folder
+            var patterns = filter.Split('|');
+            var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = FileAttributes.System };
+            return folder.EnumerateFiles("*", options)
+                .Where(fi => patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fi.Name, true)))
+                .Select(fi => new ExifFile(fi))
+                .OrderBy(f => f.FullName)
+                .ToList();
         }
 
         public static List<ExifFile> GetFilesWithOutput(DirectoryInfo folder, string filter, bool recursive)
@@ -194,18 +198,6 @@ namespace FDR.Tools.Library
                 }
             }
             return result.OrderBy(f => f.FullName).ToList();
-        }
-
-        public static IEnumerable<FileInfo> EnumerateFiles(DirectoryInfo folder, string filter, bool recursive = true)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(filter);
-            ArgumentNullException.ThrowIfNull(folder);
-            if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
-
-            var options = new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = recursive };
-            foreach (var tmpfilter in filter.Split('|'))
-                foreach (var fi in folder.EnumerateFiles(tmpfilter, options))
-                    yield return fi;
         }
 
         public static void EchoFiles(List<ExifFile> files, string? msg = null)
