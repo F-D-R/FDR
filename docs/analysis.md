@@ -8,7 +8,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
 
 - Build: 0 errors. 12 warnings, all about known vulnerabilities in SixLabors.ImageSharp 3.1.11 (4 high, 2 moderate).
 - Tests: 253 in total. `ImportYearMonth` is skipped ("Monthly folders don't work yet"). `RenameFilesInFolderToSameNameStopOnErrorFalse` is flaky (failed 3 of 7 runs; see bug 1).
-- .NET 8 support ended on 10 November 2026. .NET 10 is the current long-term release.
+- .NET 8 support ended on 10 November 2026. .NET 10 is the current long-term release (FDR moved to it on 2026-11-27).
 
 ## Hosting
 
@@ -85,7 +85,9 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - Every version that fixes the six advisories (3.2.x, 4.1.2 and later) has that check. 3.1.12 has no check but still has all six advisories.
   - ImageSharp 4 also rejects an empty EXIF profile. The test helper and the rename preview now fill the profile before assigning it, which works with 3.x and 4.x.
   - A clone without `sixlabors.lic` builds in Debug, but Release and publish builds fail until a licence file is put in the solution folder.
-- [ ] **Move to .NET 10** (only the notebook; the Pi isn't used any more).
+- [x] **Move to .NET 10** (only the notebook; the Pi isn't used any more). Done in three commits: the unused jQuery packages removed, `GetFiles` matching names itself, then all four projects on `net10.0`. Debug and Release build without warnings, all tests pass, the command line, the web app (including a resize started from the page) and a publish work, and the speed is the same as on .NET 8. `copy_to_pi.bat` still copies the `net8.0` folders; it's unused now. Tried first in a temporary copy: all packages work on .NET 10 (they target .NET Standard 2.0, .NET 6 or .NET 8), Debug and Release build, the command line works, and 268 of 269 tests pass. Two things to do with the move:
+  - .NET 10 also reports vulnerabilities of indirect packages: jQuery 1.8.0 (five moderate) comes in through `jQuery.Ajax.Unobtrusive` and `Microsoft.jQuery.Unobtrusive.Ajax`. Both are unused (the pages load the scripts from the CDN), so they can go.
+  - .NET 10 behaves differently in case-sensitive folders: a case-insensitive search in one folder (`*.AAA`) finds no `1.aaa` there; a recursive search still does. Normal Windows folders aren't affected, but the tests' temp folder is case-sensitive, so `GetFilesFindSome` fails. Fix: let `Common.GetFiles` match the names itself instead of relying on the operating system's filter.
 - [ ] **Port the remaining FDRTools features** (later). FDRTools still has features the library doesn't cover yet, such as FTP publishing. `FTP.cs` and the `PublishConfigs` section in `appsettings.json` are the unfinished start of that port, not unused code.
 - **The web app has no sign-in.** It can browse the whole disk and run Cleanup, which deletes files. It's only safe because Kestrel listens on `localhost` only; keep it that way, or add authentication before opening it to the network.
 
@@ -100,7 +102,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
 
 - [x] **#23 Cleanup leaves RAW files whose names start another picture's name** (`xxxxxx_10` kept because of `xxxxxx_100.jpg`). Fixed: a JPG counts for a RAW if its name is the same, or if the character after the RAW's name isn't a digit, so edits like `xxxxxx_10m` or `xxxxxx_10 crop` still keep their RAW.
 - [ ] **#31 Monthly import structure doesn't work**: bug 9, deferred until monthly folders are designed.
-- [ ] **#29 Optional counter, used only when a file with the same name exists**: would also rename the second of two photos that get the same name (bug 1), e.g. burst photos with the `exif` config.
+- [ ] **#29 Optional counter, used only when a file with the same name exists**: would also rename the second of two photos that get the same name (bug 1), e.g. burst photos with the `exif` config. *Postponed: not wanted for now.*
 - [ ] **#10 Rename by configurable order (created, last write, EXIF)**: the `TODO: configurable ordering` notes in Rename and Resize.
 - [ ] **#5 Implement publishing**: porting the FTP publishing from FDRTools (later).
 
