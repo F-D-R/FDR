@@ -21,6 +21,28 @@ namespace FDR.Tools.Library.Test
             Common.IsFolderValid("  ").Should().BeFalse();
         }
 
+        [Test]
+        public void ShowAttributeHelpWithRedirectedOutput()
+        {
+            // The test runner redirects the output, like "FDR.exe -help > help.txt" or the web, so there's no console window to ask for its width
+            Console.IsOutputRedirected.Should().BeTrue("the test needs a redirected output");
+            var output = new StringWriter();
+            var originalOutput = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                Common.ShowAttributeHelp(Common.GetProgramParameterList(), false);
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+            }
+
+            var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            lines.Should().Contain(line => line.Contains(Common.param_help));
+            lines.Should().OnlyContain(line => line.Length <= 80, "the text is wrapped to 80 characters");
+        }
+
         [TestCase("*.*",  @"[^\\]*\.[^\\]*")]
         [TestCase("*.CR3", @"[^\\]*\.CR3")]
         [TestCase("*.CR?", @"[^\\]*\.CR[^\\]")]

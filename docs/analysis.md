@@ -212,7 +212,7 @@ Same scope, from scratch, after the fixes above. The numbers continue from the f
 
 ### Found while fixing
 
-- [ ] **22. `-help` fails when its output is redirected** ([Common.cs:76](../FDR.Tools.Library/Common.cs)). The help wraps its text to `Console.WindowWidth`, which throws when the output isn't a console window, so `FDR.exe -help > help.txt` or `FDR.exe -help | more` print "Error: The handle is invalid." and end with exit code 1. Reproduced. The web would hit it too, but no page starts the help. Fix: use a fixed width (e.g. 80) when `Console.IsOutputRedirected`.
+- [x] **22. `-help` fails when its output is redirected** ([Common.cs:76](../FDR.Tools.Library/Common.cs)). Fixed: with a redirected output the help is wrapped to 80 characters; in a console window it still follows the window. A new test runs the help in the test runner, whose output is redirected: it failed with "The handle is invalid." before and passes now. `FDR.exe -help` and the help of import, rename, move and resize, written to a file, end with exit code 0; only the one-line introductions and the documentation link are longer than 80, as they aren't wrapped in a console either. The help wraps its text to `Console.WindowWidth`, which throws when the output isn't a console window, so `FDR.exe -help > help.txt` or `FDR.exe -help | more` print "Error: The handle is invalid." and end with exit code 1. Reproduced. The web would hit it too, but no page starts the help. Fix: use a fixed width (e.g. 80) when `Console.IsOutputRedirected`.
 
 ### Corrections to the items above
 
