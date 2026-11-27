@@ -49,9 +49,9 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - The next normal import then skips any date whose folder already exists, half-copied or not.
   - Copied files aren't checked against the originals, even though the hashing code exists.
 - [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). *Deferred: monthly folders aren't designed yet.* This is the known TODO behind the skipped `ImportYearMonth` test. Removing duplicate folder names would stop the repeated renames, but the test also expects the counter to restart every day, which the rename doesn't support. Needs a design first.
-- [ ] **10. Smaller issues.**
-  - [ ] Hash and Verify update their counters from parallel threads without `Interlocked`, so the summary totals can come out too low.
-  - [ ] `IsValidImage` never disposes the images it loads, eight at a time ([Verify.cs:72](../FDR.Tools.Library/Verify.cs)). That uses a lot of memory on a Pi.
+- [x] **10. Smaller issues.**
+  - [x] Hash and Verify update their counters from parallel threads without `Interlocked`, so the summary totals can come out too low. Confirmed (one of 5 re-hashes of 3000 files reported 2999), then fixed with `Interlocked` in Hash, Verify and Diff: 10 of 10 runs reported 3000. The `i++` progress counters in Rename and Import's parallel loops are left as they are; they only affect the percentage shown.
+  - [x] `IsValidImage` never disposes the images it loads, eight at a time ([Verify.cs:72](../FDR.Tools.Library/Verify.cs)). That uses a lot of memory on a Pi. Fixed: re-hashing 30 images of 4000×3000 peaked at 378–386 MB instead of 566–697 MB.
   - [x] `TimedScope` throws away the result of `Replace` (fixed with the rename messages) ([Common.cs:539](../FDR.Tools.Library/Common.cs)). Nothing depends on it yet.
 
 ## Design and maintenance
