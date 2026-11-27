@@ -226,8 +226,6 @@ namespace FDR.Tools.Library
         {
             Common.Msg($"Printing folder info for {folder}");
 
-            //Stopwatch stopwatch = Stopwatch.StartNew();
-
             var files = Common.GetFilesWithOutput(folder, "*.*", true);
             Common.Msg("");
 

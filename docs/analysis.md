@@ -74,6 +74,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
 - [ ] **Performance**: several lookups compare every file against every other file ([Verify.cs:156](../FDR.Tools.Library/Verify.cs), `Common.Merge`, and Cleanup's per-file regex scans). Fine for one day's import, slow across a whole library. A dictionary keyed by path fixes it.
 - [ ] **The library writes straight to the console** (`Msg`, `Progress`, `ReadKey`). That's the main obstacle to running operations inside the web app instead of starting `FDR.exe`. Progress reporting and logging hooks would remove it.
 - [ ] **Shared config objects get changed**: `{counter:auto}` edits the shared `FilenamePattern` and doesn't restore it if an error occurs. `-noactions` empties the config's `Actions` list.
+- [x] **Commented-out code** removed: experiments and debug leftovers in `Program.cs`, `Raw.cs`, the web home page, the menu and the Verify page (with the live leftovers next to them: empty test headings, an unused `OnProcessExit`, an AJAX demo). An outdated commented-out check in `MoveConfigTest` now checks today's behaviour. Kept: the `TODO` notes and the comments in `FTP.cs`.
 - [ ] **Unused code**:
   - `Rename.RenameFile` and `DummyProcess`.
   - The empty `SelectFolder` handlers in the page models.

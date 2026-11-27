@@ -33,10 +33,6 @@ namespace FDR
 
         public static void Main(string[] args)
         {
-            //AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
-            //AppDomain.CurrentDomain.DomainUnload += OnDomainUnload;
-
-
             // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
             // because the Microsoft configuration libraries aren't part of the .NET runtime FDR.exe runs on.
             var settings = JObject.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
@@ -304,16 +300,6 @@ namespace FDR
                 consoleTracer.Close();
             }
         }
-
-        private static void OnProcessExit(object? sender, EventArgs e)
-        {
-            Common.Msg($"OnProcessExit...", titleColor);
-        }
-
-        //private static void OnDomainUnload(object? sender, EventArgs e)
-        //{
-        //    Common.Msg($"OnDomainUnload...", titleColor);
-        //}
 
         private static void OfferHelpAndExit()
         {

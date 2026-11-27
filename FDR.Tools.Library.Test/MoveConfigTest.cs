@@ -23,8 +23,9 @@ namespace FDR.Tools.Library.Test
             config.FileFilter = "*.CR3";
             validate.Should().NotThrow();
 
-            //config.RelativeFolder = null;
-            //validate.Should().Throw<InvalidDataException>();
+            // Without a relative folder the files are only renamed, which is allowed
+            config.RelativeFolder = null;
+            validate.Should().NotThrow();
 
             config.RelativeFolder = "RAW";
             validate.Should().NotThrow();
