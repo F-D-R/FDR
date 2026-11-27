@@ -38,11 +38,12 @@ namespace FDR.Tools.Library.Test
             using (var image = new Image<Argb32>(Width, Height))
             {
                 const string EXIF_DATE_FORMAT = "yyyy:MM:dd HH:mm:ss";
-                image.Metadata.ExifProfile = new ExifProfile();
-
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTime, Exif.ToString(EXIF_DATE_FORMAT));
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTimeOriginal, Exif.ToString(EXIF_DATE_FORMAT));
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTimeDigitized, Exif.ToString(EXIF_DATE_FORMAT));
+                // ImageSharp 4 doesn't accept an empty profile, so it's filled before it's assigned
+                var exifProfile = new ExifProfile();
+                exifProfile.SetValue(ExifTag.DateTime, Exif.ToString(EXIF_DATE_FORMAT));
+                exifProfile.SetValue(ExifTag.DateTimeOriginal, Exif.ToString(EXIF_DATE_FORMAT));
+                exifProfile.SetValue(ExifTag.DateTimeDigitized, Exif.ToString(EXIF_DATE_FORMAT));
+                image.Metadata.ExifProfile = exifProfile;
                 image.SaveAsJpeg(GetSourcePath());
                 File.SetCreationTime(GetSourcePath(), Created);
                 File.SetLastWriteTime(GetSourcePath(), Modified);

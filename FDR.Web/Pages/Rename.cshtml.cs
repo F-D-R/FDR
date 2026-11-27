@@ -65,11 +65,12 @@ namespace FDR.Web.Pages
             using (var image = new Image<Argb32>(8, 8))
             {
                 const string EXIF_DATE_FORMAT = "yyyy:MM:dd HH:mm:ss";
-                image.Metadata.ExifProfile = new ExifProfile();
-
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTime, date.ToString(EXIF_DATE_FORMAT));
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTimeOriginal, date.ToString(EXIF_DATE_FORMAT));
-                image.Metadata.ExifProfile.SetValue(ExifTag.DateTimeDigitized, date.ToString(EXIF_DATE_FORMAT));
+                // ImageSharp 4 doesn't accept an empty profile, so it's filled before it's assigned
+                var exifProfile = new ExifProfile();
+                exifProfile.SetValue(ExifTag.DateTime, date.ToString(EXIF_DATE_FORMAT));
+                exifProfile.SetValue(ExifTag.DateTimeOriginal, date.ToString(EXIF_DATE_FORMAT));
+                exifProfile.SetValue(ExifTag.DateTimeDigitized, date.ToString(EXIF_DATE_FORMAT));
+                image.Metadata.ExifProfile = exifProfile;
                 image.SaveAsJpeg(path);
                 System.IO.File.SetCreationTime(path, date);
                 System.IO.File.SetLastWriteTime(path, date);
