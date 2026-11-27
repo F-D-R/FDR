@@ -506,7 +506,7 @@ namespace FDR.Tools.Library
                 { Common.param_web, "Start the web application" },
                 { Common.param_auto, "Start the import automatically" },
                 { Common.param_noactions, "Skip the actions during import to enable importing from multiple sources" },
-                { Common.param_force, "Force importing existing folders" },
+                { Common.param_force, "Force importing existing folders, or overwriting existing files when resizing" },
                 { Common.param_verbose, "More detailed output" }
             };
             return attributes;

@@ -253,5 +253,74 @@ namespace FDR.Tools.Library.Test
             File.Exists(Path.Combine(tempFolderPath, "resized6", "aaatv.jpg")).Should().BeTrue();
             File.Exists(Path.Combine(tempFolderPath, "aaatv.jpg")).Should().BeFalse();
         }
+
+        [Test]
+        public void ResizeFilesInFolderInPlaceWithoutForce()
+        {
+            // Without force the source isn't overwritten
+            files.Add(tempFolderPath, "aaa.jpg", tempFolderPath, "aaa.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+
+            System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config);
+            resize.Should().Throw<IOException>();
+
+            var info = Image.Identify(Path.Combine(tempFolderPath, "aaa.jpg"));
+            info.Width.Should().Be(200);
+            info.Height.Should().Be(100);
+        }
+
+        [Test]
+        public void ResizeFilesInFolderInPlaceWithForce()
+        {
+            // With force the source is replaced by the resized image
+            files.Add(tempFolderPath, "aaa.jpg", tempFolderPath, "aaa.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+            config.ClearMetadata = true;
+
+            Resize.ResizeFilesInFolder(tempFolder, config, null, true);
+
+            files.ValidateImageSize(50, 50);
+        }
+
+        [Test]
+        public void ResizeFilesInFolderWithExistingOutputStopOnErrorFalse()
+        {
+            // The existing output of aaa.jpg is kept, bbb.jpg is still resized
+            files.Add(tempFolderPath, "aaa.jpg", Path.Combine(tempFolderPath, "resized7"), "aaa.jpg", null, null, null, 200, 100);
+            files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized7"), "bbb.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            var existingOutput = Path.Combine(tempFolderPath, "resized7", "aaa.jpg");
+            Directory.CreateDirectory(Path.GetDirectoryName(existingOutput));
+            File.WriteAllText(existingOutput, "earlier output");
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized7/{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+            config.StopOnError = false;
+
+            Resize.ResizeFilesInFolder(tempFolder, config);
+
+            File.ReadAllText(existingOutput).Should().Be("earlier output");
+            var info = Image.Identify(Path.Combine(tempFolderPath, "resized7", "bbb.jpg"));
+            info.Width.Should().Be(50);
+            info.Height.Should().Be(50);
+        }
     }
 }

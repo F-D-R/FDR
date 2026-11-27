@@ -241,7 +241,7 @@ namespace FDR
                             Common.Msg("Given resize configuration does not exist!", errorColor);
                             return;
                         }
-                        Resize.ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig);
+                        Resize.ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force);
                         break;
 
                     case Operation.Web:

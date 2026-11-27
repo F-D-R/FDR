@@ -22,12 +22,13 @@ namespace FDR.Tools.Library
             Rename.ShowFilenamePatternHelp();
         }
 
-        public static async Task ResizeFileAsync(FileInfo file, string destFullName, ResizeConfig config)
+        public static async Task ResizeFileAsync(FileInfo file, string destFullName, ResizeConfig config, bool force = false)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
             ArgumentNullException.ThrowIfNull(file);
             if (!file.Exists) throw new FileNotFoundException("File doesn't exist!", file.FullName);
+            if (!force && File.Exists(destFullName)) throw new IOException($"Destination file already exists, use {Common.param_force} to overwrite it: {destFullName}");
 
             var destFolder = Path.GetDirectoryName(destFullName);
             if (destFolder != null && !Directory.Exists(destFolder))
@@ -87,7 +88,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null)
+        public static void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null, bool force = false)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -122,7 +123,7 @@ namespace FDR.Tools.Library
                         newFullName = Path.ChangeExtension(newFullName, ".jpg");
 
                     //ResizeFileAsync(file.FileInfo, newFullName, config);
-                    ResizeFileAsync(file.FileInfo, newFullName, config).GetAwaiter().GetResult();
+                    ResizeFileAsync(file.FileInfo, newFullName, config, force).GetAwaiter().GetResult();
                     //Task.Run(async () => await Resize.ResizeFileAsync(file.FileInfo, newFullName, config)).Wait();
 
                     Common.Progress(100 * counter / fileCount);

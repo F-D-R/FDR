@@ -23,6 +23,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public ResizeConfig ResizeConfig { get; set; } = new ResizeConfig();
 
+        [DisplayName("Overwrite existing files")]
+        [BindProperty]
+        public bool Force { get; set; } = false;
+
         [DisplayName("Verbose output")]
         [BindProperty]
         public bool Verbose { get; set; } = false;
@@ -104,9 +108,10 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Recursive: {ResizeConfig.Recursive}");
             Console.WriteLine($"Stop on error: {ResizeConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
+            Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            _ = Processes.Start(operation: Operation.Resize, folder: Folder, verbose: Verbose, tmpConfig: ResizeConfig);
+            _ = Processes.Start(operation: Operation.Resize, folder: Folder, verbose: Verbose, force: Force, tmpConfig: ResizeConfig);
 
             return RedirectToPage("./Output");
         }

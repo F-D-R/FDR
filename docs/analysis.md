@@ -76,7 +76,11 @@ Bugs 1–4, then the Output page (5–7), then the ImageSharp update and the mov
 ## Follow-ups found while fixing
 
 - [ ] **Test helper treats `.JPG` as a text file** ([TestFile.cs:123](../FDR.Tools.Library.Test/TestFile.cs)). `ValidateContent` compares the extension with `.jpg` case-sensitively, so a test that creates `x.JPG` fails when it reads the image as text. Tests use lowercase `.jpg` for now.
+- [ ] **The command line shows errors as unhandled exceptions** ([Program.cs](../FDR/Program.cs)). With `StopOnError=true` an error ends the run with "Unhandled exception" and a stack trace. A catch in `Program.cs` that prints the message in red would be easier to read. It would also make such errors visible on the web Output page: the web captures only the standard output of `FDR.exe` ([Process.cs:144](../FDR.Web/Process.cs)), so today a run that stops with an error just ends there without a message. Paths in messages also mix separators (`folder\web/pic.jpg`), because patterns use `/`.
 - [ ] **Resize can overwrite an original file** ([Resize.cs:77](../FDR.Tools.Library/Resize.cs)). It's the only write in the library that overwrites. If a resize pattern resolves to the source file's own path (for example `{name}` on a JPG, with no subfolder or suffix), the source is replaced by the resized copy. That can be intentional (resizing copies in place), and the code can't tell originals from copies. None of the configs in `appsettings.json` do this; they all write to a subfolder or add a suffix. Found by reading the code, not run.
   - Plan: by default Resize doesn't overwrite. `-force` allows it, as it already allows recreating hashes with `-rehash`. The import's `-force` is not passed on to its resize actions, so the multi-source import process can't overwrite by accident. Needs bug 4 fixed first, or the "file exists" error stops the batch even with `StopOnError=false`.
   - Decided: without `-force`, Resize doesn't write over **any** existing file, not just the source. Existing outputs make it stop, or are skipped with `StopOnError=false`, so a re-run resizes only the new photos. Regenerating outputs needs `-force`.
-  - Steps, one commit each: bug 4, then the overwrite check with `-force` in the library and the command line, then a Force checkbox on the web Resize page.
+  - Steps, one commit each:
+    - [x] Bug 4.
+    - [x] The overwrite check with `-force` in the library and the command line.
+    - [x] A Force checkbox ("Overwrite existing files") on the web Resize page, done in the same commit as the command line.
