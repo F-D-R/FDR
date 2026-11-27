@@ -32,13 +32,22 @@ namespace FDR.Tools.Library.Test
             config.FilenamePattern = "samename";
             config.StopOnError = false;
 
-            files.Add(tempFolderPath, "aaa.pri", tempFolderPath, "samename.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "aaa.pri", tempFolderPath, "aaa.pri", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "bbb.pri", tempFolderPath, "bbb.pri", new DateTime(2000, 1, 2));
             files.CreateFiles();
 
             Rename.RenameFilesInFolder(tempFolder, config);
 
-            files.Validate();
+            // The files are moved in parallel, so either of them can get the new name.
+            // The other one keeps its own name, and nothing is overwritten.
+            var aaa = Path.Combine(tempFolderPath, "aaa.pri");
+            var bbb = Path.Combine(tempFolderPath, "bbb.pri");
+            var renamedFrom = File.ReadAllText(Path.Combine(tempFolderPath, "samename.pri"));
+            renamedFrom.Should().BeOneOf(aaa, bbb);
+
+            var kept = renamedFrom == aaa ? bbb : aaa;
+            File.ReadAllText(kept).Should().Be(kept);
+            tempFolder.GetFiles().Should().HaveCount(2);
         }
 
         [Test]

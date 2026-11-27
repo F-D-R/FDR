@@ -1,0 +1,74 @@
+# FDR solution analysis (2026-11-27)
+
+Scope: FDR (CLI), FDR.Tools.Library, FDR.Tools.Library.Test, FDR.Web. FDRTools (legacy VB WinForms) is left out; it is no longer built (52db0bd), but some of its features are not ported yet.
+
+Each fix gets its own commit. Tick an item when its commit lands.
+
+## Baseline
+
+- Build: 0 errors. 12 warnings, all about known vulnerabilities in SixLabors.ImageSharp 3.1.11 (4 high, 2 moderate).
+- Tests: 253 in total. `ImportYearMonth` is skipped ("Monthly folders don't work yet"). `RenameFilesInFolderToSameNameStopOnErrorFalse` is flaky (failed 3 of 7 runs; see bug 1).
+- .NET 8 support ended on 10 November 2026. .NET 10 is the current long-term release (the Pi runtime needs updating too).
+
+## How it fits together
+
+- **FDR** (command-line tool): reads the arguments and calls the library. `-web` starts FDR.Web.
+- **FDR.Tools.Library**: all the actual work.
+  - Import: finds DCIM folders, picks a config by rules, copies files into date folders, then runs follow-up actions.
+  - Rename, Move and Resize: driven by name patterns.
+  - Hash, Verify and Diff: use hidden `.md5` files next to each photo.
+  - Cleanup: deletes RAW files whose JPG was deleted, plus leftover `.md5`/`.error` files.
+  - Config: named configs are read from `appsettings.json`.
+- **FDR.Web** (Razor Pages): doesn't run the work itself. It writes the form into a temp config file, starts `FDR.exe` as a child process, and shows that process's console output on the Output page.
+- **Tests**: NUnit with FluentAssertions, working on real files in temp folders.
+- **Deployment**: `copy_to_pi.bat` copies the Release builds to a Raspberry Pi.
+
+## Bugs reproduced
+
+- [ ] **1. Two files that get the same new name: either one can win** ([Rename.cs:522](../FDR.Tools.Library/Rename.cs)). This only happens with a pattern that can give two files the same name, such as a pattern without `{counter}` (for example the `exif` config with photos taken in the same second). The files are moved in parallel, so either file can get the name. With `StopOnError=false` the other one keeps its old name, which is accepted. Nothing is overwritten.
+  - [x] `RenameFilesInFolderToSameNameStopOnErrorFalse` assumed the older file always wins, so it failed at random. It now checks only what is guaranteed: one file gets the name, the other keeps its own, and nothing is lost.
+  - [ ] Optional: the skipped file isn't reported, so you don't see which files weren't renamed. A warning would fix that.
+- [ ] **2. Running a counter rename a second time throws** ([Rename.cs:355](../FDR.Tools.Library/Rename.cs)). When a file already has the right name, the counter isn't increased, so the next file is given the same name. Three files renamed to `000101_01…03` fail on the second run with an `IOException`.
+- [ ] **3. Resize loses the subfolder for non-JPG files** ([Resize.cs:122](../FDR.Tools.Library/Resize.cs)). The `.jpg` path is rebuilt from the source folder, so the `tv` config writes the resized TIFs next to the originals instead of into `TV\`. `Path.ChangeExtension` fixes it.
+- [ ] **4. `StopOnError=false` has no effect in Resize** ([Resize.cs:126](../FDR.Tools.Library/Resize.cs)). `.Wait()` wraps every error in an `AggregateException`, but the code only catches `IOException`. One corrupt JPG stops the whole batch.
+
+## Likely bugs, from reading the code only (not run)
+
+- [ ] **5. The Output auto-refresh blanks the output.** Only the Hash page redirects with an `id`. Every other page sends `id=0`, which no process has, so each poll returns an empty string. A reload also removes finished processes, so their output gets blanked too. [Output.cshtml.cs:29](../FDR.Web/Pages/Output.cshtml.cs) compares an id with the list length.
+- [ ] **6. Import from the web probably hangs.** `SelectImportConfig` always waits for a key press ([Import.cs:276](../FDR.Tools.Library/Import.cs)); `-auto` only skips choosing the source. The prompt has no line break, so it never shows on the Output page either.
+- [ ] **7. `Processes` isn't thread-safe** ([Process.cs:146](../FDR.Web/Process.cs)).
+  - The shared list is changed by both web requests and output callbacks, without locking.
+  - The first output lines can be lost, because the process is added to the list only after it has started.
+  - Cancel works by list position, and positions shift when finished processes are removed.
+- [ ] **8. An interrupted import can't be resumed.**
+  - Ctrl+C kills the process: the cancellation token never reaches Import.
+  - The next normal import then skips any date whose folder already exists, half-copied or not.
+  - Copied files aren't checked against the originals, even though the hashing code exists.
+- [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). This is the known TODO behind the skipped test; removing duplicate folder names fixes it.
+- [ ] **10. Smaller issues.**
+  - [ ] Hash and Verify update their counters from parallel threads without `Interlocked`, so the summary totals can come out too low.
+  - [ ] `IsValidImage` never disposes the images it loads, eight at a time ([Verify.cs:72](../FDR.Tools.Library/Verify.cs)). That uses a lot of memory on a Pi.
+  - [ ] `TimedScope` throws away the result of `Replace` ([Common.cs:539](../FDR.Tools.Library/Common.cs)). Nothing depends on it yet.
+
+## Design and maintenance
+
+- [ ] **Performance**: several lookups compare every file against every other file ([Verify.cs:156](../FDR.Tools.Library/Verify.cs), `Common.Merge`, and Cleanup's per-file regex scans). Fine for one day's import, slow across a whole library. A dictionary keyed by path fixes it.
+- [ ] **The library writes straight to the console** (`Msg`, `Progress`, `ReadKey`). That's the main obstacle to running operations inside the web app instead of starting `FDR.exe`. Progress reporting and logging hooks would remove it.
+- [ ] **Shared config objects get changed**: `{counter:auto}` edits the shared `FilenamePattern` and doesn't restore it if an error occurs. `-noactions` empties the config's `Actions` list.
+- [ ] **Unused code**:
+  - `Rename.RenameFile` and `DummyProcess`.
+  - The empty `SelectFolder` handlers in the page models.
+- [ ] **Version 8.1.4.0 is repeated in three .csproj files.** A shared `Directory.Build.props` would keep it in one place.
+- [ ] **Older packages**: the tests use NUnit 3.13, and the web project references two old unobtrusive-ajax packages.
+- [ ] **ImageSharp update** to a version without the known vulnerabilities.
+- [ ] **Move to .NET 10** (including the runtime on the Pi).
+- [ ] **Port the remaining FDRTools features** (later). FDRTools still has features the library doesn't cover yet, such as FTP publishing. `FTP.cs` and the `PublishConfigs` section in `appsettings.json` are the unfinished start of that port, not unused code.
+- **The web app has no sign-in.** It can browse the whole disk and run Cleanup, which deletes files. It's only safe because Kestrel listens on `localhost` only; keep it that way, or add authentication before opening it to the network.
+
+## Suggested order
+
+Bugs 1–4, then the Output page (5–7), then the ImageSharp update and the move to .NET 10.
+
+## Follow-ups found while fixing
+
+(Added as fixes land.)
