@@ -96,6 +96,14 @@ Each fix gets its own commit. Tick an item when its commit lands.
 - [ ] **Writing a hash file takes about 5 file operations** per photo: an existence check, the write, setting the date, then getting and setting the hidden attribute.
 - [ ] **Re-measure the parallel settings on the NAS.** Resize's "at most 8" and the hashing timings were measured on a local disk. Over the network, more files at a time may hide the latency better. Measure with test images copied to a NAS folder, not with the real photos.
 
+## Open GitHub issues
+
+- [x] **#23 Cleanup leaves RAW files whose names start another picture's name** (`xxxxxx_10` kept because of `xxxxxx_100.jpg`). Fixed: a JPG counts for a RAW if its name is the same, or if the character after the RAW's name isn't a digit, so edits like `xxxxxx_10m` or `xxxxxx_10 crop` still keep their RAW.
+- [ ] **#31 Monthly import structure doesn't work**: bug 9, deferred until monthly folders are designed.
+- [ ] **#29 Optional counter, used only when a file with the same name exists**: would also rename the second of two photos that get the same name (bug 1), e.g. burst photos with the `exif` config.
+- [ ] **#10 Rename by configurable order (created, last write, EXIF)**: the `TODO: configurable ordering` notes in Rename and Resize.
+- [ ] **#5 Implement publishing**: porting the FTP publishing from FDRTools (later).
+
 ## Suggested order
 
 Bugs 1–4, then the Output page (5–7), then the ImageSharp update and the move to .NET 10.

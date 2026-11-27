@@ -220,5 +220,26 @@ namespace FDR.Tools.Library.Test
 
             files.ValidateExistance();
         }
+
+        [Test]
+        public void CleanupRawWhoseNameStartsAnotherPicture()
+        {
+            // Issue #23: xxxxxx_10 has no JPG of its own, xxxxxx_100.jpg belongs to xxxxxx_100.
+            // Edits with a mark after the name (xxxxxx_11m, xxxxxx_12 crop) still keep their RAW.
+            files.Add(folderPath, "xxxxxx_100.jpg", true);
+            files.Add(folderPath, "xxxxxx_11m.jpg", true);
+            files.Add(folderPath, "xxxxxx_12 crop.jpg", true);
+
+            files.Add(rawFolderPath, "xxxxxx_10.cr3", false);
+            files.Add(rawFolderPath, "xxxxxx_100.cr3", true);
+            files.Add(rawFolderPath, "xxxxxx_11.cr3", true);
+            files.Add(rawFolderPath, "xxxxxx_12.cr3", true);
+
+            files.CreateFiles();
+
+            Raw.CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+        }
     }
 }

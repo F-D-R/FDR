@@ -103,8 +103,10 @@ namespace FDR.Tools.Library
                         }
                     }
 
-                    // Exit if there is a JPG file:
-                    if (Common.GetFiles(Files, jpgFolder, Path.GetFileNameWithoutExtension(file.Name) + "*.jpg", false).Any()) return;
+                    // Exit if there is a JPG file: one with the same name, or an edit with a mark after the name (e.g. xxx_10m, xxx_10 crop).
+                    // A digit after the name means another picture (xxx_100 isn't xxx_10).
+                    var rawName = Path.GetFileNameWithoutExtension(file.Name);
+                    if (Common.GetFiles(Files, jpgFolder, rawName + "*.jpg", false).Any(jpg => IsJpgOf(Path.GetFileNameWithoutExtension(jpg.Name), rawName))) return;
 
                     Trace.WriteLine($"Deleting raw file: {file.FullName}");
                     IncrementRawCount();
@@ -143,6 +145,12 @@ namespace FDR.Tools.Library
                 {
                     Common.Msg($"    Raw files processed: {done}                  \r", ConsoleColor.Gray, newline);
                 }
+            }
+
+            // The JPG name starts with the RAW name (the file filter ensures that), and either it's the same or no digit follows
+            internal static bool IsJpgOf(string jpgName, string rawName)
+            {
+                return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
             }
 
             public void CleanupHashFiles(CancellationToken token)
