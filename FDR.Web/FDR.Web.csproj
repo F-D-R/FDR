@@ -13,7 +13,6 @@
   <ItemGroup>
     <PackageReference Include="jQuery.Ajax.Unobtrusive" Version="2.0.20710" />
     <PackageReference Include="Microsoft.jQuery.Unobtrusive.Ajax" Version="3.2.6" />
-	<!--<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.0" />-->
   </ItemGroup>
 
   <ItemGroup>
@@ -32,10 +31,5 @@
     <Content Update="wwwroot\lib\**\*.js" CopyToPublishDirectory="never" />
     <Content Update="wwwroot\lib\**\*.min.js" CopyToPublishDirectory="always" />
   </ItemGroup>
-
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="copy /y ..\FDR\appsettings.json .\$(OutDir)" />
-    <Exec Command="copy /y ..\FDR\$(OutDir)\Microsoft.*.dll .\$(OutDir)" />
-  </Target>
 
 </Project>

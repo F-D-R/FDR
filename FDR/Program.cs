@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using FDR.Tools.Library;
 using System.Threading;
-using Microsoft.Extensions.Configuration;
+using Newtonsoft.Json.Linq;
 
 namespace FDR
 {
@@ -36,11 +36,10 @@ namespace FDR
             //AppDomain.CurrentDomain.DomainUnload += OnDomainUnload;
 
 
-            var configuration = new ConfigurationBuilder()
-                .AddJsonFile("appsettings.json", optional: false)
-                .Build();
-
-            URL = configuration["Kestrel:Endpoints:Https:Url"];
+            // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
+            // because the Microsoft configuration libraries aren't part of the .NET runtime FDR.exe runs on.
+            var settings = JObject.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+            URL = (string?)settings.SelectToken("Kestrel.Endpoints.Https.Url");
 
 
             token = tokenSource.Token;
