@@ -21,7 +21,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             System.Action rename = () => Rename.RenameFilesInFolder(tempFolder, config);
-            rename.Should().Throw<IOException>();
+            rename.Should().Throw<IOException>().WithMessage("Failed to rename ???.pri to samename.pri: *");
         }
 
         [Test]
@@ -36,7 +36,17 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "bbb.pri", tempFolderPath, "bbb.pri", new DateTime(2000, 1, 2));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            var output = new StringWriter();
+            var originalOutput = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                Rename.RenameFilesInFolder(tempFolder, config);
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+            }
 
             // The files are moved in parallel, so either of them can get the new name.
             // The other one keeps its own name, and nothing is overwritten.
@@ -48,6 +58,11 @@ namespace FDR.Tools.Library.Test
             var kept = renamedFrom == aaa ? bbb : aaa;
             File.ReadAllText(kept).Should().Be(kept);
             tempFolder.GetFiles().Should().HaveCount(2);
+
+            // The skipped file is reported, and only the successful rename is counted
+            output.ToString().Should().Contain($"Failed to rename {Path.GetFileName(kept)} to samename.pri: ");
+            output.ToString().Should().Contain("Renamed 1 files.");
+            output.ToString().Should().Contain("folder succeeded with 1 warnings: 1 files were renamed.");
         }
 
         [Test]

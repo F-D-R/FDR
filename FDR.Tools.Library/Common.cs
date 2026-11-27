@@ -519,11 +519,17 @@ namespace FDR.Tools.Library
         private Stopwatch stopwatch;
         private (int Left, int Top) pos;
         private ConsoleColor color;
-        private string msg;
+        private Func<string> endMsg;
 
         public TimedScope(string beginMsg, string? endMsg = null, ConsoleColor color = ConsoleColor.DarkGray)
+            : this(beginMsg, () => endMsg ?? beginMsg, color)
         {
-            msg = endMsg ?? beginMsg;
+        }
+
+        // The end message is built when the scope ends, so it can contain results like counts
+        public TimedScope(string beginMsg, Func<string> endMsg, ConsoleColor color = ConsoleColor.DarkGray)
+        {
+            this.endMsg = endMsg;
             this.color=color;
             stopwatch = Stopwatch.StartNew();
 
@@ -535,8 +541,9 @@ namespace FDR.Tools.Library
         public void Dispose()
         {
             var time = Common.GetTimeString(stopwatch);
+            var msg = endMsg();
             if (msg.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) >= 0)
-                msg.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
+                msg = msg.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
             else
                 msg += $" ({time})";
             if (!Console.IsOutputRedirected && Console.GetCursorPosition().Top == pos.Top + 1)

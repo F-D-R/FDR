@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FDR.Tools.Library
@@ -433,6 +434,11 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
+            var stopwatch = Stopwatch.StartNew();
+            int renamed = 0;
+            int failed = 0;
+            string RelativePath(string path) => Path.GetRelativePath(folder.FullName, path);
+
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
@@ -490,9 +496,12 @@ namespace FDR.Tools.Library
                     {
                         CalculateNewLocation(allFiles, file, config, ref counter, 100 * counter / fileCount);
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
-                        if (config.StopOnError) throw;
+                        var message = $"Failed to calculate the new name of {RelativePath(file.FullName)}: {ex.Message}";
+                        if (config.StopOnError) throw new IOException(message, ex);
+                        failed++;
+                        Common.Msg(message, ConsoleColor.Yellow);
                     }
                 }
                 Trace.Unindent();
@@ -514,30 +523,44 @@ namespace FDR.Tools.Library
             }
 
             //Parallel renaming
-            using (new TimedScope($"Renaming {fileCount} files...", $"Renamed {fileCount} files.", ConsoleColor.Gray))
+            using (new TimedScope($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", ConsoleColor.Gray))
             {
                 i = 0;
                 Common.Progress(0);
                 Trace.Indent();
                 Parallel.ForEach(allFiles, parallelOptions, file =>
                 {
-                    try
+                    i++;
+                    if (file.NewLocationSpecified)
                     {
-                        i++;
-                        Trace.WriteLine($"Moving file {file.FullName} to {file.NewLocation}");
-                        file.MoveToNewLocation();
-                        Common.Progress(100 * i / allFiles.Count);
+                        var newLocation = file.NewLocation!;
+                        try
+                        {
+                            Trace.WriteLine($"Moving file {file.FullName} to {newLocation}");
+                            file.MoveToNewLocation();
+                            Interlocked.Increment(ref renamed);
+                        }
+                        catch (Exception ex)
+                        {
+                            var message = $"Failed to rename {RelativePath(file.FullName)} to {RelativePath(newLocation)}: {ex.Message}";
+                            if (config.StopOnError) throw new IOException(message, ex);
+                            Interlocked.Increment(ref failed);
+                            Common.Msg(message, ConsoleColor.Yellow);
+                        }
                     }
-                    catch (Exception)
-                    {
-                        if (config.StopOnError) throw;
-                    }
+                    Common.Progress(100 * i / allFiles.Count);
                 });
                 Trace.Unindent();
             }
 
             config.FilenamePattern = originalPattern;
             Trace.Unindent();
+
+            var time = Common.GetTimeString(stopwatch);
+            if (failed > 0)
+                Common.Msg($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed. ({time})", ConsoleColor.Yellow);
+            else
+                Common.Msg($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed. ({time})", ConsoleColor.Green);
         }
     }
 }
