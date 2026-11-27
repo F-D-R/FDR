@@ -32,6 +32,8 @@ namespace FDR.Web
     {
         private static int lastId = 0;
         private readonly StringBuilder output = new();
+        private int lineStart = 0;              // where the last line starts in the output
+        private bool carriageReturn = false;    // the last character was a \r
 
         public ProcessInfo(Operation operation, CancellationTokenSource cancellationTokenSource)
         {
@@ -53,10 +55,33 @@ namespace FDR.Web
 
         public int PID { get; set; }
 
-        // The output reader of the process writes the output while web requests read it, so both are locked
-        public void AppendOutput(string? line)
+        // The output reader of the process writes the output while web requests read it, so both are locked.
+        // As on the console, a \r without \n (e.g. after a progress percentage) lets the next text overwrite the line.
+        public void AppendOutput(char[] buffer, int count)
         {
-            lock (output) output.AppendLine(line);
+            lock (output)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    var c = buffer[i];
+
+                    if (carriageReturn)
+                    {
+                        carriageReturn = false;
+                        if (c != '\n') output.Length = lineStart;  // overwrite the line
+                    }
+
+                    if (c == '\r')
+                        carriageReturn = true;
+                    else if (c == '\n')
+                    {
+                        output.Append('\n');
+                        lineStart = output.Length;
+                    }
+                    else
+                        output.Append(c);
+                }
+            }
         }
 
         public string GetOutput()
@@ -170,14 +195,7 @@ namespace FDR.Web
             process.StartInfo.UseShellExecute = false;
             process.StartInfo.RedirectStandardOutput = true;
 
-            // Created before the start, so the output is kept from the first line
             ProcessInfo info = new(operation, tokenSource);
-
-            process.OutputDataReceived += new DataReceivedEventHandler((sender, e) =>
-            {
-                Console.WriteLine(e.Data);
-                info.AppendOutput(e.Data);
-            });
 
             process.Exited += new EventHandler((sender, e) =>
             {
@@ -186,11 +204,23 @@ namespace FDR.Web
             });
 
             process.Start();
-            process.BeginOutputReadLine();
+
+            // Read the raw output instead of lines, so a \r can overwrite the line like on the console
+            var reading = Task.Run(async () =>
+            {
+                var buffer = new char[4096];
+                int count;
+                while ((count = await process.StandardOutput.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                {
+                    Console.Write(buffer, 0, count);
+                    info.AppendOutput(buffer, count);
+                }
+            });
 
             tokenSource.Token.Register(() => { process.Kill(); });
 
-            info.Task = process.WaitForExitAsync();
+            // The process is running until it has exited and its output is read to the end
+            info.Task = Task.WhenAll(process.WaitForExitAsync(), reading);
             info.PID = process.Id;
             lock (list) list.Add(info);
 
