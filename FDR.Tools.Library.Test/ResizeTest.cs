@@ -118,8 +118,8 @@ namespace FDR.Tools.Library.Test
             var name1 = Guid.NewGuid().ToString();
             var name2 = Guid.NewGuid().ToString();
 
-            files.Add(tempFolderPath, name1 + ".jpg", tempFolderPath + "/resized2", name1 + ".jpg", null, null, null, 200, 100);
-            files.Add(tempFolderPath, name2 + ".jpg", tempFolderPath + "/resized2", name2 + ".jpg", null, null, null, 300, 400);
+            files.Add(tempFolderPath, name1 + ".jpg", Path.Combine(tempFolderPath, "resized2"), name1 + ".jpg", null, null, null, 200, 100);
+            files.Add(tempFolderPath, name2 + ".jpg", Path.Combine(tempFolderPath, "resized2"), name2 + ".jpg", null, null, null, 300, 400);
 
             files.CreateFiles();
             files.ForEach(f => File.Exists(f.GetSourcePath()).Should().BeTrue(f.Name));
@@ -148,8 +148,8 @@ namespace FDR.Tools.Library.Test
             var name1 = Guid.NewGuid().ToString();
             var name2 = Guid.NewGuid().ToString();
 
-            files.Add(tempFolderPath, name1 + ".jpg", tempFolderPath + "/resized3", name1 + "_small.jpg", null, null, null, 200, 100);
-            files.Add(tempFolderPath, name2 + ".jpg", tempFolderPath + "/resized3", name2 + "_small.jpg", null, null, null, 300, 400);
+            files.Add(tempFolderPath, name1 + ".jpg", Path.Combine(tempFolderPath, "resized3"), name1 + "_small.jpg", null, null, null, 200, 100);
+            files.Add(tempFolderPath, name2 + ".jpg", Path.Combine(tempFolderPath, "resized3"), name2 + "_small.jpg", null, null, null, 300, 400);
 
             files.CreateFiles();
             files.ForEach(f => File.Exists(f.GetSourcePath()).Should().BeTrue(f.Name));
