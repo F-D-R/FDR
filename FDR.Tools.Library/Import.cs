@@ -89,6 +89,13 @@ namespace FDR.Tools.Library
             return Path.Combine(destRoot, GetRelativeDestFolder(destStruct, date, dateFormat));
         }
 
+        // A hidden file next to a destination folder (not in it, so the actions don't touch it), while an import into the folder is running.
+        // If it's still there, that import didn't finish.
+        internal static string GetImportMarker(string destFolder)
+        {
+            return Path.Combine(Path.GetDirectoryName(destFolder) ?? "", "." + Path.GetFileName(destFolder) + ".importing");
+        }
+
         internal static void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat, int progressPercent)
         {
             //TODO: configurable dest folder structure date source
@@ -113,6 +120,7 @@ namespace FDR.Tools.Library
             if (!Directory.Exists(config.DestRoot)) throw new DirectoryNotFoundException($"Destination root folder doesn't exist! ({config.DestRoot})");
 
             var folderNames = new List<string>();
+            var unfinished = 0;
 
             var files = Common.GetFilesWithOutput(source, config.FileFilter, true);
             var fileCount = files.Count;
@@ -154,8 +162,16 @@ namespace FDR.Tools.Library
                     var childFolders = Directory.GetDirectories(rootFolder, folderName + "*");
                     if (childFolders.Length > 0)
                     {
-                        var destFiles = Directory.GetFiles(childFolders[0], "*");
-                        Common.Msg($"{date:yyyy-MM-dd}: Destination exists ({destFiles.Length} files in {childFolders[0]}), ignoring {count} files", ConsoleColor.Yellow);
+                        if (File.Exists(GetImportMarker(destFolder)))
+                        {
+                            Common.Msg($"{date:yyyy-MM-dd}: The previous import into {destFolder} didn't finish! Delete the folder and import again. Ignoring {count} files.", ConsoleColor.Red);
+                            unfinished++;
+                        }
+                        else
+                        {
+                            var destFiles = Directory.GetFiles(childFolders[0], "*");
+                            Common.Msg($"{date:yyyy-MM-dd}: Destination exists ({destFiles.Length} files in {childFolders[0]}), ignoring {count} files", ConsoleColor.Yellow);
+                        }
                         files = files.Where(f => f.ExifTime.Date != date).OrderBy(f => f.ExifTime).ToList();
                         continue;
                     }
@@ -163,6 +179,16 @@ namespace FDR.Tools.Library
 
                 Common.Msg($"{date:yyyy-MM-dd}: Importing {count} files to {destFolder}");
                 folderNames.Add(destFolder);
+            }
+
+            // Mark the destination folders as unfinished until the copy and the actions are done
+            foreach (var folder in folderNames.Distinct())
+            {
+                var marker = GetImportMarker(folder);
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                if (File.Exists(marker)) File.SetAttributes(marker, FileAttributes.Normal);
+                File.WriteAllText(marker, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}\tImport from {source.FullName} started");
+                File.SetAttributes(marker, File.GetAttributes(marker) | FileAttributes.Hidden);
             }
 
             // Copy
@@ -202,6 +228,14 @@ namespace FDR.Tools.Library
 
                         a.Do(new DirectoryInfo(fn), token, files);
                     }
+
+            // Everything is done, so the folders aren't unfinished any more
+            foreach (var folder in folderNames.Distinct())
+                File.Delete(GetImportMarker(folder));
+
+            // The other dates are imported, but the run didn't succeed
+            if (unfinished > 0)
+                throw new IOException($"{unfinished} date(s) weren't imported, because an earlier import into their folder didn't finish! Delete the folder(s) and import again.");
         }
 
         internal static ImportConfig? FindConfig(DirectoryInfo sourceFolder, Dictionary<string, ImportConfig> configs)

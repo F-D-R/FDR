@@ -294,6 +294,63 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ImportFilesRemovesTheMarkerWhenFinished()
+        {
+            var dest = Path.Combine(destinationRoot, "20220307");
+            files.Add(source1, "01.cr3", dest, "100CANON_01.cr3", new DateTime(2022, 03, 07));
+            files.Add(source1, "02.cr3", dest, "100CANON_02.cr3", new DateTime(2022, 03, 07));
+            files.CreateFiles();
+
+            Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+
+            files.Validate();
+            File.Exists(Path.Combine(destinationRoot, ".20220307.importing")).Should().BeFalse();
+        }
+
+        [Test]
+        public void ImportFilesWarnsAboutAnUnfinishedImport()
+        {
+            // The first import is cancelled after 2 of 5 files, so its marker stays next to the folder
+            var dest = Path.Combine(destinationRoot, "20220308");
+            for (int n = 1; n <= 5; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 08, 10, 0, n));
+            files.CreateFiles();
+
+            using var tokenSource = new CancellationTokenSource();
+            var listener = new CancelAtCopy(tokenSource, 2);
+            Trace.Listeners.Add(listener);
+            try
+            {
+                System.Action import = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
+                import.Should().Throw<OperationCanceledException>();
+            }
+            finally
+            {
+                Trace.Listeners.Remove(listener);
+            }
+            var marker = Path.Combine(destinationRoot, ".20220308.importing");
+            File.Exists(marker).Should().BeTrue();
+
+            // The next import warns in red, doesn't copy into the unfinished folder and ends with an error
+            var output = new StringWriter();
+            var originalOutput = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                System.Action importAgain = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+                importAgain.Should().Throw<IOException>().WithMessage("1 date(s) weren't imported, because an earlier import into their folder didn't finish!*");
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+            }
+
+            output.ToString().Should().Contain($"2022-03-08: The previous import into {dest} didn't finish!");
+            Directory.GetFiles(dest).Should().HaveCount(2);
+            File.Exists(marker).Should().BeTrue();
+        }
+
+        [Test]
         public void ImportFileTests()
         {
             files.Add(source1, "01.crw", dest1, "100CANON_01.crw", new DateTime(2022, 01, 01));

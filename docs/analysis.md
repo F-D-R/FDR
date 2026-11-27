@@ -44,9 +44,10 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - The shared list is changed by both web requests and output callbacks, without locking.
   - The first output lines can be lost, because the process is added to the list only after it has started.
   - ~~Cancel works by list position, and positions shift when finished processes are removed.~~ Fixed with bug 5: it works by id now.
-- [ ] **8. An interrupted import can't be resumed.** Decided: a clean stop on Ctrl+C, and a marker that makes the next run warn about an unfinished import. Resuming stays manual: delete the folder and import again.
+- [x] **8. An interrupted import can't be resumed.** Decided: a clean stop on Ctrl+C, and a marker that makes the next run warn about an unfinished import. Resuming stays manual: delete the folder and import again.
   - [x] Ctrl+C kills the process: the cancellation token never reaches Import. Fixed: the first Ctrl+C during an import lets the current file finish, then stops with a red "Import cancelled after N of M files! Delete the imported folder(s) and import again."; a second Ctrl+C stops at once. Other operations still stop at once. The web Cancel still kills the process.
-  - [ ] Marker for unfinished imports, so the next run warns in red instead of the yellow "Destination exists … ignoring".
+  - [x] Marker for unfinished imports, so the next run warns in red instead of the yellow "Destination exists … ignoring". Done: a hidden `.<folder>.importing` file next to each destination folder while its import runs, deleted when the copy and the actions are done. The next run then skips that date with a red warning and ends with an error (exit code 1). Checked with an import killed halfway, like a web Cancel.
+  - Not done (not chosen): checking the copies against the originals.
   - The next normal import then skips any date whose folder already exists, half-copied or not.
   - Copied files aren't checked against the originals, even though the hashing code exists.
 - [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). *Deferred: monthly folders aren't designed yet.* This is the known TODO behind the skipped `ImportYearMonth` test. Removing duplicate folder names would stop the repeated renames, but the test also expects the counter to restart every day, which the rename doesn't support. Needs a design first.
