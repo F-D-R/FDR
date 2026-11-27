@@ -47,7 +47,16 @@ namespace FDR
 
             Console.CancelKeyPress += (s, e) =>
             {
-                //Common.Msg("CancelKeyPress...", ConsoleColor.Red);
+                // The first Ctrl+C lets an import finish the file it's copying, so no half-copied photo is left behind.
+                // Other operations, or a second Ctrl+C, stop at once.
+                if (operation == Operation.Import && !tokenSource.IsCancellationRequested)
+                {
+                    e.Cancel = true;
+                    tokenSource.Cancel();
+                    Common.Msg("Stopping after the current file... Press Ctrl+C again to stop at once.", errorColor);
+                    return;
+                }
+
                 tokenSource.Cancel();
                 Thread.Sleep(500);
             };
@@ -180,7 +189,7 @@ namespace FDR
                             Common.Msg("There are no import configurations!", errorColor);
                             return;
                         }
-                        Import.ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force);
+                        Import.ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token);
                         break;
 
                     case Operation.Hash:

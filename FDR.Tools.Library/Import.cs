@@ -173,14 +173,20 @@ namespace FDR.Tools.Library
             {
                 var count = files.Where(f => f.ExifTime.Date == date).Count();
                 var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, date, config.DateFormat);
+                var copied = 0;
 
-                using (new TimedScope($"Copying {count} files to {folder}", $"Copied {count} files to {folder}"))
+                using (new TimedScope($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
                 {
                     Trace.Indent();
                     foreach (var file in files.Where(f => f.ExifTime.Date == date).OrderBy(f => f.ExifTime))
                     {
+                        // Stop only between two files, so no half-copied photo is left behind
+                        if (token.IsCancellationRequested)
+                            throw new OperationCanceledException($"Import cancelled after {i} of {files.Count} files! Delete the imported folder(s) and import again.");
+
                         ImportFile(config.DestRoot, file, config.DestStructure, config.DateFormat, 100 * i / fileCount);
                         i++;
+                        copied++;
                     }
                     Trace.Unindent();
                 }
@@ -190,7 +196,12 @@ namespace FDR.Tools.Library
             if (config.Actions != null)
                 foreach (var fn in folderNames)
                     foreach (var a in config.Actions)
+                    {
+                        if (token.IsCancellationRequested)
+                            throw new OperationCanceledException("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
+
                         a.Do(new DirectoryInfo(fn), token, files);
+                    }
         }
 
         internal static ImportConfig? FindConfig(DirectoryInfo sourceFolder, Dictionary<string, ImportConfig> configs)

@@ -44,8 +44,9 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - The shared list is changed by both web requests and output callbacks, without locking.
   - The first output lines can be lost, because the process is added to the list only after it has started.
   - ~~Cancel works by list position, and positions shift when finished processes are removed.~~ Fixed with bug 5: it works by id now.
-- [ ] **8. An interrupted import can't be resumed.**
-  - Ctrl+C kills the process: the cancellation token never reaches Import.
+- [ ] **8. An interrupted import can't be resumed.** Decided: a clean stop on Ctrl+C, and a marker that makes the next run warn about an unfinished import. Resuming stays manual: delete the folder and import again.
+  - [x] Ctrl+C kills the process: the cancellation token never reaches Import. Fixed: the first Ctrl+C during an import lets the current file finish, then stops with a red "Import cancelled after N of M files! Delete the imported folder(s) and import again."; a second Ctrl+C stops at once. Other operations still stop at once. The web Cancel still kills the process.
+  - [ ] Marker for unfinished imports, so the next run warns in red instead of the yellow "Destination exists … ignoring".
   - The next normal import then skips any date whose folder already exists, half-copied or not.
   - Copied files aren't checked against the originals, even though the hashing code exists.
 - [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). *Deferred: monthly folders aren't designed yet.* This is the known TODO behind the skipped `ImportYearMonth` test. Removing duplicate folder names would stop the repeated renames, but the test also expects the counter to restart every day, which the rename doesn't support. Needs a design first.
@@ -83,7 +84,7 @@ Bugs 1–4, then the Output page (5–7), then the ImageSharp update and the mov
   - "Renamed X files." counts only the successful moves (`TimedScope` can build its end message at the end).
   - A failed file is named: as a yellow warning with `StopOnError=false`, in the error with `StopOnError=true`.
   - Rename ends with a statistics line like Verify and Cleanup: green "succeeded: X files were renamed", or yellow "succeeded with N warnings".
-  - Not done: Import's "Copied N files to …" still uses the planned count.
+  - Import's "Copied N files to …" now counts the copied files too (done with the clean Ctrl+C stop).
 - [x] **Resize can overwrite an original file** ([Resize.cs:77](../FDR.Tools.Library/Resize.cs)). It's the only write in the library that overwrites. If a resize pattern resolves to the source file's own path (for example `{name}` on a JPG, with no subfolder or suffix), the source is replaced by the resized copy. That can be intentional (resizing copies in place), and the code can't tell originals from copies. None of the configs in `appsettings.json` do this; they all write to a subfolder or add a suffix. Found by reading the code, not run.
   - Plan: by default Resize doesn't overwrite. `-force` allows it, as it already allows recreating hashes with `-rehash`. The import's `-force` is not passed on to its resize actions, so the multi-source import process can't overwrite by accident. Needs bug 4 fixed first, or the "file exists" error stops the batch even with `StopOnError=false`.
   - Decided: without `-force`, Resize doesn't write over **any** existing file, not just the source. Existing outputs make it stop, or are skipped with `StopOnError=false`, so a re-run resizes only the new photos. Regenerating outputs needs `-force`.

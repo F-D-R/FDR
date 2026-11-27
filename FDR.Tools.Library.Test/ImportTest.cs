@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
 using FluentAssertions;
@@ -244,6 +245,52 @@ namespace FDR.Tools.Library.Test
 
             Directory.Exists(Path.Combine(destinationRoot, "20220305")).Should().BeFalse();
             output.ToString().Should().Contain("No import configuration matches the source");
+        }
+
+        // Cancels the token when the given copy starts (ImportFile traces "Copying <file> to <dest>" before each copy)
+        private sealed class CancelAtCopy : TraceListener
+        {
+            private readonly CancellationTokenSource tokenSource;
+            private readonly int copy;
+            private int count = 0;
+
+            public CancelAtCopy(CancellationTokenSource tokenSource, int copy)
+            {
+                this.tokenSource = tokenSource;
+                this.copy = copy;
+            }
+
+            public override void Write(string message) { }
+
+            public override void WriteLine(string message)
+            {
+                if (message.StartsWith("Copying ") && ++count == copy) tokenSource.Cancel();
+            }
+        }
+
+        [Test]
+        public void ImportFilesStopsBetweenFilesWhenCancelled()
+        {
+            // Cancelled while the second file is copied: that file is finished, the others aren't copied
+            var dest = Path.Combine(destinationRoot, "20220306");
+            for (int n = 1; n <= 5; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
+            files.CreateFiles();
+
+            using var tokenSource = new CancellationTokenSource();
+            var listener = new CancelAtCopy(tokenSource, 2);
+            Trace.Listeners.Add(listener);
+            try
+            {
+                System.Action import = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
+                import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
+            }
+            finally
+            {
+                Trace.Listeners.Remove(listener);
+            }
+
+            Directory.GetFiles(dest).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("100CANON_01.cr3", "100CANON_02.cr3");
         }
 
         [Test]
