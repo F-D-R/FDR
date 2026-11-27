@@ -391,7 +391,8 @@ namespace FDR.Tools.Library
             Trace.Unindent();
         }
 
-        public static void ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted
+        public static bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
         {
             ArgumentNullException.ThrowIfNull(configs);
             if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
@@ -400,9 +401,9 @@ namespace FDR.Tools.Library
             var sourceFolders = GetSourceFolders(folder);
             var sourceInfos = GetSourceInfos(configs, sourceFolders);
             var selectedSourceInfo = SelectSourceInfo(sourceInfos, auto);
-            if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return;
+            if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return false;
             var config = SelectImportConfig(configs, selectedSourceInfo, auto);
-            if (config == null) return;
+            if (config == null) return false;
             if (noactions) config.Actions?.Clear();
             PrintImportConfiguration(config);
 
@@ -410,6 +411,7 @@ namespace FDR.Tools.Library
 
             Common.Msg("                        ");
             Common.Msg("Successfully finished...", ConsoleColor.Green);
+            return true;
         }
     }
 }

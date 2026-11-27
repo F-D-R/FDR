@@ -205,7 +205,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220303"), "100CANON_01.cr3", new DateTime(2022, 03, 03));
             files.CreateFiles();
 
-            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
 
             files.Validate();
         }
@@ -218,7 +218,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220304"), "100CANON_01.cr3", new DateTime(2022, 03, 04));
             files.CreateFiles();
 
-            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
 
             files.Validate();
         }
@@ -234,15 +234,17 @@ namespace FDR.Tools.Library.Test
             var output = new StringWriter();
             var originalOutput = Console.Out;
             Console.SetOut(output);
+            bool imported;
             try
             {
-                Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+                imported = Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
             }
             finally
             {
                 Console.SetOut(originalOutput);
             }
 
+            imported.Should().BeFalse("the import didn't run, so the command line ends with an error code");
             Directory.Exists(Path.Combine(destinationRoot, "20220305")).Should().BeFalse();
             output.ToString().Should().Contain("No import configuration matches the source");
         }
