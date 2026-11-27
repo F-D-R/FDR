@@ -126,72 +126,84 @@ namespace FDR.Web
 
             Process process = new();
 
+            // Each argument goes into ArgumentList, which quotes it correctly. Quoting a folder by hand broke on a trailing
+            // backslash: "D:\Photos\" made Windows read \" as a quote inside the folder name.
+            var args = process.StartInfo.ArgumentList;
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
                 process.StartInfo.FileName = "FDR.exe";
             else
             {
                 process.StartInfo.FileName = "dotnet";
-                process.StartInfo.Arguments = "FDR.dll";
+                args.Add("FDR.dll");
             }
 
-            string param = string.Empty;
             switch (operation)
             {
                 case Operation.Cleanup:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_cleanup} \"{folder}\"";
+                    args.Add(Common.param_cleanup);
+                    args.Add(folder);
                     break;
                 case Operation.Diff:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
                     ArgumentException.ThrowIfNullOrWhiteSpace(reffolder);
-                    param += $" {Common.param_diff} \"{folder}\"";
-                    param += $" {Common.param_reference} \"{reffolder}\"";
+                    args.Add(Common.param_diff);
+                    args.Add(folder);
+                    args.Add(Common.param_reference);
+                    args.Add(reffolder);
                     break;
                 case Operation.Hash:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_hash} \"{folder}\"";
+                    args.Add(Common.param_hash);
+                    args.Add(folder);
                     break;
                 case Operation.Help:
-                    param += $" {Common.param_help}";
+                    args.Add(Common.param_help);
                     break;
                 case Operation.Import:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_import} \"{folder}\"";
+                    args.Add(Common.param_import);
+                    args.Add(folder);
                     break;
                 case Operation.Rename:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_rename} \"{folder}\"";
+                    args.Add(Common.param_rename);
+                    args.Add(folder);
                     break;
                 case Operation.Resize:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_resize} \"{folder}\"";
+                    args.Add(Common.param_resize);
+                    args.Add(folder);
                     break;
                 case Operation.Verify:
                     ArgumentException.ThrowIfNullOrWhiteSpace(folder);
-                    param += $" {Common.param_verify} \"{folder}\"";
+                    args.Add(Common.param_verify);
+                    args.Add(folder);
                     break;
                 case Operation.Web:
-                    param += $" {Common.param_web}";
+                    args.Add(Common.param_web);
                     break;
                 default:
                     throw new NotImplementedException();
             }
 
-            if (verbose) param += $" {Common.param_verbose}";
-            if (force) param += $" {Common.param_force}";
-            if (auto) param += $" {Common.param_auto}";
-            if (noactions) param += $" {Common.param_noactions}";
+            if (verbose) args.Add(Common.param_verbose);
+            if (force) args.Add(Common.param_force);
+            if (auto) args.Add(Common.param_auto);
+            if (noactions) args.Add(Common.param_noactions);
 
             string? tmpFile = null;
             if (tmpConfig != null)
             {
                 tmpFile = CreateTmpConfigFile(tmpConfig);
                 Console.WriteLine($"Temporary config file: {tmpFile}");
-                param += $" {Common.param_config} {tmpKey} {Common.param_configfile} \"{tmpFile}\"";
+                args.Add(Common.param_config);
+                args.Add(tmpKey);
+                args.Add(Common.param_configfile);
+                args.Add(tmpFile!);
             }
 
-            Console.WriteLine($"Arguments: {param}");
-            process.StartInfo.Arguments += param;
+            Console.WriteLine($"Arguments: {string.Join(" | ", args)}");
             process.StartInfo.UseShellExecute = false;
             process.StartInfo.RedirectStandardOutput = true;
 
