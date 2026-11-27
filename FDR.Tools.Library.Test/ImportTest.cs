@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using FluentAssertions;
@@ -186,6 +187,63 @@ namespace FDR.Tools.Library.Test
             }
             else
                 Import.GetAbsoluteDestFolder("C:\\dummy\\", destStruct, date, "yyyyMMdd").Should().Be(result);
+        }
+
+        private ImportConfig NewImportConfig(string rule)
+        {
+            var config = new ImportConfig() { DestRoot = destinationRoot, DestStructure = FolderStructure.date, DateFormat = "yyyyMMdd" };
+            if (rule != null) config.Rules.Add(new ImportRule() { Type = ImportRuleType.contains_folder, Param = rule });
+            return config;
+        }
+
+        [Test]
+        public void ImportWizardAutoUsesTheMatchingConfig()
+        {
+            // The second config matches the source by its rule, so no key press is needed
+            var configs = new Dictionary<string, ImportConfig>() { { "other", NewImportConfig("pictures") }, { "matching", NewImportConfig("???CANON") } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220303"), "100CANON_01.cr3", new DateTime(2022, 03, 03));
+            files.CreateFiles();
+
+            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+
+            files.Validate();
+        }
+
+        [Test]
+        public void ImportWizardAutoUsesTheOnlyConfig()
+        {
+            // The web sends only the selected config, which doesn't need to match the source
+            var configs = new Dictionary<string, ImportConfig>() { { "tmp", NewImportConfig(null) } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220304"), "100CANON_01.cr3", new DateTime(2022, 03, 04));
+            files.CreateFiles();
+
+            Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+
+            files.Validate();
+        }
+
+        [Test]
+        public void ImportWizardAutoWithoutMatchingConfig()
+        {
+            // None of the configs matches the source, so the import stops instead of waiting for a key press
+            var configs = new Dictionary<string, ImportConfig>() { { "other1", NewImportConfig("pictures") }, { "other2", NewImportConfig("999NONE") } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220305"), "100CANON_01.cr3", new DateTime(2022, 03, 05));
+            files.CreateFiles();
+
+            var output = new StringWriter();
+            var originalOutput = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                Import.ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+            }
+
+            Directory.Exists(Path.Combine(destinationRoot, "20220305")).Should().BeFalse();
+            output.ToString().Should().Contain("No import configuration matches the source");
         }
 
         [Test]

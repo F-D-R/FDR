@@ -273,8 +273,24 @@ namespace FDR.Tools.Library
             }
         }
 
-        private static ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo)
+        private static ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo, bool auto)
         {
+            // Automatically use the configuration found by the rules, or the only one there is (the web sends only the selected one)
+            if (auto)
+            {
+                var autoConfig = sourceInfo.ImportConfig ?? (configs.Count == 1 ? configs.Values.First() : null);
+                if (autoConfig == null)
+                {
+                    Common.Msg("No import configuration matches the source! Run the import without -auto to select one.", ConsoleColor.Red);
+                    return null;
+                }
+
+                sourceInfo.ImportConfig = autoConfig;
+                sourceInfo.SumFileCount = Common.GetFiles(sourceInfo.DirectoryInfo!, autoConfig).Count;
+                Common.Msg($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
+                return autoConfig;
+            }
+
             if (sourceInfo.ImportConfig == null)
                 Common.Msg($"Selected source: {sourceInfo.Path}\tNo configuration for drive {GetVolumeLabel(sourceInfo.Path!)}");
             else
@@ -340,7 +356,7 @@ namespace FDR.Tools.Library
             var sourceInfos = GetSourceInfos(configs, sourceFolders);
             var selectedSourceInfo = SelectSourceInfo(sourceInfos, auto);
             if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return;
-            var config = SelectImportConfig(configs, selectedSourceInfo);
+            var config = SelectImportConfig(configs, selectedSourceInfo, auto);
             if (config == null) return;
             if (noactions) config.Actions?.Clear();
             PrintImportConfiguration(config);
