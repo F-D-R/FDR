@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Threading.Tasks;
 using NUnit.Framework;
 using FluentAssertions;
 
@@ -53,8 +52,6 @@ namespace FDR.Tools.Library.Test
         {
             Verify.ComputeHash(new FileInfo(filePath)).Should().Be(hash);
             Verify.ComputeHash(new FileInfo(md5Path)).Should().NotBe(hash);
-            Task<string>.Run(() => Verify.ComputeHashAsync(new FileInfo(filePath))).Result.Should().Be(hash);
-            Task<string>.Run(() => Verify.ComputeHashAsync(new FileInfo(md5Path))).Result.Should().NotBe(hash);
         }
 
         [Test]
@@ -76,12 +73,6 @@ namespace FDR.Tools.Library.Test
             Verify.CreateHashFile(md5Path, hash, DateTime.UtcNow);
             File.Exists(md5Path).Should().BeTrue();
             File.ReadAllText(md5Path).Should().Be(hash);
-
-            File.Delete(md5Path);
-            File.Exists(md5Path).Should().BeFalse();
-            Task.Run(() => Verify.CreateHashFileAsync(md5Path, hash, DateTime.UtcNow)).Wait();
-            File.Exists(md5Path).Should().BeTrue();
-            File.ReadAllText(md5Path).Should().Be(hash);
         }
 
         [Test]
@@ -89,21 +80,14 @@ namespace FDR.Tools.Library.Test
         {
             Verify.IsValidImage((string)null).Should().BeFalse();
             Verify.IsValidImage((FileInfo)null).Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync((string)null)).Result.Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync((FileInfo)null)).Result.Should().BeFalse();
 
             Verify.IsValidImage("dummy").Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync("dummy")).Result.Should().BeFalse();
 
             Verify.IsValidImage(missingPath).Should().BeFalse();
             Verify.IsValidImage(new FileInfo(missingPath)).Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(missingPath)).Result.Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(new FileInfo(missingPath))).Result.Should().BeFalse();
 
             Verify.IsValidImage(filePath).Should().BeFalse();
             Verify.IsValidImage(new FileInfo(filePath)).Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(filePath)).Result.Should().BeFalse();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(new FileInfo(filePath))).Result.Should().BeFalse();
 
             string name = Guid.NewGuid().ToString() + ".jpg";
             var jpgPath = Path.Combine(tempFolderPath, name);
@@ -113,18 +97,14 @@ namespace FDR.Tools.Library.Test
 
             Verify.IsValidImage(jpgPath).Should().BeTrue();
             Verify.IsValidImage(new FileInfo(jpgPath)).Should().BeTrue();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(jpgPath)).Result.Should().BeTrue();
-            Task<bool>.Run(() => Verify.IsValidImageAsync(new FileInfo(jpgPath))).Result.Should().BeTrue();
         }
 
         [Test]
         public void ValidateImageTests()
         {
             Verify.ValidateImage(new FileInfo(missingPath)).Should().BeFalse();
-            Task<bool>.Run(() => Verify.ValidateImageAsync(new FileInfo(missingPath))).Result.Should().BeFalse();
 
             Verify.ValidateImage(new FileInfo(filePath)).Should().BeFalse();
-            Task<bool>.Run(() => Verify.ValidateImageAsync(new FileInfo(filePath))).Result.Should().BeFalse();
 
             string name = Guid.NewGuid().ToString() + ".jpg";
             var jpgPath = Path.Combine(tempFolderPath, name);
@@ -133,7 +113,6 @@ namespace FDR.Tools.Library.Test
             files.ValidateSource();
 
             Verify.ValidateImage(new FileInfo(jpgPath)).Should().BeTrue();
-            Task<bool>.Run(() => Verify.ValidateImageAsync(new FileInfo(jpgPath))).Result.Should().BeTrue();
         }
 
         [Test]

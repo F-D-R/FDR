@@ -62,9 +62,7 @@ namespace FDR.Tools.Library.Test
             var file = new FileInfo(files[0].GetSourcePath());
             file.Should().NotBeNull();
 
-            //Resize.ResizeFileAsync(file, files[0].GetDestPath(), config);
-            Resize.ResizeFileAsync(file, files[0].GetDestPath(), config).Wait();
-            //Task.Run(async () => await Resize.ResizeFileAsync(file, files[0].GetDestPath(), config)).Wait();
+            Resize.ResizeFile(file, files[0].GetDestPath(), config);
 
             files.ForEach(f => File.Exists(f.GetDestPath()).Should().Be(f.Keep, f.Name));
 

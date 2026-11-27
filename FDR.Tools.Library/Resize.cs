@@ -7,6 +7,7 @@ using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace FDR.Tools.Library
@@ -23,7 +24,7 @@ namespace FDR.Tools.Library
             Rename.ShowFilenamePatternHelp();
         }
 
-        public static async Task ResizeFileAsync(FileInfo file, string destFullName, ResizeConfig config, bool force = false)
+        public static void ResizeFile(FileInfo file, string destFullName, ResizeConfig config, bool force = false)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -47,7 +48,7 @@ namespace FDR.Tools.Library
             int maxWidth = config.MaxWidth;
             int maxHeight = config.MaxHeight;
 
-            using (Image image = await Image.LoadAsync(file.FullName))
+            using (Image image = Image.Load(File.ReadAllBytes(file.FullName)))
             {
                 ResizeMode resizeMode = ResizeMode.Max;
                 bool resize = true;
@@ -77,8 +78,8 @@ namespace FDR.Tools.Library
 
                 var encoder = new JpegEncoder() { Quality = config.JpgQuality };
                 // Without force the file is only created if it doesn't exist yet, even if a resize running in parallel has just written it
-                using var output = new FileStream(destFullName, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
-                await image.SaveAsync(output, encoder);
+                using var output = new FileStream(destFullName, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                image.Save(output, encoder);
             }
 
             static void ClearMetadata(Image image)
@@ -122,7 +123,7 @@ namespace FDR.Tools.Library
             // Several images at a time, as many as there are processors (4 on a Pi), at most 8: more brought no speed-up in the
             // measurements, only used more memory (each image needs the memory of a whole decoded photo)
             ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) };
-            Parallel.ForEachAsync(Enumerable.Range(0, orderedFiles.Count), parallelOptions, async (index, token) =>
+            Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, orderedFiles.Count), EnumerablePartitionerOptions.NoBuffering), parallelOptions, index =>
             {
                 var file = orderedFiles[index];
                 try
@@ -132,7 +133,7 @@ namespace FDR.Tools.Library
                     if (string.Compare(Path.GetExtension(newFullName), ".jpg", true) != 0)
                         newFullName = Path.ChangeExtension(newFullName, ".jpg");
 
-                    await ResizeFileAsync(file.FileInfo, newFullName, config, force);
+                    ResizeFile(file.FileInfo, newFullName, config, force);
                 }
                 catch (Exception ex)
                 {
@@ -140,7 +141,7 @@ namespace FDR.Tools.Library
                     Common.Msg($"Failed to resize {file.Name}, skipping it: {ex.Message}", ConsoleColor.Red);
                 }
                 Common.Progress(100 * Interlocked.Increment(ref done) / fileCount);
-            }).GetAwaiter().GetResult();
+            });
 
             Trace.Unindent();
         }

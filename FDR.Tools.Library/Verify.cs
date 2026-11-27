@@ -6,6 +6,7 @@ using SixLabors.ImageSharp;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace FDR.Tools.Library
@@ -17,16 +18,8 @@ namespace FDR.Tools.Library
         internal static string ComputeHash(FileInfo file)
         {
             using var md5 = MD5.Create();
-            using var fileStream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read);
+            using var fileStream = Common.OpenReadSequential(file);
             var hash = md5.ComputeHash(fileStream);
-            return Convert.ToBase64String(hash);
-        }
-
-        internal static async Task<string> ComputeHashAsync(FileInfo file)
-        {
-            using var md5 = MD5.Create();
-            using var fileStream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read);
-            var hash = await md5.ComputeHashAsync(fileStream);
             return Convert.ToBase64String(hash);
         }
 
@@ -58,20 +51,12 @@ namespace FDR.Tools.Library
             File.SetAttributes(hashFile, File.GetAttributes(hashFile) | FileAttributes.Hidden);
         }
 
-        internal static async Task CreateHashFileAsync(string hashFile, string hash, DateTime fileDateUtc)
-        {
-            if (File.Exists(hashFile)) File.SetAttributes(hashFile, FileAttributes.Normal);
-            await File.WriteAllTextAsync(hashFile, hash);
-            File.SetLastWriteTimeUtc(hashFile, fileDateUtc);
-            File.SetAttributes(hashFile, File.GetAttributes(hashFile) | FileAttributes.Hidden);
-        }
-
         internal static bool IsValidImage(string file)
         {
             try
             {
                 // The whole image is decoded to find damaged data, then released right away
-                using var image = Image.Load(file);
+                using var image = Image.Load(File.ReadAllBytes(file));
                 return true;
             }
             catch (Exception)
@@ -86,43 +71,12 @@ namespace FDR.Tools.Library
             return IsValidImage(file.FullName);
         }
 
-        internal static async Task<bool> IsValidImageAsync(string file)
-        {
-            try
-            {
-                // The whole image is decoded to find damaged data, then released right away
-                using var image = await Image.LoadAsync(file);
-                return true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        internal static async Task<bool> IsValidImageAsync(FileInfo file)
-        {
-            if (file == null) return false;
-            return await IsValidImageAsync(file.FullName);
-        }
-
         internal static bool ValidateImage(FileInfo file)
         {
             if (Common.IsImageFile(file) && !IsValidImage(file))
             {
                 Trace.WriteLine($"{file.FullName} - Invalid image!");
                 File.WriteAllText(GetErrorFileName(file), $"{DateTime.Now}\tInvalid image!");
-                return false;
-            }
-            return true;
-        }
-
-        internal static async Task<bool> ValidateImageAsync(FileInfo file)
-        {
-            if (Common.IsImageFile(file) && !(await IsValidImageAsync(file)))
-            {
-                Trace.WriteLine($"{file.FullName} - Invalid image!");
-                await File.WriteAllTextAsync(GetErrorFileName(file), $"{DateTime.Now}\tInvalid image!");
                 return false;
             }
             return true;
@@ -150,7 +104,7 @@ namespace FDR.Tools.Library
             Trace.Indent();
 
             ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
-            var task = Parallel.ForEachAsync(files, parallelOptions, async (file, token) =>
+            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -159,8 +113,8 @@ namespace FDR.Tools.Library
                 var md5 = allFiles.Where(f => string.Compare(f.FullName, md5File, false) == 0).FirstOrDefault();
                 if (md5 == null || force)
                 {
-                    if (!await ValidateImageAsync(file.FileInfo)) Interlocked.Increment(ref errCount);
-                    await CreateHashFileAsync(md5File, await ComputeHashAsync(file.FileInfo), file.LastWriteTimeUtc);
+                    if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
+                    CreateHashFile(md5File, ComputeHash(file.FileInfo), file.LastWriteTimeUtc);
                     Interlocked.Increment(ref hashCount);
                 }
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
@@ -168,7 +122,6 @@ namespace FDR.Tools.Library
 
                 Common.Progress(100 * i / fileCount);
             });
-            task.Wait();
             Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
@@ -195,7 +148,7 @@ namespace FDR.Tools.Library
             Trace.Indent();
 
             ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
-            var task = Parallel.ForEachAsync(files, parallelOptions, async (file, token) =>
+            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -203,16 +156,16 @@ namespace FDR.Tools.Library
                 var errFile = GetErrorFileName(file.FileInfo);
                 var fileDate = file.LastWriteTimeUtc;
 
-                var newHash = await ComputeHashAsync(file.FileInfo);
+                var newHash = ComputeHash(file.FileInfo);
 
                 if (File.Exists(md5File))
                 {
-                    var oldHash = (await File.ReadAllTextAsync(md5File)).Trim();
+                    var oldHash = File.ReadAllText(md5File).Trim();
                     if (string.Compare(oldHash, newHash, true) != 0)
                     {
                         Interlocked.Increment(ref errCount);
                         Trace.WriteLine($"{file.FullName} - Invalid hash!");
-                        await File.WriteAllTextAsync(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {oldHash} to {newHash}");
+                        File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {oldHash} to {newHash}");
                     }
                     else
                     {
@@ -226,13 +179,12 @@ namespace FDR.Tools.Library
                 }
                 else
                 {
-                    if (!await ValidateImageAsync(file.FileInfo)) Interlocked.Increment(ref errCount);
-                    await CreateHashFileAsync(md5File, newHash, fileDate);
+                    if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
+                    CreateHashFile(md5File, newHash, fileDate);
                 }
 
                 Common.Progress(100 * i / fileCount);
             });
-            task.Wait();
             Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
@@ -267,7 +219,7 @@ namespace FDR.Tools.Library
             Trace.Indent();
 
             ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 4 };
-            var task = Parallel.ForEachAsync(files, parallelOptions, async (file, token) =>
+            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -280,7 +232,7 @@ namespace FDR.Tools.Library
                 if (File.Exists(md5File))
                 {
                     Interlocked.Increment(ref verified);
-                    var hash = await File.ReadAllTextAsync(md5File);
+                    var hash = File.ReadAllText(md5File);
                     var date = file.LastWriteTimeUtc;
 
                     var relPath = Path.GetRelativePath(folder.FullName, md5File);
@@ -289,7 +241,7 @@ namespace FDR.Tools.Library
 
                     if (File.Exists(refMd5))
                     {
-                        var refHash = await File.ReadAllTextAsync(refMd5);
+                        var refHash = File.ReadAllText(refMd5);
                         var refDate = File.GetLastWriteTimeUtc(refMd5);
 
                         var hashDiff = hash.Trim() != refHash.Trim();
@@ -300,17 +252,15 @@ namespace FDR.Tools.Library
                             Interlocked.Increment(ref diff);
                             Interlocked.Increment(ref diffDate);
                             Trace.WriteLine($"{file.FullName} - Date and content has changed!");
-                            var task1 = CopyFileToFolderAsync(diffDir, file.FullName);
-                            var task2 = CopyFileToFolderAsync(diffDir, refFile, "_ref");
-                            Task.WaitAll(task1, task2);
+                            CopyFileToFolder(diffDir, file.FullName);
+                            CopyFileToFolder(diffDir, refFile, "_ref");
                         }
                         else if (hashDiff)
                         {
                             Interlocked.Increment(ref diff);
                             Trace.WriteLine($"{file.FullName} - Content has changed!");
-                            var task1 = CopyFileToFolderAsync(diffDir, file.FullName);
-                            var task2 = CopyFileToFolderAsync(diffDir, refFile, "_ref");
-                            Task.WaitAll(task1, task2);
+                            CopyFileToFolder(diffDir, file.FullName);
+                            CopyFileToFolder(diffDir, refFile, "_ref");
                         }
                         else if (dateDiff)
                         {
@@ -321,13 +271,12 @@ namespace FDR.Tools.Library
                     else
                     {
                         Interlocked.Increment(ref plus);
-                        await CopyFileToFolderAsync(plusDir, file.FullName);
+                        CopyFileToFolder(plusDir, file.FullName);
                     }
                 }
 
                 Common.Progress(100 * i / fileCount);
             });
-            task.Wait();
 
             Trace.Unindent();
 
@@ -343,13 +292,12 @@ namespace FDR.Tools.Library
                 Common.Msg($"All the checked files match...", ConsoleColor.Green);
             return;
 
-            static async Task CopyFileToFolderAsync(string destFolder, string sourceFile, string postFix = "")
+            static void CopyFileToFolder(string destFolder, string sourceFile, string postFix = "")
             {
                 if (!Directory.Exists(destFolder)) Directory.CreateDirectory(destFolder);
                 var destFile = Path.Combine(destFolder, Path.GetFileNameWithoutExtension(sourceFile) + postFix + Path.GetExtension(sourceFile));
-                var destMd5 = GetMd5FileName(new FileInfo(destFile));
 
-                await Common.CopyFileAsync(sourceFile, destFile);
+                Common.CopyFile(sourceFile, destFile);
             }
         }
     }

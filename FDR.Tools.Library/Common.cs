@@ -236,14 +236,20 @@ namespace FDR.Tools.Library
             return IsImageFile(file.Name);
         }
 
-        public static async Task CopyFileAsync(string sourceFilePath, string destFilePath)
+        // Opens a file to read it from start to end in large chunks (the size of the file, at most 1 MB). The default 4 KB reads
+        // make a photo take a thousand reads, which is slow, and on a NAS each read is a network round trip.
+        public static FileStream OpenReadSequential(FileInfo file)
+        {
+            var bufferSize = (int)Math.Clamp(file.Length, 4096, 1024 * 1024);
+            return new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize, FileOptions.SequentialScan);
+        }
+
+        public static void CopyFile(string sourceFilePath, string destFilePath)
         {
             var destFolder = Path.GetDirectoryName(destFilePath);
             if (destFolder != null && !System.IO.Directory.Exists(destFolder)) System.IO.Directory.CreateDirectory(destFolder);
 
-            using (Stream sourceStream = File.Open(sourceFilePath, FileMode.Open, FileAccess.Read))
-            using (Stream destStream = File.Create(destFilePath))
-                await sourceStream.CopyToAsync(destStream);
+            File.Copy(sourceFilePath, destFilePath, true);
 
             File.SetAttributes(destFilePath, File.GetAttributes(sourceFilePath));
             File.SetCreationTimeUtc(destFilePath, File.GetCreationTimeUtc(sourceFilePath));
