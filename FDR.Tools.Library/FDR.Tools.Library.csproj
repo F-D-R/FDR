@@ -2,9 +2,6 @@
 
 	<PropertyGroup>
 		<TargetFramework>net10.0</TargetFramework>
-		<AssemblyVersion>8.1.4.0</AssemblyVersion>
-		<FileVersion>8.1.4.0</FileVersion>
-		<Version>8.1.4.0</Version>
 		<Nullable>enable</Nullable>
 		<!-- ImageSharp checks for a licence at build time. The file is in the solution folder and not in git (see .gitignore). -->
 		<SixLaborsLicenseFile>$(MSBuildProjectDirectory)\..\sixlabors.lic</SixLaborsLicenseFile>

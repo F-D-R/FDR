@@ -78,7 +78,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
 - [ ] **Unused code**:
   - `Rename.RenameFile` and `DummyProcess`.
   - The empty `SelectFolder` handlers in the page models.
-- [ ] **Version 8.1.4.0 is repeated in three .csproj files.** A shared `Directory.Build.props` would keep it in one place.
+- [x] **Version 8.1.4.0 is repeated in three .csproj files.** A shared `Directory.Build.props` would keep it in one place. Done: `Directory.Build.props` in the solution folder sets `Version`, which also gives the assembly and file version. The test project now carries it too. With the move to .NET 10 the version became 10.0.0.0, because the major version follows the .NET version. FDRTools (old-style project) doesn't use the file.
 - [ ] **Older packages**: the tests use NUnit 3.13, and the web project references two old unobtrusive-ajax packages.
 - [x] **ImageSharp update** to a version without the known vulnerabilities. Done: 4.1.4, with the licence key in `sixlabors.lic` in the solution folder (ignored by git; the library project points to it with `SixLaborsLicenseFile`). Debug, Release and publish builds pass the licence check, the six advisories are gone, and the licence file isn't copied into the publish output. Speed is the same for Hash and Verify; Resize is about 3–6% slower.
   - The licence file is the same Six Labors Split License in 3.1.11, 3.2.1 and 4.1.4 (Apache 2.0 for individuals and open-source projects). But from 3.2.0 the package checks for a signed licence key at build time: Debug builds only warn, Release and publish builds fail without `SixLaborsLicenseKey`, `SixLaborsLicenseFile` or a `sixlabors.lic` file.
