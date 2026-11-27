@@ -339,3 +339,6 @@ ASALocalRun/
 # BeatPulse healthcheck temp database
 healthchecksdb
 /github.bat
+
+# Six Labors (ImageSharp) licence: personal, must not be published
+sixlabors.lic

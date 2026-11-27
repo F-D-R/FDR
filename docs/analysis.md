@@ -80,11 +80,11 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - The empty `SelectFolder` handlers in the page models.
 - [ ] **Version 8.1.4.0 is repeated in three .csproj files.** A shared `Directory.Build.props` would keep it in one place.
 - [ ] **Older packages**: the tests use NUnit 3.13, and the web project references two old unobtrusive-ajax packages.
-- [ ] **ImageSharp update** to a version without the known vulnerabilities.
+- [x] **ImageSharp update** to a version without the known vulnerabilities. Done: 4.1.4, with the licence key in `sixlabors.lic` in the solution folder (ignored by git; the library project points to it with `SixLaborsLicenseFile`). Debug, Release and publish builds pass the licence check, the six advisories are gone, and the licence file isn't copied into the publish output. Speed is the same for Hash and Verify; Resize is about 3–6% slower.
   - The licence file is the same Six Labors Split License in 3.1.11, 3.2.1 and 4.1.4 (Apache 2.0 for individuals and open-source projects). But from 3.2.0 the package checks for a signed licence key at build time: Debug builds only warn, Release and publish builds fail without `SixLaborsLicenseKey`, `SixLaborsLicenseFile` or a `sixlabors.lic` file.
   - Every version that fixes the six advisories (3.2.x, 4.1.2 and later) has that check. 3.1.12 has no check but still has all six advisories.
   - ImageSharp 4 also rejects an empty EXIF profile. The test helper and the rename preview now fill the profile before assigning it, which works with 3.x and 4.x.
-  - Open: get a key from Six Labors (kept out of the public repo, e.g. as an environment variable), or stay on 3.1.x and suppress the six advisories, or replace ImageSharp.
+  - A clone without `sixlabors.lic` builds in Debug, but Release and publish builds fail until a licence file is put in the solution folder.
 - [ ] **Move to .NET 10** (only the notebook; the Pi isn't used any more).
 - [ ] **Port the remaining FDRTools features** (later). FDRTools still has features the library doesn't cover yet, such as FTP publishing. `FTP.cs` and the `PublishConfigs` section in `appsettings.json` are the unfinished start of that port, not unused code.
 - **The web app has no sign-in.** It can browse the whole disk and run Cleanup, which deletes files. It's only safe because Kestrel listens on `localhost` only; keep it that way, or add authentication before opening it to the network.
