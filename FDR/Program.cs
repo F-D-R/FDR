@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using FDR.Tools.Library;
 using System.Threading;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace FDR
@@ -33,11 +34,8 @@ namespace FDR
 
         public static void Main(string[] args)
         {
-            // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
-            // because the Microsoft configuration libraries aren't part of the .NET runtime FDR.exe runs on.
-            var settings = JObject.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
-            URL = (string?)settings.SelectToken("Kestrel.Endpoints.Https.Url");
-
+            // A missing or broken settings file is reported first, as an error with an exit code, instead of a crash
+            if (!ReadSettings()) return;
 
             token = tokenSource.Token;
 
@@ -298,6 +296,32 @@ namespace FDR
                 Trace.Flush();
                 Trace.Listeners.Remove(consoleTracer);
                 consoleTracer.Close();
+            }
+        }
+
+        private static bool ReadSettings()
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            try
+            {
+                // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
+                // because the Microsoft configuration libraries aren't part of the .NET runtime FDR.exe runs on.
+                var settings = JObject.Parse(File.ReadAllText(path));
+                URL = (string?)settings.SelectToken("Kestrel.Endpoints.Https.Url");
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // On the standard output, like every other error, because the web shows only that
+                Common.Msg($"FDR Tools {version} - ERROR", titleColor);
+                if (ex is FileNotFoundException)
+                    Common.Msg($"Error: the settings file doesn't exist: {path}", errorColor);
+                else if (ex is JsonException)
+                    Common.Msg($"Error: the settings file {path} isn't valid JSON: {ex.Message}", errorColor);
+                else
+                    Common.Msg($"Error: the settings file {path} can't be read: {ex.Message}", errorColor);
+                Environment.ExitCode = 1;
+                return false;
             }
         }
 
