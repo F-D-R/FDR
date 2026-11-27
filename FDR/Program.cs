@@ -269,6 +269,18 @@ namespace FDR
                         break;
                 }
             }
+            catch (Exception ex)
+            {
+                // Print the error to the standard output (the web shows only that), without the stack trace
+                if (ex is AggregateException aggregate)
+                    foreach (var inner in aggregate.Flatten().InnerExceptions)
+                        Common.Msg($"Error: {inner.Message}", errorColor);
+                else
+                    Common.Msg($"Error: {ex.Message}", errorColor);
+
+                if (verbose) Common.Msg(ex.ToString(), errorColor);
+                Environment.ExitCode = 1;
+            }
             finally
             {
                 Trace.Flush();
