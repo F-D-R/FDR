@@ -5,6 +5,7 @@ using FluentAssertions;
 using NUnit.Framework.Internal;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tools.Library.Test
 {
@@ -226,6 +227,31 @@ namespace FDR.Tools.Library.Test
             resize.Should().Throw<Exception>();
 
             File.Exists(Path.Combine(tempFolderPath, "resized5", "bbb.jpg")).Should().BeFalse();
+        }
+
+        [Test]
+        public void ResizeFilesInFolderWithTifIntoSubfolder()
+        {
+            // The TIF is saved as JPG, in the folder given by the pattern like the JPG
+            using (var image = new Image<Rgb24>(200, 100))
+                image.SaveAsTiff(Path.Combine(tempFolderPath, "aaa.TIF"));
+            files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized6"), "bbbtv.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.JPG|*.TIF";
+            config.FilenamePattern = "resized6/{name}tv";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+            config.ClearMetadata = true;
+
+            Resize.ResizeFilesInFolder(tempFolder, config);
+
+            files.Validate();
+            files.ValidateImageSize(50, 50);
+            File.Exists(Path.Combine(tempFolderPath, "resized6", "aaatv.jpg")).Should().BeTrue();
+            File.Exists(Path.Combine(tempFolderPath, "aaatv.jpg")).Should().BeFalse();
         }
     }
 }

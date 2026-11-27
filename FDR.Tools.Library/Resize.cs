@@ -117,10 +117,9 @@ namespace FDR.Tools.Library
             {
                 try
                 {
-                    var path = Path.GetDirectoryName(file.FullName)??"";
                     var newFullName = Rename.CalculateFileName(file, config.GetNewRenameConfig(), counter);
                     if (string.Compare(Path.GetExtension(newFullName), ".jpg", true) != 0)
-                        newFullName = Path.Combine(path, Path.GetFileNameWithoutExtension(newFullName) + ".jpg");
+                        newFullName = Path.ChangeExtension(newFullName, ".jpg");
 
                     //ResizeFileAsync(file.FileInfo, newFullName, config);
                     ResizeFileAsync(file.FileInfo, newFullName, config).GetAwaiter().GetResult();
