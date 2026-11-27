@@ -123,14 +123,15 @@ namespace FDR.Tools.Library
                         newFullName = Path.Combine(path, Path.GetFileNameWithoutExtension(newFullName) + ".jpg");
 
                     //ResizeFileAsync(file.FileInfo, newFullName, config);
-                    ResizeFileAsync(file.FileInfo, newFullName, config).Wait();
+                    ResizeFileAsync(file.FileInfo, newFullName, config).GetAwaiter().GetResult();
                     //Task.Run(async () => await Resize.ResizeFileAsync(file.FileInfo, newFullName, config)).Wait();
 
                     Common.Progress(100 * counter / fileCount);
                 }
-                catch (IOException)
+                catch (Exception ex)
                 {
                     if (config.StopOnError) throw;
+                    Common.Msg($"Failed to resize {file.Name}, skipping it: {ex.Message}", ConsoleColor.Red);
                 }
                 counter++;
             }

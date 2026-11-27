@@ -170,5 +170,62 @@ namespace FDR.Tools.Library.Test
             files.Validate();
             files.ValidateImageSize(50, 50);
         }
+
+        [Test]
+        public void ResizeFilesInFolderWithInvalidImageStopOnErrorFalse()
+        {
+            // The invalid image comes first, the valid one is still resized
+            File.WriteAllText(Path.Combine(tempFolderPath, "aaa.jpg"), "not an image");
+            files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized4"), "bbb.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized4/{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+            config.ClearMetadata = true;
+            config.StopOnError = false;
+
+            var output = new StringWriter();
+            var originalOutput = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                Resize.ResizeFilesInFolder(tempFolder, config);
+            }
+            finally
+            {
+                Console.SetOut(originalOutput);
+            }
+
+            files.Validate();
+            files.ValidateImageSize(50, 50);
+            File.Exists(Path.Combine(tempFolderPath, "resized4", "aaa.jpg")).Should().BeFalse();
+            output.ToString().Should().Contain("Failed to resize aaa.jpg");
+        }
+
+        [Test]
+        public void ResizeFilesInFolderWithInvalidImageStopOnErrorTrue()
+        {
+            // The invalid image comes first, so nothing is resized
+            File.WriteAllText(Path.Combine(tempFolderPath, "aaa.jpg"), "not an image");
+            files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized5"), "bbb.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized5/{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+            config.ClearMetadata = true;
+
+            System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config);
+            resize.Should().Throw<Exception>();
+
+            File.Exists(Path.Combine(tempFolderPath, "resized5", "bbb.jpg")).Should().BeFalse();
+        }
     }
 }

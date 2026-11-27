@@ -28,9 +28,12 @@ Each fix gets its own commit. Tick an item when its commit lands.
 - [ ] **1. Two files that get the same new name: either one can win** ([Rename.cs:522](../FDR.Tools.Library/Rename.cs)). This only happens with a pattern that can give two files the same name, such as a pattern without `{counter}` (for example the `exif` config with photos taken in the same second). The files are moved in parallel, so either file can get the name. With `StopOnError=false` the other one keeps its old name, which is accepted. Nothing is overwritten.
   - [x] `RenameFilesInFolderToSameNameStopOnErrorFalse` assumed the older file always wins, so it failed at random. It now checks only what is guaranteed: one file gets the name, the other keeps its own, and nothing is lost.
   - [ ] Optional: the skipped file isn't reported, so you don't see which files weren't renamed. A warning would fix that.
-- [ ] **2. Running a counter rename a second time throws** ([Rename.cs:355](../FDR.Tools.Library/Rename.cs)). When a file already has the right name, the counter isn't increased, so the next file is given the same name. Three files renamed to `000101_01…03` fail on the second run with an `IOException`.
+- [x] **2. Running a counter rename a second time throws** ([Rename.cs:355](../FDR.Tools.Library/Rename.cs)). *Won't fix: running a rename twice isn't supported.* When a file already has the right name, the counter isn't increased, so the next file is given the same name. Three files renamed to `000101_01…03` fail on the second run with an `IOException`. That's acceptable as long as no file is harmed, and none is: every rename, move and copy in the library refuses to overwrite an existing file.
+  - Several sources into the same day: import all but the last source with `-noactions`, and every source after the first with `-force`. The actions then run once, on the last import, over all files.
+  - If an import or rename stops with an error, delete the imported folder by hand and redo the import; the source files are still intact. The leftover files usually help find the cause first.
 - [ ] **3. Resize loses the subfolder for non-JPG files** ([Resize.cs:122](../FDR.Tools.Library/Resize.cs)). The `.jpg` path is rebuilt from the source folder, so the `tv` config writes the resized TIFs next to the originals instead of into `TV\`. `Path.ChangeExtension` fixes it.
-- [ ] **4. `StopOnError=false` has no effect in Resize** ([Resize.cs:126](../FDR.Tools.Library/Resize.cs)). `.Wait()` wraps every error in an `AggregateException`, but the code only catches `IOException`. One corrupt JPG stops the whole batch.
+- [x] **4. `StopOnError=false` has no effect in Resize** ([Resize.cs:126](../FDR.Tools.Library/Resize.cs)). `.Wait()` wraps every error in an `AggregateException`, but the code only catches `IOException`. One corrupt JPG stops the whole batch.
+  - Fixed: the original error is rethrown, any error skips the file with `StopOnError=false`, and each skipped file is reported in red ("Failed to resize …, skipping it: …").
 
 ## Likely bugs, from reading the code only (not run)
 
@@ -44,7 +47,7 @@ Each fix gets its own commit. Tick an item when its commit lands.
   - Ctrl+C kills the process: the cancellation token never reaches Import.
   - The next normal import then skips any date whose folder already exists, half-copied or not.
   - Copied files aren't checked against the originals, even though the hashing code exists.
-- [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). This is the known TODO behind the skipped test; removing duplicate folder names fixes it.
+- [ ] **9. `year_month` runs the actions once per day on the same month folder** ([Import.cs:165](../FDR.Tools.Library/Import.cs)). *Deferred: monthly folders aren't designed yet.* This is the known TODO behind the skipped `ImportYearMonth` test. Removing duplicate folder names would stop the repeated renames, but the test also expects the counter to restart every day, which the rename doesn't support. Needs a design first.
 - [ ] **10. Smaller issues.**
   - [ ] Hash and Verify update their counters from parallel threads without `Interlocked`, so the summary totals can come out too low.
   - [ ] `IsValidImage` never disposes the images it loads, eight at a time ([Verify.cs:72](../FDR.Tools.Library/Verify.cs)). That uses a lot of memory on a Pi.
@@ -71,4 +74,7 @@ Bugs 1–4, then the Output page (5–7), then the ImageSharp update and the mov
 
 ## Follow-ups found while fixing
 
-(Added as fixes land.)
+- [ ] **Resize can overwrite an original file** ([Resize.cs:77](../FDR.Tools.Library/Resize.cs)). It's the only write in the library that overwrites. If a resize pattern resolves to the source file's own path (for example `{name}` on a JPG, with no subfolder or suffix), the source is replaced by the resized copy. That can be intentional (resizing copies in place), and the code can't tell originals from copies. None of the configs in `appsettings.json` do this; they all write to a subfolder or add a suffix. Found by reading the code, not run.
+  - Plan: by default Resize doesn't overwrite. `-force` allows it, as it already allows recreating hashes with `-rehash`. The import's `-force` is not passed on to its resize actions, so the multi-source import process can't overwrite by accident. Needs bug 4 fixed first, or the "file exists" error stops the batch even with `StopOnError=false`.
+  - Decided: without `-force`, Resize doesn't write over **any** existing file, not just the source. Existing outputs make it stop, or are skipped with `StopOnError=false`, so a re-run resizes only the new photos. Regenerating outputs needs `-force`.
+  - Steps, one commit each: bug 4, then the overwrite check with `-force` in the library and the command line, then a Force checkbox on the web Resize page.
