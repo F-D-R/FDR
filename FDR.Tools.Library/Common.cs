@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
 using System.ComponentModel.DataAnnotations;
@@ -234,6 +236,27 @@ namespace FDR.Tools.Library
         public static bool IsImageFile(FileInfo file)
         {
             return IsImageFile(file.Name);
+        }
+
+        // Runs the body for each item, several at a time, handing them out one by one (so a few large files don't end up on
+        // the same thread). When the token is cancelled, the items already started finish, no new ones start, and it ends
+        // with an OperationCanceledException whose message comes from cancelledMessage(number of finished items).
+        public static void ParallelForEach<T>(IEnumerable<T> items, int maxDegreeOfParallelism, CancellationToken token, Func<int, string> cancelledMessage, Action<T> body)
+        {
+            var options = new ParallelOptions() { MaxDegreeOfParallelism = maxDegreeOfParallelism, CancellationToken = token };
+            int done = 0;
+            try
+            {
+                Parallel.ForEach(Partitioner.Create(items, EnumerablePartitionerOptions.NoBuffering), options, item =>
+                {
+                    body(item);
+                    Interlocked.Increment(ref done);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                throw new OperationCanceledException(cancelledMessage(done));
+            }
         }
 
         // Opens a file to read it from start to end in large chunks (the size of the file, at most 1 MB). The default 4 KB reads

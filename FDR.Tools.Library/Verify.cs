@@ -6,7 +6,6 @@ using SixLabors.ImageSharp;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace FDR.Tools.Library
@@ -82,7 +81,7 @@ namespace FDR.Tools.Library
             return true;
         }
 
-        public static void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null)
+        public static void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
             Common.Msg($"Creating hash files for folder {folder}");
 
@@ -103,8 +102,7 @@ namespace FDR.Tools.Library
             Common.Progress(0);
             Trace.Indent();
 
-            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
-            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
+            Common.ParallelForEach(files, 8, token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -131,7 +129,7 @@ namespace FDR.Tools.Library
                 Common.Msg($"{hashCount} new hash files were created for {fileCount} files in {folder} folder... ({time})", ConsoleColor.Green);
         }
 
-        public static void VerifyFolder(DirectoryInfo folder)
+        public static void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
         {
             Common.Msg($"Verifying folder {folder}");
 
@@ -147,8 +145,7 @@ namespace FDR.Tools.Library
             Common.Progress(0);
             Trace.Indent();
 
-            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
-            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
+            Common.ParallelForEach(files, 8, token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -201,7 +198,7 @@ namespace FDR.Tools.Library
                 Common.Msg($"Verification of {fileCount} files in {folder} folder succeeded... ({time})", ConsoleColor.Green);
         }
 
-        public static void DiffFolder(DirectoryInfo folder, DirectoryInfo reference)
+        public static void DiffFolder(DirectoryInfo folder, DirectoryInfo reference, CancellationToken token = default)
         {
             Common.Msg($"Comparing hashes of files in {folder} folder to {reference} folder");
 
@@ -218,8 +215,7 @@ namespace FDR.Tools.Library
             Common.Progress(0);
             Trace.Indent();
 
-            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 4 };
-            Parallel.ForEach(Partitioner.Create(files, EnumerablePartitionerOptions.NoBuffering), parallelOptions, file =>
+            Common.ParallelForEach(files, 4, token, done => $"Comparison cancelled after {done} of {fileCount} files!", file =>
             {
                 Interlocked.Increment(ref i);
 

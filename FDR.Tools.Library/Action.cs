@@ -56,15 +56,15 @@ namespace FDR.Tools.Library
                 case ActionType.resize:
                     ResizeConfig? resizeConfig;
                     if (AppConfig == null || !AppConfig.ResizeConfigs.TryGetValue(Config??"", out resizeConfig)) throw new ArgumentOutOfRangeException(nameof(Config));
-                    Resize.ResizeFilesInFolder(folder, resizeConfig, allFiles);
+                    Resize.ResizeFilesInFolder(folder, resizeConfig, allFiles, false, token);
                     break;
 
                 case ActionType.hash:
-                    Verify.HashFolder(folder, false, allFiles);
+                    Verify.HashFolder(folder, false, allFiles, token);
                     break;
 
                 case ActionType.rehash:
-                    Verify.HashFolder(folder, true, allFiles);
+                    Verify.HashFolder(folder, true, allFiles, token);
                     break;
 
                 case ActionType.cleanup:

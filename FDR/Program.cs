@@ -13,6 +13,7 @@ namespace FDR
     {
         private const ConsoleColor titleColor = ConsoleColor.White;
         private const ConsoleColor errorColor = ConsoleColor.Red;
+        private const ConsoleColor warningColor = ConsoleColor.Yellow;
         private static Operation operation = Operation.Help;
         private static readonly string version = Assembly.GetExecutingAssembly().GetName().Version!.ToString();
         private static bool verbose = false;
@@ -46,13 +47,14 @@ namespace FDR
 
             Console.CancelKeyPress += (s, e) =>
             {
-                // The first Ctrl+C lets an import finish the file it's copying, so no half-copied photo is left behind.
-                // Other operations, or a second Ctrl+C, stop at once.
-                if (operation == Operation.Import && !tokenSource.IsCancellationRequested)
+                // The first Ctrl+C lets the operations that write files finish the files in progress, so no half-written
+                // photo, resized image or hash file is left behind. Other operations, or a second Ctrl+C, stop at once.
+                var stopsCleanly = operation is Operation.Import or Operation.Hash or Operation.Verify or Operation.Diff or Operation.Resize;
+                if (stopsCleanly && !tokenSource.IsCancellationRequested)
                 {
                     e.Cancel = true;
                     tokenSource.Cancel();
-                    Common.Msg("Stopping after the current file... Press Ctrl+C again to stop at once.", errorColor);
+                    Common.Msg("Stopping after the files in progress... Press Ctrl+C again to stop at once.", warningColor);
                     return;
                 }
 
@@ -194,20 +196,20 @@ namespace FDR
                     case Operation.Hash:
                         Common.Msg($"FDR Tools {version} - Hash", titleColor);
                         if (!Common.IsFolderValid(folder)) return;
-                        Verify.HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force);
+                        Verify.HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, null, token);
                         break;
 
                     case Operation.Verify:
                         Common.Msg($"FDR Tools {version} - Verify", titleColor);
                         if (!Common.IsFolderValid(folder)) return;
-                        Verify.VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)));
+                        Verify.VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Diff:
                         Common.Msg($"FDR Tools {version} - Diff", titleColor);
                         if (!Common.IsFolderValid(folder)) return;
                         if (!Common.IsFolderValid(reference)) return;
-                        Verify.DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)));
+                        Verify.DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
                         break;
 
                     case Operation.Cleanup:
@@ -249,7 +251,7 @@ namespace FDR
                             Common.Msg("Given resize configuration does not exist!", errorColor);
                             return;
                         }
-                        Resize.ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force);
+                        Resize.ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force, token);
                         break;
 
                     case Operation.Web:
@@ -276,6 +278,12 @@ namespace FDR
                         DisplayHelp(version, function);
                         break;
                 }
+            }
+            catch (OperationCanceledException ex)
+            {
+                // Stopped on the user's request (Ctrl+C), so it's a warning, not an error. The run didn't finish, hence the exit code.
+                Common.Msg(ex.Message, warningColor);
+                Environment.ExitCode = 1;
             }
             catch (Exception ex)
             {

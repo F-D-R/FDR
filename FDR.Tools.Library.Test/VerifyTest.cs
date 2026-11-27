@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 using FluentAssertions;
 
@@ -113,6 +114,32 @@ namespace FDR.Tools.Library.Test
             files.ValidateSource();
 
             Verify.ValidateImage(new FileInfo(jpgPath)).Should().BeTrue();
+        }
+
+        [Test]
+        public void HashFolderStopsWhenCancelled()
+        {
+            // Cancelled before it starts: no file is hashed and no hash file is written
+            File.Delete(md5Path);
+            using var tokenSource = new CancellationTokenSource();
+            tokenSource.Cancel();
+
+            System.Action hash = () => Verify.HashFolder(tempFolder, false, null, tokenSource.Token);
+            hash.Should().Throw<OperationCanceledException>().WithMessage("Hashing cancelled after 0 of 1 files!*");
+
+            File.Exists(md5Path).Should().BeFalse();
+        }
+
+        [Test]
+        public void VerifyFolderStopsWhenCancelled()
+        {
+            using var tokenSource = new CancellationTokenSource();
+            tokenSource.Cancel();
+
+            System.Action verify = () => Verify.VerifyFolder(tempFolder, tokenSource.Token);
+            verify.Should().Throw<OperationCanceledException>().WithMessage("Verification cancelled after 0 of 1 files!*");
+
+            File.Exists(errPath).Should().BeFalse();
         }
 
         [Test]

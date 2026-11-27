@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 using FluentAssertions;
 using NUnit.Framework.Internal;
@@ -341,6 +343,41 @@ namespace FDR.Tools.Library.Test
             var info = Image.Identify(Path.Combine(tempFolderPath, "resized7", "bbb.jpg"));
             info.Width.Should().Be(50);
             info.Height.Should().Be(50);
+        }
+
+        [Test]
+        public void ResizeFilesInFolderStopsWhenCancelled()
+        {
+            // Cancelled when the second image starts: the images already being resized finish, no new ones start
+            for (int n = 1; n <= 24; n++)
+                files.Add(tempFolderPath, $"{n:00}.jpg", Path.Combine(tempFolderPath, "resized9"), $"{n:00}.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized9/{name}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 50;
+            config.MaxHeight = 50;
+
+            using var tokenSource = new CancellationTokenSource();
+            var listener = new CancelAtTrace(tokenSource, "Resizing file ", 2);
+            Trace.Listeners.Add(listener);
+            try
+            {
+                System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
+                resize.Should().Throw<OperationCanceledException>().WithMessage("Resize cancelled after * of 24 files!*");
+            }
+            finally
+            {
+                Trace.Listeners.Remove(listener);
+            }
+
+            // Fewer images were resized, and every one that was is complete
+            var resized = Directory.GetFiles(Path.Combine(tempFolderPath, "resized9"));
+            resized.Length.Should().BeLessThan(24);
+            foreach (var file in resized)
+                Image.Identify(file).Width.Should().Be(50, file);
         }
     }
 }

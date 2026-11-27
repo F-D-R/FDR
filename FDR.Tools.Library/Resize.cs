@@ -7,7 +7,6 @@ using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace FDR.Tools.Library
@@ -92,7 +91,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null, bool force = false)
+        public static void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null, bool force = false, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -122,8 +121,7 @@ namespace FDR.Tools.Library
 
             // Several images at a time, as many as there are processors (4 on a Pi), at most 8: more brought no speed-up in the
             // measurements, only used more memory (each image needs the memory of a whole decoded photo)
-            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) };
-            Parallel.ForEach(Partitioner.Create(Enumerable.Range(0, orderedFiles.Count), EnumerablePartitionerOptions.NoBuffering), parallelOptions, index =>
+            Common.ParallelForEach(Enumerable.Range(0, orderedFiles.Count), Math.Min(Environment.ProcessorCount, 8), token, finished => $"Resize cancelled after {finished} of {fileCount} files! The files resized so far are complete.", index =>
             {
                 var file = orderedFiles[index];
                 try

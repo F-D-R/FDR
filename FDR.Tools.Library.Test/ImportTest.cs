@@ -247,27 +247,6 @@ namespace FDR.Tools.Library.Test
             output.ToString().Should().Contain("No import configuration matches the source");
         }
 
-        // Cancels the token when the given copy starts (ImportFile traces "Copying <file> to <dest>" before each copy)
-        private sealed class CancelAtCopy : TraceListener
-        {
-            private readonly CancellationTokenSource tokenSource;
-            private readonly int copy;
-            private int count = 0;
-
-            public CancelAtCopy(CancellationTokenSource tokenSource, int copy)
-            {
-                this.tokenSource = tokenSource;
-                this.copy = copy;
-            }
-
-            public override void Write(string message) { }
-
-            public override void WriteLine(string message)
-            {
-                if (message.StartsWith("Copying ") && ++count == copy) tokenSource.Cancel();
-            }
-        }
-
         [Test]
         public void ImportFilesStopsBetweenFilesWhenCancelled()
         {
@@ -278,7 +257,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             using var tokenSource = new CancellationTokenSource();
-            var listener = new CancelAtCopy(tokenSource, 2);
+            var listener = new CancelAtTrace(tokenSource, "Copying ", 2);
             Trace.Listeners.Add(listener);
             try
             {
@@ -317,7 +296,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             using var tokenSource = new CancellationTokenSource();
-            var listener = new CancelAtCopy(tokenSource, 2);
+            var listener = new CancelAtTrace(tokenSource, "Copying ", 2);
             Trace.Listeners.Add(listener);
             try
             {
