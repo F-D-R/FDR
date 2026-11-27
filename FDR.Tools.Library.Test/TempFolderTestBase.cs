@@ -39,7 +39,12 @@ namespace FDR.Tools.Library.Test
 
         public override void TearDown()
         {
-            if (tempFolder.Exists) tempFolder.GetFiles("*", SearchOption.AllDirectories).ToList().ForEach(f => f.Delete());
+            // Delete everything the test created, folders too, so the next test starts with an empty temp folder
+            if (tempFolder.Exists)
+            {
+                tempFolder.GetDirectories().ToList().ForEach(d => d.Delete(true));
+                tempFolder.GetFiles().ToList().ForEach(f => f.Delete());
+            }
             base.TearDown();
         }
     }

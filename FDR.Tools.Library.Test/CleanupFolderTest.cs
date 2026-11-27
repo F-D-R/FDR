@@ -19,13 +19,19 @@ namespace FDR.Tools.Library.Test
             base.OneTimeSetUp();
 
             folderPath = Path.Combine(tempFolderPath, "folder");
-            Directory.CreateDirectory(folderPath);
             folder = new DirectoryInfo(folderPath);
-
             rawFolderPath = Path.Combine(folderPath, "RAW");
-            Directory.CreateDirectory(rawFolderPath);
-
             panoramaFolderPath = Path.Combine(folderPath, "panorama");
+        }
+
+        [SetUp]
+        public override void SetUp()
+        {
+            base.SetUp();
+
+            // TearDown deletes the folders after each test
+            Directory.CreateDirectory(folderPath);
+            Directory.CreateDirectory(rawFolderPath);
             Directory.CreateDirectory(panoramaFolderPath);
         }
 

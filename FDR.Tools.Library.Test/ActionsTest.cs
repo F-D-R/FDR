@@ -18,6 +18,14 @@ namespace FDR.Tools.Library.Test
             base.OneTimeSetUp();
 
             rawFolderPath = Path.Combine(tempFolderPath, "RAW");
+        }
+
+        [SetUp]
+        public override void SetUp()
+        {
+            base.SetUp();
+
+            // TearDown deletes the folders after each test
             Directory.CreateDirectory(rawFolderPath);
         }
 
