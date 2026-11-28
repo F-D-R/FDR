@@ -8,11 +8,11 @@ namespace FDR.Web.Pages
 {
     public class CleanupModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
 
-        public CleanupModel(Processes processes)
+        public CleanupModel(Runs runs)
         {
-            Processes = processes;
+            Runs = runs;
         }
 
         [Required(ErrorMessage = "Folder is empty!")]
@@ -63,9 +63,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Cleanup, folder: Folder, verbose: Verbose);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            return this.StartRun(Runs, Operation.Cleanup, new[] { folder.FullName }, Verbose, (reporter, token) => new Raw(reporter).CleanupFolder(folder, token));
         }
     }
 }

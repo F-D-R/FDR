@@ -1,57 +1,80 @@
+using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.Diagnostics;
-using System.Linq;
+using System.Text;
 
 namespace FDR.Web.Pages
 {
     public class OutputModel : PageModel
     {
-        public Processes Processes { get; }
+        public Runs Runs { get; }
 
-        // A copy of the process list, so the page can be drawn while other requests change the list
-        public List<ProcessInfo> ProcessList { get; set; } = new();
+        // A copy of the run list, so the page can be drawn while other requests change the list
+        public List<Run> RunList { get; set; } = new();
 
         [BindProperty(SupportsGet = true)]
         public int Id { get; set; }
 
         public string? Output { get; set; }
 
-        public ProcessInfo? SelectedProcess { get; set; }
+        // Whether the shown run is still running, so the page follows its output until it ends
+        public bool IsRunning { get; set; }
 
-        public OutputModel(Processes processes)
+        public OutputModel(Runs runs)
         {
-            Processes = processes;
+            Runs = runs;
         }
 
         public void OnGet()
         {
-            ProcessList = Processes.GetAll();
+            RunList = Runs.GetAll();
 
-            // Without a valid id show the latest process
-            SelectedProcess = ProcessList.Find(p => p.Id == Id) ?? ProcessList.LastOrDefault();
-            Id = SelectedProcess?.Id ?? 0;
-            Output = SelectedProcess?.GetOutput();
+            // Without a valid id show the latest run
+            var selected = RunList.Find(r => r.Id == Id) ?? RunList.LastOrDefault();
+            Id = selected?.Id ?? 0;
+            Output = selected == null ? null : ToText(selected);
+            IsRunning = selected?.IsRunning ?? false;
         }
 
-        public IActionResult OnPostCancel(int id)
+        // A running run finishes the files in progress and stays on the list with what it did so far
+        public IActionResult OnPostStop(int id)
         {
-            Console.WriteLine($"OutputModel.OnPostCancel(id={id})");
-            var process = Processes.Get(id);
-            if (process != null)
-            {
-                process.CancellationTokenSource?.Cancel();
-                Processes.Remove(process);
-            }
-            return Processes.Count > 0 ? RedirectToPage("./Output") : RedirectToPage("./Index");
+            Runs.Get(id)?.Stop();
+            return RedirectToPage("./Output", new { id });
+        }
+
+        public IActionResult OnPostRemove(int id)
+        {
+            Runs.Remove(id);
+            return Runs.GetAll().Count > 0 ? RedirectToPage("./Output") : RedirectToPage("./Index");
         }
 
         public IActionResult OnGetOutput()
         {
-            var process = Processes.Get(Id);
-            var output = process?.GetOutput() ?? string.Empty;
-            var running = process != null && !process.Task.IsCompleted;
+            var run = Runs.Get(Id);
+            var output = run == null ? string.Empty : ToText(run);
+            var running = run != null && run.IsRunning;
             return new JsonResult(new { output, running });
+        }
+
+        // Until the new Output page (step 5.4 of the configuration rework): the run's report as plain text, as FDR.exe printed it
+        private static string ToText(Run run)
+        {
+            var report = run.Reporter.Read();
+            var text = new StringBuilder();
+            foreach (var entry in report.Entries)
+            {
+                if (entry.MessageType == MessageType.Verbose)
+                {
+                    if (run.ShowVerbose) text.Append("    ").Append(entry.Text).Append('\n');
+                }
+                else if (entry.StepTime != null)
+                    text.Append(entry.Text).Append(" (").Append(entry.StepTime).Append(")\n");
+                else
+                    text.Append(entry.Text).Append('\n');
+            }
+            if (report.Percent != null) text.Append("    ").Append(report.Percent).Append("%\n");
+            return text.ToString();
         }
     }
 }

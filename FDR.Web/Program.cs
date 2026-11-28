@@ -7,7 +7,8 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions() { Args = 
 // Add services to the container.
 builder.Services.AddRazorPages();
 
-builder.Services.Add(new ServiceDescriptor(typeof(Processes), new Processes()));
+// The operations run in this process, each on its own (see Runs)
+builder.Services.AddSingleton(new FDR.Tools.Library.Runs());
 
 // One configuration service for every request: the pages ask it for the configuration instead of reading appsettings.json each time.
 // It reads the file again only when it has changed.

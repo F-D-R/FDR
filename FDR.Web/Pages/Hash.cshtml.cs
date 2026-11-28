@@ -8,11 +8,11 @@ namespace FDR.Web.Pages
 {
     public class HashModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
 
-        public HashModel(Processes processes)
+        public HashModel(Runs runs)
         {
-            Processes = processes;
+            Runs = runs;
         }
 
         [Required(ErrorMessage = "Folder is empty!")]
@@ -68,9 +68,8 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Hash, folder: Folder, verbose: Verbose, force: Force);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            var force = Force;
+            return this.StartRun(Runs, Operation.Hash, new[] { folder.FullName }, Verbose, (reporter, token) => new Verify(reporter).HashFolder(folder, force, null, token));
         }
     }
 }

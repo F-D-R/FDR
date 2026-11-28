@@ -8,12 +8,12 @@ namespace FDR.Web.Pages
 {
     public class ImportModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
         private readonly ConfigService ConfigService;
 
-        public ImportModel(Processes processes, ConfigService configService)
+        public ImportModel(Runs runs, ConfigService configService)
         {
-            Processes = processes;
+            Runs = runs;
             ConfigService = configService;
         }
 
@@ -119,9 +119,14 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Run no actions: {NoActions}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Import, folder: Folder, verbose: Verbose, tmpConfig: ImportConfig, force: Force, noactions: NoActions, auto: true);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            // The import as FDR.exe -auto ran it with the edited configuration as its only one. The run takes the settings when it
+            // starts, for the configurations the actions name; if the settings file is broken, only this run fails, showing why.
+            var configs = new Dictionary<string, ImportConfig>() { { "web", ImportConfig } };
+            var settings = ConfigService;
+            var noActions = NoActions;
+            var force = Force;
+            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, ImportConfig.DestRoot! }, Verbose, (reporter, token) =>
+                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportWizard(configs, folder, true, noActions, force, token));
         }
     }
 }

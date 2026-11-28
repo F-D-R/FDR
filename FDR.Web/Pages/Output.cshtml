@@ -9,34 +9,24 @@
 <table class="table">
     <thead>
         <tr>
-            <th>
-                @Html.DisplayNameFor(model => model.ProcessList[0].StartedAt)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.ProcessList[0].PID)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.ProcessList[0].Operation)
-            </th>
+            <th>Started at</th>
+            <th>Operation</th>
+            <th>Folder</th>
+            <th>Result</th>
             <th></th>
         </tr>
     </thead>
     <tbody>
-        @foreach (var item in Model.ProcessList)
+        @foreach (var item in Model.RunList)
         {
             <tr class="@(item.Id == Model.Id ? "table-active" : "")">
+                <td>@item.StartedAt</td>
+                <td>@item.Operation</td>
+                <td>@string.Join(", ", item.Folders)</td>
+                <td>@item.Reporter.Read(int.MaxValue).Result</td>
                 <td>
-                    @Html.DisplayFor(modelItem => item.StartedAt)
-                </td>
-                <td>
-                    @Html.DisplayFor(modelItem => item.PID)
-                </td>
-                <td>
-                    @Html.DisplayFor(modelItem => item.Operation)
-                </td>
-                <td>
-                    <form asp-page-handler="Cancel" method="post">
-                        <button class="btn btn-outline-secondary">@(item.Task.IsCompleted ? "Remove" : "Cancel")</button>
+                    <form asp-page-handler="@(item.IsRunning ? "Stop" : "Remove")" method="post">
+                        <button class="btn btn-outline-secondary">@(item.IsRunning ? "Stop" : "Remove")</button>
                         <input type="hidden" name="id" value="@item.Id" />
                         <button class="btn btn-outline-secondary" type="button" onclick="location='?id=@item.Id';">View</button>
                     </form>
@@ -63,10 +53,11 @@
                     outputArea.value = result.output;
                     outputArea.scrollTop = outputArea.scrollHeight; // auto-scroll
                 }
-                if (!result.running) clearInterval(timer); // the process has finished
+                if (!result.running) location.reload(); // the run has finished: show its result and the Remove button
             }
         }
 
-        const timer = id > 0 ? setInterval(refreshOutput, 1000) : null; // refresh every second
+        // Only a running run is followed, refreshing every second
+        if (@(Model.IsRunning ? "true" : "false")) setInterval(refreshOutput, 1000);
     </script>
 }

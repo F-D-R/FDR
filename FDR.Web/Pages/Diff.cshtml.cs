@@ -8,11 +8,11 @@ namespace FDR.Web.Pages
 {
     public class DiffModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
 
-        public DiffModel(Processes processes)
+        public DiffModel(Runs runs)
         {
-            Processes = processes;
+            Runs = runs;
         }
 
         [Required(ErrorMessage = "Folder is empty!")]
@@ -74,8 +74,8 @@ namespace FDR.Web.Pages
                 return Page();
             }
 
-            folder = new DirectoryInfo(ReferenceFolder!);
-            if (!folder.Exists)
+            var reference = new DirectoryInfo(ReferenceFolder!);
+            if (!reference.Exists)
             {
                 ModelState.AddModelError("ReferenceFolder", "Reference folder doesn't exist!");
                 return Page();
@@ -88,9 +88,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Reference folder: {ReferenceFolder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Diff, folder: Folder, reffolder: ReferenceFolder, verbose: Verbose);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            return this.StartRun(Runs, Operation.Diff, new[] { folder.FullName, reference.FullName }, Verbose, (reporter, token) => new Verify(reporter).DiffFolder(folder, reference, token));
         }
     }
 }

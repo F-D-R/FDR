@@ -11,12 +11,12 @@ namespace FDR.Web.Pages
 {
     public class RenameModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
         private readonly ConfigService ConfigService;
 
-        public RenameModel(Processes processes, ConfigService configService)
+        public RenameModel(Runs runs, ConfigService configService)
         {
-            Processes = processes;
+            Runs = runs;
             ConfigService = configService;
         }
 
@@ -148,9 +148,8 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Rename, folder: Folder, verbose: Verbose, tmpConfig: RenameConfig);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            var config = RenameConfig;
+            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, token));
         }
     }
 }

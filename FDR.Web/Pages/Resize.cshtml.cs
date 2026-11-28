@@ -8,12 +8,12 @@ namespace FDR.Web.Pages
 {
     public class ResizeModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
         private readonly ConfigService ConfigService;
 
-        public ResizeModel(Processes processes, ConfigService configService)
+        public ResizeModel(Runs runs, ConfigService configService)
         {
-            Processes = processes;
+            Runs = runs;
             ConfigService = configService;
         }
 
@@ -113,9 +113,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Resize, folder: Folder, verbose: Verbose, force: Force, tmpConfig: ResizeConfig);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            var config = ResizeConfig;
+            var force = Force;
+            return this.StartRun(Runs, Operation.Resize, new[] { folder.FullName }, Verbose, (reporter, token) => new Resize(reporter).ResizeFilesInFolder(folder, config, null, force, token));
         }
     }
 }

@@ -8,11 +8,11 @@ namespace FDR.Web.Pages
 {
     public class VerifyModel : PageModel
     {
-        private readonly Processes Processes;
+        private readonly Runs Runs;
 
-        public VerifyModel(Processes processes)
+        public VerifyModel(Runs runs)
         {
-            Processes = processes;
+            Runs = runs;
         }
 
         [Required(ErrorMessage = "Folder is empty!")]
@@ -59,9 +59,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var pi = Processes.Start(operation: Operation.Verify, folder: Folder, verbose: Verbose);
-
-            return RedirectToPage("./Output", new { id = pi.Id });
+            return this.StartRun(Runs, Operation.Verify, new[] { folder.FullName }, Verbose, (reporter, token) => new Verify(reporter).VerifyFolder(folder, token));
         }
     }
 }
