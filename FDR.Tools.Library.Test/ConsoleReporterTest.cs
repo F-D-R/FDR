@@ -60,6 +60,17 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ReportWritesTheDurationAfterTheText()
+        {
+            // As the operations' summary lines always looked on the console
+            var reporter = new ConsoleReporter();
+            reporter.Success("Cleanup succeeded.", TimeSpan.FromMilliseconds(65));
+            reporter.Warning("Renaming succeeded with 1 warnings.", TimeSpan.FromSeconds(3.5));
+
+            output.ToString().Should().Be("Cleanup succeeded. (65ms)" + Environment.NewLine + "Renaming succeeded with 1 warnings. (3s)" + Environment.NewLine);
+        }
+
+        [Test]
         public void EachNamedMethodReportsItsType()
         {
             var reporter = new RecordingReporter();

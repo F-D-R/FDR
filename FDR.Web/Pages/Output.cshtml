@@ -164,14 +164,15 @@ else
                     if (!row) break;
                     row.querySelector(".report-icon").className = "report-icon fa fa-check text-success";
                     row.querySelector(".report-text").textContent = entry.text;
-                    row.querySelector(".report-time").textContent = entry.stepTime ?? "";
+                    row.querySelector(".report-time").textContent = entry.duration ?? "";
                     openSteps.splice(openSteps.indexOf(row), 1);
                     break;
                 }
                 default: {
                     if (!entry.text.trim()) break;   // the empty lines that space out the console
                     const look = tinted[entry.messageType];
-                    addRow(look ? look.css : quiet + (entry.messageType === "Title" ? " fw-bold" : ""), look ? look.icon : "", entry.text);
+                    const row = addRow(look ? look.css : quiet + (entry.messageType === "Title" ? " fw-bold" : ""), look ? look.icon : "", entry.text);
+                    row.querySelector(".report-time").textContent = entry.duration ?? "";   // e.g. the time of the whole operation in its summary
                 }
             }
         }

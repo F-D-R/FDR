@@ -556,11 +556,10 @@ namespace FDR.Tools.Library
             renameStep.Dispose();
 
 
-            var time = Common.GetTimeString(stopwatch);
             if (failed > 0)
-                reporter.Warning($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed. ({time})");
+                reporter.Warning($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed.", stopwatch.Elapsed);
             else
-                reporter.Success($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed. ({time})");
+                reporter.Success($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed.", stopwatch.Elapsed);
         }
     }
 }

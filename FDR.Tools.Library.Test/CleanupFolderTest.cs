@@ -148,7 +148,7 @@ namespace FDR.Tools.Library.Test
 
             // A step for each file type with its counts; the summary also counts the hash and error files of the deleted RAW files
             reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 34 error files: 16 deleted.", "Checked 34 hash files: 16 deleted.", "Checked 12 raw files: 4 deleted." });
-            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().Contain(" folder succeeded: 4 raw, 20 hash and 20 error files were deleted. (");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 4 raw, 20 hash and 20 error files were deleted.", "the time comes as data, not in the text");
         }
 
         [Test]

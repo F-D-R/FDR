@@ -46,10 +46,11 @@ namespace FDR.Tools.Library.Test
             lock (sync) return messages.Where(m => m.Type == type).Select(m => m.Message).ToList();
         }
 
-        public void Report(string message, MessageType type)
+        // A duration is shown on the console but not recorded, so a test can compare the text without the time
+        public void Report(string message, MessageType type, TimeSpan? duration = null)
         {
             lock (sync) messages.Add((type, message));
-            console.Report(message, type);
+            console.Report(message, type, duration);
             CancelIfAt(message, type);
         }
 

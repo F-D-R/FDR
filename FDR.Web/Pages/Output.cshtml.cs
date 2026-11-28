@@ -76,7 +76,7 @@ namespace FDR.Web.Pages
                     messageType = e.MessageType.ToString(),
                     e.Text,
                     e.StepStartIndex,
-                    e.StepTime
+                    e.Duration
                 }),
                 report.Percent,
                 finished = report.Result != RunResult.Running,

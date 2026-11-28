@@ -129,11 +129,10 @@ namespace FDR.Tools.Library
                 reporter.Progress(100 * i / fileCount);
             });
 
-            var time = Common.GetTimeString(watch);
             if (errCount > 0)
-                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images! ({time})");
+                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images!", watch.Elapsed);
             else
-                reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder... ({time})");
+                reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder...", watch.Elapsed);
         }
 
         public void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
@@ -189,18 +188,17 @@ namespace FDR.Tools.Library
                 reporter.Progress(100 * i / fileCount);
             });
 
-            var time = Common.GetTimeString(watch);
             if (errCount > 0)
             {
                 if (warnCount > 0)
-                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings! ({time})");
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings!", watch.Elapsed);
                 else
-                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors! ({time})");
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors!", watch.Elapsed);
             }
             else if (warnCount > 0)
-                reporter.Warning($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings... ({time})");
+                reporter.Warning($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings...", watch.Elapsed);
             else
-                reporter.Success($"Verification of {fileCount} files in {folder} folder succeeded... ({time})");
+                reporter.Success($"Verification of {fileCount} files in {folder} folder succeeded...", watch.Elapsed);
         }
 
         public void DiffFolder(DirectoryInfo folder, DirectoryInfo reference, CancellationToken token = default)
@@ -279,8 +277,7 @@ namespace FDR.Tools.Library
             });
 
 
-            var time = Common.GetTimeString(watch);
-            reporter.Info($"{verified} of {fileCount} files in {folder} folder has been checked against {reference} folder. ({time})");
+            reporter.Info($"{verified} of {fileCount} files in {folder} folder has been checked against {reference} folder.", watch.Elapsed);
             if (diff > 0)
                 reporter.Error($"{diff} files differ!");
             if (plus > 0)

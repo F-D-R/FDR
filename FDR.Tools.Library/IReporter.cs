@@ -23,8 +23,10 @@ namespace FDR.Tools.Library
     public interface IReporter
     {
         // One line. Callers use Info, Warning and the rest (see ReporterExtensions), and Report itself only when the type
-        // depends on a result; a reporter implements just this one method for all types.
-        void Report(string message, MessageType type);
+        // depends on a result; a reporter implements just this one method for all types. A duration, e.g. of the whole
+        // operation in its summary line, is given as data, so each reporter shows it its own way: the console after the
+        // text, as "(65ms)", the web on the right, like the time of a step.
+        void Report(string message, MessageType type, TimeSpan? duration = null);
 
         // Progress of the current step in percent; on the console it overwrites its own line
         void Progress(int percent);
@@ -42,17 +44,17 @@ namespace FDR.Tools.Library
     {
         public static void Title(this IReporter reporter, string message) => reporter.Report(message, MessageType.Title);
 
-        public static void Info(this IReporter reporter, string message) => reporter.Report(message, MessageType.Info);
+        public static void Info(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Info, duration);
 
-        public static void Status(this IReporter reporter, string message) => reporter.Report(message, MessageType.Status);
+        public static void Status(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Status, duration);
 
-        public static void Detail(this IReporter reporter, string message) => reporter.Report(message, MessageType.Detail);
+        public static void Detail(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Detail, duration);
 
-        public static void Success(this IReporter reporter, string message) => reporter.Report(message, MessageType.Success);
+        public static void Success(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Success, duration);
 
-        public static void Warning(this IReporter reporter, string message) => reporter.Report(message, MessageType.Warning);
+        public static void Warning(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Warning, duration);
 
-        public static void Error(this IReporter reporter, string message) => reporter.Report(message, MessageType.Error);
+        public static void Error(this IReporter reporter, string message, TimeSpan? duration = null) => reporter.Report(message, MessageType.Error, duration);
 
         public static void Verbose(this IReporter reporter, string message) => reporter.Report(message, MessageType.Verbose);
 

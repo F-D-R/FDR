@@ -13,9 +13,10 @@ namespace FDR.Tools.Library
     }
 
     // One reported line. Index is its place in the run's report, from 0. A step's end refers to its start (StepStartIndex is
-    // the start's Index) and has the time the step took (StepTime), unless the end message has it in place of "{time}".
-    // A step that was stopped has no end.
-    public sealed record ReportEntry(int Index, ReportEntryType EntryType, MessageType MessageType, string Text, int? StepStartIndex = null, string? StepTime = null);
+    // the start's Index) and has the time the step took as its Duration, unless the end message has it in place of "{time}".
+    // A message has a Duration when it was reported with one, e.g. an operation's summary line. A step that was stopped
+    // has no end.
+    public sealed record ReportEntry(int Index, ReportEntryType EntryType, MessageType MessageType, string Text, int? StepStartIndex = null, string? Duration = null);
 
     // How a run ended; the web shows it as a green, yellow or red banner
     public enum RunResult
@@ -43,11 +44,11 @@ namespace FDR.Tools.Library
         private int errors;
         private RunResult result = RunResult.Running;
 
-        public void Report(string message, MessageType type)
+        public void Report(string message, MessageType type, TimeSpan? duration = null)
         {
             lock (sync)
             {
-                Add(ReportEntryType.Message, type, message);
+                Add(ReportEntryType.Message, type, message, null, duration == null ? null : Common.GetTimeString(duration.Value));
                 if (type == MessageType.Warning) warnings++;
                 else if (type == MessageType.Error) errors++;
             }
@@ -118,9 +119,9 @@ namespace FDR.Tools.Library
         }
 
         // Called under the lock
-        private ReportEntry Add(ReportEntryType entryType, MessageType messageType, string text, int? stepStartIndex = null, string? stepTime = null)
+        private ReportEntry Add(ReportEntryType entryType, MessageType messageType, string text, int? stepStartIndex = null, string? duration = null)
         {
-            var entry = new ReportEntry(entries.Count, entryType, messageType, text, stepStartIndex, stepTime);
+            var entry = new ReportEntry(entries.Count, entryType, messageType, text, stepStartIndex, duration);
             entries.Add(entry);
             return entry;
         }

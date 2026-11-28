@@ -41,8 +41,7 @@ namespace FDR.Tools.Library
                 throw new OperationCanceledException($"Cleanup cancelled! {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted so far.");
             }
 
-            var time = Common.GetTimeString(stopwatch);
-            reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted. ({time})");
+            reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted.", stopwatch.Elapsed);
         }
 
         private sealed class CleanupWorker

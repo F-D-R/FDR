@@ -30,8 +30,9 @@ namespace FDR.Tools.Library
             };
         }
 
-        public void Report(string message, MessageType type)
+        public void Report(string message, MessageType type, TimeSpan? duration = null)
         {
+            if (duration != null) message += $" ({Common.GetTimeString(duration.Value)})";
             if (type == MessageType.Verbose)
             {
                 // Indented, so the details stand apart from the messages they belong to

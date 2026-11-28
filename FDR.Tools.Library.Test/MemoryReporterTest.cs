@@ -31,11 +31,21 @@ namespace FDR.Tools.Library.Test
             // A step's end refers to its start, and has the time either in its text (in place of "{time}") or on its own
             entries[4].StepStartIndex.Should().Be(3);
             entries[4].Text.Should().MatchRegex(@"^Ordered in \d+\w+\.$");
-            entries[4].StepTime.Should().BeNull();
+            entries[4].Duration.Should().BeNull();
             entries[5].StepStartIndex.Should().Be(1);
             entries[5].Text.Should().Be("Loaded 2 files");
-            entries[5].StepTime.Should().MatchRegex(@"^\d+\w+$");
-            entries.Where(e => e.EntryType != ReportEntryType.StepEnd).Should().OnlyContain(e => e.StepStartIndex == null && e.StepTime == null);
+            entries[5].Duration.Should().MatchRegex(@"^\d+\w+$");
+            entries.Where(e => e.EntryType != ReportEntryType.StepEnd).Should().OnlyContain(e => e.StepStartIndex == null && e.Duration == null);
+        }
+
+        [Test]
+        public void KeepsAMessagesDurationApartFromItsText()
+        {
+            // An operation's summary line: the web shows the time on the right, like a step's
+            var memory = new MemoryReporter();
+            memory.Success("Cleanup succeeded.", TimeSpan.FromMilliseconds(65));
+
+            memory.Read().Entries.Should().ContainSingle().Which.Should().Match<ReportEntry>(e => e.Text == "Cleanup succeeded." && e.Duration == "65ms" && e.StepStartIndex == null);
         }
 
         [Test]
