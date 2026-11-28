@@ -64,7 +64,7 @@ namespace FDR.Tools.Library.Test
             var file = new FileInfo(files[0].GetSourcePath());
             file.Should().NotBeNull();
 
-            Resize.ResizeFile(file, files[0].GetDestPath(), config);
+            new Resize(reporter).ResizeFile(file, files[0].GetDestPath(), config);
 
             files.ForEach(f => File.Exists(f.GetDestPath()).Should().Be(f.Keep, f.Name));
 
@@ -351,17 +351,9 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 50;
 
             using var tokenSource = new CancellationTokenSource();
-            var listener = new CancelAtTrace(tokenSource, "Resizing file ", 2);
-            Trace.Listeners.Add(listener);
-            try
-            {
-                System.Action resize = () => new Resize(reporter).ResizeFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
-                resize.Should().Throw<OperationCanceledException>().WithMessage("Resize cancelled after * of 24 files!*");
-            }
-            finally
-            {
-                Trace.Listeners.Remove(listener);
-            }
+            reporter.CancelAt(tokenSource, "Resizing file ", 2);
+            System.Action resize = () => new Resize(reporter).ResizeFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
+            resize.Should().Throw<OperationCanceledException>().WithMessage("Resize cancelled after * of 24 files!*");
 
             // Fewer images were resized, and every one that was is complete
             var resized = Directory.GetFiles(Path.Combine(tempFolderPath, "resized9"));

@@ -296,7 +296,7 @@ namespace FDR.Tools.Library
 
             if (string.Compare(file.FullName, newFullName, false) == 0)
             {
-                Trace.WriteLine($"{file.FullName} matches the new name...");
+                reporter.Verbose($"{file.FullName} matches the new name...");
             }
             else
             {
@@ -338,15 +338,15 @@ namespace FDR.Tools.Library
                     var destFolder = Path.GetDirectoryName(destPath);
                     if (destFolder != null && !Directory.Exists(destFolder))
                     {
-                        Trace.WriteLine($"Creating destination folder {destFolder}");
+                        reporter.Verbose($"Creating destination folder {destFolder}");
                         Directory.CreateDirectory(destFolder);
                     }
 
-                    Trace.WriteLine($"Moving file {file.FullName} to {destPath}");
+                    reporter.Verbose($"Moving file {file.FullName} to {destPath}");
                     File.Move(file.FullName, destPath);
                 }
                 else
-                    Trace.WriteLine($"{file.Name} matches the new name...");
+                    reporter.Verbose($"{file.Name} matches the new name...");
             }
         }
 
@@ -364,14 +364,14 @@ namespace FDR.Tools.Library
 
             if (string.Compare(file.FullName, newFullName, false) == 0)
             {
-                Trace.WriteLine($"{file.FullName} matches the new name...");
+                reporter.Verbose($"{file.FullName} matches the new name...");
             }
             else
             {
                 if (config.AdditionalFiles)
                 {
                     string fileStart = Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
-                    Trace.WriteLine($"Look for additional files starting with: {fileStart}");
+                    reporter.Verbose($"Look for additional files starting with: {fileStart}");
                     var files = allFiles.Where(f => f.FullName.StartsWith(fileStart)).ToList();
 
                     var oldestFile = files.OrderBy(f => f.ExifTime).First();
@@ -382,7 +382,7 @@ namespace FDR.Tools.Library
                 }
                 else
                 {
-                    Trace.WriteLine($"New location for file {file.FullName} is {newFullName}");
+                    reporter.Verbose($"New location for file {file.FullName} is {newFullName}");
                     file.NewLocation = newFullName;
                 }
 
@@ -405,11 +405,11 @@ namespace FDR.Tools.Library
 
                 if (string.Compare(file.FullName, destPath, false) != 0)
                 {
-                    Trace.WriteLine($"New location for file {file.FullName} is {destPath}");
+                    reporter.Verbose($"New location for file {file.FullName} is {destPath}");
                     file.NewLocation = destPath;
                 }
                 else
-                    Trace.WriteLine($"{file.Name} matches the new name...");
+                    reporter.Verbose($"{file.Name} matches the new name...");
             }
         }
 
@@ -471,14 +471,12 @@ namespace FDR.Tools.Library
                     i = 0;
                     DateTime dummy;
                     reporter.Progress(0);
-                    Trace.Indent();
                     Parallel.ForEach(files, parallelOptions, file =>
                     {
                         i++;
                         dummy = file.ExifTime;
                         reporter.Progress(100 * i / fileCount);
                     });
-                    Trace.Unindent();
                 }
 
                 //Ordering files
@@ -498,7 +496,6 @@ namespace FDR.Tools.Library
                 var runConfig = config.Clone();
                 runConfig.FilenamePattern = config.FilenamePattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
 
-                Trace.Indent();
                 int counter = 1;
                 reporter.Progress(0);
                 foreach (var file in files)
@@ -515,22 +512,19 @@ namespace FDR.Tools.Library
                         reporter.Warning(message);
                     }
                 }
-                Trace.Unindent();
             }
 
             //Folder creation
             using (reporter.Step("Creating destination folder(s)...", () => "Created destination folder(s)."))
             {
-                Trace.Indent();
                 files.Where(f => f.NewLocationSpecified).Select(f => Path.GetDirectoryName(f.NewLocation)).Distinct().ToList().ForEach(d =>
                 {
                     if (!Directory.Exists(d))
                     {
-                        Trace.WriteLine($"Creating folder {d}");
+                        reporter.Verbose($"Creating folder {d}");
                         Directory.CreateDirectory(d!);
                     }
                 });
-                Trace.Unindent();
             }
 
             //Parallel renaming
@@ -538,7 +532,6 @@ namespace FDR.Tools.Library
             {
                 i = 0;
                 reporter.Progress(0);
-                Trace.Indent();
                 Parallel.ForEach(allFiles, parallelOptions, file =>
                 {
                     i++;
@@ -547,7 +540,7 @@ namespace FDR.Tools.Library
                         var newLocation = file.NewLocation!;
                         try
                         {
-                            Trace.WriteLine($"Moving file {file.FullName} to {newLocation}");
+                            reporter.Verbose($"Moving file {file.FullName} to {newLocation}");
                             file.MoveToNewLocation();
                             Interlocked.Increment(ref renamed);
                         }
@@ -561,10 +554,8 @@ namespace FDR.Tools.Library
                     }
                     reporter.Progress(100 * i / allFiles.Count);
                 });
-                Trace.Unindent();
             }
 
-            Trace.Unindent();
 
             var time = Common.GetTimeString(stopwatch);
             if (failed > 0)

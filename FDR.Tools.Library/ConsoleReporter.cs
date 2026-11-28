@@ -13,6 +13,9 @@ namespace FDR.Tools.Library
 
         private int lastPercent = -1;
 
+        // Whether the Verbose details are shown (-verbose)
+        public bool ShowVerbose { get; set; }
+
         public static ConsoleColor ColorOf(MessageType type)
         {
             return type switch
@@ -22,12 +25,19 @@ namespace FDR.Tools.Library
                 MessageType.Success => ConsoleColor.Green,
                 MessageType.Warning => ConsoleColor.Yellow,
                 MessageType.Error => ConsoleColor.Red,
+                MessageType.Verbose => ConsoleColor.Gray,
                 _ => ConsoleColor.White
             };
         }
 
         public void Report(string message, MessageType type)
         {
+            if (type == MessageType.Verbose)
+            {
+                // Indented, so the details stand apart from the messages they belong to
+                if (ShowVerbose) Write("    " + message, ColorOf(type), true);
+                return;
+            }
             Write(message, ColorOf(type), true);
         }
 

@@ -109,14 +109,14 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(destFolder) ?? "", "." + Path.GetFileName(destFolder) + ".importing");
         }
 
-        internal static void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
+        internal void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
             var destfolder = GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat);
             if (!Directory.Exists(destfolder)) Directory.CreateDirectory(destfolder);
 
             var dest = Path.Combine(destfolder, file.FileInfo?.Directory?.Name + "_" + file.Name);
-            Trace.WriteLine($"Copying {file.FullName} to {dest}");
+            reporter.Verbose($"Copying {file.FullName} to {dest}");
             file.CopyAndSwitchTo(dest);
             File.SetCreationTimeUtc(dest, file.CreationTimeUtc);
             File.SetLastWriteTimeUtc(dest, file.LastWriteTimeUtc);
@@ -148,7 +148,6 @@ namespace FDR.Tools.Library
                 i = 0;
                 DateTime dummy;
                 reporter.Progress(0);
-                Trace.Indent();
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
                 Parallel.ForEach(files, parallelOptions, file =>
                 {
@@ -156,7 +155,6 @@ namespace FDR.Tools.Library
                     dummy = file.ExifTime;
                     reporter.Progress(100 * i / fileCount);
                 });
-                Trace.Unindent();
             }
 
             //TODO: configurable file ordering
@@ -216,7 +214,6 @@ namespace FDR.Tools.Library
 
                 using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
                 {
-                    Trace.Indent();
                     foreach (var file in files.Where(f => f.ExifTime.Date == date).OrderBy(f => f.ExifTime))
                     {
                         // Stop only between two files, so no half-copied photo is left behind
@@ -228,7 +225,6 @@ namespace FDR.Tools.Library
                         i++;
                         copied++;
                     }
-                    Trace.Unindent();
                 }
             }
 
@@ -348,19 +344,17 @@ namespace FDR.Tools.Library
             return config;
         }
 
-        private static void PrintImportConfiguration(ImportConfig config)
+        private void PrintImportConfiguration(ImportConfig config)
         {
-            Trace.Indent();
-            Trace.WriteLine($"DestRoot: {config.DestRoot}");
-            Trace.WriteLine($"DestStructure: {config.DestStructure}");
-            Trace.WriteLine($"DateFormat: {config.DateFormat}");
-            Trace.WriteLine($"FileFilter: {config.FileFilter}");
+            reporter.Verbose($"DestRoot: {config.DestRoot}");
+            reporter.Verbose($"DestStructure: {config.DestStructure}");
+            reporter.Verbose($"DateFormat: {config.DateFormat}");
+            reporter.Verbose($"FileFilter: {config.FileFilter}");
             if (config.Actions != null)
                 foreach (var a in config.Actions)
-                    Trace.WriteLine($"Action: {a.Type} - {a.Config}");
+                    reporter.Verbose($"Action: {a.Type} - {a.Config}");
 
-            Trace.WriteLine("");
-            Trace.Unindent();
+            reporter.Verbose("");
         }
 
         // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted

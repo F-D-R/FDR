@@ -36,6 +36,19 @@ namespace FDR.Tools.Library.Test
             ConsoleReporter.ColorOf(MessageType.Success).Should().Be(ConsoleColor.Green);
             ConsoleReporter.ColorOf(MessageType.Warning).Should().Be(ConsoleColor.Yellow);
             ConsoleReporter.ColorOf(MessageType.Error).Should().Be(ConsoleColor.Red);
+            ConsoleReporter.ColorOf(MessageType.Verbose).Should().Be(ConsoleColor.Gray);
+        }
+
+        [Test]
+        public void VerboseDetailsOnlyWithVerbose()
+        {
+            var reporter = new ConsoleReporter();
+            reporter.Verbose("hidden");
+            output.ToString().Should().BeEmpty("without -verbose the details aren't shown");
+
+            reporter.ShowVerbose = true;
+            reporter.Verbose("Copying a to b");
+            output.ToString().Should().Be("    Copying a to b" + Environment.NewLine, "indented, so they stand apart");
         }
 
         [Test]
@@ -57,10 +70,11 @@ namespace FDR.Tools.Library.Test
             reporter.Success("success");
             reporter.Warning("warning");
             reporter.Error("error");
+            reporter.Verbose("verbose");
 
             reporter.Messages.Should().Equal(
                 (MessageType.Title, "title"), (MessageType.Info, "info"), (MessageType.Status, "status"), (MessageType.Detail, "detail"),
-                (MessageType.Success, "success"), (MessageType.Warning, "warning"), (MessageType.Error, "error"));
+                (MessageType.Success, "success"), (MessageType.Warning, "warning"), (MessageType.Error, "error"), (MessageType.Verbose, "verbose"));
         }
 
         [Test]

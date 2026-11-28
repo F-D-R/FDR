@@ -294,17 +294,9 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             using var tokenSource = new CancellationTokenSource();
-            var listener = new CancelAtTrace(tokenSource, "Copying ", 2);
-            Trace.Listeners.Add(listener);
-            try
-            {
-                System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
-                import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
-            }
-            finally
-            {
-                Trace.Listeners.Remove(listener);
-            }
+            reporter.CancelAt(tokenSource, "Copying ", 2);
+            System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
+            import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
 
             Directory.GetFiles(dest).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("100CANON_01.cr3", "100CANON_02.cr3");
         }
@@ -352,17 +344,9 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             using var tokenSource = new CancellationTokenSource();
-            var listener = new CancelAtTrace(tokenSource, "Copying ", 2);
-            Trace.Listeners.Add(listener);
-            try
-            {
-                System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
-                import.Should().Throw<OperationCanceledException>();
-            }
-            finally
-            {
-                Trace.Listeners.Remove(listener);
-            }
+            reporter.CancelAt(tokenSource, "Copying ", 2);
+            System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
+            import.Should().Throw<OperationCanceledException>();
             var marker = Path.Combine(destinationRoot, ".20220308.importing");
             File.Exists(marker).Should().BeTrue();
 
@@ -395,8 +379,9 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "05.jpg", dest1, "100CANON_05.jpg", new DateTime(2022, 01, 01));
             files.CreateFiles();
 
+            var import = new Import(reporter, EmptyRunner);
             foreach (var f in files)
-                Import.ImportFile(destinationRoot, new ExifFile(new FileInfo(f.GetSourcePath())), FolderStructure.date, "yyyyMMdd");
+                import.ImportFile(destinationRoot, new ExifFile(new FileInfo(f.GetSourcePath())), FolderStructure.date, "yyyyMMdd");
 
             files.Validate();
         }

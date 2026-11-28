@@ -106,9 +106,9 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ValidateImageTests()
         {
-            Verify.ValidateImage(new FileInfo(missingPath)).Should().BeFalse();
+            new Verify(reporter).ValidateImage(new FileInfo(missingPath)).Should().BeFalse();
 
-            Verify.ValidateImage(new FileInfo(filePath)).Should().BeFalse();
+            new Verify(reporter).ValidateImage(new FileInfo(filePath)).Should().BeFalse();
 
             string name = Guid.NewGuid().ToString() + ".jpg";
             var jpgPath = Path.Combine(tempFolderPath, name);
@@ -116,7 +116,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
             files.ValidateSource();
 
-            Verify.ValidateImage(new FileInfo(jpgPath)).Should().BeTrue();
+            new Verify(reporter).ValidateImage(new FileInfo(jpgPath)).Should().BeTrue();
         }
 
         [Test]

@@ -1,15 +1,32 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace FDR.Tools.Library.Test
 {
-    // Records what an operation reports, so a test can check it, and shows it on the console too, so the test output stays readable
+    // Records what an operation reports, so a test can check it, and shows it on the console too (the verbose details
+    // included), so the test output stays readable
     public sealed class RecordingReporter : IReporter
     {
         private readonly object sync = new();
-        private readonly ConsoleReporter console = new();
+        private readonly ConsoleReporter console = new() { ShowVerbose = true };
         private readonly List<(MessageType Type, string Message)> messages = new();
+
+        private CancellationTokenSource cancelSource;
+        private string cancelStart = "";
+        private int cancelOccurrence;
+        private int cancelCount;
+
+        // Cancels the token when a verbose detail starting with the given text is reported for the given time, e.g. the second
+        // "Copying " of an import, which comes before each file. So a test can stop an operation in the middle.
+        public void CancelAt(CancellationTokenSource tokenSource, string start, int occurrence)
+        {
+            cancelSource = tokenSource;
+            cancelStart = start;
+            cancelOccurrence = occurrence;
+            cancelCount = 0;
+        }
 
         // The answers Choose gives, in order; when there are none left, it answers "aborted"
         public Queue<int?> Answers { get; } = new();
@@ -30,6 +47,10 @@ namespace FDR.Tools.Library.Test
         {
             lock (sync) messages.Add((type, message));
             console.Report(message, type);
+
+            // Parallel operations report from several threads at once
+            if (cancelSource != null && type == MessageType.Verbose && message.StartsWith(cancelStart) && Interlocked.Increment(ref cancelCount) == cancelOccurrence)
+                cancelSource.Cancel();
         }
 
         public void Progress(int percent)

@@ -187,10 +187,9 @@ namespace FDR
                 }
             }
 
-            using ConsoleTraceListener consoleTracer = new();
             AppConfig appConfig;
             var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
-            if (verbose) Trace.Listeners.Add(consoleTracer);
+            reporter.ShowVerbose = verbose;                     // the operations' details
             try
             {
                 switch (operation)
@@ -323,12 +322,6 @@ namespace FDR
 
                 if (verbose) reporter.Error(ex.ToString());
                 Environment.ExitCode = 1;
-            }
-            finally
-            {
-                Trace.Flush();
-                Trace.Listeners.Remove(consoleTracer);
-                consoleTracer.Close();
             }
         }
 

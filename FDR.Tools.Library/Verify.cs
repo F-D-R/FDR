@@ -79,11 +79,11 @@ namespace FDR.Tools.Library
             return IsValidImage(file.FullName);
         }
 
-        internal static bool ValidateImage(FileInfo file)
+        internal bool ValidateImage(FileInfo file)
         {
             if (Common.IsImageFile(file) && !IsValidImage(file))
             {
-                Trace.WriteLine($"{file.FullName} - Invalid image!");
+                reporter.Verbose($"{file.FullName} - Invalid image!");
                 File.WriteAllText(GetErrorFileName(file), $"{DateTime.Now}\tInvalid image!");
                 return false;
             }
@@ -109,7 +109,6 @@ namespace FDR.Tools.Library
             var i = 0;
             var hashCount = 0;
             reporter.Progress(0);
-            Trace.Indent();
 
             Common.ParallelForEach(files, 8, token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
             {
@@ -129,7 +128,6 @@ namespace FDR.Tools.Library
 
                 reporter.Progress(100 * i / fileCount);
             });
-            Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
             if (errCount > 0)
@@ -152,7 +150,6 @@ namespace FDR.Tools.Library
 
             var i = 0;
             reporter.Progress(0);
-            Trace.Indent();
 
             Common.ParallelForEach(files, 8, token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
             {
@@ -170,7 +167,7 @@ namespace FDR.Tools.Library
                     if (string.Compare(oldHash, newHash, true) != 0)
                     {
                         Interlocked.Increment(ref errCount);
-                        Trace.WriteLine($"{file.FullName} - Invalid hash!");
+                        reporter.Verbose($"{file.FullName} - Invalid hash!");
                         File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {oldHash} to {newHash}");
                     }
                     else
@@ -179,7 +176,7 @@ namespace FDR.Tools.Library
                         if (fileDate != md5Date)
                         {
                             Interlocked.Increment(ref warnCount);
-                            Trace.WriteLine($"{file.FullName} - Date has changed from {md5Date:yyyy-MM-dd} to {fileDate:yyyy-MM-dd}");
+                            reporter.Verbose($"{file.FullName} - Date has changed from {md5Date:yyyy-MM-dd} to {fileDate:yyyy-MM-dd}");
                         }
                     }
                 }
@@ -191,7 +188,6 @@ namespace FDR.Tools.Library
 
                 reporter.Progress(100 * i / fileCount);
             });
-            Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
             if (errCount > 0)
@@ -222,7 +218,6 @@ namespace FDR.Tools.Library
             var diffDate = 0;
             var plus = 0;
             reporter.Progress(0);
-            Trace.Indent();
 
             Common.ParallelForEach(files, 4, token, done => $"Comparison cancelled after {done} of {fileCount} files!", file =>
             {
@@ -256,21 +251,21 @@ namespace FDR.Tools.Library
                         {
                             Interlocked.Increment(ref diff);
                             Interlocked.Increment(ref diffDate);
-                            Trace.WriteLine($"{file.FullName} - Date and content has changed!");
+                            reporter.Verbose($"{file.FullName} - Date and content has changed!");
                             CopyFileToFolder(diffDir, file.FullName);
                             CopyFileToFolder(diffDir, refFile, "_ref");
                         }
                         else if (hashDiff)
                         {
                             Interlocked.Increment(ref diff);
-                            Trace.WriteLine($"{file.FullName} - Content has changed!");
+                            reporter.Verbose($"{file.FullName} - Content has changed!");
                             CopyFileToFolder(diffDir, file.FullName);
                             CopyFileToFolder(diffDir, refFile, "_ref");
                         }
                         else if (dateDiff)
                         {
                             Interlocked.Increment(ref diffDate);
-                            Trace.WriteLine($"{file.FullName} - Date has changed!");
+                            reporter.Verbose($"{file.FullName} - Date has changed!");
                         }
                     }
                     else
@@ -283,7 +278,6 @@ namespace FDR.Tools.Library
                 reporter.Progress(100 * i / fileCount);
             });
 
-            Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
             reporter.Info($"{verified} of {fileCount} files in {folder} folder has been checked against {reference} folder. ({time})");

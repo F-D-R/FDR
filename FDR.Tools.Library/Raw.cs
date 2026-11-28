@@ -77,7 +77,6 @@ namespace FDR.Tools.Library
             // end message says how many were checked and deleted. The deleted count is read when the step ends.
             private void CheckFiles(List<ExifFile> files, string fileType, Func<int> deleted, CancellationToken token, Action<ExifFile> check)
             {
-                Trace.Indent();
                 using (reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status))
                 {
                     var done = 0;
@@ -95,7 +94,6 @@ namespace FDR.Tools.Library
                         }
                     });
                 }
-                Trace.Unindent();
             }
 
             public void CleanupRawFiles(CancellationToken token)
@@ -131,14 +129,14 @@ namespace FDR.Tools.Library
                     var rawName = Path.GetFileNameWithoutExtension(file.Name);
                     if (Common.GetFiles(Files, jpgFolder, rawName + "*.jpg", false).Any(jpg => IsJpgOf(Path.GetFileNameWithoutExtension(jpg.Name), rawName))) return;
 
-                    Trace.WriteLine($"Deleting raw file: {file.FullName}");
+                    reporter.Verbose($"Deleting raw file: {file.FullName}");
                     IncrementRawCount();
                     file.Delete();
 
                     var hashFile = Verify.GetMd5FileName(file.FileInfo);
                     if (Common.GetFiles(Files, rawFolder!, hashFile, false).Any())
                     {
-                        Trace.WriteLine($"Deleting raw hash file: {hashFile}");
+                        reporter.Verbose($"Deleting raw hash file: {hashFile}");
                         IncrementHashCount();
                         File.Delete(hashFile);
                     }
@@ -146,7 +144,7 @@ namespace FDR.Tools.Library
                     var errFile = Verify.GetErrorFileName(file.FileInfo);
                     if (Common.GetFiles(Files, rawFolder!, errFile, false).Any())
                     {
-                        Trace.WriteLine($"Deleting raw error file: {errFile}");
+                        reporter.Verbose($"Deleting raw error file: {errFile}");
                         IncrementErrCount();
                         File.Delete(errFile);
                     }
@@ -155,7 +153,7 @@ namespace FDR.Tools.Library
                     {
                         if (rawFolder != null && rawFolder.Exists && !rawFolder.EnumerateFiles().Any())
                         {
-                            Trace.WriteLine($"Deleting raw folder: {rawFolder}");
+                            reporter.Verbose($"Deleting raw folder: {rawFolder}");
                             rawFolder.Delete();
                         }
                     }
@@ -176,7 +174,7 @@ namespace FDR.Tools.Library
                 {
                     if (!File.Exists(Verify.GetFileNameFromMD5(file.FileInfo)))
                     {
-                        Trace.WriteLine($"Deleting hash file: {file.FullName}");
+                        reporter.Verbose($"Deleting hash file: {file.FullName}");
                         IncrementHashCount();
                         file.Delete();
                     }
@@ -191,7 +189,7 @@ namespace FDR.Tools.Library
                 {
                     if (!File.Exists(Verify.GetFileNameFromError(file.FileInfo)))
                     {
-                        Trace.WriteLine($"Deleting error file: {file.FullName}");
+                        reporter.Verbose($"Deleting error file: {file.FullName}");
                         IncrementErrCount();
                         file.Delete();
                     }

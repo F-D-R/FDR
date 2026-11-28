@@ -146,7 +146,6 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
-            Trace.WriteLine($"{nameof(GetFiles)} (Filter: \"{filter}\", Recursive: {recursive})");
 
             var result = new List<ExifFile>();
             foreach (var tmpfilter in filter.Split('|'))
@@ -154,7 +153,6 @@ namespace FDR.Tools.Library
                 if (recursive)
                 {
                     var regex = new Regex("^" + Common.WildcardToRegex(folder.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar) + ".*" + Common.WildcardToRegex(tmpfilter) + "$", RegexOptions.IgnoreCase);
-                    Trace.WriteLine($"Regex (recursive): {regex}");
                     result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
                 }
                 else
@@ -162,26 +160,16 @@ namespace FDR.Tools.Library
                     if (Path.IsPathRooted(tmpfilter))
                     {
                         var regex = new Regex("^" + Common.WildcardToRegex(tmpfilter) + "$", RegexOptions.IgnoreCase);
-                        Trace.WriteLine($"Regex (non-recursive): {regex}");
                         result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
                     }
                     else
                     {
                         var regex = new Regex("^" + Common.WildcardToRegex(folder.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + tmpfilter) + "$", RegexOptions.IgnoreCase);
-                        Trace.WriteLine($"Regex (non-recursive): {regex}");
                         result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
                     }
                 }
             }
             return result.OrderBy(f => f.FullName).ToList();
-        }
-
-        public static void EchoFiles(List<ExifFile> files, string? msg = null)
-        {
-            if(msg != null) Trace.WriteLine(msg);
-            Trace.Indent();
-            files.ForEach(f => Trace.WriteLine(f.FullName));
-            Trace.Unindent();
         }
 
         public static List<ExifFile> Merge(this List<ExifFile> files, List<ExifFile> filesToAdd)

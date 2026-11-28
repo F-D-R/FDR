@@ -32,7 +32,7 @@ namespace FDR.Tools.Library
             Rename.ShowFilenamePatternHelp(reporter);
         }
 
-        public static void ResizeFile(FileInfo file, string destFullName, ResizeConfig config, bool force = false)
+        public void ResizeFile(FileInfo file, string destFullName, ResizeConfig config, bool force = false)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -43,14 +43,14 @@ namespace FDR.Tools.Library
             var destFolder = Path.GetDirectoryName(destFullName);
             if (destFolder != null && !Directory.Exists(destFolder))
             {
-                Trace.WriteLine($"Creating destination folder {destFolder}");
+                reporter.Verbose($"Creating destination folder {destFolder}");
                 Directory.CreateDirectory(destFolder);
             }
 
 #if RELEASE
-            Trace.WriteLine($"Resizing file {file.Name} to {Path.GetFileName(destFullName)}");
+            reporter.Verbose($"Resizing file {file.Name} to {Path.GetFileName(destFullName)}");
 #else
-            Trace.WriteLine($"Resizing file {file.FullName} to {destFullName}");
+            reporter.Verbose($"Resizing file {file.FullName} to {destFullName}");
 #endif
 
             int maxWidth = config.MaxWidth;
@@ -110,7 +110,6 @@ namespace FDR.Tools.Library
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
             reporter.Info($"Resizing {filter} files in {folder.FullName}");
-            Trace.Indent();
 
             var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", false);
             if (allFiles == null)
@@ -150,7 +149,6 @@ namespace FDR.Tools.Library
                 reporter.Progress(100 * Interlocked.Increment(ref done) / fileCount);
             });
 
-            Trace.Unindent();
         }
     }
 }
