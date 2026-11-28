@@ -154,12 +154,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void CleanupReportsAStopInsteadOfSuccess()
         {
-            // The RAW file has no JPG, so a cleanup would delete it, but it's cancelled before it starts
+            // The RAW file has no JPG, so a cleanup would delete it, but it's cancelled when it starts checking the files
             files.Add(folderPath, "keep1m.jpg", true);
             files.Add(rawFolderPath, "delete1.crw", true);
             files.CreateFiles();
             using var tokenSource = new CancellationTokenSource();
-            tokenSource.Cancel();
+            reporter.CancelAt(tokenSource, "Checking ", 1, MessageType.Status);
 
             System.Action cleanup = () => new Raw(reporter).CleanupFolder(folder, tokenSource.Token);
             cleanup.Should().Throw<System.OperationCanceledException>().WithMessage("Cleanup cancelled! 0 raw, 0 hash and 0 error files were deleted so far.");
@@ -167,6 +167,19 @@ namespace FDR.Tools.Library.Test
             files.ValidateExistance();
             reporter.Of(MessageType.Success).Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().NotContain(m => m.StartsWith("Checked"), "a stopped step doesn't say it's done");
+        }
+
+        [Test]
+        public void FolderInfoStopsWhileListing()
+        {
+            files.Add(folderPath, "keep1m.jpg", true);
+            files.CreateFiles();
+            using var tokenSource = new CancellationTokenSource();
+            tokenSource.Cancel();
+
+            System.Action info = () => new Raw(reporter).PrintFolderInfo(folder, tokenSource.Token);
+            info.Should().Throw<System.OperationCanceledException>().WithMessage($"Cancelled while loading the files from {folder}!");
+            reporter.Of(MessageType.Info).Should().NotContain(m => m.Contains("Sum:"), "nothing is counted after a stop");
         }
 
         [Test]

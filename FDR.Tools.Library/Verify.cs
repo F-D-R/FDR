@@ -96,7 +96,7 @@ namespace FDR.Tools.Library
 
             var watch = Stopwatch.StartNew();
 
-            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
+            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
             if (allFiles == null)
                 allFiles = dirFiles;
             else
@@ -142,7 +142,7 @@ namespace FDR.Tools.Library
 
             var watch = Stopwatch.StartNew();
 
-            var allFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
+            var allFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
             int errCount = 0;
@@ -209,7 +209,7 @@ namespace FDR.Tools.Library
 
             var watch = Stopwatch.StartNew();
 
-            var files = Common.GetFilesWithOutput(reporter, folder, DEFAULT_FILTER, true);
+            var files = Common.GetFilesWithOutput(reporter, folder, DEFAULT_FILTER, true, token);
             int fileCount = files.Count;
 
             var i = 0;

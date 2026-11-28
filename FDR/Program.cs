@@ -52,10 +52,9 @@ namespace FDR
                     return;
                 }
 
-                // The first Ctrl+C lets the operations that write files finish the files in progress, so no half-written
-                // photo, resized image or hash file is left behind. Other operations, or a second Ctrl+C, stop at once.
-                var stopsCleanly = operation is Operation.Import or Operation.Hash or Operation.Verify or Operation.Diff or Operation.Resize or Operation.Rename or Operation.Cleanup;
-                if (stopsCleanly && !tokenSource.IsCancellationRequested)
+                // The first Ctrl+C lets every operation finish the files in progress, so no half-written photo, resized image or
+                // hash file is left behind, and it reports how far it got. A second Ctrl+C stops at once.
+                if (!tokenSource.IsCancellationRequested)
                 {
                     e.Cancel = true;
                     tokenSource.Cancel();

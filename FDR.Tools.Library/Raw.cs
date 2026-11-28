@@ -26,7 +26,7 @@ namespace FDR.Tools.Library
 
             reporter.Info($"Cleaning up folder {folder}");
 
-            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
+            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
 
             var worker = new CleanupWorker(folder, files, reporter);
             try
@@ -205,7 +205,7 @@ namespace FDR.Tools.Library
         {
             reporter.Info($"Printing folder info for {folder}");
 
-            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
+            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
             reporter.Info("");
 
             var folderNames = files.Select(f => f.DirectoryName).Distinct().OrderBy(d => d).ToList();

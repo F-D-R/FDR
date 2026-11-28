@@ -369,11 +369,11 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.pri", tempFolderPath, "1.pri", new DateTime(2000, 1, 1, 0, 0, 1));
             files.Add(tempFolderPath, "2.pri", tempFolderPath, "2.pri", new DateTime(2000, 1, 1, 0, 0, 2));
             files.CreateFiles();
-            using var tokenSource = new CancellationTokenSource();
-            tokenSource.Cancel();
 
-            foreach (var pattern in new[] { "{cdate:yyMMdd}_{counter:auto}", "{name}_x" })
+            foreach (var (pattern, stepStart) in new[] { ("{cdate:yyMMdd}_{counter:auto}", "Loading EXIF date"), ("{name}_x", "Calculating new location") })
             {
+                using var tokenSource = new CancellationTokenSource();
+                reporter.CancelAt(tokenSource, stepStart, 1, MessageType.Detail);
                 var config = new RenameConfig() { FilenamePattern = pattern };
                 System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
                 rename.Should().Throw<OperationCanceledException>().WithMessage("Rename cancelled! 0 files were renamed so far.");

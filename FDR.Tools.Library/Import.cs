@@ -135,7 +135,7 @@ namespace FDR.Tools.Library
             var folderNames = new List<string>();
             var unfinished = 0;
 
-            var files = Common.GetFilesWithOutput(reporter, source, config.FileFilter, true);
+            var files = Common.GetFilesWithOutput(reporter, source, config.FileFilter, true, token);
             var fileCount = files.Count;
             int i = 0;
 

@@ -122,10 +122,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void HashFolderStopsWhenCancelled()
         {
-            // Cancelled before it starts: no file is hashed and no hash file is written
+            // Cancelled when the files are listed, before the hashing starts: no file is hashed and no hash file is written
             File.Delete(md5Path);
             using var tokenSource = new CancellationTokenSource();
-            tokenSource.Cancel();
+            reporter.CancelAt(tokenSource, "Loaded ", 1, MessageType.Detail);
 
             System.Action hash = () => new Verify(reporter).HashFolder(tempFolder, false, null, tokenSource.Token);
             hash.Should().Throw<OperationCanceledException>().WithMessage("Hashing cancelled after 0 of 1 files!*");
@@ -136,8 +136,9 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void VerifyFolderStopsWhenCancelled()
         {
+            // Cancelled when the files are listed, before the verification starts
             using var tokenSource = new CancellationTokenSource();
-            tokenSource.Cancel();
+            reporter.CancelAt(tokenSource, "Loaded ", 1, MessageType.Detail);
 
             System.Action verify = () => new Verify(reporter).VerifyFolder(tempFolder, tokenSource.Token);
             verify.Should().Throw<OperationCanceledException>().WithMessage("Verification cancelled after 0 of 1 files!*");

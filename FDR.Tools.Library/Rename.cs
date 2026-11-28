@@ -453,7 +453,7 @@ namespace FDR.Tools.Library
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
-            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", config.Recursive);
+            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", config.Recursive, token);
             if (allFiles == null)
                 allFiles = dirFiles;
             else

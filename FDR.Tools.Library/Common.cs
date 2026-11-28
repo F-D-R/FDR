@@ -109,31 +109,40 @@ namespace FDR.Tools.Library
             return GetFiles(folder, config.FileFilter, true);
         }
 
-        public static List<ExifFile> GetFiles(DirectoryInfo folder, string filter, bool recursive)
+        // A cancellation is checked for each file, because listing a large folder tree on a NAS takes a while
+        public static List<ExifFile> GetFiles(DirectoryInfo folder, string filter, bool recursive, CancellationToken token = default)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(filter);
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
+            void ThrowIfCancelled()
+            {
+                if (token.IsCancellationRequested) throw new OperationCanceledException($"Cancelled while loading the files from {folder}!");
+            }
+
             // One listing of the folder for all the patterns, and the names are matched here, not by the operating system:
             // in a folder marked case-sensitive, .NET 10 lets Windows match the pattern case-sensitively for a single folder
             var patterns = filter.Split('|');
             var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = FileAttributes.System };
-            return folder.EnumerateFiles("*", options)
-                .Where(fi => patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fi.Name, true)))
-                .Select(fi => new ExifFile(fi))
-                .OrderBy(f => f.FullName)
-                .ToList();
+            var files = new List<ExifFile>();
+            ThrowIfCancelled();
+            foreach (var fi in folder.EnumerateFiles("*", options))
+            {
+                ThrowIfCancelled();
+                if (patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fi.Name, true))) files.Add(new ExifFile(fi));
+            }
+            return files.OrderBy(f => f.FullName).ToList();
         }
 
-        // Lists the files as a timed step: "Loading files from ..." then "Loaded N files from ... (time)". If the listing fails,
-        // the step doesn't end, so no "Loaded 0 files" is shown before the error.
-        public static List<ExifFile> GetFilesWithOutput(IReporter reporter, DirectoryInfo folder, string filter, bool recursive)
+        // Lists the files as a timed step: "Loading files from ..." then "Loaded N files from ... (time)". If the listing fails
+        // or is cancelled, the step doesn't end, so no "Loaded 0 files" is shown before the error.
+        public static List<ExifFile> GetFilesWithOutput(IReporter reporter, DirectoryInfo folder, string filter, bool recursive, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(reporter);
             var count = 0;
             var step = reporter.Step($"Loading files from {folder}...", () => $"Loaded {count} files from {folder}");
-            var files = GetFiles(folder, filter, recursive);
+            var files = GetFiles(folder, filter, recursive, token);
             count = files.Count;
             step.Dispose();
             return files;

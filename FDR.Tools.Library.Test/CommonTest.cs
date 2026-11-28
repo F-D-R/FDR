@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Collections.Generic;
+using System.Threading;
 using NUnit.Framework;
 using FluentAssertions;
 using System.Linq;
@@ -295,6 +296,20 @@ namespace FDR.Tools.Library.Test
                 Assert.Throws(ex, delegate { Common.GetFiles(di, config); });
             else
                 Assert.That(Common.GetFiles(di, config), Is.Not.Null);
+        }
+
+        [Test]
+        public void GetFilesWithOutputCancelled()
+        {
+            // A stopped listing ends with the stop, not with "Loaded N files"
+            files.Add(tempFolderPath, "1.jpg", true);
+            files.CreateFiles();
+            using var tokenSource = new CancellationTokenSource();
+            tokenSource.Cancel();
+
+            System.Action list = () => Common.GetFilesWithOutput(reporter, tempFolder, "*.*", true, tokenSource.Token);
+            list.Should().Throw<OperationCanceledException>().WithMessage($"Cancelled while loading the files from {tempFolder}!");
+            reporter.Messages.Select(m => m.Message).Should().Equal($"Loading files from {tempFolder}...");
         }
 
         [Test]

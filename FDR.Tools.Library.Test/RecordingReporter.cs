@@ -16,15 +16,18 @@ namespace FDR.Tools.Library.Test
         private CancellationTokenSource cancelSource;
         private string cancelStart = "";
         private int cancelOccurrence;
+        private MessageType cancelType;
         private int cancelCount;
 
-        // Cancels the token when a verbose detail starting with the given text is reported for the given time, e.g. the second
-        // "Copying " of an import, which comes before each file. So a test can stop an operation in the middle.
-        public void CancelAt(CancellationTokenSource tokenSource, string start, int occurrence)
+        // Cancels the token when a message of the given type starting with the given text is reported for the given time, so a
+        // test can stop an operation in the middle. By default it's a verbose detail, e.g. the second "Copying " of an import,
+        // which comes before each file. The start and end of a step count too, e.g. "Checking " (Status) or "Loaded " (Detail).
+        public void CancelAt(CancellationTokenSource tokenSource, string start, int occurrence, MessageType type = MessageType.Verbose)
         {
             cancelSource = tokenSource;
             cancelStart = start;
             cancelOccurrence = occurrence;
+            cancelType = type;
             cancelCount = 0;
         }
 
@@ -47,9 +50,13 @@ namespace FDR.Tools.Library.Test
         {
             lock (sync) messages.Add((type, message));
             console.Report(message, type);
+            CancelIfAt(message, type);
+        }
 
+        private void CancelIfAt(string message, MessageType type)
+        {
             // Parallel operations report from several threads at once
-            if (cancelSource != null && type == MessageType.Verbose && message.StartsWith(cancelStart) && Interlocked.Increment(ref cancelCount) == cancelOccurrence)
+            if (cancelSource != null && type == cancelType && message.StartsWith(cancelStart) && Interlocked.Increment(ref cancelCount) == cancelOccurrence)
                 cancelSource.Cancel();
         }
 
@@ -61,7 +68,14 @@ namespace FDR.Tools.Library.Test
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
         {
             lock (sync) messages.Add((type, start));
-            return new StepEnd(console.Step(start, end, type), () => { lock (sync) messages.Add((type, end())); });
+            var step = new StepEnd(console.Step(start, end, type), () =>
+            {
+                var text = end();
+                lock (sync) messages.Add((type, text));
+                CancelIfAt(text, type);
+            });
+            CancelIfAt(start, type);
+            return step;
         }
 
         public int? Choose(string question, IReadOnlyList<string> options)
