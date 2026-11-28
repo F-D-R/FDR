@@ -206,7 +206,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220303"), "100CANON_01.cr3", new DateTime(2022, 03, 03));
             files.CreateFiles();
 
-            Import.ImportWizard(configs, EmptyRunner, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
 
             files.Validate();
         }
@@ -219,7 +219,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220304"), "100CANON_01.cr3", new DateTime(2022, 03, 04));
             files.CreateFiles();
 
-            Import.ImportWizard(configs, EmptyRunner, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token).Should().BeTrue();
 
             files.Validate();
         }
@@ -232,7 +232,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "2022", "220305"), "100CANON_01.cr3", new DateTime(2022, 03, 05));
             files.CreateFiles();
 
-            Import.ImportWizard(configs, new ActionRunner(appConfig, reporter), new DirectoryInfo(dcim1), true, true, false, token).Should().BeTrue();
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(configs, new DirectoryInfo(dcim1), true, true, false, token).Should().BeTrue();
 
             files.Validate();
             importConfig.Actions.Should().HaveCount(2);
@@ -246,22 +246,42 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220305"), "100CANON_01.cr3", new DateTime(2022, 03, 05));
             files.CreateFiles();
 
-            var output = new StringWriter();
-            var originalOutput = Console.Out;
-            Console.SetOut(output);
-            bool imported;
-            try
-            {
-                imported = Import.ImportWizard(configs, EmptyRunner, new DirectoryInfo(dcim1), true, false, false, token);
-            }
-            finally
-            {
-                Console.SetOut(originalOutput);
-            }
+            var imported = new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, token);
 
             imported.Should().BeFalse("the import didn't run, so the command line ends with an error code");
             Directory.Exists(Path.Combine(destinationRoot, "20220305")).Should().BeFalse();
-            output.ToString().Should().Contain("No import configuration matches the source");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("No import configuration matches the source");
+        }
+
+        [Test]
+        public void ImportWizardAsksForTheSourceAndTheConfiguration()
+        {
+            // Two sources and no -auto: the wizard asks which source, then which configuration (the answers are the second ones)
+            var configs = new Dictionary<string, ImportConfig>() { { "first", NewImportConfig("nothing") }, { "second", NewImportConfig("nothing") } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220306"), "100CANON_01.cr3", new DateTime(2022, 03, 06));
+            files.CreateFiles();
+            configs["first"].DestStructure = FolderStructure.year_date;     // so the folder of the file shows which configuration was used
+            reporter.Answers.Enqueue(0);
+            reporter.Answers.Enqueue(1);
+
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            reporter.Messages.Select(m => m.Message).Should().ContainInOrder("Select source:", "Select configuration:");
+        }
+
+        [Test]
+        public void ImportWizardStopsWhenTheUserAborts()
+        {
+            var configs = new Dictionary<string, ImportConfig>() { { "only", NewImportConfig("nothing") } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220307"), "100CANON_01.cr3", new DateTime(2022, 03, 07));
+            files.CreateFiles();
+
+            // No answers: Choose answers "aborted", as on ESC
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeFalse();
+
+            Directory.Exists(Path.Combine(destinationRoot, "20220307")).Should().BeFalse();
+            reporter.Of(MessageType.Error).Should().Equal("Import aborted...");
         }
 
         [Test]
@@ -278,7 +298,7 @@ namespace FDR.Tools.Library.Test
             Trace.Listeners.Add(listener);
             try
             {
-                System.Action import = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), EmptyRunner, false, tokenSource.Token);
+                System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
                 import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
             }
             finally
@@ -297,7 +317,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "02.cr3", dest, "100CANON_02.cr3", new DateTime(2022, 03, 07));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), EmptyRunner, false, token);
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
 
             files.Validate();
             File.Exists(Path.Combine(destinationRoot, ".20220307.importing")).Should().BeFalse();
@@ -312,11 +332,11 @@ namespace FDR.Tools.Library.Test
             config.Actions.Add(new Action() { Type = ActionType.rename, Config = "missing" });
 
             // Actions, but nothing to run them with
-            System.Action withoutRunner = () => Import.ImportFiles(new DirectoryInfo(source1), config, null, false, token);
+            System.Action withoutRunner = () => new Import(reporter, null).ImportFiles(new DirectoryInfo(source1), config, false, token);
             withoutRunner.Should().Throw<ArgumentNullException>();
 
             // An action that names a configuration the AppConfig doesn't have
-            System.Action withMissingConfig = () => Import.ImportFiles(new DirectoryInfo(source1), config, new ActionRunner(new AppConfig(), reporter), false, token);
+            System.Action withMissingConfig = () => new Import(reporter, new ActionRunner(new AppConfig(), reporter)).ImportFiles(new DirectoryInfo(source1), config, false, token);
             withMissingConfig.Should().Throw<InvalidDataException>().WithMessage("The rename action's Config \"missing\" isn't one of the RenameConfigs!*");
 
             Directory.Exists(Path.Combine(destinationRoot, "20220308")).Should().BeFalse("nothing is copied when the actions can't run");
@@ -336,7 +356,7 @@ namespace FDR.Tools.Library.Test
             Trace.Listeners.Add(listener);
             try
             {
-                System.Action import = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), EmptyRunner, false, tokenSource.Token);
+                System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
                 import.Should().Throw<OperationCanceledException>();
             }
             finally
@@ -352,7 +372,7 @@ namespace FDR.Tools.Library.Test
             Console.SetOut(output);
             try
             {
-                System.Action importAgain = () => Import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), EmptyRunner, false, token);
+                System.Action importAgain = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
                 importAgain.Should().Throw<IOException>().WithMessage("1 date(s) weren't imported, because an earlier import into their folder didn't finish!*");
             }
             finally
@@ -375,13 +395,8 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "05.jpg", dest1, "100CANON_05.jpg", new DateTime(2022, 01, 01));
             files.CreateFiles();
 
-            var count = files.Where(f => f.SourceFolder != f.DestFolder).Count();
-            int i = 0;
             foreach (var f in files)
-            {
-                i++;
-                Import.ImportFile(destinationRoot, new ExifFile(new FileInfo(f.GetSourcePath())), FolderStructure.date, "yyyyMMdd", 100 * i / count);
-            }
+                Import.ImportFile(destinationRoot, new ExifFile(new FileInfo(f.GetSourcePath())), FolderStructure.date, "yyyyMMdd");
 
             files.Validate();
         }
@@ -426,7 +441,7 @@ namespace FDR.Tools.Library.Test
 
             Directory.Delete(dest1, true);
             var import1 = appConfig.ImportConfigs["import1"];
-            Import.ImportFiles(new DirectoryInfo(source1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), import1, false, token);
 
             files.Validate();
         }
@@ -453,7 +468,7 @@ namespace FDR.Tools.Library.Test
             Directory.Delete(dest1, true);
             var import1 = appConfig.ImportConfigs["import1"];
             import1.Actions?.Clear();
-            Import.ImportFiles(new DirectoryInfo(source1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), import1, false, token);
 
             files.Validate();
         }
@@ -479,7 +494,7 @@ namespace FDR.Tools.Library.Test
 
             Directory.Delete(dest2, true);
             var import2 = appConfig.ImportConfigs["import2"];
-            Import.ImportFiles(new DirectoryInfo(source2), import2, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source2), import2, false, token);
 
             files.Validate();
         }
@@ -506,7 +521,7 @@ namespace FDR.Tools.Library.Test
             Directory.Delete(dest2, true);
             var import2 = appConfig.ImportConfigs["import2"];
             import2.Actions?.Clear();
-            Import.ImportFiles(new DirectoryInfo(source2), import2, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source2), import2, false, token);
 
             files.Validate();
         }
@@ -542,7 +557,7 @@ namespace FDR.Tools.Library.Test
 
             Directory.Delete(dest1, true);
             var import1 = appConfig.ImportConfigs["import1"];
-            Import.ImportFiles(new DirectoryInfo(dcim1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(dcim1), import1, false, token);
 
             files.Validate();
         }
@@ -579,7 +594,7 @@ namespace FDR.Tools.Library.Test
             Directory.Delete(dest1, true);
             var import1 = appConfig.ImportConfigs["import1"];
             import1.Actions?.Clear();
-            Import.ImportFiles(new DirectoryInfo(dcim1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(dcim1), import1, false, token);
 
             files.Validate();
         }
@@ -615,7 +630,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             var import1 = appConfig.ImportConfigs["import1"];
-            Import.ImportFiles(new DirectoryInfo(source1), import1, new ActionRunner(appConfig, reporter), true, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), import1, true, token);
 
             files.Validate();
         }
@@ -665,7 +680,7 @@ namespace FDR.Tools.Library.Test
             Directory.Delete(dest1, true);
             Directory.Delete(dest2, true);
             var import1 = appConfig.ImportConfigs["import1"];
-            Import.ImportFiles(new DirectoryInfo(source1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), import1, false, token);
 
             files.Validate();
         }
@@ -715,7 +730,7 @@ namespace FDR.Tools.Library.Test
             Directory.Delete(dest1, true);
             Directory.Delete(dest2, true);
             var import1 = appConfig.ImportConfigs["import1"];
-            Import.ImportFiles(new DirectoryInfo(source1), import1, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), import1, false, token);
 
             files.Validate();
         }
@@ -747,7 +762,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "iii.jpg", destinationRoot, "240202/240202_1.jpg", new DateTime(2024, 2, 2, 13, 59, 9));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), importConfig, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), importConfig, false, token);
 
             files.Validate();
         }
@@ -779,7 +794,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "iii.jpg", destinationRoot, "2024/240202/240202_1.jpg", new DateTime(2024, 2, 2, 13, 59, 9));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), importConfig, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), importConfig, false, token);
 
             files.Validate();
         }
@@ -811,7 +826,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "iii.jpg", destinationRoot, "2024/02/240202/240202_1.jpg", new DateTime(2024, 2, 2, 13, 59, 9));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), importConfig, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), importConfig, false, token);
 
             files.Validate();
         }
@@ -843,7 +858,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "iii.jpg", destinationRoot, "2024/02/02/240202_1.jpg", new DateTime(2024, 2, 2, 13, 59, 9));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), importConfig, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), importConfig, false, token);
 
             files.Validate();
         }
@@ -876,7 +891,7 @@ namespace FDR.Tools.Library.Test
             files.Add(source1, "iii.jpg", destinationRoot, "2024/02/240202_1.jpg", new DateTime(2024, 2, 2, 13, 59, 9));
             files.CreateFiles();
 
-            Import.ImportFiles(new DirectoryInfo(source1), importConfig, new ActionRunner(appConfig, reporter), false, token);
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(source1), importConfig, false, token);
 
             files.Validate();
         }

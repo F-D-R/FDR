@@ -12,9 +12,8 @@ namespace FDR
 {
     public class Program
     {
-        private const ConsoleColor titleColor = ConsoleColor.White;
-        private const ConsoleColor errorColor = ConsoleColor.Red;
-        private const ConsoleColor warningColor = ConsoleColor.Yellow;
+        // Everything FDR.exe and the operations report goes to the console
+        private static readonly ConsoleReporter reporter = new();
         private static Operation operation = Operation.Help;
         private static readonly string version = Assembly.GetExecutingAssembly().GetName().Version!.ToString();
         private static bool verbose = false;
@@ -60,7 +59,7 @@ namespace FDR
                 {
                     e.Cancel = true;
                     tokenSource.Cancel();
-                    Common.Msg("Stopping after the files in progress... Press Ctrl+C again to stop at once.", warningColor);
+                    reporter.Warning("Stopping after the files in progress... Press Ctrl+C again to stop at once.");
                     return;
                 }
 
@@ -163,8 +162,8 @@ namespace FDR
 
                     default:
                         // A mistyped option (e.g. -forse) or a stray value would otherwise be ignored, and the run would go on without it
-                        Common.Msg($"FDR Tools {version} - ERROR", titleColor);
-                        Common.Msg($"Unknown parameter: {args[i]}!", errorColor);
+                        reporter.Title($"FDR Tools {version} - ERROR");
+                        reporter.Error($"Unknown parameter: {args[i]}!");
                         OfferHelpAndExit();
                         break;
                 }
@@ -175,8 +174,8 @@ namespace FDR
                     {
                         if (!optional)
                         {
-                            Common.Msg($"FDR Tools {version} - ERROR", titleColor);
-                            Common.Msg($"Missing parameter: {paramname}!", errorColor);
+                            reporter.Title($"FDR Tools {version} - ERROR");
+                            reporter.Error($"Missing parameter: {paramname}!");
                             OfferHelpAndExit();
                         }
                     }
@@ -191,51 +190,50 @@ namespace FDR
             using ConsoleTraceListener consoleTracer = new();
             AppConfig appConfig;
             var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
-            var reporter = new ConsoleReporter();      // what the operations report goes to the console
             if (verbose) Trace.Listeners.Add(consoleTracer);
             try
             {
                 switch (operation)
                 {
                     case Operation.Import:
-                        Common.Msg($"FDR Tools {version} - Import", titleColor);
+                        reporter.Title($"FDR Tools {version} - Import");
                         appConfig = settings.Current;
                         if (appConfig.ImportConfigs == null)
                         {
                             Error("There are no import configurations!");
                             return;
                         }
-                        if (!Import.ImportWizard(appConfig.ImportConfigs, new ActionRunner(appConfig, reporter), string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
+                        if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
                             Environment.ExitCode = 1;   // no source, no config, or aborted: the import didn't run
                         break;
 
                     case Operation.Hash:
-                        Common.Msg($"FDR Tools {version} - Hash", titleColor);
+                        reporter.Title($"FDR Tools {version} - Hash");
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, null, token);
                         break;
 
                     case Operation.Verify:
-                        Common.Msg($"FDR Tools {version} - Verify", titleColor);
+                        reporter.Title($"FDR Tools {version} - Verify");
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Diff:
-                        Common.Msg($"FDR Tools {version} - Diff", titleColor);
+                        reporter.Title($"FDR Tools {version} - Diff");
                         if (!IsFolderValid(folder)) return;
                         if (!IsFolderValid(reference)) return;
                         new Verify(reporter).DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
                         break;
 
                     case Operation.Cleanup:
-                        Common.Msg($"FDR Tools {version} - Cleanup", titleColor);
+                        reporter.Title($"FDR Tools {version} - Cleanup");
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Rename:
-                        Common.Msg($"FDR Tools {version} - Rename", titleColor);
+                        reporter.Title($"FDR Tools {version} - Rename");
                         if (!IsFolderValid(folder)) return;
                         if (string.IsNullOrWhiteSpace(config))
                         {
@@ -253,7 +251,7 @@ namespace FDR
                         break;
 
                     case Operation.Resize:
-                        Common.Msg($"FDR Tools {version} - Resize", titleColor);
+                        reporter.Title($"FDR Tools {version} - Resize");
                         if (!IsFolderValid(folder)) return;
                         if (string.IsNullOrWhiteSpace(config))
                         {
@@ -271,7 +269,7 @@ namespace FDR
                         break;
 
                     case Operation.Web:
-                        Common.Msg($"FDR Tools {version} - Web", titleColor);
+                        reporter.Title($"FDR Tools {version} - Web");
                         if (string.IsNullOrEmpty(URL))
                         {
                             Error("Missing URL configuration!");
@@ -290,7 +288,7 @@ namespace FDR
                             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
                             {
                                 // The web app runs anyway, so FDR.exe goes on waiting for it
-                                Common.Msg($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.", warningColor);
+                                reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.");
                             }
                             web.WaitForExit();
                             Environment.ExitCode = web.ExitCode;
@@ -298,7 +296,7 @@ namespace FDR
                         break;
 
                     case Operation.FolderInfo:
-                        Common.Msg($"FDR Tools {version} - FolderInfo", titleColor);
+                        reporter.Title($"FDR Tools {version} - FolderInfo");
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
@@ -311,7 +309,7 @@ namespace FDR
             catch (OperationCanceledException ex)
             {
                 // Stopped on the user's request (Ctrl+C), so it's a warning, not an error. The run didn't finish, hence the exit code.
-                Common.Msg(ex.Message, warningColor);
+                reporter.Warning(ex.Message);
                 Environment.ExitCode = 1;
             }
             catch (Exception ex)
@@ -319,11 +317,11 @@ namespace FDR
                 // Print the error to the standard output (the web shows only that), without the stack trace
                 if (ex is AggregateException aggregate)
                     foreach (var inner in aggregate.Flatten().InnerExceptions)
-                        Common.Msg($"Error: {inner.Message}", errorColor);
+                        reporter.Error($"Error: {inner.Message}");
                 else
-                    Common.Msg($"Error: {ex.Message}", errorColor);
+                    reporter.Error($"Error: {ex.Message}");
 
-                if (verbose) Common.Msg(ex.ToString(), errorColor);
+                if (verbose) reporter.Error(ex.ToString());
                 Environment.ExitCode = 1;
             }
             finally
@@ -337,14 +335,14 @@ namespace FDR
         // An error found before the work starts: printed in red, and the run ends with exit code 1
         private static void Error(string message)
         {
-            Common.Msg(message, errorColor);
+            reporter.Error(message);
             Environment.ExitCode = 1;
         }
 
         // Prints why the folder can't be used, and then the run ends with exit code 1
         private static bool IsFolderValid(string folder)
         {
-            if (Common.IsFolderValid(folder)) return true;
+            if (Common.IsFolderValid(folder, reporter)) return true;
             Environment.ExitCode = 1;
             return false;
         }
@@ -363,13 +361,13 @@ namespace FDR
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 // On the standard output, like every other error, because the web shows only that
-                Common.Msg($"FDR Tools {version} - ERROR", titleColor);
+                reporter.Title($"FDR Tools {version} - ERROR");
                 if (ex is FileNotFoundException)
-                    Common.Msg($"Error: the settings file doesn't exist: {path}", errorColor);
+                    reporter.Error($"Error: the settings file doesn't exist: {path}");
                 else if (ex is JsonException)
-                    Common.Msg($"Error: the settings file {path} isn't valid JSON: {ex.Message}", errorColor);
+                    reporter.Error($"Error: the settings file {path} isn't valid JSON: {ex.Message}");
                 else
-                    Common.Msg($"Error: the settings file {path} can't be read: {ex.Message}", errorColor);
+                    reporter.Error($"Error: the settings file {path} can't be read: {ex.Message}");
                 Environment.ExitCode = 1;
                 return false;
             }
@@ -378,57 +376,57 @@ namespace FDR
         private static void OfferHelpAndExit()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                Common.Msg("See help for details: FDR.exe -help");
+                reporter.Info("See help for details: FDR.exe -help");
             else
-                Common.Msg("See help for details: dotnet FDR.dll -help");
+                reporter.Info("See help for details: dotnet FDR.dll -help");
             Environment.Exit(-1);
         }
 
         private static void DisplayHelp(string version, string? function = null)
         {
             var func = function?.Trim().ToLower();
-            Common.Msg($"FDR Tools {version} - Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func), titleColor);
-            Common.Msg(Assembly.GetExecutingAssembly().Location);
+            reporter.Title($"FDR Tools {version} - Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
+            reporter.Info(Assembly.GetExecutingAssembly().Location);
 
             if (string.IsNullOrWhiteSpace(func))
             {
-                Common.Msg("Usage:");
+                reporter.Info("Usage:");
                 if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                    Common.Msg("  FDR.exe [options]");
+                    reporter.Info("  FDR.exe [options]");
                 else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                    Common.Msg("  dotnet FDR.dll [options]");
+                    reporter.Info("  dotnet FDR.dll [options]");
                 else
                 {
-                    Common.Msg("  dotnet FDR.dll [options]");
-                    Common.Msg("  Unsupported OS version!", errorColor);
+                    reporter.Info("  dotnet FDR.dll [options]");
+                    reporter.Error("  Unsupported OS version!");
                 }
-                Common.Msg("");
-                Common.Msg("Where options can be:");
-                Common.ShowAttributeHelp(Common.GetProgramParameterList(), false);
+                reporter.Info("");
+                reporter.Info("Where options can be:");
+                Common.ShowAttributeHelp(reporter, Common.GetProgramParameterList(), false);
             }
             else
             {
                 if (func =="import")
-                    Import.ShowImportHelp();
+                    Import.ShowImportHelp(reporter);
                 else if (func == "hash")
-                    Common.Msg("\nCreates hidden hash files of files in the folder given after the -hash option for which there were none yet.");
+                    reporter.Info("\nCreates hidden hash files of files in the folder given after the -hash option for which there were none yet.");
                 else if (func == "rehash")
-                    Common.Msg("\nRecreates the hidden hash files of all files in the folder given after the -rehash option whether they existed or not.");
+                    reporter.Info("\nRecreates the hidden hash files of all files in the folder given after the -rehash option whether they existed or not.");
                 else if (func == "verify")
-                    Common.Msg("\nVerifies the files in the folder given after the -verify option against their saved hidden hash and creates error files whenever there are differences.");
+                    reporter.Info("\nVerifies the files in the folder given after the -verify option against their saved hidden hash and creates error files whenever there are differences.");
                 else if (func == "diff")
-                    Common.Msg("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
+                    reporter.Info("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
                 else if (func == "cleanup")
-                    Common.Msg("\nDeletes unnecessary raw, hash and err files.");
+                    reporter.Info("\nDeletes unnecessary raw, hash and err files.");
                 else if (func == "rename")
-                    Rename.ShowRenameHelp();
+                    Rename.ShowRenameHelp(reporter);
                 else if (func == "move")
-                    Import.ShowMoveHelp();
+                    Import.ShowMoveHelp(reporter);
                 else if (func == "resize")
-                    Resize.ShowResizeHelp();
+                    Resize.ShowResizeHelp(reporter);
                 else
                 {
-                    Common.Msg("Invalid function: " + func, errorColor);
+                    reporter.Error("Invalid function: " + func);
                     OfferHelpAndExit();
                 }
             }

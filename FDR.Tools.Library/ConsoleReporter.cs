@@ -73,8 +73,8 @@ namespace FDR.Tools.Library
             }
         }
 
-        // The one place that writes to the console. Common.Msg uses it too, until every operation reports through an IReporter.
-        internal static void Write(string text, ConsoleColor color, bool newline)
+        // The one place that writes to the console
+        private static void Write(string text, ConsoleColor color, bool newline)
         {
             lock (consoleLock)
             {
@@ -89,7 +89,7 @@ namespace FDR.Tools.Library
         }
 
         // A timed step. If nothing else was written meanwhile, the end message goes on the line of the start message.
-        internal sealed class ConsoleStep : IDisposable
+        private sealed class ConsoleStep : IDisposable
         {
             private readonly Stopwatch stopwatch = Stopwatch.StartNew();
             private readonly Func<string> end;

@@ -8,25 +8,38 @@ using System.Threading.Tasks;
 
 namespace FDR.Tools.Library
 {
-    public static class Import
+    // The import reports and asks through the IReporter it gets, and runs the actions with the ActionRunner it gets.
+    // The helpers for folders and markers and the help texts are static.
+    public sealed class Import
     {
-        public static void ShowImportHelp()
+        private readonly IReporter reporter;
+        private readonly ActionRunner actionRunner;
+
+        public Import(IReporter reporter, ActionRunner actionRunner)
         {
-            Common.Msg("");
-            Common.Msg("Imports memory card content based on the selected configuration.");
-            Common.Msg("");
-            Common.Msg("An import configuration has the following attributes in an ImportConfigs list:");
-            Common.ShowAttributeHelp(ImportConfig.GetImportConfigAttributeList());
+            ArgumentNullException.ThrowIfNull(reporter);
+            ArgumentNullException.ThrowIfNull(actionRunner);
+            this.reporter = reporter;
+            this.actionRunner = actionRunner;
         }
 
-        public static void ShowMoveHelp()
+        public static void ShowImportHelp(IReporter reporter)
         {
-            Common.Msg("");
-            Common.Msg("Moves the files matching a filter in the folder given after the -move option based on a MoveConfig.");
-            Common.Msg("");
-            Common.Msg("The move function can have the following attributes in a MoveConfigs object:");
-            Common.ShowAttributeHelp(MoveConfig.GetMoveConfigAttributeList());
-            Rename.ShowFilenamePatternHelp();
+            reporter.Info("");
+            reporter.Info("Imports memory card content based on the selected configuration.");
+            reporter.Info("");
+            reporter.Info("An import configuration has the following attributes in an ImportConfigs list:");
+            Common.ShowAttributeHelp(reporter, ImportConfig.GetImportConfigAttributeList());
+        }
+
+        public static void ShowMoveHelp(IReporter reporter)
+        {
+            reporter.Info("");
+            reporter.Info("Moves the files matching a filter in the folder given after the -move option based on a MoveConfig.");
+            reporter.Info("");
+            reporter.Info("The move function can have the following attributes in a MoveConfigs object:");
+            Common.ShowAttributeHelp(reporter, MoveConfig.GetMoveConfigAttributeList());
+            Rename.ShowFilenamePatternHelp(reporter);
         }
 
         internal class SourceInfo
@@ -96,7 +109,7 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(destFolder) ?? "", "." + Path.GetFileName(destFolder) + ".importing");
         }
 
-        internal static void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat, int progressPercent)
+        internal static void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
             var destfolder = GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat);
@@ -104,17 +117,15 @@ namespace FDR.Tools.Library
 
             var dest = Path.Combine(destfolder, file.FileInfo?.Directory?.Name + "_" + file.Name);
             Trace.WriteLine($"Copying {file.FullName} to {dest}");
-            Common.Progress(progressPercent);
             file.CopyAndSwitchTo(dest);
             File.SetCreationTimeUtc(dest, file.CreationTimeUtc);
             File.SetLastWriteTimeUtc(dest, file.LastWriteTimeUtc);
         }
 
-        // The actionRunner runs the configuration's actions with the configurations they name
-        public static void ImportFiles(DirectoryInfo source, ImportConfig config, ActionRunner actionRunner, bool force, CancellationToken token)
+        // The ActionRunner runs the configuration's actions with the configurations they name
+        public void ImportFiles(DirectoryInfo source, ImportConfig config, bool force, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(config);
-            ArgumentNullException.ThrowIfNull(actionRunner);
             actionRunner.Validate(config);      // with the configurations the actions name, before anything is copied
             ArgumentNullException.ThrowIfNull(source);
             if (!source.Exists) throw new DirectoryNotFoundException($"Source folder doesn't exist! ({source.FullName})");
@@ -124,7 +135,7 @@ namespace FDR.Tools.Library
             var folderNames = new List<string>();
             var unfinished = 0;
 
-            var files = Common.GetFilesWithOutput(source, config.FileFilter, true);
+            var files = Common.GetFilesWithOutput(reporter, source, config.FileFilter, true);
             var fileCount = files.Count;
             int i = 0;
 
@@ -132,18 +143,18 @@ namespace FDR.Tools.Library
             //TODO: exif loading only if necessary, i.e. date source is edate
 
             //Parallel exif loading
-            using (new TimedScope($"Loading EXIF date of {fileCount} files...", $"Loaded EXIF date of {fileCount} files."))
+            using (reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files."))
             {
                 i = 0;
                 DateTime dummy;
-                Common.Progress(0);
+                reporter.Progress(0);
                 Trace.Indent();
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
                 Parallel.ForEach(files, parallelOptions, file =>
                 {
                     i++;
                     dummy = file.ExifTime;
-                    Common.Progress(100 * i / fileCount);
+                    reporter.Progress(100 * i / fileCount);
                 });
                 Trace.Unindent();
             }
@@ -166,20 +177,20 @@ namespace FDR.Tools.Library
                     {
                         if (File.Exists(GetImportMarker(destFolder)))
                         {
-                            Common.Msg($"{date:yyyy-MM-dd}: The previous import into {destFolder} didn't finish! Delete the folder and import again. Ignoring {count} files.", ConsoleColor.Red);
+                            reporter.Error($"{date:yyyy-MM-dd}: The previous import into {destFolder} didn't finish! Delete the folder and import again. Ignoring {count} files.");
                             unfinished++;
                         }
                         else
                         {
                             var destFiles = Directory.GetFiles(childFolders[0], "*");
-                            Common.Msg($"{date:yyyy-MM-dd}: Destination exists ({destFiles.Length} files in {childFolders[0]}), ignoring {count} files", ConsoleColor.Yellow);
+                            reporter.Warning($"{date:yyyy-MM-dd}: Destination exists ({destFiles.Length} files in {childFolders[0]}), ignoring {count} files");
                         }
                         files = files.Where(f => f.ExifTime.Date != date).OrderBy(f => f.ExifTime).ToList();
                         continue;
                     }
                 }
 
-                Common.Msg($"{date:yyyy-MM-dd}: Importing {count} files to {destFolder}");
+                reporter.Info($"{date:yyyy-MM-dd}: Importing {count} files to {destFolder}");
                 folderNames.Add(destFolder);
             }
 
@@ -196,14 +207,14 @@ namespace FDR.Tools.Library
             // Copy
             dates = files.Select(f => f.ExifTime.Date).Distinct().OrderBy(d => d).ToList();
             i = 0;
-            Common.Progress(0);
+            reporter.Progress(0);
             foreach (var date in dates)
             {
                 var count = files.Where(f => f.ExifTime.Date == date).Count();
                 var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, date, config.DateFormat);
                 var copied = 0;
 
-                using (new TimedScope($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
+                using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
                 {
                     Trace.Indent();
                     foreach (var file in files.Where(f => f.ExifTime.Date == date).OrderBy(f => f.ExifTime))
@@ -212,7 +223,8 @@ namespace FDR.Tools.Library
                         if (token.IsCancellationRequested)
                             throw new OperationCanceledException($"Import cancelled after {i} of {files.Count} files! Delete the imported folder(s) and import again.");
 
-                        ImportFile(config.DestRoot, file, config.DestStructure, config.DateFormat, 100 * i / fileCount);
+                        reporter.Progress(100 * i / fileCount);
+                        ImportFile(config.DestRoot, file, config.DestStructure, config.DateFormat);
                         i++;
                         copied++;
                     }
@@ -244,16 +256,16 @@ namespace FDR.Tools.Library
             return configs.Where(c => c.Value.Rules.Evaluate(sourceFolder)).FirstOrDefault().Value;
         }
 
-        private static List<DirectoryInfo> GetSourceFolders(DirectoryInfo? givenFolder)
+        private List<DirectoryInfo> GetSourceFolders(DirectoryInfo? givenFolder)
         {
             if (givenFolder != null)
             {
-                Common.Msg($"Import ({givenFolder.FullName})");
+                reporter.Info($"Import ({givenFolder.FullName})");
                 if (givenFolder.Name != "DCIM") throw new ArgumentException("The given import folder is not a DCIM folder!");
                 return new List<DirectoryInfo>() { givenFolder };
             }
 
-            Common.Msg("Import");
+            reporter.Info("Import");
             return DetectSources();
         }
 
@@ -276,50 +288,30 @@ namespace FDR.Tools.Library
             return sourceInfos;
         }
 
-        private static SourceInfo? SelectSourceInfo(List<SourceInfo> sourceInfos, bool auto)
+        private SourceInfo? SelectSourceInfo(List<SourceInfo> sourceInfos, bool auto)
         {
             if (sourceInfos.Count == 0)
             {
-                Common.Msg("No source has been found!", ConsoleColor.Red);
+                reporter.Error("No source has been found!");
                 return null;
             }
 
             if (auto && sourceInfos.Count == 1)
                 return sourceInfos[0];
 
-            Common.Msg("Select source:");
-            int i = 1;
-            foreach (var si in sourceInfos)
+            var options = sourceInfos.Select(si => si.ImportConfig == null
+                ? $"{si.Path}\tNo configuration for drive {GetVolumeLabel(si.Path!)}"
+                : $"{si.Path}\tConfig: {si.ConfigName} ({si.SumFileCount} files on drive {GetVolumeLabel(si.Path!)})").ToList();
+            var choice = reporter.Choose("Select source:", options);
+            if (choice == null)
             {
-                if (si.ImportConfig == null)
-                    Common.Msg($"    {i}. {si.Path}\tNo configuration for drive {GetVolumeLabel(si.Path!)}");
-                else
-                    Common.Msg($"    {i}. {si.Path}\tConfig: {si.ConfigName} ({si.SumFileCount} files on drive {GetVolumeLabel(si.Path!)})");
-                i++;
+                reporter.Error("Import aborted...");
+                return null;
             }
-            Common.Msg($"Enter the number or the source (1..{i - 1}) or ESC to abort: ", ConsoleColor.White, false);
-
-            while (true)
-            {
-                while (!Console.KeyAvailable) Thread.Sleep(300);
-                var key = Console.ReadKey(true);
-
-                if (key.Key == ConsoleKey.Escape)
-                {
-                    Common.Msg("");
-                    Common.Msg("Import aborted...", ConsoleColor.Red);
-                    return null;
-                }
-
-                if (int.TryParse(key.KeyChar.ToString(), out int selection) && selection > 0 && selection < i)
-                {
-                    Common.Msg($"{key.KeyChar}");
-                    return sourceInfos[selection - 1];
-                }
-            }
+            return sourceInfos[choice.Value];
         }
 
-        private static ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo, bool auto)
+        private ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo, bool auto)
         {
             // Automatically use the configuration found by the rules, or the only one there is (the web sends only the selected one)
             if (auto)
@@ -327,53 +319,32 @@ namespace FDR.Tools.Library
                 var autoConfig = sourceInfo.ImportConfig ?? (configs.Count == 1 ? configs.Values.First() : null);
                 if (autoConfig == null)
                 {
-                    Common.Msg("No import configuration matches the source! Run the import without -auto to select one.", ConsoleColor.Red);
+                    reporter.Error("No import configuration matches the source! Run the import without -auto to select one.");
                     return null;
                 }
 
                 sourceInfo.ImportConfig = autoConfig;
                 sourceInfo.SumFileCount = Common.GetFiles(sourceInfo.DirectoryInfo!, autoConfig).Count;
-                Common.Msg($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
+                reporter.Info($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
                 return autoConfig;
             }
 
             if (sourceInfo.ImportConfig == null)
-                Common.Msg($"Selected source: {sourceInfo.Path}\tNo configuration for drive {GetVolumeLabel(sourceInfo.Path!)}");
+                reporter.Info($"Selected source: {sourceInfo.Path}\tNo configuration for drive {GetVolumeLabel(sourceInfo.Path!)}");
             else
-                Common.Msg($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
+                reporter.Info($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
 
-            Common.Msg("Select configuration:");
-            int i = 1;
-            foreach (var c in configs)
+            var choice = reporter.Choose("Select configuration:", configs.Values.Select(c => $"{c.Name} ({c.DestRoot})").ToList());
+            if (choice == null)
             {
-                Common.Msg($"    {i}. {c.Value.Name} ({c.Value.DestRoot})");
-                i++;
+                reporter.Error("Import aborted...");
+                return null;
             }
-            Common.Msg($"Enter the number or the configuration (1..{i - 1}) or ESC to abort: ", ConsoleColor.White, false);
-
-            ImportConfig? config = null;
-            while (config == null)
-            {
-                while (!Console.KeyAvailable) Thread.Sleep(300);
-                var key = Console.ReadKey(true);
-
-                if (key.Key == ConsoleKey.Escape)
-                {
-                    Common.Msg("");
-                    Common.Msg("Import aborted...", ConsoleColor.Red);
-                    return null;
-                }
-
-                if (int.TryParse(key.KeyChar.ToString(), out int selection) && selection > 0 && selection < i)
-                {
-                    Common.Msg($"{key.KeyChar}");
-                    config = configs.ToArray().ElementAt(selection - 1).Value;
-                    sourceInfo.ImportConfig = config;
-                }
-            }
+            var config = configs.Values.ElementAt(choice.Value);
+            sourceInfo.ImportConfig = config;
 
             sourceInfo.SumFileCount = Common.GetFiles(sourceInfo.DirectoryInfo!, config).Count;
-            Common.Msg($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
+            reporter.Info($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
             return config;
         }
 
@@ -393,7 +364,7 @@ namespace FDR.Tools.Library
         }
 
         // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted
-        public static bool ImportWizard(Dictionary<string, ImportConfig> configs, ActionRunner actionRunner, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
         {
             ArgumentNullException.ThrowIfNull(configs);
             if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
@@ -413,10 +384,10 @@ namespace FDR.Tools.Library
             }
             PrintImportConfiguration(config);
 
-            ImportFiles(selectedSourceInfo.DirectoryInfo, config, actionRunner, force, token);
+            ImportFiles(selectedSourceInfo.DirectoryInfo, config, force, token);
 
-            Common.Msg("                        ");
-            Common.Msg("Successfully finished...", ConsoleColor.Green);
+            reporter.Info("                        ");
+            reporter.Success("Successfully finished...");
             return true;
         }
     }

@@ -15,10 +15,11 @@ namespace FDR.Tools.Library.Test
         {
             string folder = Path.GetTempPath();
             folder.Should().NotBeNullOrWhiteSpace();
-            Common.IsFolderValid(folder).Should().BeTrue();
-            Common.IsFolderValid(Path.Combine(folder, Guid.NewGuid().ToString())).Should().BeFalse();
-            Common.IsFolderValid(null).Should().BeFalse();
-            Common.IsFolderValid("  ").Should().BeFalse();
+            Common.IsFolderValid(folder, reporter).Should().BeTrue();
+            Common.IsFolderValid(Path.Combine(folder, Guid.NewGuid().ToString()), reporter).Should().BeFalse();
+            Common.IsFolderValid(null, reporter).Should().BeFalse();
+            Common.IsFolderValid("  ", reporter).Should().BeFalse();
+            reporter.Of(MessageType.Error).Should().Equal("Folder doesn't exist!", "Folder name is missing!", "Folder name is missing!");
         }
 
         [Test]
@@ -26,19 +27,10 @@ namespace FDR.Tools.Library.Test
         {
             // The test runner redirects the output, like "FDR.exe -help > help.txt" or the web, so there's no console window to ask for its width
             Console.IsOutputRedirected.Should().BeTrue("the test needs a redirected output");
-            var output = new StringWriter();
-            var originalOutput = Console.Out;
-            Console.SetOut(output);
-            try
-            {
-                Common.ShowAttributeHelp(Common.GetProgramParameterList(), false);
-            }
-            finally
-            {
-                Console.SetOut(originalOutput);
-            }
 
-            var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            Common.ShowAttributeHelp(reporter, Common.GetProgramParameterList(), false);
+
+            var lines = reporter.Of(MessageType.Info);
             lines.Should().Contain(line => line.Contains(Common.param_help));
             lines.Should().OnlyContain(line => line.Length <= 80, "the text is wrapped to 80 characters");
         }

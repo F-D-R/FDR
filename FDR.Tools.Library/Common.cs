@@ -39,22 +39,10 @@ namespace FDR.Tools.Library
         public const string param_configfile = "-configfile";
         public const string param_help = "-help";
 
-        // Msg, Progress and TimedScope write to the console through the ConsoleReporter, until every operation reports
-        // through an IReporter (step 4 of the configuration rework); then they go.
-        private static readonly ConsoleReporter consoleReporter = new();
-
-        public static void Msg(string msg, ConsoleColor color = ConsoleColor.White, bool newline = true)
+        // Lists attributes with their descriptions for the help, wrapped to the width of the console
+        public static void ShowAttributeHelp(IReporter reporter, Dictionary<string, string> attributes, bool quoteKey = true)
         {
-            ConsoleReporter.Write(msg, color, newline);
-        }
-
-        public static void Progress(int percent)
-        {
-            consoleReporter.Progress(percent);
-        }
-
-        public static void ShowAttributeHelp(Dictionary<string, string> attributes, bool quoteKey = true)
-        {
+            ArgumentNullException.ThrowIfNull(reporter);
             // The text is wrapped to the console window. A file, a pipe or the web has no window to ask, so it gets 80 characters.
             var windowWidth = Console.IsOutputRedirected ? 80 : Console.WindowWidth;
             var maxKeyLength = attributes.Aggregate<KeyValuePair<string, string>, int>(0, (max, cur) => max > cur.Key.Length ? max : cur.Key.Length);
@@ -83,22 +71,24 @@ namespace FDR.Tools.Library
                 }
                 if (line.Length > 0) lines.Add(line.TrimEnd());
 
-                Common.Msg(attrLine + (lines.Count > 0 ? lines[0] : String.Empty));
+                reporter.Info(attrLine + (lines.Count > 0 ? lines[0] : String.Empty));
                 for (int i = 1; i < lines.Count; i++)
-                    Common.Msg(new string(space, attrWidth + bulleting.Length) + lines[i]);
+                    reporter.Info(new string(space, attrWidth + bulleting.Length) + lines[i]);
             }
         }
 
-        public static bool IsFolderValid(string folder)
+        // Reports why the folder can't be used
+        public static bool IsFolderValid(string folder, IReporter reporter)
         {
+            ArgumentNullException.ThrowIfNull(reporter);
             if (string.IsNullOrWhiteSpace(folder))
             {
-                Common.Msg("Folder name is missing!", ConsoleColor.Red);
+                reporter.Error("Folder name is missing!");
                 return false;
             }
             if (!System.IO.Directory.Exists(folder))
             {
-                Common.Msg("Folder doesn't exist!", ConsoleColor.Red);
+                reporter.Error("Folder doesn't exist!");
                 return false;
             }
             return true;
@@ -146,16 +136,6 @@ namespace FDR.Tools.Library
             var files = GetFiles(folder, filter, recursive);
             count = files.Count;
             step.Dispose();
-            return files;
-        }
-
-        public static List<ExifFile> GetFilesWithOutput(DirectoryInfo folder, string filter, bool recursive)
-        {
-            Msg($"Loading files from {folder}...\r", ConsoleColor.DarkGray, false);
-            var stopwatch = Stopwatch.StartNew();
-            var files = GetFiles(folder, filter, recursive);
-            var time = GetTimeString(stopwatch);
-            Msg($"Loaded {files.Count} files from {folder} ({time})       ", ConsoleColor.DarkGray);
             return files;
         }
 
@@ -529,27 +509,5 @@ namespace FDR.Tools.Library
             return attributes;
         }
 
-    }
-
-    // A timed step on the console, until every operation reports through an IReporter (see IReporter.Step); then it goes
-    public class TimedScope : IDisposable
-    {
-        private readonly IDisposable step;
-
-        public TimedScope(string beginMsg, string? endMsg = null, ConsoleColor color = ConsoleColor.DarkGray)
-            : this(beginMsg, () => endMsg ?? beginMsg, color)
-        {
-        }
-
-        // The end message is built when the scope ends, so it can contain results like counts
-        public TimedScope(string beginMsg, Func<string> endMsg, ConsoleColor color = ConsoleColor.DarkGray)
-        {
-            step = new ConsoleReporter.ConsoleStep(beginMsg, endMsg, color);
-        }
-
-        public void Dispose()
-        {
-            step.Dispose();
-        }
     }
 }

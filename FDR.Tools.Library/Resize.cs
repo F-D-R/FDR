@@ -22,14 +22,14 @@ namespace FDR.Tools.Library
             this.reporter = reporter;
         }
 
-        public static void ShowResizeHelp()
+        public static void ShowResizeHelp(IReporter reporter)
         {
-            Common.Msg("");
-            Common.Msg("Resizes the files matching a filter in the folder given after the -resize option based on a ResizeConfig and saves the resized files with a configurable new name.");
-            Common.Msg("");
-            Common.Msg("The resize function can have the following attributes in a ResizeConfigs object:");
-            Common.ShowAttributeHelp(ResizeConfig.GetResizeConfigAttributeList());
-            Rename.ShowFilenamePatternHelp();
+            reporter.Info("");
+            reporter.Info("Resizes the files matching a filter in the folder given after the -resize option based on a ResizeConfig and saves the resized files with a configurable new name.");
+            reporter.Info("");
+            reporter.Info("The resize function can have the following attributes in a ResizeConfigs object:");
+            Common.ShowAttributeHelp(reporter, ResizeConfig.GetResizeConfigAttributeList());
+            Rename.ShowFilenamePatternHelp(reporter);
         }
 
         public static void ResizeFile(FileInfo file, string destFullName, ResizeConfig config, bool force = false)

@@ -30,24 +30,24 @@ namespace FDR.Tools.Library
         internal const string SDATE = "sdate";               // Shooting date (=EDATE)
         internal const string COUNTER = "counter";           // File counter starting with 1
 
-        public static void ShowRenameHelp()
+        public static void ShowRenameHelp(IReporter reporter)
         {
-            Common.Msg("");
-            Common.Msg("Renames the files matching a filter in the folder given after the -rename option based on a RenameConfig.");
-            Common.Msg("");
-            Common.Msg("The rename function can have the following attributes in a RenameConfigs object:");
-            Common.ShowAttributeHelp(RenameConfig.GetRenameConfigAttributeList());
-            Rename.ShowFilenamePatternHelp();
+            reporter.Info("");
+            reporter.Info("Renames the files matching a filter in the folder given after the -rename option based on a RenameConfig.");
+            reporter.Info("");
+            reporter.Info("The rename function can have the following attributes in a RenameConfigs object:");
+            Common.ShowAttributeHelp(reporter, RenameConfig.GetRenameConfigAttributeList());
+            Rename.ShowFilenamePatternHelp(reporter);
         }
 
-        public static void ShowFilenamePatternHelp()
+        public static void ShowFilenamePatternHelp(IReporter reporter)
         {
-            Common.Msg("");
-            Common.Msg("The FilenamePattern can have the following formatting placeholders:");
-            Common.ShowAttributeHelp(GetRenamePlaceholderList(), false);
-            Common.Msg("");
-            Common.Msg("...see the detailed format description here:");
-            Common.Msg("    https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings");
+            reporter.Info("");
+            reporter.Info("The FilenamePattern can have the following formatting placeholders:");
+            Common.ShowAttributeHelp(reporter, GetRenamePlaceholderList(), false);
+            reporter.Info("");
+            reporter.Info("...see the detailed format description here:");
+            reporter.Info("    https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings");
         }
 
         public static Dictionary<string, string> GetRenamePlaceholderList()
@@ -283,7 +283,7 @@ namespace FDR.Tools.Library
             return Path.Combine(file.DirectoryName??"", newName + extension);
         }
 
-        public static void RenameFile(ExifFile file, RenameConfig config, ref int counter, int progressPercent)
+        public void RenameFile(ExifFile file, RenameConfig config, ref int counter, int progressPercent)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
@@ -319,7 +319,7 @@ namespace FDR.Tools.Library
                 }
             }
 
-            Common.Progress(progressPercent);
+            reporter.Progress(progressPercent);
             return;
 
             void Rename(FileInfo file, string newDir, string newName)
