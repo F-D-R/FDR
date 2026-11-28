@@ -400,7 +400,7 @@ namespace FDR.Tools.Library.Test
             config.FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG";
             config.RelativeFolder = "RAW";
 
-            Rename.MoveFilesInFolder(new DirectoryInfo(dest1), config);
+            new Rename(reporter).MoveFilesInFolder(new DirectoryInfo(dest1), config);
 
             files.Validate();
         }

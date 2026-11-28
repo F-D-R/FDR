@@ -9,8 +9,17 @@ using System.Threading.Tasks;
 
 namespace FDR.Tools.Library
 {
-    public static class Rename
+    // Rename and Move report through the IReporter they get; the pattern helpers and the help texts are static
+    public sealed class Rename
     {
+        private readonly IReporter reporter;
+
+        public Rename(IReporter reporter)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            this.reporter = reporter;
+        }
+
         internal const string REGEX = "{([^:}]*)(?::([^:}]*))?(?::([^:}]*))?}";
         internal const string NOW = "now";                   // Current date time
         internal const string NAME = "name";                 // Name without extension
@@ -341,7 +350,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressPercent)
+        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressPercent)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
@@ -380,7 +389,7 @@ namespace FDR.Tools.Library
                 counter++;
             }
 
-            Common.Progress(progressPercent);
+            reporter.Progress(progressPercent);
             return;
 
             void SetNewLocation(ExifFile file, string newDir, string newName)
@@ -404,17 +413,17 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static void MoveFilesInFolder(DirectoryInfo folder, MoveConfig config, List<ExifFile>? allFiles = null)
+        public void MoveFilesInFolder(DirectoryInfo folder, MoveConfig config, List<ExifFile>? allFiles = null)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
 
-            Common.Msg($"Moving {config.FileFilter} files in {folder.FullName} to {config.RelativeFolder}");
+            reporter.Info($"Moving {config.FileFilter} files in {folder.FullName} to {config.RelativeFolder}");
 
             _RenameFilesInFolder(folder, config.GetNewRenameConfig(), allFiles);
         }
 
-        public static void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
+        public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
@@ -422,12 +431,12 @@ namespace FDR.Tools.Library
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
-            Common.Msg($"Renaming {filter} files in {folder.FullName}");
+            reporter.Info($"Renaming {filter} files in {folder.FullName}");
 
             _RenameFilesInFolder(folder, config, allFiles);
         }
 
-        private static void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
+        private void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -442,7 +451,7 @@ namespace FDR.Tools.Library
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
-            var dirFiles = Common.GetFilesWithOutput(folder, "*.*", config.Recursive);
+            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", config.Recursive);
             if (allFiles == null)
                 allFiles = dirFiles;
             else
@@ -457,23 +466,23 @@ namespace FDR.Tools.Library
             if (config.NeedsOrdering())
             {
                 //Parallel exif loading
-                using (new TimedScope($"Loading EXIF date of {fileCount} files...", $"Loaded EXIF date of {fileCount} files."))
+                using (reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files."))
                 {
                     i = 0;
                     DateTime dummy;
-                    Common.Progress(0);
+                    reporter.Progress(0);
                     Trace.Indent();
                     Parallel.ForEach(files, parallelOptions, file =>
                     {
                         i++;
                         dummy = file.ExifTime;
-                        Common.Progress(100 * i / fileCount);
+                        reporter.Progress(100 * i / fileCount);
                     });
                     Trace.Unindent();
                 }
 
                 //Ordering files
-                using (new TimedScope($"Ordering {fileCount} files...", $"Ordered {fileCount} files."))
+                using (reporter.Step($"Ordering {fileCount} files...", () => $"Ordered {fileCount} files."))
                 {
                     //TODO: configurable ordering
                     //TODO: ordering by the rename pattern without counter??? (plus the original name as secondary)
@@ -482,7 +491,7 @@ namespace FDR.Tools.Library
             }
 
             //Calculating new locations
-            using (new TimedScope($"Calculating new location for {fileCount} files...", $"Calculated new location for {fileCount} files."))
+            using (reporter.Step($"Calculating new location for {fileCount} files...", () => $"Calculated new location for {fileCount} files."))
             {
                 // {counter:auto} becomes a fixed number of digits for this run. That goes into a copy, so the configuration
                 // given here (maybe one that others use too) never changes, not even when the rename stops with an error.
@@ -491,7 +500,7 @@ namespace FDR.Tools.Library
 
                 Trace.Indent();
                 int counter = 1;
-                Common.Progress(0);
+                reporter.Progress(0);
                 foreach (var file in files)
                 {
                     try
@@ -503,14 +512,14 @@ namespace FDR.Tools.Library
                         var message = $"Failed to calculate the new name of {RelativePath(file.FullName)}: {ex.Message}";
                         if (config.StopOnError) throw new IOException(message, ex);
                         failed++;
-                        Common.Msg(message, ConsoleColor.Yellow);
+                        reporter.Warning(message);
                     }
                 }
                 Trace.Unindent();
             }
 
             //Folder creation
-            using (new TimedScope("Creating destination folder(s)...", "Created destination folder(s)."))
+            using (reporter.Step("Creating destination folder(s)...", () => "Created destination folder(s)."))
             {
                 Trace.Indent();
                 files.Where(f => f.NewLocationSpecified).Select(f => Path.GetDirectoryName(f.NewLocation)).Distinct().ToList().ForEach(d =>
@@ -525,10 +534,10 @@ namespace FDR.Tools.Library
             }
 
             //Parallel renaming
-            using (new TimedScope($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", ConsoleColor.Gray))
+            using (reporter.Step($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", MessageType.Status))
             {
                 i = 0;
-                Common.Progress(0);
+                reporter.Progress(0);
                 Trace.Indent();
                 Parallel.ForEach(allFiles, parallelOptions, file =>
                 {
@@ -547,10 +556,10 @@ namespace FDR.Tools.Library
                             var message = $"Failed to rename {RelativePath(file.FullName)} to {RelativePath(newLocation)}: {ex.Message}";
                             if (config.StopOnError) throw new IOException(message, ex);
                             Interlocked.Increment(ref failed);
-                            Common.Msg(message, ConsoleColor.Yellow);
+                            reporter.Warning(message);
                         }
                     }
-                    Common.Progress(100 * i / allFiles.Count);
+                    reporter.Progress(100 * i / allFiles.Count);
                 });
                 Trace.Unindent();
             }
@@ -559,9 +568,9 @@ namespace FDR.Tools.Library
 
             var time = Common.GetTimeString(stopwatch);
             if (failed > 0)
-                Common.Msg($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed. ({time})", ConsoleColor.Yellow);
+                reporter.Warning($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed. ({time})");
             else
-                Common.Msg($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed. ({time})", ConsoleColor.Green);
+                reporter.Success($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed. ({time})");
         }
     }
 }

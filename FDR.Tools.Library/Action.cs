@@ -100,11 +100,11 @@ namespace FDR.Tools.Library
             switch (action.Type)
             {
                 case ActionType.rename:
-                    Rename.RenameFilesInFolder(folder, appConfig.RenameConfigs[action.Config!], allFiles);
+                    new Rename(reporter).RenameFilesInFolder(folder, appConfig.RenameConfigs[action.Config!], allFiles);
                     break;
 
                 case ActionType.move:
-                    Rename.MoveFilesInFolder(folder, appConfig.MoveConfigs[action.Config!], allFiles);
+                    new Rename(reporter).MoveFilesInFolder(folder, appConfig.MoveConfigs[action.Config!], allFiles);
                     break;
 
                 case ActionType.resize:

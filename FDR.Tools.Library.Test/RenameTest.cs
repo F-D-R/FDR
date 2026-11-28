@@ -20,7 +20,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "bbb.pri", tempFolderPath, "bbb.pri", new DateTime(2000, 1, 2));
             files.CreateFiles();
 
-            System.Action rename = () => Rename.RenameFilesInFolder(tempFolder, config);
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config);
             rename.Should().Throw<IOException>().WithMessage("Failed to rename ???.pri to samename.pri: *");
         }
 
@@ -36,17 +36,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "bbb.pri", tempFolderPath, "bbb.pri", new DateTime(2000, 1, 2));
             files.CreateFiles();
 
-            var output = new StringWriter();
-            var originalOutput = Console.Out;
-            Console.SetOut(output);
-            try
-            {
-                Rename.RenameFilesInFolder(tempFolder, config);
-            }
-            finally
-            {
-                Console.SetOut(originalOutput);
-            }
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             // The files are moved in parallel, so either of them can get the new name.
             // The other one keeps its own name, and nothing is overwritten.
@@ -60,9 +50,11 @@ namespace FDR.Tools.Library.Test
             tempFolder.GetFiles().Should().HaveCount(2);
 
             // The skipped file is reported, and only the successful rename is counted
-            output.ToString().Should().Contain($"Failed to rename {Path.GetFileName(kept)} to samename.pri: ");
-            output.ToString().Should().Contain("Renamed 1 files.");
-            output.ToString().Should().Contain("folder succeeded with 1 warnings: 1 files were renamed.");
+            var warnings = reporter.Of(MessageType.Warning);
+            warnings.Should().HaveCount(2);
+            warnings[0].Should().StartWith($"Failed to rename {Path.GetFileName(kept)} to samename.pri: ");
+            warnings[1].Should().Contain("folder succeeded with 1 warnings: 1 files were renamed.");
+            reporter.Of(MessageType.Status).Should().Contain("Renamed 1 files.");
         }
 
         [Test]
@@ -76,7 +68,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "aaa.pri", tempFolderPath, "000101_01.pri", new DateTime(2000, 1, 1));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -92,7 +84,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "AAA.PRI", tempFolderPath, "000101_01.pri", new DateTime(2000, 1, 1));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -110,7 +102,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.se2", tempFolderPath, "000101_01.se2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -128,7 +120,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.SE2", tempFolderPath, "000101_01.se2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -147,7 +139,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.ot2", tempFolderPath, "1.ot2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -167,7 +159,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.ot1", tempFolderPath, "1.ot1");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -187,7 +179,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.oth", tempFolderPath, "1.oth");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -208,7 +200,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.oth", tempFolderPath, "1.oth");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -228,7 +220,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "2.se2", tempFolderPath, "020202_02.se2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -248,7 +240,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "2.se2", tempFolderPath, "2.se2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -267,7 +259,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.se2", tempFolderPath, "010204_02.se2");
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -287,7 +279,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.pr2", tempFolderPath, "000304_01.pr2", new DateTime(2000, 3, 4));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -306,7 +298,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.se2", tempFolderPath, "010204_02.se2", new DateTime(2001, 2, 5));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -325,7 +317,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.se2", tempFolderPath, "010202_02.se2", new DateTime(2001, 2, 2));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -344,7 +336,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "11 1.pr3", tempFolderPath, "010101_01.pr3", new DateTime(2001, 1, 1));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -363,7 +355,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.pri", tempFolderPath, "000101_4.pri", new DateTime(2000, 1, 1, 0, 0, 4));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -376,7 +368,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "1.pri", tempFolderPath, "000101_1.pri", new DateTime(2000, 1, 1, 0, 0, 1));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
             config.FilenamePattern.Should().Be("{cdate:yyMMdd}_{counter:auto}");
@@ -384,7 +376,7 @@ namespace FDR.Tools.Library.Test
             // Not even when the rename stops with an error ("2" is too short for {name:0,5})
             config.FilenamePattern = "{counter:auto}_{name:0,5}";
             File.WriteAllText(Path.Combine(tempFolderPath, "2.pri"), "");
-            System.Action rename = () => Rename.RenameFilesInFolder(tempFolder, config);
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config);
             rename.Should().Throw<IOException>();
             config.FilenamePattern.Should().Be("{counter:auto}_{name:0,5}");
         }
@@ -411,7 +403,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "01.pri", tempFolderPath, "000101_12.pri", new DateTime(2000, 1, 1, 0, 0, 12));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -439,7 +431,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "10.pri", tempFolderPath, "000101_10.pri", date, date, date);
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -465,7 +457,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "dir1/dir3/3.se2", tempFolderPath, "dir1/dir3/3.se2", new DateTime(2000, 1, 4));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -490,7 +482,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "dir1/dir3/3.se2", tempFolderPath, "dir1/dir3/000104_02.se2", new DateTime(2000, 1, 4));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -515,7 +507,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "dir1/dir3/3.se2", tempFolderPath, "dir1/dir3/000104_02.se2", new DateTime(2000, 1, 4));
             files.CreateFiles();
 
-            Rename.RenameFilesInFolder(tempFolder, config);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
         }
@@ -542,7 +534,7 @@ namespace FDR.Tools.Library.Test
 
             var allFiles = Common.GetFiles(tempFolder, "*.*", config.Recursive);
 
-            Rename.RenameFilesInFolder(tempFolder, config, allFiles);
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config, allFiles);
 
             files.Validate();
         }

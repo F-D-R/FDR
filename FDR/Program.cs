@@ -249,7 +249,7 @@ namespace FDR
                             Error("Given rename configuration does not exist!");
                             return;
                         }
-                        Rename.RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig);
+                        new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig);
                         break;
 
                     case Operation.Resize:
