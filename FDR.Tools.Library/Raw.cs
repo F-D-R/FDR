@@ -9,17 +9,26 @@ using System.Threading.Tasks;
 
 namespace FDR.Tools.Library
 {
-    public static class Raw
+    // Cleanup and FolderInfo report through the IReporter they get
+    public sealed class Raw
     {
-        public static void CleanupFolder(DirectoryInfo folder, CancellationToken token)
+        private readonly IReporter reporter;
+
+        public Raw(IReporter reporter)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            this.reporter = reporter;
+        }
+
+        public void CleanupFolder(DirectoryInfo folder, CancellationToken token)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
 
-            Common.Msg($"Cleaning up folder {folder}");
+            reporter.Info($"Cleaning up folder {folder}");
 
-            var files = Common.GetFilesWithOutput(folder, "*.*", true);
+            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
 
-            var worker = new CleanupWorker(folder, files);
+            var worker = new CleanupWorker(folder, files, reporter);
             try
             {
                 worker.CleanupErrorFiles(token);
@@ -29,18 +38,21 @@ namespace FDR.Tools.Library
             catch (OperationCanceledException) { }
 
             var time = Common.GetTimeString(stopwatch);
-            Common.Msg($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted. ({time})", ConsoleColor.Green);
+            reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted. ({time})");
         }
 
         private sealed class CleanupWorker
         {
-            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files)
+            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, IReporter reporter)
             {
                 Folder = folder;
                 Files = files;
+                this.reporter = reporter;
             }
 
             private const string DEFAULT_RAW_FOLDER = "RAW";
+
+            private readonly IReporter reporter;
 
             private DirectoryInfo Folder { get; }
 
@@ -61,27 +73,38 @@ namespace FDR.Tools.Library
 
             public void IncrementErrCount() { lock (this) errCount++; }
 
+            // Checks the files of one type, several at a time, as a timed step: the progress is in percent of these files, and the
+            // end message says how many were checked and deleted. The deleted count is read when the step ends.
+            private void CheckFiles(List<ExifFile> files, string fileType, Func<int> deleted, CancellationToken token, Action<ExifFile> check)
+            {
+                Trace.Indent();
+                using (reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status))
+                {
+                    var done = 0;
+                    reporter.Progress(0);
+                    var parallelOptions = new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = token };
+                    Parallel.ForEach(files, parallelOptions, file =>
+                    {
+                        try
+                        {
+                            check(file);
+                        }
+                        finally
+                        {
+                            reporter.Progress(100 * Interlocked.Increment(ref done) / files.Count);
+                        }
+                    });
+                }
+                Trace.Unindent();
+            }
+
             public void CleanupRawFiles(CancellationToken token)
             {
                 var files = Common.GetFiles(Files, Folder, "*.CR?|*.DNG", true);
-
-                var i = 0;
-                Trace.Indent();
-                Common.Msg($"    Raw files to process: {files.Count}", ConsoleColor.Gray);
-
-                ParallelOptions parallelOptions = new()
-                {
-                    MaxDegreeOfParallelism = 4,
-                    CancellationToken = token
-                };
-
                 var folderContainsJpg = new ConcurrentDictionary<string, bool>();
 
-                Parallel.ForEach(files, parallelOptions, (file, token) =>
+                CheckFiles(files, "raw", () => RawCount, token, file =>
                 {
-                    lock (this) { i++; }
-                    if (i % 10 == 0) Progress(i);
-
                     // Handle only RAW folder files:
                     if (string.Compare(file.Directory?.Name, DEFAULT_RAW_FOLDER, true) != 0) return;
 
@@ -137,14 +160,6 @@ namespace FDR.Tools.Library
                         }
                     }
                 });
-
-                Progress(i, true);
-                Trace.Unindent();
-
-                void Progress(int done, bool newline = false)
-                {
-                    Common.Msg($"    Raw files processed: {done}                  \r", ConsoleColor.Gray, newline);
-                }
             }
 
             // The JPG name starts with the RAW name (the file filter ensures that), and either it's the same or no digit follows
@@ -157,107 +172,61 @@ namespace FDR.Tools.Library
             {
                 var files = Common.GetFiles(Files, Folder, "*.md5", true);
 
-                var i = 0;
-                Trace.Indent();
-                Common.Msg($"    Hash files to process: {files.Count}", ConsoleColor.Gray);
-
-                ParallelOptions parallelOptions = new()
+                CheckFiles(files, "hash", () => HashCount, token, file =>
                 {
-                    MaxDegreeOfParallelism = 4,
-                    CancellationToken = token
-                };
-
-                Parallel.ForEach(files, parallelOptions, (file, token) =>
-                {
-                    lock (this) { i++; }
-
                     if (!File.Exists(Verify.GetFileNameFromMD5(file.FileInfo)))
                     {
                         Trace.WriteLine($"Deleting hash file: {file.FullName}");
                         IncrementHashCount();
                         file.Delete();
                     }
-
-                    if (i % 10 == 0)
-                        Progress(i);
                 });
-
-                Progress(i, true);
-                Trace.Unindent();
-
-                void Progress(int done, bool newline = false)
-                {
-                    Common.Msg($"    Hash files processed: {done}                  \r", ConsoleColor.Gray, newline);
-                }
             }
 
             public void CleanupErrorFiles(CancellationToken token)
             {
                 var files = Common.GetFiles(Files, Folder, "*.error", true);
 
-                var i = 0;
-                Trace.Indent();
-                Common.Msg($"    Error files to process: {files.Count}", ConsoleColor.Gray);
-
-                ParallelOptions parallelOptions = new()
+                CheckFiles(files, "error", () => ErrCount, token, file =>
                 {
-                    MaxDegreeOfParallelism = 4,
-                    CancellationToken = token
-                };
-
-                Parallel.ForEach(files, parallelOptions, (file, token) =>
-                {
-                    lock (this) { i++; }
-
                     if (!File.Exists(Verify.GetFileNameFromError(file.FileInfo)))
                     {
                         Trace.WriteLine($"Deleting error file: {file.FullName}");
                         IncrementErrCount();
                         file.Delete();
                     }
-
-                    if (i % 10 == 0)
-                        Progress(i);
                 });
-
-                Progress(i, true);
-                Trace.Unindent();
-
-                void Progress(int done, bool newline = false)
-                {
-                    Common.Msg($"    Error files processed: {done}                  \r", ConsoleColor.Gray, newline);
-                }
             }
         }
 
-        public static void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
+        public void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
         {
-            Common.Msg($"Printing folder info for {folder}");
+            reporter.Info($"Printing folder info for {folder}");
 
-            var files = Common.GetFilesWithOutput(folder, "*.*", true);
-            Common.Msg("");
+            var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
+            reporter.Info("");
 
             var folderNames = files.Select(f => f.DirectoryName).Distinct().OrderBy(d => d).ToList();
             foreach (var folderName in folderNames)
             {
-                Common.Msg($"    {folderName}");
+                reporter.Info($"    {folderName}");
                 var folderFiles = files.Where(f => f.DirectoryName == folderName);
                 var size = folderFiles.Select(f => f.FileInfo.Length).Sum();
-                Common.Msg($"        Sum: {folderFiles.Count()} files {FormatSize(size)}");
+                reporter.Info($"        Sum: {folderFiles.Count()} files {FormatSize(size)}");
                 var filesByExt = files.Where(f => f.DirectoryName == folderName).GroupBy(f => f.FileInfo.Extension).Select(g => new { Ext = g.Key, Count = g.Count(), Size = g.Sum(gi => gi.FileInfo.Length) });
                 foreach (var extStats in filesByExt)
                 {
-                    Common.Msg($"        {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
+                    reporter.Info($"        {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
                 }
             }
-            Common.Msg("");
+            reporter.Info("");
 
-            Common.Msg($"{folder}");
-            Common.Msg($"    Sum: {files.Count} files {FormatSize(files.Select(f => f.FileInfo.Length).Sum())}");
+            reporter.Info($"{folder}");
+            reporter.Info($"    Sum: {files.Count} files {FormatSize(files.Select(f => f.FileInfo.Length).Sum())}");
             var allFilesByExt = files.GroupBy(f => f.FileInfo.Extension).Select(g => new { Ext = g.Key, Count = g.Count(), Size = g.Sum(gi => gi.FileInfo.Length) });
             foreach (var extStats in allFilesByExt)
             {
-                Common.Msg($"    {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
+                reporter.Info($"    {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
             }
 
 

@@ -231,7 +231,7 @@ namespace FDR
                     case Operation.Cleanup:
                         Common.Msg($"FDR Tools {version} - Cleanup", titleColor);
                         if (!IsFolderValid(folder)) return;
-                        Raw.CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Rename:
@@ -300,7 +300,7 @@ namespace FDR
                     case Operation.FolderInfo:
                         Common.Msg($"FDR Tools {version} - FolderInfo", titleColor);
                         if (!IsFolderValid(folder)) return;
-                        Raw.PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        new Raw(reporter).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     default:

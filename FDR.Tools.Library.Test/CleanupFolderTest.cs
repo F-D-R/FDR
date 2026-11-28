@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using NUnit.Framework;
+using FluentAssertions;
 using System.Threading;
 
 namespace FDR.Tools.Library.Test
@@ -141,9 +142,13 @@ namespace FDR.Tools.Library.Test
                     File.SetAttributes(f.GetSourcePath(), File.GetAttributes(f.GetSourcePath()) | FileAttributes.Hidden);
             });
 
-            Raw.CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, token);
 
             files.ValidateExistance();
+
+            // A step for each file type with its counts; the summary also counts the hash and error files of the deleted RAW files
+            reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 34 error files: 16 deleted.", "Checked 34 hash files: 16 deleted.", "Checked 12 raw files: 4 deleted." });
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().Contain(" folder succeeded: 4 raw, 20 hash and 20 error files were deleted. (");
         }
 
         [Test]
@@ -216,7 +221,7 @@ namespace FDR.Tools.Library.Test
                     File.SetAttributes(f.GetSourcePath(), File.GetAttributes(f.GetSourcePath()) | FileAttributes.Hidden);
             });
 
-            Raw.CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, token);
 
             files.ValidateExistance();
         }
@@ -237,7 +242,7 @@ namespace FDR.Tools.Library.Test
 
             files.CreateFiles();
 
-            Raw.CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, token);
 
             files.ValidateExistance();
         }
