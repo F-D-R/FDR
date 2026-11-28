@@ -108,7 +108,7 @@ namespace FDR.Tools.Library
                     break;
 
                 case ActionType.resize:
-                    Resize.ResizeFilesInFolder(folder, appConfig.ResizeConfigs[action.Config!], allFiles, false, token);
+                    new Resize(reporter).ResizeFilesInFolder(folder, appConfig.ResizeConfigs[action.Config!], allFiles, false, token);
                     break;
 
                 case ActionType.hash:

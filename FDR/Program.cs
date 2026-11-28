@@ -267,7 +267,7 @@ namespace FDR
                             Error("Given resize configuration does not exist!");
                             return;
                         }
-                        Resize.ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force, token);
+                        new Resize(reporter).ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force, token);
                         break;
 
                     case Operation.Web:

@@ -107,7 +107,7 @@ namespace FDR.Tools.Library.Test
             config.ClearMetadata = true;
             validate.Should().NotThrow();
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             files.Validate();
             files.ValidateImageSize(50, 50);
@@ -137,7 +137,7 @@ namespace FDR.Tools.Library.Test
             config.ClearMetadata = true;
             validate.Should().NotThrow();
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             files.Validate();
             files.ValidateImageSize(50, 50);
@@ -166,7 +166,7 @@ namespace FDR.Tools.Library.Test
             config.ClearMetadata = true;
             validate.Should().NotThrow();
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             files.Validate();
             files.ValidateImageSize(50, 50);
@@ -189,22 +189,12 @@ namespace FDR.Tools.Library.Test
             config.ClearMetadata = true;
             config.StopOnError = false;
 
-            var output = new StringWriter();
-            var originalOutput = Console.Out;
-            Console.SetOut(output);
-            try
-            {
-                Resize.ResizeFilesInFolder(tempFolder, config);
-            }
-            finally
-            {
-                Console.SetOut(originalOutput);
-            }
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             files.Validate();
             files.ValidateImageSize(50, 50);
             File.Exists(Path.Combine(tempFolderPath, "resized4", "aaa.jpg")).Should().BeFalse();
-            output.ToString().Should().Contain("Failed to resize aaa.jpg");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Failed to resize aaa.jpg, skipping it: ");
         }
 
         [Test]
@@ -224,7 +214,7 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 50;
             config.ClearMetadata = true;
 
-            System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config);
+            System.Action resize = () => new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
             resize.Should().Throw<Exception>();
         }
 
@@ -245,7 +235,7 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 50;
             config.ClearMetadata = true;
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             files.Validate();
             files.ValidateImageSize(50, 50);
@@ -270,7 +260,7 @@ namespace FDR.Tools.Library.Test
             config.MaxWidth = 1000;
             config.MaxHeight = 50;
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             for (int n = 0; n < names.Length; n++)
                 Image.Identify(Path.Combine(tempFolderPath, "resized8", $"{n + 1}.jpg")).Width.Should().Be(100 + 50 * n, names[n]);
@@ -290,7 +280,7 @@ namespace FDR.Tools.Library.Test
             config.MaxWidth = 50;
             config.MaxHeight = 50;
 
-            System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config);
+            System.Action resize = () => new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
             resize.Should().Throw<IOException>();
 
             var info = Image.Identify(Path.Combine(tempFolderPath, "aaa.jpg"));
@@ -313,7 +303,7 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 50;
             config.ClearMetadata = true;
 
-            Resize.ResizeFilesInFolder(tempFolder, config, null, true);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config, null, true);
 
             files.ValidateImageSize(50, 50);
         }
@@ -337,7 +327,7 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 50;
             config.StopOnError = false;
 
-            Resize.ResizeFilesInFolder(tempFolder, config);
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
 
             File.ReadAllText(existingOutput).Should().Be("earlier output");
             var info = Image.Identify(Path.Combine(tempFolderPath, "resized7", "bbb.jpg"));
@@ -365,7 +355,7 @@ namespace FDR.Tools.Library.Test
             Trace.Listeners.Add(listener);
             try
             {
-                System.Action resize = () => Resize.ResizeFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
+                System.Action resize = () => new Resize(reporter).ResizeFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
                 resize.Should().Throw<OperationCanceledException>().WithMessage("Resize cancelled after * of 24 files!*");
             }
             finally

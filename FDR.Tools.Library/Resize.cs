@@ -11,8 +11,17 @@ using System.Collections.Generic;
 
 namespace FDR.Tools.Library
 {
-    public static class Resize
+    // Resizing a folder reports through the IReporter it gets; resizing one file and the help text are static
+    public sealed class Resize
     {
+        private readonly IReporter reporter;
+
+        public Resize(IReporter reporter)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            this.reporter = reporter;
+        }
+
         public static void ShowResizeHelp()
         {
             Common.Msg("");
@@ -91,7 +100,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null, bool force = false, CancellationToken token = default)
+        public void ResizeFilesInFolder(DirectoryInfo folder, ResizeConfig config, List<ExifFile>? allFiles = null, bool force = false, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -100,10 +109,10 @@ namespace FDR.Tools.Library
 
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
-            Common.Msg($"Resizing {filter} files in {folder.FullName}");
+            reporter.Info($"Resizing {filter} files in {folder.FullName}");
             Trace.Indent();
 
-            var dirFiles = Common.GetFilesWithOutput(folder, "*.*", false);
+            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", false);
             if (allFiles == null)
                 allFiles = dirFiles;
             else
@@ -117,7 +126,7 @@ namespace FDR.Tools.Library
 
             var orderedFiles = files.OrderBy(f => f.FullName).ToList();
             int done = 0;
-            Common.Progress(0);
+            reporter.Progress(0);
 
             // Several images at a time, as many as there are processors (4 on a Pi), at most 8: more brought no speed-up in the
             // measurements, only used more memory (each image needs the memory of a whole decoded photo)
@@ -136,9 +145,9 @@ namespace FDR.Tools.Library
                 catch (Exception ex)
                 {
                     if (config.StopOnError) throw;
-                    Common.Msg($"Failed to resize {file.Name}, skipping it: {ex.Message}", ConsoleColor.Red);
+                    reporter.Error($"Failed to resize {file.Name}, skipping it: {ex.Message}");
                 }
-                Common.Progress(100 * Interlocked.Increment(ref done) / fileCount);
+                reporter.Progress(100 * Interlocked.Increment(ref done) / fileCount);
             });
 
             Trace.Unindent();
