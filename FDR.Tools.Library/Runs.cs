@@ -84,6 +84,7 @@ namespace FDR.Tools.Library
         private readonly object sync = new();
         private readonly List<Run> list = new();
         private int lastId = 0;
+        private bool stopping = false;  // the web is shutting down
 
         public List<Run> GetAll()
         {
@@ -106,6 +107,8 @@ namespace FDR.Tools.Library
 
             lock (sync)
             {
+                if (stopping) throw new InvalidOperationException("The web is shutting down, so no new run can start.");
+
                 foreach (var other in list.Where(r => r.IsRunning))
                     foreach (var folder in fullFolders)
                     {
@@ -119,6 +122,20 @@ namespace FDR.Tools.Library
                 run.Start(work, Finished);
                 return run;
             }
+        }
+
+        // When the web shuts down: asks every running run to stop, as Stop does, and returns them, so the web can wait until they
+        // have finished the files in progress. No new run can start after this.
+        public List<Run> StopAll()
+        {
+            List<Run> running;
+            lock (sync)
+            {
+                stopping = true;
+                running = list.Where(r => r.IsRunning).ToList();
+            }
+            running.ForEach(r => r.Stop());
+            return running;
         }
 
         // Only a finished run can be removed; a running one has to be stopped first

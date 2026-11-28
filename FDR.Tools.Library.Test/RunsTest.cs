@@ -131,6 +131,33 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void StopAllStopsTheRunningRunsAndNoNewOneStarts()
+        {
+            // When the web shuts down: the running runs stop as with their Stop button, a finished one isn't touched
+            var runs = new Runs();
+            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
+            finished.Task.Wait(wait).Should().BeTrue();
+            System.Action<IReporter, CancellationToken> waitForStop = (reporter, token) =>
+            {
+                token.WaitHandle.WaitOne(wait);
+                token.ThrowIfCancellationRequested();
+            };
+            var a = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
+            var b = runs.Start(Operation.Verify, new[] { folderB }, false, waitForStop);
+
+            var stopping = runs.StopAll();
+            stopping.Should().BeEquivalentTo(new[] { a, b });
+            System.Threading.Tasks.Task.WaitAll(new[] { a.Task, b.Task }, wait).Should().BeTrue();
+            a.Reporter.Result.Should().Be(RunResult.Stopped);
+            b.Reporter.Result.Should().Be(RunResult.Stopped);
+            finished.Reporter.Result.Should().Be(RunResult.Succeeded);
+
+            System.Action start = () => runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, false, (reporter, token) => { });
+            start.Should().Throw<InvalidOperationException>().WithMessage("The web is shutting down, so no new run can start.");
+            runs.GetAll().Should().HaveCount(3);
+        }
+
+        [Test]
         public void OnlyAFinishedRunCanBeRemoved()
         {
             var runs = new Runs();
