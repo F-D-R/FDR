@@ -59,7 +59,7 @@ namespace FDR.Tools.Library
         public int? Choose(string question, IReadOnlyList<string> options)
         {
             ArgumentNullException.ThrowIfNull(options);
-            // Without a keyboard (e.g. started by the web) nobody can answer, so it doesn't wait
+            // Without a keyboard (the input is redirected, e.g. from a script) nobody can answer, so it doesn't wait
             if (Console.IsInputRedirected || options.Count == 0) return null;
 
             this.Info(question);

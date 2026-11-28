@@ -43,7 +43,7 @@ namespace FDR.Tools.Library
         public static void ShowAttributeHelp(IReporter reporter, Dictionary<string, string> attributes, bool quoteKey = true)
         {
             ArgumentNullException.ThrowIfNull(reporter);
-            // The text is wrapped to the console window. A file, a pipe or the web has no window to ask, so it gets 80 characters.
+            // The text is wrapped to the console window. A file or a pipe has no window to ask, so it gets 80 characters.
             var windowWidth = Console.IsOutputRedirected ? 80 : Console.WindowWidth;
             var maxKeyLength = attributes.Aggregate<KeyValuePair<string, string>, int>(0, (max, cur) => max > cur.Key.Length ? max : cur.Key.Length);
 

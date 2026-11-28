@@ -342,7 +342,7 @@ namespace FDR
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                // On the standard output, like every other error, because the web shows only that
+                // On the standard output, like every other error
                 reporter.Title($"FDR Tools {version} - ERROR");
                 if (ex is FileNotFoundException)
                     reporter.Error($"Error: the settings file doesn't exist: {path}");

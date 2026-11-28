@@ -31,18 +31,10 @@ namespace FDR.Tools.Library
             }
             catch (InvalidDataException ex)
             {
-                // Says which file to correct: appsettings.json, another -configfile, or the web's temporary file
+                // Says which file to correct: appsettings.json or another -configfile
                 throw new InvalidDataException($"The settings file {configPath} has an error in {ex.Message}", ex);
             }
             return appConfig;
-        }
-
-        public static void SaveToFile(AppConfig appConfig, string configPath)
-        {
-            ArgumentNullException.ThrowIfNull(appConfig);
-            ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
-
-            File.WriteAllText(configPath, JsonConvert.SerializeObject(appConfig), Encoding.UTF8);
         }
 
         // The configurations are plain data: none of them knows the AppConfig it's in. Whatever runs an import's actions gets

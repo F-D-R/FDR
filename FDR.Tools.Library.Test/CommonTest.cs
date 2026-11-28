@@ -26,7 +26,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ShowAttributeHelpWithRedirectedOutput()
         {
-            // The test runner redirects the output, like "FDR.exe -help > help.txt" or the web, so there's no console window to ask for its width
+            // The test runner redirects the output, like "FDR.exe -help > help.txt", so there's no console window to ask for its width
             Console.IsOutputRedirected.Should().BeTrue("the test needs a redirected output");
 
             Common.ShowAttributeHelp(reporter, Common.GetProgramParameterList(), false);
