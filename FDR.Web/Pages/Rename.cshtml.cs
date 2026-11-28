@@ -12,10 +12,12 @@ namespace FDR.Web.Pages
     public class RenameModel : PageModel
     {
         private readonly Processes Processes;
+        private readonly ConfigService ConfigService;
 
-        public RenameModel(Processes processes)
+        public RenameModel(Processes processes, ConfigService configService)
         {
             Processes = processes;
+            ConfigService = configService;
         }
 
         public AppConfig? AppConfig { get; set; }
@@ -40,7 +42,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("RenameModel.OnGet...");
             try
             {
-                AppConfig = AppConfig.Load();
+                AppConfig = ConfigService.Current;
             }
             catch { }
 

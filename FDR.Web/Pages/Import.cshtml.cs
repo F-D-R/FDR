@@ -9,10 +9,12 @@ namespace FDR.Web.Pages
     public class ImportModel : PageModel
     {
         private readonly Processes Processes;
+        private readonly ConfigService ConfigService;
 
-        public ImportModel(Processes processes)
+        public ImportModel(Processes processes, ConfigService configService)
         {
             Processes = processes;
+            ConfigService = configService;
         }
 
         public AppConfig? AppConfig { get; set; }
@@ -48,7 +50,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("ImportModel.OnGet...");
             try
             {
-                AppConfig = AppConfig.Load();
+                AppConfig = ConfigService.Current;
             }
             catch { }
 

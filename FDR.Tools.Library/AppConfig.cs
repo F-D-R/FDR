@@ -15,17 +15,14 @@ namespace FDR.Tools.Library
 
     public sealed class AppConfig : IValidatable
     {
-        public static AppConfig Load(string? configPath = null)
+        // The appsettings.json next to the program. AppContext.BaseDirectory, unlike the assembly's location, works in a single-file publish too.
+        public static string DefaultPath => Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+
+        // Which file to load is the ConfigService's decision (appsettings.json or a -configfile), so a path is always given and always checked
+        public static AppConfig Load(string configPath)
         {
-            if (!string.IsNullOrWhiteSpace(configPath))
-            {
-                if (!File.Exists(configPath)) throw new FileNotFoundException($"Config file not found! ({configPath})");
-            }
-            else
-            {
-                var appPath = Assembly.GetExecutingAssembly().Location;
-                configPath = Path.Combine(Path.GetDirectoryName(appPath)!, "appsettings.json");
-            }
+            ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+            if (!File.Exists(configPath)) throw new FileNotFoundException($"Config file not found! ({configPath})", configPath);
             var appConfig = JsonConvert.DeserializeObject<AppConfig>(File.ReadAllText(configPath, Encoding.UTF8));
             appConfig ??= new AppConfig();
             try

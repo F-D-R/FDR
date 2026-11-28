@@ -190,6 +190,7 @@ namespace FDR
 
             using ConsoleTraceListener consoleTracer = new();
             AppConfig appConfig;
+            var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
             if (verbose) Trace.Listeners.Add(consoleTracer);
             try
             {
@@ -197,7 +198,7 @@ namespace FDR
                 {
                     case Operation.Import:
                         Common.Msg($"FDR Tools {version} - Import", titleColor);
-                        appConfig = AppConfig.Load(configfile);
+                        appConfig = settings.Current;
                         if (appConfig.ImportConfigs == null)
                         {
                             Error("There are no import configurations!");
@@ -240,7 +241,7 @@ namespace FDR
                             Error("Rename configuration is not defined!");
                             return;
                         }
-                        appConfig = AppConfig.Load(configfile);
+                        appConfig = settings.Current;
                         RenameConfig? renameConfig;
                         if (!appConfig.RenameConfigs.TryGetValue(config, out renameConfig))
                         {
@@ -258,7 +259,7 @@ namespace FDR
                             Error("Resize configuration is not defined!");
                             return;
                         }
-                        appConfig = AppConfig.Load(configfile);
+                        appConfig = settings.Current;
                         ResizeConfig? resizeConfig;
                         if (!appConfig.ResizeConfigs.TryGetValue(config, out resizeConfig))
                         {
@@ -349,7 +350,7 @@ namespace FDR
 
         private static bool ReadSettings()
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            var path = AppConfig.DefaultPath;
             try
             {
                 // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,

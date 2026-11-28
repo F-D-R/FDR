@@ -9,6 +9,10 @@ builder.Services.AddRazorPages();
 
 builder.Services.Add(new ServiceDescriptor(typeof(Processes), new Processes()));
 
+// One configuration service for every request: the pages ask it for the configuration instead of reading appsettings.json each time.
+// It reads the file again only when it has changed.
+builder.Services.AddSingleton(new FDR.Tools.Library.ConfigService());
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

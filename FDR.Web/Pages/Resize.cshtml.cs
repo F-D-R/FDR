@@ -9,10 +9,12 @@ namespace FDR.Web.Pages
     public class ResizeModel : PageModel
     {
         private readonly Processes Processes;
+        private readonly ConfigService ConfigService;
 
-        public ResizeModel(Processes processes)
+        public ResizeModel(Processes processes, ConfigService configService)
         {
             Processes = processes;
+            ConfigService = configService;
         }
 
         public AppConfig? AppConfig { get; set; }
@@ -41,7 +43,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("ResizeModel.OnGet...");
             try
             {
-                AppConfig = AppConfig.Load();
+                AppConfig = ConfigService.Current;
             }
             catch { }
 
