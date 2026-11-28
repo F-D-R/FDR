@@ -20,8 +20,9 @@ namespace FDR.Tools.Library
     // the web will keep it for each run and show it on the page.
     public interface IReporter
     {
-        // One line
-        void Report(string message, MessageType type = MessageType.Info);
+        // One line. Callers use Info, Warning and the rest (see ReporterExtensions), and Report itself only when the type
+        // depends on a result; a reporter implements just this one method for all types.
+        void Report(string message, MessageType type);
 
         // Progress of the current step in percent; on the console it overwrites its own line
         void Progress(int percent);
@@ -32,5 +33,23 @@ namespace FDR.Tools.Library
 
         // Asks the user to choose one of the options, and returns its index, or null if the user aborted or can't be asked
         int? Choose(string question, IReadOnlyList<string> options);
+    }
+
+    // A method for each message type, e.g. reporter.Warning("..."), so the call says what the message is
+    public static class ReporterExtensions
+    {
+        public static void Title(this IReporter reporter, string message) => reporter.Report(message, MessageType.Title);
+
+        public static void Info(this IReporter reporter, string message) => reporter.Report(message, MessageType.Info);
+
+        public static void Status(this IReporter reporter, string message) => reporter.Report(message, MessageType.Status);
+
+        public static void Detail(this IReporter reporter, string message) => reporter.Report(message, MessageType.Detail);
+
+        public static void Success(this IReporter reporter, string message) => reporter.Report(message, MessageType.Success);
+
+        public static void Warning(this IReporter reporter, string message) => reporter.Report(message, MessageType.Warning);
+
+        public static void Error(this IReporter reporter, string message) => reporter.Report(message, MessageType.Error);
     }
 }

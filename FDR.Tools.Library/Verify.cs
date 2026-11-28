@@ -10,9 +10,18 @@ using System.Collections.Generic;
 
 namespace FDR.Tools.Library
 {
-    public static class Verify
+    // Hash, Verify and Diff report through the IReporter they get; the helpers for hash and error files are static
+    public sealed class Verify
     {
         private const string DEFAULT_FILTER = "*.CR3|*.CR2|*.CRW|*.DNG|*.JPG|*.TIF|*.MP4|*.AVI|*.MOV";
+
+        private readonly IReporter reporter;
+
+        public Verify(IReporter reporter)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            this.reporter = reporter;
+        }
 
         internal static string ComputeHash(FileInfo file)
         {
@@ -81,13 +90,13 @@ namespace FDR.Tools.Library
             return true;
         }
 
-        public static void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
+        public void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
-            Common.Msg($"Creating hash files for folder {folder}");
+            reporter.Info($"Creating hash files for folder {folder}");
 
             var watch = Stopwatch.StartNew();
 
-            var dirFiles = Common.GetFilesWithOutput(folder, "*.*", true);
+            var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
             if (allFiles == null)
                 allFiles = dirFiles;
             else
@@ -99,7 +108,7 @@ namespace FDR.Tools.Library
 
             var i = 0;
             var hashCount = 0;
-            Common.Progress(0);
+            reporter.Progress(0);
             Trace.Indent();
 
             Common.ParallelForEach(files, 8, token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
@@ -118,31 +127,31 @@ namespace FDR.Tools.Library
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
                     File.SetAttributes(md5File, FileAttributes.Hidden);
 
-                Common.Progress(100 * i / fileCount);
+                reporter.Progress(100 * i / fileCount);
             });
             Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
             if (errCount > 0)
-                Common.Msg($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images! ({time})", ConsoleColor.Red);
+                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images! ({time})");
             else
-                Common.Msg($"{hashCount} new hash files were created for {fileCount} files in {folder} folder... ({time})", ConsoleColor.Green);
+                reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder... ({time})");
         }
 
-        public static void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
+        public void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
         {
-            Common.Msg($"Verifying folder {folder}");
+            reporter.Info($"Verifying folder {folder}");
 
             var watch = Stopwatch.StartNew();
 
-            var allFiles = Common.GetFilesWithOutput(folder, "*.*", true);
+            var allFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true);
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
             int errCount = 0;
             int warnCount = 0;
 
             var i = 0;
-            Common.Progress(0);
+            reporter.Progress(0);
             Trace.Indent();
 
             Common.ParallelForEach(files, 8, token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
@@ -180,7 +189,7 @@ namespace FDR.Tools.Library
                     CreateHashFile(md5File, newHash, fileDate);
                 }
 
-                Common.Progress(100 * i / fileCount);
+                reporter.Progress(100 * i / fileCount);
             });
             Trace.Unindent();
 
@@ -188,23 +197,23 @@ namespace FDR.Tools.Library
             if (errCount > 0)
             {
                 if (warnCount > 0)
-                    Common.Msg($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings! ({time})", ConsoleColor.Red);
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings! ({time})");
                 else
-                    Common.Msg($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors! ({time})", ConsoleColor.Red);
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors! ({time})");
             }
             else if (warnCount > 0)
-                Common.Msg($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings... ({time})", ConsoleColor.Yellow);
+                reporter.Warning($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings... ({time})");
             else
-                Common.Msg($"Verification of {fileCount} files in {folder} folder succeeded... ({time})", ConsoleColor.Green);
+                reporter.Success($"Verification of {fileCount} files in {folder} folder succeeded... ({time})");
         }
 
-        public static void DiffFolder(DirectoryInfo folder, DirectoryInfo reference, CancellationToken token = default)
+        public void DiffFolder(DirectoryInfo folder, DirectoryInfo reference, CancellationToken token = default)
         {
-            Common.Msg($"Comparing hashes of files in {folder} folder to {reference} folder");
+            reporter.Info($"Comparing hashes of files in {folder} folder to {reference} folder");
 
             var watch = Stopwatch.StartNew();
 
-            var files = Common.GetFilesWithOutput(folder, DEFAULT_FILTER, true);
+            var files = Common.GetFilesWithOutput(reporter, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
 
             var i = 0;
@@ -212,7 +221,7 @@ namespace FDR.Tools.Library
             var diff = 0;
             var diffDate = 0;
             var plus = 0;
-            Common.Progress(0);
+            reporter.Progress(0);
             Trace.Indent();
 
             Common.ParallelForEach(files, 4, token, done => $"Comparison cancelled after {done} of {fileCount} files!", file =>
@@ -271,21 +280,21 @@ namespace FDR.Tools.Library
                     }
                 }
 
-                Common.Progress(100 * i / fileCount);
+                reporter.Progress(100 * i / fileCount);
             });
 
             Trace.Unindent();
 
             var time = Common.GetTimeString(watch);
-            Common.Msg($"{verified} of {fileCount} files in {folder} folder has been checked against {reference} folder. ({time})");
+            reporter.Info($"{verified} of {fileCount} files in {folder} folder has been checked against {reference} folder. ({time})");
             if (diff > 0)
-                Common.Msg($"{diff} files differ!", ConsoleColor.Red);
+                reporter.Error($"{diff} files differ!");
             if (plus > 0)
-                Common.Msg($"{plus} files don't exist in {reference} folder.", ConsoleColor.Yellow);
+                reporter.Warning($"{plus} files don't exist in {reference} folder.");
             if (diffDate > 0)
-                Common.Msg($"{diffDate} files differ in date.", ConsoleColor.Yellow);
+                reporter.Warning($"{diffDate} files differ in date.");
             if (diff == 0 && plus == 0 && diffDate == 0)
-                Common.Msg($"All the checked files match...", ConsoleColor.Green);
+                reporter.Success($"All the checked files match...");
             return;
 
             static void CopyFileToFolder(string destFolder, string sourceFile, string postFix = "")

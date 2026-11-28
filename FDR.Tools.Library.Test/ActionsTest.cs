@@ -77,7 +77,7 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, ".dest_002.cr3.md5");
             files.Add(rawFolderPath, ".dest_001.dng.md5");
 
-            var runner = new ActionRunner(appConfig);
+            var runner = new ActionRunner(appConfig, reporter);
             actions.ForEach(a => runner.Run(a, tempFolder, token));
 
             files.ValidateExistance();

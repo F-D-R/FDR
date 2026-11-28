@@ -8,6 +8,9 @@ namespace FDR.Tools.Library.Test
     {
         private ConsoleTraceListener consoleTracer;
 
+        // A new one for each test: what the operations report, for the test to check
+        protected RecordingReporter reporter;
+
         [OneTimeSetUp]
         public virtual void OneTimeSetUp()
         {
@@ -27,6 +30,7 @@ namespace FDR.Tools.Library.Test
         [SetUp]
         public virtual void SetUp()
         {
+            reporter = new RecordingReporter();
         }
 
         [TearDown]

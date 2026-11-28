@@ -41,9 +41,26 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ReportWritesALine()
         {
-            new ConsoleReporter().Report("Something went wrong", MessageType.Error);
+            new ConsoleReporter().Error("Something went wrong");
 
             output.ToString().Should().Be("Something went wrong" + Environment.NewLine);
+        }
+
+        [Test]
+        public void EachNamedMethodReportsItsType()
+        {
+            var reporter = new RecordingReporter();
+            reporter.Title("title");
+            reporter.Info("info");
+            reporter.Status("status");
+            reporter.Detail("detail");
+            reporter.Success("success");
+            reporter.Warning("warning");
+            reporter.Error("error");
+
+            reporter.Messages.Should().Equal(
+                (MessageType.Title, "title"), (MessageType.Info, "info"), (MessageType.Status, "status"), (MessageType.Detail, "detail"),
+                (MessageType.Success, "success"), (MessageType.Warning, "warning"), (MessageType.Error, "error"));
         }
 
         [Test]

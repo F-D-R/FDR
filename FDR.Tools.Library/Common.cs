@@ -136,6 +136,19 @@ namespace FDR.Tools.Library
                 .ToList();
         }
 
+        // Lists the files as a timed step: "Loading files from ..." then "Loaded N files from ... (time)". If the listing fails,
+        // the step doesn't end, so no "Loaded 0 files" is shown before the error.
+        public static List<ExifFile> GetFilesWithOutput(IReporter reporter, DirectoryInfo folder, string filter, bool recursive)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            var count = 0;
+            var step = reporter.Step($"Loading files from {folder}...", () => $"Loaded {count} files from {folder}");
+            var files = GetFiles(folder, filter, recursive);
+            count = files.Count;
+            step.Dispose();
+            return files;
+        }
+
         public static List<ExifFile> GetFilesWithOutput(DirectoryInfo folder, string filter, bool recursive)
         {
             Msg($"Loading files from {folder}...\r", ConsoleColor.DarkGray, false);

@@ -58,12 +58,15 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void VerifyTests()
         {
-            Verify.VerifyFolder(tempFolder);
+            new Verify(reporter).VerifyFolder(tempFolder);
             File.Exists(errPath).Should().BeFalse();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("Verification of 1 files in ").And.Contain(" folder succeeded...");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
 
             File.WriteAllText(md5Path, "dummy");
-            Verify.VerifyFolder(tempFolder);
+            new Verify(reporter).VerifyFolder(tempFolder);
             File.Exists(errPath).Should().BeTrue();
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().Contain(" folder resulted in 1 errors!");
         }
 
         [Test]
@@ -124,7 +127,7 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             tokenSource.Cancel();
 
-            System.Action hash = () => Verify.HashFolder(tempFolder, false, null, tokenSource.Token);
+            System.Action hash = () => new Verify(reporter).HashFolder(tempFolder, false, null, tokenSource.Token);
             hash.Should().Throw<OperationCanceledException>().WithMessage("Hashing cancelled after 0 of 1 files!*");
 
             File.Exists(md5Path).Should().BeFalse();
@@ -136,7 +139,7 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             tokenSource.Cancel();
 
-            System.Action verify = () => Verify.VerifyFolder(tempFolder, tokenSource.Token);
+            System.Action verify = () => new Verify(reporter).VerifyFolder(tempFolder, tokenSource.Token);
             verify.Should().Throw<OperationCanceledException>().WithMessage("Verification cancelled after 0 of 1 files!*");
 
             File.Exists(errPath).Should().BeFalse();
@@ -147,10 +150,10 @@ namespace FDR.Tools.Library.Test
         {
             File.Delete(md5Path);
             File.Exists(md5Path).Should().BeFalse("after deleted");
-            Verify.HashFolder(tempFolder);
+            new Verify(reporter).HashFolder(tempFolder);
             File.Exists(md5Path).Should().BeTrue("after HashFolder");
             File.ReadAllText(md5Path).Should().Be(hash);
-            Verify.HashFolder(tempFolder);
+            new Verify(reporter).HashFolder(tempFolder);
             File.Exists(md5Path).Should().BeTrue("after second HashFolder");
             File.ReadAllText(md5Path).Should().Be(hash);
         }
@@ -160,12 +163,12 @@ namespace FDR.Tools.Library.Test
         {
             var begin = DateTime.UtcNow.AddMilliseconds(-300);
             File.WriteAllText(md5Path, "dummy");
-            Verify.HashFolder(tempFolder, true);
+            new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
             File.ReadAllText(md5Path).Should().Be(hash);
             File.GetLastWriteTimeUtc(md5Path).Should().Be(File.GetLastWriteTimeUtc(filePath));
             File.GetCreationTimeUtc(md5Path).Should().BeAfter(begin);
-            Verify.HashFolder(tempFolder, true);
+            new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
             File.ReadAllText(md5Path).Should().Be(hash);
         }

@@ -71,14 +71,18 @@ namespace FDR.Tools.Library
     }
 
     // Runs an import's actions. The rename, move and resize actions name a configuration, which it takes from the AppConfig it got.
+    // The operations it runs report through its IReporter.
     public sealed class ActionRunner
     {
         private readonly AppConfig appConfig;
+        private readonly IReporter reporter;
 
-        public ActionRunner(AppConfig appConfig)
+        public ActionRunner(AppConfig appConfig, IReporter reporter)
         {
             ArgumentNullException.ThrowIfNull(appConfig);
+            ArgumentNullException.ThrowIfNull(reporter);
             this.appConfig = appConfig;
+            this.reporter = reporter;
         }
 
         // Checks an import configuration with the configurations its actions name, so the import can stop before copying anything
@@ -108,11 +112,11 @@ namespace FDR.Tools.Library
                     break;
 
                 case ActionType.hash:
-                    Verify.HashFolder(folder, false, allFiles, token);
+                    new Verify(reporter).HashFolder(folder, false, allFiles, token);
                     break;
 
                 case ActionType.rehash:
-                    Verify.HashFolder(folder, true, allFiles, token);
+                    new Verify(reporter).HashFolder(folder, true, allFiles, token);
                     break;
 
                 case ActionType.cleanup:

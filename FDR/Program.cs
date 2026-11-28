@@ -191,6 +191,7 @@ namespace FDR
             using ConsoleTraceListener consoleTracer = new();
             AppConfig appConfig;
             var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
+            var reporter = new ConsoleReporter();      // what the operations report goes to the console
             if (verbose) Trace.Listeners.Add(consoleTracer);
             try
             {
@@ -204,27 +205,27 @@ namespace FDR
                             Error("There are no import configurations!");
                             return;
                         }
-                        if (!Import.ImportWizard(appConfig.ImportConfigs, new ActionRunner(appConfig), string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
+                        if (!Import.ImportWizard(appConfig.ImportConfigs, new ActionRunner(appConfig, reporter), string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
                             Environment.ExitCode = 1;   // no source, no config, or aborted: the import didn't run
                         break;
 
                     case Operation.Hash:
                         Common.Msg($"FDR Tools {version} - Hash", titleColor);
                         if (!IsFolderValid(folder)) return;
-                        Verify.HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, null, token);
+                        new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, null, token);
                         break;
 
                     case Operation.Verify:
                         Common.Msg($"FDR Tools {version} - Verify", titleColor);
                         if (!IsFolderValid(folder)) return;
-                        Verify.VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        new Verify(reporter).VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Diff:
                         Common.Msg($"FDR Tools {version} - Diff", titleColor);
                         if (!IsFolderValid(folder)) return;
                         if (!IsFolderValid(reference)) return;
-                        Verify.DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
+                        new Verify(reporter).DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
                         break;
 
                     case Operation.Cleanup:

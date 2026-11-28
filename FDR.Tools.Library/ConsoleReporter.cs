@@ -26,7 +26,7 @@ namespace FDR.Tools.Library
             };
         }
 
-        public void Report(string message, MessageType type = MessageType.Info)
+        public void Report(string message, MessageType type)
         {
             Write(message, ColorOf(type), true);
         }
@@ -52,9 +52,9 @@ namespace FDR.Tools.Library
             // Without a keyboard (e.g. started by the web) nobody can answer, so it doesn't wait
             if (Console.IsInputRedirected || options.Count == 0) return null;
 
-            Report(question);
+            this.Info(question);
             for (int i = 0; i < options.Count; i++)
-                Report($"    {i + 1}. {options[i]}");
+                this.Info($"    {i + 1}. {options[i]}");
             Write($"Enter the number (1..{options.Count}) or ESC to abort: ", ColorOf(MessageType.Info), false);
 
             while (true)
@@ -62,12 +62,12 @@ namespace FDR.Tools.Library
                 var key = Console.ReadKey(true);
                 if (key.Key == ConsoleKey.Escape)
                 {
-                    Report("");
+                    this.Info("");
                     return null;
                 }
                 if (int.TryParse(key.KeyChar.ToString(), out int selection) && selection > 0 && selection <= options.Count)
                 {
-                    Report($"{key.KeyChar}");
+                    this.Info($"{key.KeyChar}");
                     return selection - 1;
                 }
             }
