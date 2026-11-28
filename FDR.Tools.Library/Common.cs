@@ -39,36 +39,18 @@ namespace FDR.Tools.Library
         public const string param_configfile = "-configfile";
         public const string param_help = "-help";
 
-        private static int prevPercent = -1;
-        private static int prevOverall = -1;
+        // Msg, Progress and TimedScope write to the console through the ConsoleReporter, until every operation reports
+        // through an IReporter (step 4 of the configuration rework); then they go.
+        private static readonly ConsoleReporter consoleReporter = new();
 
         public static void Msg(string msg, ConsoleColor color = ConsoleColor.White, bool newline = true)
         {
-            Console.BackgroundColor = ConsoleColor.Black;
-            Console.ForegroundColor = color;
-            if (newline)
-                Console.WriteLine(msg);
-            else
-                Console.Write(msg);
-            Console.ResetColor();
+            ConsoleReporter.Write(msg, color, newline);
         }
 
-        public static void Progress(int percent, int? overall = null)
+        public static void Progress(int percent)
         {
-            if (percent != prevPercent || overall.HasValue && overall.Value != prevOverall)
-            {
-                prevPercent = percent;
-
-                if (overall.HasValue)
-                {
-                    prevOverall = overall.Value;
-                    Msg($"    {percent}% ({overall}%)      \r", ConsoleColor.Gray, false);
-                }
-                else
-                {
-                    Msg($"    {percent}%                   \r", ConsoleColor.Gray, false);
-                }
-            }
+            consoleReporter.Progress(percent);
         }
 
         public static void ShowAttributeHelp(Dictionary<string, string> attributes, bool quoteKey = true)
@@ -536,12 +518,10 @@ namespace FDR.Tools.Library
 
     }
 
+    // A timed step on the console, until every operation reports through an IReporter (see IReporter.Step); then it goes
     public class TimedScope : IDisposable
     {
-        private Stopwatch stopwatch;
-        private (int Left, int Top) pos;
-        private ConsoleColor color;
-        private Func<string> endMsg;
+        private readonly IDisposable step;
 
         public TimedScope(string beginMsg, string? endMsg = null, ConsoleColor color = ConsoleColor.DarkGray)
             : this(beginMsg, () => endMsg ?? beginMsg, color)
@@ -551,27 +531,12 @@ namespace FDR.Tools.Library
         // The end message is built when the scope ends, so it can contain results like counts
         public TimedScope(string beginMsg, Func<string> endMsg, ConsoleColor color = ConsoleColor.DarkGray)
         {
-            this.endMsg = endMsg;
-            this.color=color;
-            stopwatch = Stopwatch.StartNew();
-
-            if (!Console.IsOutputRedirected)
-                pos = Console.GetCursorPosition();
-            Common.Msg(beginMsg, color);
+            step = new ConsoleReporter.ConsoleStep(beginMsg, endMsg, color);
         }
 
         public void Dispose()
         {
-            var time = Common.GetTimeString(stopwatch);
-            var msg = endMsg();
-            if (msg.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) >= 0)
-                msg = msg.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
-            else
-                msg += $" ({time})";
-            if (!Console.IsOutputRedirected && Console.GetCursorPosition().Top == pos.Top + 1)
-                Console.SetCursorPosition(pos.Left, pos.Top);
-            Common.Msg(msg + "                ", color);
-            Common.Msg("                                                        \r", color, newline: false);
+            step.Dispose();
         }
     }
 }

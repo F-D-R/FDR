@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+
+namespace FDR.Tools.Library
+{
+    // Shows what the library reports on the console, as FDR always did: in colours, with the progress overwriting its own line
+    // and a timed step's end message on the line of its start. Writes from parallel threads don't mix their colours.
+    public sealed class ConsoleReporter : IReporter
+    {
+        // One lock for every reporter, because there's only one console
+        private static readonly object consoleLock = new();
+
+        private int lastPercent = -1;
+
+        public static ConsoleColor ColorOf(MessageType type)
+        {
+            return type switch
+            {
+                MessageType.Status => ConsoleColor.Gray,
+                MessageType.Detail => ConsoleColor.DarkGray,
+                MessageType.Success => ConsoleColor.Green,
+                MessageType.Warning => ConsoleColor.Yellow,
+                MessageType.Error => ConsoleColor.Red,
+                _ => ConsoleColor.White
+            };
+        }
+
+        public void Report(string message, MessageType type = MessageType.Info)
+        {
+            Write(message, ColorOf(type), true);
+        }
+
+        public void Progress(int percent)
+        {
+            lock (consoleLock)
+            {
+                if (percent == lastPercent) return;
+                lastPercent = percent;
+                Write($"    {percent}%                   \r", ColorOf(MessageType.Status), false);
+            }
+        }
+
+        public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
+        {
+            return new ConsoleStep(start, end, ColorOf(type));
+        }
+
+        public int? Choose(string question, IReadOnlyList<string> options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            // Without a keyboard (e.g. started by the web) nobody can answer, so it doesn't wait
+            if (Console.IsInputRedirected || options.Count == 0) return null;
+
+            Report(question);
+            for (int i = 0; i < options.Count; i++)
+                Report($"    {i + 1}. {options[i]}");
+            Write($"Enter the number (1..{options.Count}) or ESC to abort: ", ColorOf(MessageType.Info), false);
+
+            while (true)
+            {
+                var key = Console.ReadKey(true);
+                if (key.Key == ConsoleKey.Escape)
+                {
+                    Report("");
+                    return null;
+                }
+                if (int.TryParse(key.KeyChar.ToString(), out int selection) && selection > 0 && selection <= options.Count)
+                {
+                    Report($"{key.KeyChar}");
+                    return selection - 1;
+                }
+            }
+        }
+
+        // The one place that writes to the console. Common.Msg uses it too, until every operation reports through an IReporter.
+        internal static void Write(string text, ConsoleColor color, bool newline)
+        {
+            lock (consoleLock)
+            {
+                Console.BackgroundColor = ConsoleColor.Black;
+                Console.ForegroundColor = color;
+                if (newline)
+                    Console.WriteLine(text);
+                else
+                    Console.Write(text);
+                Console.ResetColor();
+            }
+        }
+
+        // A timed step. If nothing else was written meanwhile, the end message goes on the line of the start message.
+        internal sealed class ConsoleStep : IDisposable
+        {
+            private readonly Stopwatch stopwatch = Stopwatch.StartNew();
+            private readonly Func<string> end;
+            private readonly ConsoleColor color;
+            private readonly (int Left, int Top) position;
+
+            internal ConsoleStep(string start, Func<string> end, ConsoleColor color)
+            {
+                this.end = end;
+                this.color = color;
+                lock (consoleLock)
+                {
+                    if (!Console.IsOutputRedirected) position = Console.GetCursorPosition();
+                    Write(start, color, true);
+                }
+            }
+
+            public void Dispose()
+            {
+                var time = Common.GetTimeString(stopwatch);
+                var message = end();
+                if (message.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) >= 0)
+                    message = message.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
+                else
+                    message += $" ({time})";
+
+                lock (consoleLock)
+                {
+                    if (!Console.IsOutputRedirected && Console.GetCursorPosition().Top == position.Top + 1)
+                        Console.SetCursorPosition(position.Left, position.Top);
+                    Write(message + "                ", color, true);
+                    Write("                                                        \r", color, false);
+                }
+            }
+        }
+    }
+}

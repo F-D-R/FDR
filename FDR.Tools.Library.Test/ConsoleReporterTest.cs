@@ -1,0 +1,90 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using FluentAssertions;
+
+namespace FDR.Tools.Library.Test
+{
+    [TestFixture]
+    public class ConsoleReporterTest
+    {
+        private StringWriter output;
+        private TextWriter originalOutput;
+
+        [SetUp]
+        public void SetUp()
+        {
+            output = new StringWriter();
+            originalOutput = Console.Out;
+            Console.SetOut(output);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Console.SetOut(originalOutput);
+        }
+
+        [Test]
+        public void ColorsAreTheOnesFdrAlwaysUsed()
+        {
+            ConsoleReporter.ColorOf(MessageType.Title).Should().Be(ConsoleColor.White);
+            ConsoleReporter.ColorOf(MessageType.Info).Should().Be(ConsoleColor.White);
+            ConsoleReporter.ColorOf(MessageType.Status).Should().Be(ConsoleColor.Gray);
+            ConsoleReporter.ColorOf(MessageType.Detail).Should().Be(ConsoleColor.DarkGray);
+            ConsoleReporter.ColorOf(MessageType.Success).Should().Be(ConsoleColor.Green);
+            ConsoleReporter.ColorOf(MessageType.Warning).Should().Be(ConsoleColor.Yellow);
+            ConsoleReporter.ColorOf(MessageType.Error).Should().Be(ConsoleColor.Red);
+        }
+
+        [Test]
+        public void ReportWritesALine()
+        {
+            new ConsoleReporter().Report("Something went wrong", MessageType.Error);
+
+            output.ToString().Should().Be("Something went wrong" + Environment.NewLine);
+        }
+
+        [Test]
+        public void ProgressWritesEachPercentOnceOnItsOwnLine()
+        {
+            var reporter = new ConsoleReporter();
+            reporter.Progress(10);
+            reporter.Progress(10);
+            reporter.Progress(20);
+
+            var text = output.ToString();
+            text.Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("10%", "20%");
+            text.Should().NotContain(Environment.NewLine, "the progress overwrites its own line");
+        }
+
+        [Test]
+        public void StepEndsWithItsResultAndTheTime()
+        {
+            var reporter = new ConsoleReporter();
+            int copied = 0;
+            using (reporter.Step("Copying 2 files", () => $"Copied {copied} files"))
+                copied = 2;
+            using (reporter.Step("Ordering", () => "Ordered in {time}"))
+            {
+            }
+
+            var lines = output.ToString().Split(Environment.NewLine).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+            lines.Should().HaveCount(4);
+            lines[0].Should().Be("Copying 2 files");
+            lines[1].Should().MatchRegex(@"^Copied 2 files \(\d+ms\)$");
+            lines[2].Should().Be("Ordering");
+            lines[3].Should().MatchRegex(@"^Ordered in \d+ms$");
+        }
+
+        [Test]
+        public void ChooseDoesntWaitWithoutAKeyboard()
+        {
+            Assume.That(Console.IsInputRedirected, "the test runner gives no keyboard");
+
+            new ConsoleReporter().Choose("Select source:", new[] { "E:\\DCIM", "F:\\DCIM" }).Should().BeNull();
+            output.ToString().Should().BeEmpty();
+        }
+    }
+}
