@@ -101,5 +101,27 @@ namespace FDR.Tools.Library.Test
             config.Actions.Should().HaveCount(0);
             validate.Should().NotThrow();
         }
+
+        [Test]
+        public void CloneIsADeepCopy()
+        {
+            var config = new ImportConfig() { Name = "camera", DestRoot = "dummy", DestStructure = FolderStructure.year_month, DateFormat = "yyyyMMdd", FileFilter = "*.CR3" };
+            config.Rules.Add(new ImportRule() { Type = ImportRuleType.contains_folder, Param = "???CANON" });
+            config.Actions.Add(new Action() { Type = ActionType.rename, Config = "rename" });
+
+            var clone = config.Clone();
+
+            clone.Should().BeEquivalentTo(config);
+            clone.Rules.Should().NotBeSameAs(config.Rules);
+            clone.Actions.Should().NotBeSameAs(config.Actions);
+            clone.Actions[0].Should().NotBeSameAs(config.Actions[0]);
+
+            // Changing the copy leaves the original as it was
+            clone.Actions[0].Config = "other";
+            clone.Actions.Clear();
+            clone.Rules.Clear();
+            config.Actions.Should().ContainSingle().Which.Config.Should().Be("rename");
+            config.Rules.Should().ContainSingle().Which.Param.Should().Be("???CANON");
+        }
     }
 }

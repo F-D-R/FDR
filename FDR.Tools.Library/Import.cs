@@ -405,7 +405,12 @@ namespace FDR.Tools.Library
             if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return false;
             var config = SelectImportConfig(configs, selectedSourceInfo, auto);
             if (config == null) return false;
-            if (noactions) config.Actions?.Clear();
+            // -noactions imports a copy without actions; the configuration itself keeps them
+            if (noactions)
+            {
+                config = config.Clone();
+                config.Actions.Clear();
+            }
             PrintImportConfiguration(config);
 
             ImportFiles(selectedSourceInfo.DirectoryInfo, config, actionRunner, force, token);

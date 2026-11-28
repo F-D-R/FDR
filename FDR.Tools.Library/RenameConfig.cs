@@ -82,6 +82,7 @@ namespace FDR.Tools.Library
                 || FilenamePattern?.Contains("{SDATE", StringComparison.InvariantCultureIgnoreCase) == true;
         }
 
+        // A full copy: rename, move and resize configurations hold only text and simple values
         public RenameConfig Clone()
         {
             return (RenameConfig)MemberwiseClone();

@@ -482,10 +482,12 @@ namespace FDR.Tools.Library
             }
 
             //Calculating new locations
-            var originalPattern = config.FilenamePattern;
             using (new TimedScope($"Calculating new location for {fileCount} files...", $"Calculated new location for {fileCount} files."))
             {
-                config.FilenamePattern = originalPattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
+                // {counter:auto} becomes a fixed number of digits for this run. That goes into a copy, so the configuration
+                // given here (maybe one that others use too) never changes, not even when the rename stops with an error.
+                var runConfig = config.Clone();
+                runConfig.FilenamePattern = config.FilenamePattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
 
                 Trace.Indent();
                 int counter = 1;
@@ -494,7 +496,7 @@ namespace FDR.Tools.Library
                 {
                     try
                     {
-                        CalculateNewLocation(allFiles, file, config, ref counter, 100 * counter / fileCount);
+                        CalculateNewLocation(allFiles, file, runConfig, ref counter, 100 * counter / fileCount);
                     }
                     catch (Exception ex)
                     {
@@ -553,7 +555,6 @@ namespace FDR.Tools.Library
                 Trace.Unindent();
             }
 
-            config.FilenamePattern = originalPattern;
             Trace.Unindent();
 
             var time = Common.GetTimeString(stopwatch);

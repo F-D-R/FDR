@@ -133,9 +133,11 @@ namespace FDR.Tools.Library
 
         public List<Action> Actions { get; } = new();
 
+        // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
+        // so it copies exactly what the settings file holds, including properties added later.
         public ImportConfig Clone()
         {
-            return (ImportConfig)MemberwiseClone();
+            return JsonConvert.DeserializeObject<ImportConfig>(JsonConvert.SerializeObject(this))!;
         }
 
         public override void Validate()

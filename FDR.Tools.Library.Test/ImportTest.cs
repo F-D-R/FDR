@@ -225,6 +225,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ImportWizardWithNoActionsKeepsTheConfigsActions()
+        {
+            // -noactions imports without the rename and the move, but the configuration (maybe shared) keeps its actions
+            var configs = new Dictionary<string, ImportConfig>() { { "ic", importConfig } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "2022", "220305"), "100CANON_01.cr3", new DateTime(2022, 03, 05));
+            files.CreateFiles();
+
+            Import.ImportWizard(configs, new ActionRunner(appConfig), new DirectoryInfo(dcim1), true, true, false, token).Should().BeTrue();
+
+            files.Validate();
+            importConfig.Actions.Should().HaveCount(2);
+        }
+
+        [Test]
         public void ImportWizardAutoWithoutMatchingConfig()
         {
             // None of the configs matches the source, so the import stops instead of waiting for a key press

@@ -369,6 +369,27 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void RenameFilesInFolderWithAutoCounterKeepsTheConfig()
+        {
+            // {counter:auto} gets a fixed number of digits for the run, but the configuration (maybe shared) doesn't change
+            var config = new RenameConfig() { FilenamePattern = "{cdate:yyMMdd}_{counter:auto}" };
+            files.Add(tempFolderPath, "1.pri", tempFolderPath, "000101_1.pri", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.CreateFiles();
+
+            Rename.RenameFilesInFolder(tempFolder, config);
+
+            files.Validate();
+            config.FilenamePattern.Should().Be("{cdate:yyMMdd}_{counter:auto}");
+
+            // Not even when the rename stops with an error ("2" is too short for {name:0,5})
+            config.FilenamePattern = "{counter:auto}_{name:0,5}";
+            File.WriteAllText(Path.Combine(tempFolderPath, "2.pri"), "");
+            System.Action rename = () => Rename.RenameFilesInFolder(tempFolder, config);
+            rename.Should().Throw<IOException>();
+            config.FilenamePattern.Should().Be("{counter:auto}_{name:0,5}");
+        }
+
+        [Test]
         public void RenameFilesInFolderWithAutoCounterLength2()
         {
             var config = new RenameConfig();
