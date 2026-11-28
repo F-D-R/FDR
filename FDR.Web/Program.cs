@@ -1,6 +1,8 @@
 using FDR.Web;
 
-var builder = WebApplication.CreateBuilder(args);
+// The settings (appsettings.json with the Kestrel endpoint) and wwwroot are next to the app. By default ASP.NET Core looks for them
+// in the folder the app was started from, so started from cmd in another folder (or by FDR.exe -web) it listened on http://localhost:5000.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions() { Args = args, ContentRootPath = AppContext.BaseDirectory });
 
 // Add services to the container.
 builder.Services.AddRazorPages();
