@@ -41,7 +41,11 @@ namespace FDR.Tools.Library
             get { lock (sync) return finishedAt; }
         }
 
-        public bool IsRunning => FinishedAt == null;
+        // Until the report has its result; the finish time is set just before, so a run that isn't running has its duration
+        public bool IsRunning => Reporter.Result == RunResult.Running;
+
+        // How long the run took, once it has finished
+        public TimeSpan? Duration => FinishedAt - StartedAt;
 
         public MemoryReporter Reporter { get; } = new();
 
@@ -64,8 +68,9 @@ namespace FDR.Tools.Library
                 {
                     failure = ex;
                 }
-                Reporter.Finish(failure);
+                // The time first, so once the report has its result, the run's duration is known too
                 lock (sync) finishedAt = DateTime.Now;
+                Reporter.Finish(failure);
                 finished(this);
             }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }

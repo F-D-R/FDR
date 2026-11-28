@@ -190,7 +190,12 @@ namespace FDR.Tools.Library
         public static string GetTimeString(Stopwatch stopwatch)
         {
             stopwatch.Stop();
-            var ms = stopwatch.ElapsedMilliseconds;
+            return GetTimeString(stopwatch.Elapsed);
+        }
+
+        public static string GetTimeString(TimeSpan time)
+        {
+            var ms = (long)time.TotalMilliseconds;
             return (ms < 1000) ? $"{ms}ms" : $"{ms / 1000}s";
         }
 

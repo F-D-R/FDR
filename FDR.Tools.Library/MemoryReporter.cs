@@ -102,6 +102,11 @@ namespace FDR.Tools.Library
             }
         }
 
+        public RunResult Result
+        {
+            get { lock (sync) return result; }
+        }
+
         // The lines from the given index on (all of them from 0), with the progress and the result at the same moment
         public ReportSnapshot Read(int from = 0)
         {

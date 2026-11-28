@@ -1,7 +1,6 @@
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.Text;
 
 namespace FDR.Web.Pages
 {
@@ -15,14 +14,26 @@ namespace FDR.Web.Pages
         [BindProperty(SupportsGet = true)]
         public int Id { get; set; }
 
-        public string? Output { get; set; }
-
-        // Whether the shown run is still running, so the page follows its output until it ends
-        public bool IsRunning { get; set; }
+        // The run whose report is shown
+        public Run? Selected { get; set; }
 
         public OutputModel(Runs runs)
         {
             Runs = runs;
+        }
+
+        // How a result looks: its label, its Bootstrap colour and its Font Awesome icon, the same in the list and in the banner
+        public static (string Label, string Color, string Icon) Look(RunResult result)
+        {
+            return result switch
+            {
+                RunResult.Succeeded => ("Succeeded", "success", "fa-circle-check"),
+                RunResult.SucceededWithWarnings => ("Succeeded with warnings", "warning", "fa-triangle-exclamation"),
+                RunResult.Stopped => ("Stopped", "warning", "fa-circle-stop"),
+                RunResult.FinishedWithErrors => ("Finished with errors", "danger", "fa-circle-xmark"),
+                RunResult.Failed => ("Failed", "danger", "fa-circle-xmark"),
+                _ => ("Running", "secondary", "fa-spinner fa-spin")
+            };
         }
 
         public void OnGet()
@@ -30,10 +41,8 @@ namespace FDR.Web.Pages
             RunList = Runs.GetAll();
 
             // Without a valid id show the latest run
-            var selected = RunList.Find(r => r.Id == Id) ?? RunList.LastOrDefault();
-            Id = selected?.Id ?? 0;
-            Output = selected == null ? null : ToText(selected);
-            IsRunning = selected?.IsRunning ?? false;
+            Selected = RunList.Find(r => r.Id == Id) ?? RunList.LastOrDefault();
+            Id = Selected?.Id ?? 0;
         }
 
         // A running run finishes the files in progress and stays on the list with what it did so far
@@ -49,32 +58,31 @@ namespace FDR.Web.Pages
             return Runs.GetAll().Count > 0 ? RedirectToPage("./Output") : RedirectToPage("./Index");
         }
 
-        public IActionResult OnGetOutput()
+        // The lines of the run's report from the given index on, with the progress and, once it has finished, the result.
+        // The page asks for the lines it doesn't have yet, so a long report isn't sent again and again.
+        public IActionResult OnGetEntries(int id, int from)
         {
-            var run = Runs.Get(Id);
-            var output = run == null ? string.Empty : ToText(run);
-            var running = run != null && run.IsRunning;
-            return new JsonResult(new { output, running });
-        }
+            var run = Runs.Get(id);
+            if (run == null) return NotFound();
 
-        // Until the new Output page (step 5.4 of the configuration rework): the run's report as plain text, as FDR.exe printed it
-        private static string ToText(Run run)
-        {
-            var report = run.Reporter.Read();
-            var text = new StringBuilder();
-            foreach (var entry in report.Entries)
+            var report = run.Reporter.Read(from);
+            var look = Look(report.Result);
+            return new JsonResult(new
             {
-                if (entry.MessageType == MessageType.Verbose)
+                entries = report.Entries.Select(e => new
                 {
-                    if (run.ShowVerbose) text.Append("    ").Append(entry.Text).Append('\n');
-                }
-                else if (entry.StepTime != null)
-                    text.Append(entry.Text).Append(" (").Append(entry.StepTime).Append(")\n");
-                else
-                    text.Append(entry.Text).Append('\n');
-            }
-            if (report.Percent != null) text.Append("    ").Append(report.Percent).Append("%\n");
-            return text.ToString();
+                    e.Index,
+                    entryType = e.EntryType.ToString(),
+                    messageType = e.MessageType.ToString(),
+                    e.Text,
+                    e.StepStartIndex,
+                    e.StepTime
+                }),
+                report.Percent,
+                finished = report.Result != RunResult.Running,
+                result = new { look.Label, look.Color, look.Icon },
+                duration = run.Duration == null ? null : Common.GetTimeString(run.Duration.Value)
+            });
         }
     }
 }

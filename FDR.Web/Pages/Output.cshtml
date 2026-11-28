@@ -2,62 +2,229 @@
 @model FDR.Web.Pages.OutputModel
 @{
     ViewData["Title"] = "Output";
+    var selected = Model.Selected;
 }
 <h1>@ViewData["Title"]</h1>
 <hr>
 
-<table class="table">
-    <thead>
-        <tr>
-            <th>Started at</th>
-            <th>Operation</th>
-            <th>Folder</th>
-            <th>Result</th>
-            <th></th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var item in Model.RunList)
-        {
-            <tr class="@(item.Id == Model.Id ? "table-active" : "")">
-                <td>@item.StartedAt</td>
-                <td>@item.Operation</td>
-                <td>@string.Join(", ", item.Folders)</td>
-                <td>@item.Reporter.Read(int.MaxValue).Result</td>
-                <td>
-                    <form asp-page-handler="@(item.IsRunning ? "Stop" : "Remove")" method="post">
-                        <button class="btn btn-outline-secondary">@(item.IsRunning ? "Stop" : "Remove")</button>
-                        <input type="hidden" name="id" value="@item.Id" />
-                        <button class="btn btn-outline-secondary" type="button" onclick="location='?id=@item.Id';">View</button>
-                    </form>
-                </td>
+@if (Model.RunList.Count == 0)
+{
+    <p class="text-muted">No runs yet. Start one from the menu.</p>
+}
+else
+{
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Started at</th>
+                <th>Operation</th>
+                <th>Folder</th>
+                <th>Result</th>
+                <th></th>
             </tr>
-        }
-    </tbody>
-</table>
-<br>
-<div>
-    <textarea asp-for="Output" class="form-control form-text" style="height: 30em" readonly>@Model.Output</textarea>
-</div>
+        </thead>
+        <tbody>
+            @foreach (var run in Model.RunList)
+            {
+                var look = OutputModel.Look(run.Reporter.Result);
+                <tr class="@(run.Id == Model.Id ? "table-active" : "")">
+                    <td>@run.Id</td>
+                    <td class="text-nowrap">@run.StartedAt</td>
+                    <td>@run.Operation</td>
+                    <td class="text-break">@string.Join(", ", run.Folders)</td>
+                    <td><span class="badge text-bg-@look.Color"><span class="fa @look.Icon"></span> @look.Label</span></td>
+                    <td class="text-end text-nowrap">
+                        <form asp-page-handler="@(run.IsRunning ? "Stop" : "Remove")" method="post" class="d-inline">
+                            <input type="hidden" name="id" value="@run.Id" />
+                            <a class="btn btn-sm btn-outline-secondary" asp-page="./Output" asp-route-id="@run.Id">View</a>
+                            <button class="btn btn-sm @(run.IsRunning ? "btn-outline-danger" : "btn-outline-secondary")">@(run.IsRunning ? "Stop" : "Remove")</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (selected != null)
+{
+    <div class="card">
+        <div class="card-header d-flex flex-wrap gap-2 justify-content-between">
+            <span><strong>@selected.Operation</strong> <span class="text-break">@string.Join(", ", selected.Folders)</span></span>
+            <span class="text-muted">#@selected.Id, started at @selected.StartedAt</span>
+        </div>
+        <div class="card-body">
+            <div id="report"></div>
+            <div id="free-progress"></div>
+            <div id="banner"></div>
+            <details id="details" class="mt-3 d-none" open="@selected.ShowVerbose">
+                <summary class="text-muted">Details (verbose): <span id="detail-count">0</span> lines</summary>
+                <pre id="detail-lines" class="small mt-2 mb-0"></pre>
+            </details>
+        </div>
+    </div>
+}
+
+<style>
+    .report-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: .5rem;
+        padding: .15rem .5rem;
+        border-radius: .25rem;
+        overflow-wrap: anywhere;
+    }
+
+    .report-row + .report-row {
+        margin-top: .1rem;
+    }
+
+    .report-icon {
+        flex: none;
+        width: 1.2em;
+        text-align: center;
+    }
+
+    .report-text {
+        flex: 1 1 0;
+    }
+
+    .report-time {
+        flex: none;
+        font-size: .875em;
+    }
+
+    .report-progress {
+        flex-basis: 100%;
+        height: .4rem;
+        margin: .25rem 0 .25rem 1.7em;
+    }
+
+    #free-progress .report-progress {
+        margin-left: 0;
+    }
+
+    #detail-lines {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+</style>
 
 @section Scripts {
     <script>
-        const id = @Model.Id;
-        const outputArea = document.getElementById("Output");
+        // The report of the selected run: its lines are fetched as they come, a step's row changes when the step ends, the
+        // progress is shown at the running step, and the result at the end
+        const runId = @(selected?.Id ?? 0);
+        const wasRunning = @(selected?.IsRunning == true ? "true" : "false");
+        const report = document.getElementById("report");
+        const detailLines = document.getElementById("detail-lines");
+        let next = 0;            // the index of the first line not fetched yet
+        let detailCount = 0;
+        const openSteps = [];    // the rows of the steps that haven't ended, in order
 
-        async function refreshOutput() {
-            const response = await fetch(`?handler=Output&id=${id}`);
-            if (response.ok) {
-                const result = await response.json();
-                if (outputArea.value !== result.output) {
-                    outputArea.value = result.output;
-                    outputArea.scrollTop = outputArea.scrollHeight; // auto-scroll
+        // Tinted rows with an icon; the other messages are plain, the preparation details (Detail) quiet
+        const tinted = {
+            Success: { css: "bg-success-subtle text-success-emphasis", icon: "fa-circle-check" },
+            Warning: { css: "bg-warning-subtle text-warning-emphasis", icon: "fa-triangle-exclamation" },
+            Error: { css: "bg-danger-subtle text-danger-emphasis", icon: "fa-circle-xmark" }
+        };
+
+        const progress = document.createElement("div");
+        progress.className = "progress report-progress";
+        progress.innerHTML = '<div class="progress-bar"></div>';
+
+        function addRow(css, icon, text) {
+            const row = document.createElement("div");
+            row.className = "report-row " + css;
+            row.innerHTML = '<span class="report-icon"></span><span class="report-text"></span><span class="report-time text-muted"></span>';
+            row.querySelector(".report-icon").className = "report-icon fa " + icon;
+            row.querySelector(".report-text").textContent = text;
+            report.append(row);
+            return row;
+        }
+
+        function add(entry) {
+            if (entry.messageType === "Verbose") {
+                detailLines.append(entry.text + "\n");
+                detailCount++;
+                return;
+            }
+            const quiet = entry.messageType === "Detail" ? "text-muted" : "";
+            switch (entry.entryType) {
+                case "StepStart": {
+                    const row = addRow(quiet, "fa-spinner fa-spin", entry.text);
+                    row.id = "step-" + entry.index;
+                    openSteps.push(row);
+                    break;
                 }
-                if (!result.running) location.reload(); // the run has finished: show its result and the Remove button
+                case "StepEnd": {
+                    const row = document.getElementById("step-" + entry.stepStartIndex);
+                    if (!row) break;
+                    row.querySelector(".report-icon").className = "report-icon fa fa-check text-success";
+                    row.querySelector(".report-text").textContent = entry.text;
+                    row.querySelector(".report-time").textContent = entry.stepTime ?? "";
+                    openSteps.splice(openSteps.indexOf(row), 1);
+                    break;
+                }
+                default: {
+                    if (!entry.text.trim()) break;   // the empty lines that space out the console
+                    const look = tinted[entry.messageType];
+                    addRow(look ? look.css : quiet + (entry.messageType === "Title" ? " fw-bold" : ""), look ? look.icon : "", entry.text);
+                }
             }
         }
 
-        // Only a running run is followed, refreshing every second
-        if (@(Model.IsRunning ? "true" : "false")) setInterval(refreshOutput, 1000);
+        // At the running step (the last one that hasn't ended) with the percent in place of the time, or below the lines
+        function showProgress(percent) {
+            openSteps.forEach(row => row.querySelector(".report-time").textContent = "");
+            if (percent == null) {
+                progress.remove();
+                return;
+            }
+            progress.firstChild.style.width = percent + "%";
+            const step = openSteps[openSteps.length - 1];
+            if (step) {
+                step.querySelector(".report-time").textContent = percent + "%";
+                step.append(progress);
+            } else
+                document.getElementById("free-progress").append(progress);
+        }
+
+        function finish(result, duration) {
+            // A step that was running when the run stopped or failed didn't end
+            openSteps.forEach(row => row.querySelector(".report-icon").className = "report-icon fa fa-circle-stop text-muted");
+            const banner = document.createElement("div");
+            banner.className = `alert alert-${result.color} d-flex align-items-center gap-2 mt-3 mb-0`;
+            banner.innerHTML = '<span class="fa"></span><strong></strong><span class="ms-auto"></span>';
+            banner.firstChild.className = "fa " + result.icon;
+            banner.children[1].textContent = result.label;
+            banner.children[2].textContent = duration ?? "";
+            document.getElementById("banner").append(banner);
+        }
+
+        async function poll() {
+            const response = await fetch(`?handler=Entries&id=${runId}&from=${next}`);
+            if (!response.ok) return;   // the run was removed
+            const data = await response.json();
+
+            const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
+            data.entries.forEach(add);
+            next += data.entries.length;
+            document.getElementById("detail-count").textContent = detailCount;
+            document.getElementById("details").classList.toggle("d-none", detailCount === 0);
+            showProgress(data.percent);
+            if (atBottom && data.entries.length > 0) window.scrollTo(0, document.body.scrollHeight);
+
+            if (!data.finished)
+                setTimeout(poll, 1000);
+            else if (wasRunning)
+                location.reload();   // the run ended while it was shown: the list shows its result and the Remove button
+            else
+                finish(data.result, data.duration);
+        }
+
+        if (runId > 0) poll();
     </script>
 }
