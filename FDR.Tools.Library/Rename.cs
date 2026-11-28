@@ -413,17 +413,17 @@ namespace FDR.Tools.Library
             }
         }
 
-        public void MoveFilesInFolder(DirectoryInfo folder, MoveConfig config, List<ExifFile>? allFiles = null)
+        public void MoveFilesInFolder(DirectoryInfo folder, MoveConfig config, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
 
             reporter.Info($"Moving {config.FileFilter} files in {folder.FullName} to {config.RelativeFolder}");
 
-            _RenameFilesInFolder(folder, config.GetNewRenameConfig(), allFiles);
+            _RenameFilesInFolder(folder, config.GetNewRenameConfig(), allFiles, token);
         }
 
-        public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
+        public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
@@ -433,10 +433,12 @@ namespace FDR.Tools.Library
 
             reporter.Info($"Renaming {filter} files in {folder.FullName}");
 
-            _RenameFilesInFolder(folder, config, allFiles);
+            _RenameFilesInFolder(folder, config, allFiles, token);
         }
 
-        private void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null)
+        // A cancellation stops the rename between files: the files being moved are finished and no new ones start. The files
+        // renamed so far keep their new names, and the message says how many there are.
+        private void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -460,24 +462,22 @@ namespace FDR.Tools.Library
             var files = Common.GetFiles(allFiles, folder, filter, config.Recursive);
             int fileCount = files.Count;
 
-            ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
+            string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far.";
 
             int i = 0;
             if (config.NeedsOrdering())
             {
-                //Parallel exif loading
-                using (reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files."))
+                //Parallel exif loading; when it's cancelled, the step doesn't end with a "Loaded" message
+                var exifStep = reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files.");
+                i = 0;
+                DateTime dummy;
+                reporter.Progress(0);
+                Common.ParallelForEach(files, 8, token, _ => Cancelled(), file =>
                 {
-                    i = 0;
-                    DateTime dummy;
-                    reporter.Progress(0);
-                    Parallel.ForEach(files, parallelOptions, file =>
-                    {
-                        i++;
-                        dummy = file.ExifTime;
-                        reporter.Progress(100 * i / fileCount);
-                    });
-                }
+                    dummy = file.ExifTime;
+                    reporter.Progress(100 * Interlocked.Increment(ref i) / fileCount);
+                });
+                exifStep.Dispose();
 
                 //Ordering files
                 using (reporter.Step($"Ordering {fileCount} files...", () => $"Ordered {fileCount} files."))
@@ -488,8 +488,8 @@ namespace FDR.Tools.Library
                 }
             }
 
-            //Calculating new locations
-            using (reporter.Step($"Calculating new location for {fileCount} files...", () => $"Calculated new location for {fileCount} files."))
+            //Calculating new locations; when it's cancelled, the step doesn't end with a "Calculated" message
+            var calculationStep = reporter.Step($"Calculating new location for {fileCount} files...", () => $"Calculated new location for {fileCount} files.");
             {
                 // {counter:auto} becomes a fixed number of digits for this run. That goes into a copy, so the configuration
                 // given here (maybe one that others use too) never changes, not even when the rename stops with an error.
@@ -500,6 +500,7 @@ namespace FDR.Tools.Library
                 reporter.Progress(0);
                 foreach (var file in files)
                 {
+                    if (token.IsCancellationRequested) throw new OperationCanceledException(Cancelled());
                     try
                     {
                         CalculateNewLocation(allFiles, file, runConfig, ref counter, 100 * counter / fileCount);
@@ -513,6 +514,7 @@ namespace FDR.Tools.Library
                     }
                 }
             }
+            calculationStep.Dispose();
 
             //Folder creation
             using (reporter.Step("Creating destination folder(s)...", () => "Created destination folder(s)."))
@@ -527,34 +529,31 @@ namespace FDR.Tools.Library
                 });
             }
 
-            //Parallel renaming
-            using (reporter.Step($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", MessageType.Status))
+            //Parallel renaming (with the RAW, hash and other files that go with the filtered ones); when it's stopped, the step
+            //doesn't end with a "Renamed" message
+            var toMove = allFiles.Where(f => f.NewLocationSpecified).ToList();
+            var renameStep = reporter.Step($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", MessageType.Status);
+            i = 0;
+            reporter.Progress(0);
+            Common.ParallelForEach(toMove, 8, token, _ => Cancelled(), file =>
             {
-                i = 0;
-                reporter.Progress(0);
-                Parallel.ForEach(allFiles, parallelOptions, file =>
+                var newLocation = file.NewLocation!;
+                try
                 {
-                    i++;
-                    if (file.NewLocationSpecified)
-                    {
-                        var newLocation = file.NewLocation!;
-                        try
-                        {
-                            reporter.Verbose($"Moving file {file.FullName} to {newLocation}");
-                            file.MoveToNewLocation();
-                            Interlocked.Increment(ref renamed);
-                        }
-                        catch (Exception ex)
-                        {
-                            var message = $"Failed to rename {RelativePath(file.FullName)} to {RelativePath(newLocation)}: {ex.Message}";
-                            if (config.StopOnError) throw new IOException(message, ex);
-                            Interlocked.Increment(ref failed);
-                            reporter.Warning(message);
-                        }
-                    }
-                    reporter.Progress(100 * i / allFiles.Count);
-                });
-            }
+                    reporter.Verbose($"Moving file {file.FullName} to {newLocation}");
+                    file.MoveToNewLocation();
+                    Interlocked.Increment(ref renamed);
+                }
+                catch (Exception ex)
+                {
+                    var message = $"Failed to rename {RelativePath(file.FullName)} to {RelativePath(newLocation)}: {ex.Message}";
+                    if (config.StopOnError) throw new IOException(message, ex);
+                    Interlocked.Increment(ref failed);
+                    reporter.Warning(message);
+                }
+                reporter.Progress(100 * Interlocked.Increment(ref i) / toMove.Count);
+            });
+            renameStep.Dispose();
 
 
             var time = Common.GetTimeString(stopwatch);

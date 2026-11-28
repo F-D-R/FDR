@@ -54,7 +54,7 @@ namespace FDR
 
                 // The first Ctrl+C lets the operations that write files finish the files in progress, so no half-written
                 // photo, resized image or hash file is left behind. Other operations, or a second Ctrl+C, stop at once.
-                var stopsCleanly = operation is Operation.Import or Operation.Hash or Operation.Verify or Operation.Diff or Operation.Resize;
+                var stopsCleanly = operation is Operation.Import or Operation.Hash or Operation.Verify or Operation.Diff or Operation.Resize or Operation.Rename or Operation.Cleanup;
                 if (stopsCleanly && !tokenSource.IsCancellationRequested)
                 {
                     e.Cancel = true;
@@ -246,7 +246,7 @@ namespace FDR
                             Error("Given rename configuration does not exist!");
                             return;
                         }
-                        new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig);
+                        new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig, null, token);
                         break;
 
                     case Operation.Resize:

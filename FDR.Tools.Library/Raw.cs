@@ -35,7 +35,11 @@ namespace FDR.Tools.Library
                 worker.CleanupHashFiles(token);
                 worker.CleanupRawFiles(token);
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                // The files in progress were finished (each RAW file with its hash and error file); none are started after that
+                throw new OperationCanceledException($"Cleanup cancelled! {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted so far.");
+            }
 
             var time = Common.GetTimeString(stopwatch);
             reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted. ({time})");
@@ -74,26 +78,26 @@ namespace FDR.Tools.Library
             public void IncrementErrCount() { lock (this) errCount++; }
 
             // Checks the files of one type, several at a time, as a timed step: the progress is in percent of these files, and the
-            // end message says how many were checked and deleted. The deleted count is read when the step ends.
+            // end message says how many were checked and deleted. The deleted count is read when the step ends. When it's cancelled,
+            // the files in progress are finished and the step doesn't end with a "Checked" message.
             private void CheckFiles(List<ExifFile> files, string fileType, Func<int> deleted, CancellationToken token, Action<ExifFile> check)
             {
-                using (reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status))
+                var step = reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status);
+                var done = 0;
+                reporter.Progress(0);
+                var parallelOptions = new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = token };
+                Parallel.ForEach(files, parallelOptions, file =>
                 {
-                    var done = 0;
-                    reporter.Progress(0);
-                    var parallelOptions = new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = token };
-                    Parallel.ForEach(files, parallelOptions, file =>
+                    try
                     {
-                        try
-                        {
-                            check(file);
-                        }
-                        finally
-                        {
-                            reporter.Progress(100 * Interlocked.Increment(ref done) / files.Count);
-                        }
-                    });
-                }
+                        check(file);
+                    }
+                    finally
+                    {
+                        reporter.Progress(100 * Interlocked.Increment(ref done) / files.Count);
+                    }
+                });
+                step.Dispose();
             }
 
             public void CleanupRawFiles(CancellationToken token)

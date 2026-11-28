@@ -1,5 +1,7 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using FluentAssertions;
 using NUnit.Framework.Internal;
@@ -358,6 +360,51 @@ namespace FDR.Tools.Library.Test
             new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             files.Validate();
+        }
+
+        [Test]
+        public void RenameCancelledBeforeMovingRenamesNothing()
+        {
+            // Cancelled while the EXIF dates are loaded (a counter needs them for the order) or while the names are calculated: no file is renamed
+            files.Add(tempFolderPath, "1.pri", tempFolderPath, "1.pri", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(tempFolderPath, "2.pri", tempFolderPath, "2.pri", new DateTime(2000, 1, 1, 0, 0, 2));
+            files.CreateFiles();
+            using var tokenSource = new CancellationTokenSource();
+            tokenSource.Cancel();
+
+            foreach (var pattern in new[] { "{cdate:yyMMdd}_{counter:auto}", "{name}_x" })
+            {
+                var config = new RenameConfig() { FilenamePattern = pattern };
+                System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
+                rename.Should().Throw<OperationCanceledException>().WithMessage("Rename cancelled! 0 files were renamed so far.");
+            }
+
+            files.Validate();
+            reporter.Of(MessageType.Success).Should().BeEmpty();
+            reporter.Messages.Select(m => m.Message).Should().NotContain(m => m.StartsWith("Loaded EXIF") || m.StartsWith("Calculated"), "a stopped step doesn't say it's done");
+        }
+
+        [Test]
+        public void RenameCancelledWhileMovingStopsBetweenFiles()
+        {
+            // Cancelled when the second file is moved: the files already being moved finish, no new ones start
+            for (int n = 1; n <= 24; n++)
+                files.Add(tempFolderPath, $"{n:00}.pri", tempFolderPath, $"{n:00}_x.pri", new DateTime(2000, 1, 1, 0, 0, n));
+            files.CreateFiles();
+
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Moving file ", 2);
+            var config = new RenameConfig() { FilenamePattern = "{name}_x" };
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
+            var message = rename.Should().Throw<OperationCanceledException>().Which.Message;
+
+            // Each file is either renamed or untouched, and the message counts the renamed ones
+            Enumerable.Range(1, 24).Should().OnlyContain(n => File.Exists(Path.Combine(tempFolderPath, $"{n:00}_x.pri")) != File.Exists(Path.Combine(tempFolderPath, $"{n:00}.pri")));
+            var renamed = Enumerable.Range(1, 24).Count(n => File.Exists(Path.Combine(tempFolderPath, $"{n:00}_x.pri")));
+            renamed.Should().BeInRange(2, 23);
+            message.Should().Be($"Rename cancelled! {renamed} files were renamed so far.");
+            reporter.Of(MessageType.Status).Should().NotContain(m => m.StartsWith("Renamed"), "a stopped step doesn't say it's done");
+            reporter.Of(MessageType.Success).Should().BeEmpty();
         }
 
         [Test]
