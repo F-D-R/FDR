@@ -28,7 +28,6 @@ namespace FDR.Tools.Library
         {
             var config = new RenameConfig
             {
-                AppConfig = AppConfig,
                 FileFilter = FileFilter,
                 AdditionalFiles = AdditionalFiles,
                 FilenamePattern = string.IsNullOrWhiteSpace(RelativeFolder) ? FilenamePattern : RelativeFolder + "/" + FilenamePattern,

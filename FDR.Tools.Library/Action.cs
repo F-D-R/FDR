@@ -25,38 +25,86 @@ namespace FDR.Tools.Library
         cleanup
     }
 
+    // An action of an import: its type, and for rename, move and resize the name of a configuration of that kind.
+    // It's plain data; ActionRunner runs it with the AppConfig that holds the named configurations.
     public sealed class Action : ConfigPartBase
     {
-        public Action() { }
-
-        public Action(AppConfig? appConfig) : base(appConfig) { }
-
         public ActionType Type { get; set; }
 
         public string? Config { get; set; }
 
-        public void Do(DirectoryInfo folder, CancellationToken token, List<ExifFile>? allFiles = null)
+        // The section of AppConfig the action's Config names, or null if the action needs no configuration
+        internal string? Section => Type switch
         {
-            Validate();
+            ActionType.rename => nameof(AppConfig.RenameConfigs),
+            ActionType.move => nameof(AppConfig.MoveConfigs),
+            ActionType.resize => nameof(AppConfig.ResizeConfigs),
+            ActionType.hash or ActionType.rehash or ActionType.cleanup => null,
+            _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
+        };
 
-            switch (Type)
+        // What can be checked without the AppConfig: a valid type, and a Config for the actions that need one
+        public override void Validate()
+        {
+            base.Validate();
+
+            var section = Section;
+            if (section != null && string.IsNullOrWhiteSpace(Config))
+                throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
+        }
+
+        // Also checks that the configuration the action names exists in the AppConfig it runs with. The message says what to correct.
+        public override void Validate(AppConfig appConfig)
+        {
+            base.Validate(appConfig);
+
+            var exists = Type switch
+            {
+                ActionType.rename => appConfig.RenameConfigs.ContainsKey(Config!),
+                ActionType.move => appConfig.MoveConfigs.ContainsKey(Config!),
+                ActionType.resize => appConfig.ResizeConfigs.ContainsKey(Config!),
+                _ => true
+            };
+            if (!exists)
+                throw new InvalidDataException($"The {Type} action's Config \"{Config}\" isn't one of the {Section}! Add it there, or correct the name.");
+        }
+    }
+
+    // Runs an import's actions. The rename, move and resize actions name a configuration, which it takes from the AppConfig it got.
+    public sealed class ActionRunner
+    {
+        private readonly AppConfig appConfig;
+
+        public ActionRunner(AppConfig appConfig)
+        {
+            ArgumentNullException.ThrowIfNull(appConfig);
+            this.appConfig = appConfig;
+        }
+
+        // Checks an import configuration with the configurations its actions name, so the import can stop before copying anything
+        public void Validate(ImportConfig config)
+        {
+            ArgumentNullException.ThrowIfNull(config);
+            config.Validate(appConfig);
+        }
+
+        public void Run(Action action, DirectoryInfo folder, CancellationToken token, List<ExifFile>? allFiles = null)
+        {
+            ArgumentNullException.ThrowIfNull(action);
+            action.Validate(appConfig);
+
+            switch (action.Type)
             {
                 case ActionType.rename:
-                    RenameConfig? renameConfig;
-                    if (AppConfig == null || !AppConfig.RenameConfigs.TryGetValue(Config??"", out renameConfig)) throw new ArgumentOutOfRangeException(nameof(Config));
-                    Rename.RenameFilesInFolder(folder, renameConfig, allFiles);
+                    Rename.RenameFilesInFolder(folder, appConfig.RenameConfigs[action.Config!], allFiles);
                     break;
 
                 case ActionType.move:
-                    MoveConfig? moveConfig;
-                    if (AppConfig == null || !AppConfig.MoveConfigs.TryGetValue(Config??"", out moveConfig)) throw new ArgumentOutOfRangeException(nameof(Config));
-                    Rename.MoveFilesInFolder(folder, moveConfig, allFiles);
+                    Rename.MoveFilesInFolder(folder, appConfig.MoveConfigs[action.Config!], allFiles);
                     break;
 
                 case ActionType.resize:
-                    ResizeConfig? resizeConfig;
-                    if (AppConfig == null || !AppConfig.ResizeConfigs.TryGetValue(Config??"", out resizeConfig)) throw new ArgumentOutOfRangeException(nameof(Config));
-                    Resize.ResizeFilesInFolder(folder, resizeConfig, allFiles, false, token);
+                    Resize.ResizeFilesInFolder(folder, appConfig.ResizeConfigs[action.Config!], allFiles, false, token);
                     break;
 
                 case ActionType.hash:
@@ -70,62 +118,6 @@ namespace FDR.Tools.Library
                 case ActionType.cleanup:
                     Raw.CleanupFolder(folder, token);
                     break;
-
-                default:
-                    break;
-            }
-        }
-
-        public override void Validate()
-        {
-            base.Validate();
-
-            switch (Type)
-            {
-                case ActionType.rename:
-                    ValidateConfig(nameof(AppConfig.RenameConfigs), name => AppConfig!.RenameConfigs.ContainsKey(name));
-                    break;
-
-                case ActionType.move:
-                    ValidateConfig(nameof(AppConfig.MoveConfigs), name => AppConfig!.MoveConfigs.ContainsKey(name));
-                    break;
-
-                case ActionType.resize:
-                    ValidateConfig(nameof(AppConfig.ResizeConfigs), name => AppConfig!.ResizeConfigs.ContainsKey(name));
-                    break;
-
-                case ActionType.hash:
-                case ActionType.rehash:
-                case ActionType.cleanup:
-                    //Nothing to validate
-                    break;
-
-                default:
-                    throw new NotImplementedException("Invalid ActionType: " + Type.ToString());
-            }
-        }
-
-        // The rename, move and resize actions name a configuration of their kind, which has to exist. The messages say what to correct.
-        private void ValidateConfig(string section, Func<string, bool> exists)
-        {
-            if (AppConfig == null) throw new InvalidDataException("Application config cannot be empty!");
-            if (string.IsNullOrWhiteSpace(Config)) throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
-            if (!exists(Config)) throw new InvalidDataException($"The {Type} action's Config \"{Config}\" isn't one of the {section}! Add it there, or correct the name.");
-        }
-    }
-
-    public sealed class Actions : ConfigListBase<Action>
-    {
-        public Actions(AppConfig? appConfig) : base(appConfig) { }
-
-        internal override AppConfig? AppConfig
-        {
-            get => base.AppConfig;
-            set
-            {
-                if (base.AppConfig == null && value != null)
-                    this.ForEach(a => a.AppConfig = value);
-                base.AppConfig = value;
             }
         }
     }

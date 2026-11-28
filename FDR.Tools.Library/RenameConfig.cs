@@ -114,9 +114,4 @@ namespace FDR.Tools.Library
             }
         }
     }
-
-    public sealed class RenameConfigs : ConfigDictionaryBase<RenameConfig>
-    {
-        public RenameConfigs(AppConfig appConfig) : base(appConfig) { }
-    }
 }

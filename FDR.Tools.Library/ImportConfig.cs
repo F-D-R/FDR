@@ -131,17 +131,7 @@ namespace FDR.Tools.Library
             set { filter = value; }
         }
 
-        public Actions Actions { get; } = new Actions(null);
-
-        public override AppConfig? AppConfig
-        {
-            get => base.AppConfig;
-            internal set
-            {
-                base.AppConfig = value;
-                Actions.AppConfig = value;
-            }
-        }
+        public List<Action> Actions { get; } = new();
 
         public ImportConfig Clone()
         {
@@ -153,7 +143,7 @@ namespace FDR.Tools.Library
             if (string.IsNullOrWhiteSpace(DestRoot)) throw new InvalidDataException("Destination root cannot be empty!");
             if (string.IsNullOrWhiteSpace(DateFormat)) throw new InvalidDataException("Date format cannot be empty!");
             Rules.ForEach(r => r.Validate());
-            Actions.AppConfig = AppConfig;
+            // Whether the configurations the actions name exist, Validate(appConfig) checks
             Actions.ForEach(a => a.Validate());
             switch (DestStructure)
             {
@@ -167,10 +157,12 @@ namespace FDR.Tools.Library
                     throw new InvalidDataException("Invalid DestStructure!");
             }
         }
-    }
 
-    public sealed class ImportConfigs : ConfigDictionaryBase<ImportConfig>
-    {
-        public ImportConfigs(AppConfig appConfig) : base(appConfig) { }
+        // Also checks that the configurations the actions name exist in the AppConfig the import runs with
+        public override void Validate(AppConfig appConfig)
+        {
+            base.Validate(appConfig);
+            Actions.ForEach(a => a.Validate(appConfig));
+        }
     }
 }

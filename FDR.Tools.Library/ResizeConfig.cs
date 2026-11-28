@@ -93,9 +93,4 @@ namespace FDR.Tools.Library
             }
         }
     }
-
-    public sealed class ResizeConfigs : ConfigDictionaryBase<ResizeConfig>
-    {
-        public ResizeConfigs(AppConfig appConfig) : base(appConfig) { }
-    }
 }

@@ -48,39 +48,33 @@ namespace FDR.Tools.Library
             File.WriteAllText(configPath, JsonConvert.SerializeObject(appConfig), Encoding.UTF8);
         }
 
-        public AppConfig()
-        {
-            RenameConfigs = new RenameConfigs(this);
-            ResizeConfigs = new ResizeConfigs(this);
-            MoveConfigs = new Dictionary<string, MoveConfig>();
-            ImportConfigs = new ImportConfigs(this);
-        }
+        // The configurations are plain data: none of them knows the AppConfig it's in. Whatever runs an import's actions gets
+        // the AppConfig and looks up the configurations the actions name (see ActionRunner).
+        public Dictionary<string, RenameConfig> RenameConfigs { get; } = new();
 
-        public RenameConfigs RenameConfigs { get; }
+        public Dictionary<string, ResizeConfig> ResizeConfigs { get; } = new();
 
-        public ResizeConfigs ResizeConfigs { get; }
+        public Dictionary<string, MoveConfig> MoveConfigs { get; } = new();
 
-        public Dictionary<string, MoveConfig> MoveConfigs { get; }
-
-        public ImportConfigs ImportConfigs { get; }
+        public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
 
         public void Validate()
         {
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
             ValidateSection(MoveConfigs, nameof(MoveConfigs));
-            ImportConfigs.Where(ic => ic.Value?.AppConfig == null).ToList().ForEach(ic => ic.Value.AppConfig = this);
             ValidateSection(ImportConfigs, nameof(ImportConfigs));
         }
 
-        // An error names the section and the configuration, so it can be found in the settings file
-        private static void ValidateSection<T>(Dictionary<string, T> configs, string section) where T : IValidatable
+        // Each configuration is checked in this AppConfig (an import's actions name configurations of the other sections).
+        // An error names the section and the configuration, so it can be found in the settings file.
+        private void ValidateSection<T>(Dictionary<string, T> configs, string section) where T : ConfigPartBase
         {
             foreach (var config in configs)
             {
                 try
                 {
-                    config.Value.Validate();
+                    config.Value.Validate(this);
                 }
                 catch (InvalidDataException ex)
                 {
@@ -92,49 +86,15 @@ namespace FDR.Tools.Library
 
     public abstract class ConfigPartBase : IValidatable
     {
-        public ConfigPartBase() { }
-
-        public ConfigPartBase(AppConfig? appConfig) => AppConfig = appConfig;
-
-        [JsonIgnore]
-        public virtual AppConfig? AppConfig { get; internal set; }
-
+        // What a configuration can check alone
         public virtual void Validate() { }
-    }
 
-    public abstract class ConfigDictionaryBase<T> : Dictionary<string, T>
-        where T : ConfigPartBase
-    {
-        private AppConfig? appConfig;
-
-        public ConfigDictionaryBase(AppConfig appConfig) => this.appConfig = appConfig;
-
-        public AppConfig? AppConfig
+        // Also checks what depends on the AppConfig the configuration is used in. Most configurations don't name others,
+        // so for them it's the same as Validate().
+        public virtual void Validate(AppConfig appConfig)
         {
-            get { return appConfig; }
-            internal set { appConfig = value; }
-        }
-
-        public new void Add(string key, T value)
-        {
-            value.AppConfig = appConfig;
-            base.Add(key, value);
-        }
-    }
-
-    public abstract class ConfigListBase<T> : List<T>
-        where T : ConfigPartBase
-    {
-        private readonly AppConfig? appConfig;
-
-        public ConfigListBase(AppConfig? appConfig) => this.appConfig = appConfig;
-
-        internal virtual AppConfig? AppConfig { get; set; }
-
-        public new void Add(T value)
-        {
-            if (appConfig != null) value.AppConfig = appConfig;
-            base.Add(value);
+            ArgumentNullException.ThrowIfNull(appConfig);
+            Validate();
         }
     }
 }

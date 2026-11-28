@@ -203,7 +203,7 @@ namespace FDR
                             Error("There are no import configurations!");
                             return;
                         }
-                        if (!Import.ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
+                        if (!Import.ImportWizard(appConfig.ImportConfigs, new ActionRunner(appConfig), string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
                             Environment.ExitCode = 1;   // no source, no config, or aborted: the import didn't run
                         break;
 

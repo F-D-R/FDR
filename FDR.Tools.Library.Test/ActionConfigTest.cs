@@ -11,19 +11,22 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ActionClassTests()
         {
+            // An action is plain data: Validate() checks what it can alone, Validate(appConfig) also that its configuration exists
             var appConfig = new AppConfig();
-            appConfig.Should().NotBeNull();
-            var config = new Action(appConfig);
+            var config = new Action();
             config.Should().NotBeNull();
             System.Action validate = () => config.Validate();
+            System.Action validateIn = () => config.Validate(appConfig);
 
             config.Type = ActionType.hash;
             config.Config = null;
             validate.Should().NotThrow();
+            validateIn.Should().NotThrow();
 
             config.Type = ActionType.rehash;
             config.Config = null;
             validate.Should().NotThrow();
+            validateIn.Should().NotThrow();
 
             config.Type = (ActionType)9999;
             config.Config = null;
@@ -32,75 +35,46 @@ namespace FDR.Tools.Library.Test
             config.Type = ActionType.rename;
             config.Config = null;
             validate.Should().Throw<InvalidDataException>("Missing rename config name").WithMessage("The rename action has no Config! Set it to the name of one of the RenameConfigs.");
-            config.Type = ActionType.rename;
             config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing rename config").WithMessage("The rename action's Config \"dummy\" isn't one of the RenameConfigs! Add it there, or correct the name.");
+            validate.Should().NotThrow("the action alone can't know whether the configuration exists");
+            validateIn.Should().Throw<InvalidDataException>("Missing rename config").WithMessage("The rename action's Config \"dummy\" isn't one of the RenameConfigs! Add it there, or correct the name.");
             appConfig.RenameConfigs.Add("dummy", new RenameConfig());
-            appConfig.RenameConfigs.Should().HaveCount(1);
-            validate.Should().NotThrow();
+            validateIn.Should().NotThrow();
 
             config.Type = ActionType.resize;
             config.Config = null;
             validate.Should().Throw<InvalidDataException>("Missing resize config name");
-            config.Type = ActionType.resize;
             config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing resize config").WithMessage("*\"dummy\" isn't one of the ResizeConfigs*");
+            validateIn.Should().Throw<InvalidDataException>("Missing resize config").WithMessage("*\"dummy\" isn't one of the ResizeConfigs*");
             appConfig.ResizeConfigs.Add("dummy", new ResizeConfig());
-            appConfig.ResizeConfigs.Should().HaveCount(1);
-            validate.Should().NotThrow();
+            validateIn.Should().NotThrow();
 
             config.Type = ActionType.move;
             config.Config = null;
             validate.Should().Throw<InvalidDataException>("Missing move config name");
-            config.Type = ActionType.move;
             config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing move config").WithMessage("*\"dummy\" isn't one of the MoveConfigs*");
+            validateIn.Should().Throw<InvalidDataException>("Missing move config").WithMessage("*\"dummy\" isn't one of the MoveConfigs*");
             appConfig.MoveConfigs.Add("dummy", new MoveConfig());
-            appConfig.MoveConfigs.Should().HaveCount(1);
-            validate.Should().NotThrow();
-
-            config = new Action();     // without AppConfig
-            config.Should().NotBeNull();
-            validate = () => config.Validate();
-
-            config.Type = ActionType.hash;
-            validate.Should().NotThrow();
-
-            config.Type = ActionType.rehash;
-            validate.Should().NotThrow();
-
-            config.Type = ActionType.rename;
-            config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing rename config");
-
-            config.Type = ActionType.resize;
-            config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing resize config");
-
-            config.Type = ActionType.move;
-            config.Config = "dummy";
-            validate.Should().Throw<InvalidDataException>("Missing move config");
+            validateIn.Should().NotThrow();
         }
 
         [Test]
         public void ActionsTests()
         {
+            // AppConfig.Validate checks that the configurations an import's actions name exist
             var appConfig = new AppConfig();
-            appConfig.Should().NotBeNull();
             System.Action validate = () => appConfig.Validate();
             validate.Should().NotThrow();
 
-            var actions = new Actions(appConfig);
-            actions.Should().NotBeNull();
-            actions.Should().HaveCount(0);
+            var import = new ImportConfig() { DestRoot = "dummy" };
+            import.Actions.Add(new Action() { Type = ActionType.hash });
+            import.Actions.Add(new Action() { Type = ActionType.rehash });
+            appConfig.ImportConfigs.Add("import", import);
+            validate.Should().NotThrow();
 
-            var a = new Action() { Type = ActionType.hash };
-            a.Should().NotBeNull();
-            actions.Add(a);
-            a = new Action() { Type = ActionType.rehash };
-            a.Should().NotBeNull();
-            actions.Add(a);
-            actions.Should().HaveCount(2);
+            import.Actions.Add(new Action() { Type = ActionType.rename, Config = "rename" });
+            validate.Should().Throw<InvalidDataException>().WithMessage("ImportConfigs \"import\": The rename action's Config \"rename\" isn't one of the RenameConfigs!*");
+            appConfig.RenameConfigs.Add("rename", new RenameConfig());
             validate.Should().NotThrow();
         }
     }

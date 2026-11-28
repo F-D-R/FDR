@@ -110,10 +110,12 @@ namespace FDR.Tools.Library
             File.SetLastWriteTimeUtc(dest, file.LastWriteTimeUtc);
         }
 
-        public static void ImportFiles(DirectoryInfo source, ImportConfig config, bool force, CancellationToken token)
+        // The actionRunner runs the configuration's actions with the configurations they name
+        public static void ImportFiles(DirectoryInfo source, ImportConfig config, ActionRunner actionRunner, bool force, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(config);
-            config.Validate();
+            ArgumentNullException.ThrowIfNull(actionRunner);
+            actionRunner.Validate(config);      // with the configurations the actions name, before anything is copied
             ArgumentNullException.ThrowIfNull(source);
             if (!source.Exists) throw new DirectoryNotFoundException($"Source folder doesn't exist! ({source.FullName})");
             if (string.IsNullOrWhiteSpace(config.DestRoot)) throw new ArgumentNullException(nameof(config.DestRoot));
@@ -219,15 +221,14 @@ namespace FDR.Tools.Library
             }
 
             // Actions
-            if (config.Actions != null)
-                foreach (var fn in folderNames)
-                    foreach (var a in config.Actions)
-                    {
-                        if (token.IsCancellationRequested)
-                            throw new OperationCanceledException("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
+            foreach (var fn in folderNames)
+                foreach (var a in config.Actions)
+                {
+                    if (token.IsCancellationRequested)
+                        throw new OperationCanceledException("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
 
-                        a.Do(new DirectoryInfo(fn), token, files);
-                    }
+                    actionRunner.Run(a, new DirectoryInfo(fn), token, files);
+                }
 
             // Everything is done, so the folders aren't unfinished any more
             foreach (var folder in folderNames.Distinct())
@@ -392,7 +393,7 @@ namespace FDR.Tools.Library
         }
 
         // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted
-        public static bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        public static bool ImportWizard(Dictionary<string, ImportConfig> configs, ActionRunner actionRunner, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
         {
             ArgumentNullException.ThrowIfNull(configs);
             if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
@@ -407,7 +408,7 @@ namespace FDR.Tools.Library
             if (noactions) config.Actions?.Clear();
             PrintImportConfiguration(config);
 
-            ImportFiles(selectedSourceInfo.DirectoryInfo, config, force, token);
+            ImportFiles(selectedSourceInfo.DirectoryInfo, config, actionRunner, force, token);
 
             Common.Msg("                        ");
             Common.Msg("Successfully finished...", ConsoleColor.Green);

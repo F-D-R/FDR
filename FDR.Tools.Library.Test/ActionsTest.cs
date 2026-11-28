@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using FluentAssertions;
@@ -39,8 +40,7 @@ namespace FDR.Tools.Library.Test
             appConfig.MoveConfigs.Add("move", new MoveConfig() { FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG", RelativeFolder = "RAW" });
             appConfig.MoveConfigs.Should().HaveCount(1);
 
-            var actions = new Actions(appConfig);
-            actions.Should().NotBeNull();
+            var actions = new List<Action>();
             actions.Add(new Action() { Type = ActionType.hash });
             actions.Add(new Action() { Type = ActionType.rename, Config = "rename" });
             actions.Add(new Action() { Type = ActionType.move, Config = "move" });
@@ -77,7 +77,8 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, ".dest_002.cr3.md5");
             files.Add(rawFolderPath, ".dest_001.dng.md5");
 
-            actions.ForEach(a => a.Do(tempFolder, token));
+            var runner = new ActionRunner(appConfig);
+            actions.ForEach(a => runner.Run(a, tempFolder, token));
 
             files.ValidateExistance();
         }
