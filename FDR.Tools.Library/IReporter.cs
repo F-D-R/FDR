@@ -19,7 +19,7 @@ namespace FDR.Tools.Library
     }
 
     // How the library tells the user what it does. The command line shows it on the console (ConsoleReporter);
-    // the web will keep it for each run and show it on the page.
+    // the web keeps it for each run (MemoryReporter) and shows it on the page.
     public interface IReporter
     {
         // One line. Callers use Info, Warning and the rest (see ReporterExtensions), and Report itself only when the type
@@ -55,5 +55,37 @@ namespace FDR.Tools.Library
         public static void Error(this IReporter reporter, string message) => reporter.Report(message, MessageType.Error);
 
         public static void Verbose(this IReporter reporter, string message) => reporter.Report(message, MessageType.Verbose);
+
+        // How a run that ended with an exception is reported: a stop (cancellation) as a warning with its message, any other
+        // exception as an error, each exception of a parallel loop on its own line. The stack trace is left to the caller.
+        public static void ReportException(this IReporter reporter, Exception exception)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+            switch (exception)
+            {
+                case OperationCanceledException:
+                    reporter.Warning(exception.Message);
+                    break;
+                case AggregateException aggregate:
+                    foreach (var inner in aggregate.Flatten().InnerExceptions)
+                        reporter.Error($"Error: {inner.Message}");
+                    break;
+                default:
+                    reporter.Error($"Error: {exception.Message}");
+                    break;
+            }
+        }
+    }
+
+    // A step's end message with the time it took
+    internal static class StepMessage
+    {
+        // The time goes in place of "{time}", or, if there's none, after the message (where each reporter shows it its own way).
+        // Returns null when there's no "{time}".
+        internal static string? WithTimeInPlace(string message, string time)
+        {
+            if (message.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) < 0) return null;
+            return message.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
+        }
     }
 }

@@ -121,10 +121,7 @@ namespace FDR.Tools.Library
             {
                 var time = Common.GetTimeString(stopwatch);
                 var message = end();
-                if (message.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) >= 0)
-                    message = message.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
-                else
-                    message += $" ({time})";
+                message = StepMessage.WithTimeInPlace(message, time) ?? $"{message} ({time})";
 
                 lock (consoleLock)
                 {

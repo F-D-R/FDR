@@ -304,22 +304,12 @@ namespace FDR
                         break;
                 }
             }
-            catch (OperationCanceledException ex)
-            {
-                // Stopped on the user's request (Ctrl+C), so it's a warning, not an error. The run didn't finish, hence the exit code.
-                reporter.Warning(ex.Message);
-                Environment.ExitCode = 1;
-            }
             catch (Exception ex)
             {
-                // Print the error to the standard output (the web shows only that), without the stack trace
-                if (ex is AggregateException aggregate)
-                    foreach (var inner in aggregate.Flatten().InnerExceptions)
-                        reporter.Error($"Error: {inner.Message}");
-                else
-                    reporter.Error($"Error: {ex.Message}");
-
-                if (verbose) reporter.Error(ex.ToString());
+                // A stop on the user's request (Ctrl+C) is a warning, anything else an error, without the stack trace unless
+                // -verbose. The run didn't finish either way, hence the exit code.
+                reporter.ReportException(ex);
+                if (verbose && ex is not OperationCanceledException) reporter.Error(ex.ToString());
                 Environment.ExitCode = 1;
             }
         }
