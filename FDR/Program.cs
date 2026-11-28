@@ -30,6 +30,7 @@ namespace FDR
         private static readonly CancellationTokenSource tokenSource = new();
         private static CancellationToken token; // = new();
         private static string? URL = null;
+        private static Process? webProcess = null;
 
 
         public static void Main(string[] args)
@@ -41,6 +42,17 @@ namespace FDR
 
             Console.CancelKeyPress += (s, e) =>
             {
+                // -web: the web app shares this console, so it gets the same Ctrl+C and shuts down; FDR.exe keeps waiting for it,
+                // so the prompt comes back after the web app's last line. A second Ctrl+C stops the web app at once.
+                if (webProcess != null)
+                {
+                    e.Cancel = true;
+                    if (tokenSource.IsCancellationRequested)
+                        try { webProcess.Kill(); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+                    tokenSource.Cancel();
+                    return;
+                }
+
                 // The first Ctrl+C lets the operations that write files finish the files in progress, so no half-written
                 // photo, resized image or hash file is left behind. Other operations, or a second Ctrl+C, stop at once.
                 var stopsCleanly = operation is Operation.Import or Operation.Hash or Operation.Verify or Operation.Diff or Operation.Resize;
@@ -263,11 +275,24 @@ namespace FDR
                             Error("Missing URL configuration!");
                             return;
                         }
-                        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                            Process.Start("FDR.Web.exe");
-                        else
-                            Process.Start("dotnet", "FDR.Web.dll");
-                        Process.Start("explorer", URL);
+                        // The web app runs in this console until it stops (Ctrl+C), and FDR.exe waits for it. If FDR.exe ended at once,
+                        // the prompt would come back while the web app still writes into the console, and its last lines after Ctrl+C
+                        // would land behind the prompt, so it looked stuck.
+                        using (var web = (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? Process.Start("FDR.Web.exe") : Process.Start("dotnet", "FDR.Web.dll"))!)
+                        {
+                            webProcess = web;
+                            try
+                            {
+                                Process.Start("explorer", URL)?.Dispose();
+                            }
+                            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                            {
+                                // The web app runs anyway, so FDR.exe goes on waiting for it
+                                Common.Msg($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.", warningColor);
+                            }
+                            web.WaitForExit();
+                            Environment.ExitCode = web.ExitCode;
+                        }
                         break;
 
                     case Operation.FolderInfo:
