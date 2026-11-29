@@ -186,12 +186,12 @@ Same scope, from scratch, after the fixes above. The numbers continue from the f
 
 - [x] **20. The web Cancel can leave a half-written file.** Cancel kills `FDR.exe` ([Process.cs:220](../FDR.Web/Process.cs)), so a resized image being written, or a hash file between its write and its date, is cut off. The next Resize without `-force` then skips the broken output as existing (with a red message). The command line's first Ctrl+C avoids this. A clean stop from the web needs a way to ask `FDR.exe` to stop, for example a line on its standard input. Fixed with step 5 instead: the web runs the operations itself, so its Stop cancels the run's token and the run finishes the files in progress (step 5.3), and so does a shutdown of the web (step 5.5).
 - [ ] **21. Smaller issues.**
-  - Cleanup prints the green "succeeded" line even when it was stopped ([Raw.cs:29](../FDR.Tools.Library/Raw.cs)). Fixed with step 5.1: a stopped cleanup reports a warning with the counts so far.
-  - The web Rename page's example uses one temp file (`rename_example.jpg`) for every request, and each change in the pattern sends one, so requests can delete each other's file. A pattern like `{name:5,10}` on a shorter name puts an error page into the example field.
-  - A `?config=` that doesn't exist gives an error page on the Import, Rename and Resize pages (`FirstOrDefault().Value.Clone()`).
-  - Parallel threads set the console colour without a lock, so a red message can come out in another colour (Resize, Rename). The web shows no colours. Fixed with step 4.1: every console write goes through one lock.
-  - Help text: the `DestStructure` list leaves out `year_month_day`, and `-import [<function>]` should read `[<folder>]`.
-  - `{counter:auto}` in a resize pattern gives no padding, because only Rename replaces `auto`. No config uses it.
+  - [x] Cleanup prints the green "succeeded" line even when it was stopped ([Raw.cs:29](../FDR.Tools.Library/Raw.cs)). Fixed with step 5.1: a stopped cleanup reports a warning with the counts so far.
+  - [ ] The web Rename page's example uses one temp file (`rename_example.jpg`) for every request, and each change in the pattern sends one, so requests can delete each other's file. A pattern like `{name:5,10}` on a shorter name puts an error page into the example field.
+  - [ ] A `?config=` that doesn't exist gives an error page on the Import, Rename and Resize pages (`FirstOrDefault().Value.Clone()`).
+  - [x] Parallel threads set the console colour without a lock, so a red message can come out in another colour (Resize, Rename). The web shows no colours. Fixed with step 4.1: every console write goes through one lock.
+  - [ ] Help text: the `DestStructure` list leaves out `year_month_day`, and `-import [<function>]` should read `[<folder>]`.
+  - [ ] `{counter:auto}` in a resize pattern gives no padding, because only Rename replaces `auto`. No config uses it.
 
 ### NAS: fewer network round trips (candidates, not measured on the NAS)
 
