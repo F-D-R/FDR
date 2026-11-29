@@ -19,26 +19,6 @@ namespace FDR.Tools.Library
 {
     public static class Common
     {
-        public const string param_import = "-import";
-        public const string param_noactions = "-noactions";
-        public const string param_force = "-force";
-        public const string param_hash = "-hash";
-        public const string param_rehash = "-rehash";
-        public const string param_verify = "-verify";
-        public const string param_diff = "-diff";
-        public const string param_cleanup = "-cleanup";
-        public const string param_verbose = "-verbose";
-        public const string param_auto = "-auto";
-        public const string param_file = "-file";
-        public const string param_reference = "-reference";
-        public const string param_rename = "-rename";
-        public const string param_resize = "-resize";
-        public const string param_web = "-web";
-        public const string param_folderinfo = "-folderinfo";
-        public const string param_config = "-config";
-        public const string param_configfile = "-configfile";
-        public const string param_help = "-help";
-
         // Lists attributes with their descriptions for the help, wrapped to the width of the console
         public static void ShowAttributeHelp(IReporter reporter, Dictionary<string, string> attributes, bool quoteKey = true)
         {
@@ -484,32 +464,6 @@ namespace FDR.Tools.Library
         }
 
         #endregion
-
-        public static Dictionary<string, string> GetProgramParameterList()
-        {
-            var attributes = new Dictionary<string, string>()
-            {
-                { Common.param_help + " [<function>]", "Generic help (this screen) or optionally help about a given function" },
-                { Common.param_import + " [<folder>]", "Import memory card content or optionally the content of a folder" },
-                { Common.param_hash + " <folder>", "Create hash of files in a folder" },
-                { Common.param_rehash + " <folder>", "Recreate hashes of all files in a folder" },
-                { Common.param_verify + " <folder>", "Verify the files in a folder against their saved hash" },
-                { Common.param_diff + " <folder>", "Compare the files of a folder to a reference one" },
-                { Common.param_reference + " <folder>", "Reference folder for the diff function" },
-                { Common.param_cleanup + " <folder>", "Delete unnecessary raw, hash and err files" },
-                { Common.param_rename + " <folder>", "Rename image files based on a given configuration" },
-                { Common.param_resize + " <folder>", "Resize image files based on a given configuration" },
-                { Common.param_folderinfo + " <folder>", "Print folder info to the output" },
-                { Common.param_configfile + " <file>", "Path of the configuration file to use instead of appsettings.json" },
-                { Common.param_config + " <config>", "Named configuration for some functions like renaming and resizing" },
-                { Common.param_web, "Start the web application" },
-                { Common.param_auto, "Start the import automatically" },
-                { Common.param_noactions, "Skip the actions during import to enable importing from multiple sources" },
-                { Common.param_force, "Force importing existing folders, or overwriting existing files when resizing" },
-                { Common.param_verbose, "More detailed output" }
-            };
-            return attributes;
-        }
 
     }
 }

@@ -38,7 +38,7 @@ namespace FDR.Tools.Library
             config.Validate();
             ArgumentNullException.ThrowIfNull(file);
             if (!file.Exists) throw new FileNotFoundException("File doesn't exist!", file.FullName);
-            if (!force && File.Exists(destFullName)) throw new IOException($"Destination file already exists, use {Common.param_force} to overwrite it: {destFullName}");
+            if (!force && File.Exists(destFullName)) throw new IOException($"Destination file already exists, use {CommandLine.NameOf(CommandLineOption.Force)} to overwrite it: {destFullName}");
 
             var destFolder = Path.GetDirectoryName(destFullName);
             if (destFolder != null && !Directory.Exists(destFolder))

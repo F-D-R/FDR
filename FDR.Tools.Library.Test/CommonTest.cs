@@ -29,10 +29,10 @@ namespace FDR.Tools.Library.Test
             // The test runner redirects the output, like "FDR.exe -help > help.txt", so there's no console window to ask for its width
             Console.IsOutputRedirected.Should().BeTrue("the test needs a redirected output");
 
-            Common.ShowAttributeHelp(reporter, Common.GetProgramParameterList(), false);
+            Common.ShowAttributeHelp(reporter, CommandLine.GetHelpList<Operation>(), false);
 
             var lines = reporter.Of(MessageType.Info);
-            lines.Should().Contain(line => line.Contains(Common.param_help));
+            lines.Should().Contain(line => line.Contains(CommandLine.NameOf(Operation.Help)));
             lines.Should().OnlyContain(line => line.Length <= 80, "the text is wrapped to 80 characters");
         }
 

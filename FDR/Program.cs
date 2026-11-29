@@ -21,7 +21,6 @@ namespace FDR
         private static bool force = false;
         private static bool noactions = false;
         private static string folder = "";
-        private static string file = "";
         private static string configfile = "";
         private static string reference = "";
         private static string config = "";
@@ -67,116 +66,53 @@ namespace FDR
             };
 
 
+            // The commands and the options come from their enums (see CommandLine), like the help. Exactly one command: without
+            // any argument that's the help, and a second command would otherwise silently replace the first.
+            string? givenCommand = null;
             for (int i = 0; i < args.Length; i++)
             {
-                switch (args[i].ToLower())
+                if (CommandLine.TryFind(args[i], out Operation command))
                 {
-                    case Common.param_import:
-                        operation = Operation.Import;
-                        GetParam(ref folder, nameof(folder), true);
-                        break;
+                    if (givenCommand != null) StopWithError($"Only one command can be given: {givenCommand} and {args[i]}!");
+                    givenCommand = args[i];
 
-                    case Common.param_hash:
-                        operation = Operation.Hash;
-                        GetParam(ref folder, nameof(folder));
-                        break;
+                    // -rehash is a hash that recreates every hash file
+                    operation = command == Operation.Rehash ? Operation.Hash : command;
+                    if (command == Operation.Rehash) force = true;
 
-                    case Common.param_rehash:
-                        operation = Operation.Hash;
-                        force = true;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_verify:
-                        operation = Operation.Verify;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_diff:
-                        operation = Operation.Diff;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_cleanup:
-                        operation = Operation.Cleanup;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_folderinfo:
-                        operation = Operation.FolderInfo;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_verbose:
-                        verbose = true;
-                        break;
-
-                    case Common.param_auto:
-                        auto = true;
-                        break;
-
-                    case Common.param_noactions:
-                        noactions = true;
-                        break;
-
-                    case Common.param_force:
-                        force = true;
-                        break;
-
-                    case Common.param_file:
-                        GetParam(ref file, nameof(file));
-                        break;
-
-                    case Common.param_reference:
-                        GetParam(ref reference, nameof(reference));
-                        break;
-
-                    case Common.param_rename:
-                        operation = Operation.Rename;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_resize:
-                        operation = Operation.Resize;
-                        GetParam(ref folder, nameof(folder));
-                        break;
-
-                    case Common.param_web:
-                    case "-ui":
-                        operation = Operation.Web;
-                        break;
-
-                    case Common.param_config:
-                        GetParam(ref config, nameof(config));
-                        break;
-
-                    case Common.param_configfile:
-                        GetParam(ref configfile, nameof(configfile));
-                        break;
-
-                    case Common.param_help:
-                        operation = Operation.Help;
-                        GetParam(ref function, nameof(function), true);
-                        break;
-
-                    default:
-                        // A mistyped option (e.g. -forse) or a stray value would otherwise be ignored, and the run would go on without it
-                        reporter.Title($"FDR Tools {version} - ERROR");
-                        reporter.Error($"Unknown parameter: {args[i]}!");
-                        OfferHelpAndExit();
-                        break;
+                    var value = CommandLine.ValueOf(command);
+                    if (command == Operation.Help)
+                        GetParam(ref function, value!);
+                    else if (value != null)
+                        GetParam(ref folder, value);
+                }
+                else if (CommandLine.TryFind(args[i], out CommandLineOption option))
+                {
+                    var value = CommandLine.ValueOf(option);
+                    switch (option)
+                    {
+                        case CommandLineOption.Reference: GetParam(ref reference, value!); break;
+                        case CommandLineOption.ConfigFile: GetParam(ref configfile, value!); break;
+                        case CommandLineOption.Config: GetParam(ref config, value!); break;
+                        case CommandLineOption.Auto: auto = true; break;
+                        case CommandLineOption.NoActions: noactions = true; break;
+                        case CommandLineOption.Force: force = true; break;
+                        case CommandLineOption.Verbose: verbose = true; break;
+                    }
+                }
+                else
+                {
+                    // A mistyped option (e.g. -forse) or a stray value would otherwise be ignored, and the run would go on without it
+                    StopWithError($"Unknown parameter: {args[i]}!");
                 }
 
-                void GetParam(ref string param, string paramname, bool optional = false)
+                // The value after a command or an option, e.g. the folder after -hash; a value in brackets can be left out
+                void GetParam(ref string param, string value)
                 {
                     if (args.Length <= i + 1 || args[i + 1].StartsWith("-"))
                     {
-                        if (!optional)
-                        {
-                            reporter.Title($"FDR Tools {version} - ERROR");
-                            reporter.Error($"Missing parameter: {paramname}!");
-                            OfferHelpAndExit();
-                        }
+                        if (!CommandLine.IsOptional(value))
+                            StopWithError($"Missing {value} after {args[i]}!");
                     }
                     else
                     {
@@ -185,6 +121,8 @@ namespace FDR
                     }
                 }
             }
+            // Options without a command: the usage right away, as it lists the commands to choose from
+            if (givenCommand == null && args.Length > 0) StopWithError("Missing command!", DisplayUsage);
 
             AppConfig appConfig;
             var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
@@ -355,6 +293,22 @@ namespace FDR
             }
         }
 
+        // A command line that can't be run: the error, then what's given to show after it or else the hint to the help, and
+        // exit code -1
+        private static void StopWithError(string message, System.Action? showAfter = null)
+        {
+            reporter.Title($"FDR Tools {version} - ERROR");
+            reporter.Error(message);
+            if (showAfter == null)
+                OfferHelpAndExit();
+            else
+            {
+                reporter.Info("");
+                showAfter();
+                Environment.Exit(-1);
+            }
+        }
+
         private static void OfferHelpAndExit()
         {
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -364,6 +318,27 @@ namespace FDR
             Environment.Exit(-1);
         }
 
+        // The usage with the commands and the options: the help without a command, and what options without a command get
+        private static void DisplayUsage()
+        {
+            reporter.Info("Usage:");
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                reporter.Info("  FDR.exe <command> [options]");
+            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                reporter.Info("  dotnet FDR.dll <command> [options]");
+            else
+            {
+                reporter.Info("  dotnet FDR.dll <command> [options]");
+                reporter.Error("  Unsupported OS version!");
+            }
+            reporter.Info("");
+            reporter.Info("Commands (exactly one):");
+            Common.ShowAttributeHelp(reporter, CommandLine.GetHelpList<Operation>(), false);
+            reporter.Info("");
+            reporter.Info("Options:");
+            Common.ShowAttributeHelp(reporter, CommandLine.GetHelpList<CommandLineOption>(), false);
+        }
+
         private static void DisplayHelp(string version, string? function = null)
         {
             var func = function?.Trim().ToLower();
@@ -371,21 +346,7 @@ namespace FDR
             reporter.Info(Assembly.GetExecutingAssembly().Location);
 
             if (string.IsNullOrWhiteSpace(func))
-            {
-                reporter.Info("Usage:");
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                    reporter.Info("  FDR.exe [options]");
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                    reporter.Info("  dotnet FDR.dll [options]");
-                else
-                {
-                    reporter.Info("  dotnet FDR.dll [options]");
-                    reporter.Error("  Unsupported OS version!");
-                }
-                reporter.Info("");
-                reporter.Info("Where options can be:");
-                Common.ShowAttributeHelp(reporter, Common.GetProgramParameterList(), false);
-            }
+                DisplayUsage();
             else
             {
                 if (func =="import")
@@ -408,7 +369,7 @@ namespace FDR
                     Resize.ShowResizeHelp(reporter);
                 else
                 {
-                    reporter.Error("Invalid function: " + func);
+                    reporter.Error("Invalid command: " + func);
                     OfferHelpAndExit();
                 }
             }
