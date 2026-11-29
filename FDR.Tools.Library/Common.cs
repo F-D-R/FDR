@@ -490,7 +490,7 @@ namespace FDR.Tools.Library
             var attributes = new Dictionary<string, string>()
             {
                 { Common.param_help + " [<function>]", "Generic help (this screen) or optionally help about a given function" },
-                { Common.param_import + " [<function>]", "Import memory card content or optionally the content of a folder" },
+                { Common.param_import + " [<folder>]", "Import memory card content or optionally the content of a folder" },
                 { Common.param_hash + " <folder>", "Create hash of files in a folder" },
                 { Common.param_rehash + " <folder>", "Recreate hashes of all files in a folder" },
                 { Common.param_verify + " <folder>", "Verify the files in a folder against their saved hash" },
