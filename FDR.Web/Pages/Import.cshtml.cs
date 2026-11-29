@@ -54,12 +54,12 @@ namespace FDR.Web.Pages
             }
             catch { }
 
+            // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
             ConfigKey = Request.Query["config"];
             if (AppConfig != null && !string.IsNullOrWhiteSpace(ConfigKey))
             {
-                ImportConfig = AppConfig.ImportConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value.Clone();
+                ImportConfig = AppConfig.ImportConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value?.Clone() ?? new ImportConfig();
             }
-            ImportConfig ??= new ImportConfig();
         }
 
         public JsonResult OnPostValidateFolder()
