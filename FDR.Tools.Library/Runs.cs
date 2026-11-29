@@ -124,24 +124,33 @@ namespace FDR.Tools.Library
             }
         }
 
-        // When the web shuts down: asks every running run to stop, as Stop does, and returns them, so the web can wait until they
-        // have finished the files in progress. No new run can start after this.
+        // Asks every running run to stop, as Stop does, and returns them. New runs can start afterwards.
         public List<Run> StopAll()
         {
             List<Run> running;
-            lock (sync)
-            {
-                stopping = true;
-                running = list.Where(r => r.IsRunning).ToList();
-            }
+            lock (sync) running = list.Where(r => r.IsRunning).ToList();
             running.ForEach(r => r.Stop());
             return running;
+        }
+
+        // When the web shuts down: stops every running run, as StopAll does, and returns them, so the web can wait until they
+        // have finished the files in progress. No new run can start after this.
+        public List<Run> StopForShutdown()
+        {
+            lock (sync) stopping = true;
+            return StopAll();
         }
 
         // Only a finished run can be removed; a running one has to be stopped first
         public bool Remove(int id)
         {
             lock (sync) return list.RemoveAll(r => r.Id == id && !r.IsRunning) > 0;
+        }
+
+        // Removes every finished run, the running ones stay; returns how many were removed
+        public int RemoveAllFinished()
+        {
+            lock (sync) return list.RemoveAll(r => !r.IsRunning);
         }
 
         private void Finished(Run run)

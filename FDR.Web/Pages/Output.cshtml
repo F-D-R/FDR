@@ -13,22 +13,42 @@
 }
 else
 {
+    // The header's buttons show only when there's something to stop or remove
+    var anyRunning = Model.RunList.Any(r => r.IsRunning);
+    var anyFinished = Model.RunList.Any(r => !r.IsRunning);
     <table class="table table-sm table-hover align-middle">
         <thead>
-            <tr>
+            <tr class="hover-buttons">
                 <th>#</th>
                 <th>Started at</th>
                 <th>Operation</th>
                 <th>Folder</th>
-                <th>Result</th>
-                <th></th>
+                <th colspan="2">
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="me-auto">Result</span>
+                        @if (anyRunning)
+                        {
+                            <form asp-page-handler="StopAll" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <button class="btn btn-sm btn-outline-danger" title="Stop all"><span class="fa fa-fw fa-stop"></span></button>
+                            </form>
+                        }
+                        @if (anyFinished)
+                        {
+                            <form asp-page-handler="RemoveAll" method="post" class="d-inline">
+                                <input type="hidden" name="id" value="@Model.Id" />
+                                <button class="btn btn-sm btn-outline-secondary" title="Remove all finished"><span class="fa fa-fw fa-trash-can"></span></button>
+                            </form>
+                        }
+                    </div>
+                </th>
             </tr>
         </thead>
         <tbody>
             @foreach (var run in Model.RunList)
             {
                 var look = OutputModel.Look(run.Reporter.Result);
-                <tr class="run-row @(run.Id == Model.Id ? "table-active" : "")" data-href="@Url.Page("./Output", new { id = run.Id })">
+                <tr class="run-row hover-buttons @(run.Id == Model.Id ? "table-active" : "")" data-href="@Url.Page("./Output", new { id = run.Id })">
                     <td><a class="text-decoration-none" asp-page="./Output" asp-route-id="@run.Id">@run.Id</a></td>
                     <td class="text-nowrap">@run.StartedAt</td>
                     <td>@run.Operation</td>
@@ -70,11 +90,12 @@ else
         cursor: pointer;
     }
 
-    /* A row's button shows only under the mouse, or while the row has the keyboard focus; hidden, it still keeps its
-       place, so the columns don't move. Where nothing can hover (a touch screen), it always shows. */
+    /* The buttons of a row (and of the header) show only under the mouse, or while the row has the keyboard focus. Hidden,
+       they keep their place, so the columns don't move, and the keyboard can still reach them (they show when focused).
+       Where nothing can hover (a touch screen), they always show. */
     @@media (hover: hover) {
-        .run-row:not(:hover):not(:focus-within) button {
-            visibility: hidden;
+        .hover-buttons:not(:hover):not(:focus-within) button {
+            opacity: 0;
         }
     }
 

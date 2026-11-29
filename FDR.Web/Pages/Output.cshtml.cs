@@ -58,6 +58,21 @@ namespace FDR.Web.Pages
             return Runs.GetAll().Count > 0 ? RedirectToPage("./Output") : RedirectToPage("./Index");
         }
 
+        // Every running run finishes the files in progress and stays on the list; new runs can start afterwards.
+        // The page keeps showing the run it showed (Id).
+        public IActionResult OnPostStopAll()
+        {
+            Runs.StopAll();
+            return RedirectToPage("./Output", new { id = Id });
+        }
+
+        // The finished runs go, the running ones stay; the page keeps showing its run if that's still there
+        public IActionResult OnPostRemoveAll()
+        {
+            Runs.RemoveAllFinished();
+            return Runs.GetAll().Count > 0 ? RedirectToPage("./Output", new { id = Id }) : RedirectToPage("./Index");
+        }
+
         // The lines of the run's report from the given index on, with the progress and, once it has finished, the result.
         // The page asks for the lines it doesn't have yet, so a long report isn't sent again and again.
         public IActionResult OnGetEntries(int id, int from)

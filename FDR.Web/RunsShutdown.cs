@@ -21,7 +21,7 @@ namespace FDR.Web
 
         public async Task StopAsync(CancellationToken cancellationToken)
         {
-            var stopping = runs.StopAll();
+            var stopping = runs.StopForShutdown();
             if (stopping.Count == 0) return;
 
             logger.LogInformation("Stopping {Count} run(s) after the files in progress...", stopping.Count);

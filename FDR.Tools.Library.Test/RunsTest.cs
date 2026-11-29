@@ -130,22 +130,48 @@ namespace FDR.Tools.Library.Test
             after.Reporter.Read().Result.Should().Be(RunResult.Succeeded);
         }
 
+        // A run's work that goes on until the run is stopped
+        private static readonly System.Action<IReporter, CancellationToken> waitForStop = (reporter, token) =>
+        {
+            token.WaitHandle.WaitOne(wait);
+            token.ThrowIfCancellationRequested();
+        };
+
         [Test]
-        public void StopAllStopsTheRunningRunsAndNoNewOneStarts()
+        public void StopAllStopsTheRunningRunsAndNewOnesCanStart()
+        {
+            // The running runs stop as with their Stop button, a finished one isn't touched
+            var runs = new Runs();
+            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
+            finished.Task.Wait(wait).Should().BeTrue();
+            var a = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
+            var b = runs.Start(Operation.Verify, new[] { folderB }, false, waitForStop);
+
+            runs.StopAll().Should().BeEquivalentTo(new[] { a, b });
+            System.Threading.Tasks.Task.WaitAll(new[] { a.Task, b.Task }, wait).Should().BeTrue();
+            a.Reporter.Result.Should().Be(RunResult.Stopped);
+            b.Reporter.Result.Should().Be(RunResult.Stopped);
+            finished.Reporter.Result.Should().Be(RunResult.Succeeded);
+
+            // Unlike at a shutdown, a new run can start afterwards, even on a stopped run's folder
+            var next = runs.Start(Operation.Hash, new[] { folderA }, false, (reporter, token) => reporter.Success("Done"));
+            next.Task.Wait(wait).Should().BeTrue();
+            next.Reporter.Result.Should().Be(RunResult.Succeeded);
+            runs.StopAll().Should().BeEmpty("nothing runs");
+            runs.GetAll().Should().HaveCount(4);
+        }
+
+        [Test]
+        public void StopForShutdownStopsTheRunningRunsAndNoNewOneStarts()
         {
             // When the web shuts down: the running runs stop as with their Stop button, a finished one isn't touched
             var runs = new Runs();
             var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
             finished.Task.Wait(wait).Should().BeTrue();
-            System.Action<IReporter, CancellationToken> waitForStop = (reporter, token) =>
-            {
-                token.WaitHandle.WaitOne(wait);
-                token.ThrowIfCancellationRequested();
-            };
             var a = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
             var b = runs.Start(Operation.Verify, new[] { folderB }, false, waitForStop);
 
-            var stopping = runs.StopAll();
+            var stopping = runs.StopForShutdown();
             stopping.Should().BeEquivalentTo(new[] { a, b });
             System.Threading.Tasks.Task.WaitAll(new[] { a.Task, b.Task }, wait).Should().BeTrue();
             a.Reporter.Result.Should().Be(RunResult.Stopped);
@@ -155,6 +181,25 @@ namespace FDR.Tools.Library.Test
             System.Action start = () => runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, false, (reporter, token) => { });
             start.Should().Throw<InvalidOperationException>().WithMessage("The web is shutting down, so no new run can start.");
             runs.GetAll().Should().HaveCount(3);
+        }
+
+        [Test]
+        public void RemoveAllFinishedKeepsTheRunningOnes()
+        {
+            var runs = new Runs();
+            var succeeded = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
+            var failed = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, false, (reporter, token) => throw new IOException("The disk is full."));
+            System.Threading.Tasks.Task.WaitAll(new[] { succeeded.Task, failed.Task }, wait).Should().BeTrue();
+            var running = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
+
+            runs.RemoveAllFinished().Should().Be(2);
+            runs.GetAll().Should().Equal(running);
+            runs.RemoveAllFinished().Should().Be(0, "a running run stays");
+
+            running.Stop();
+            running.Task.Wait(wait).Should().BeTrue();
+            runs.RemoveAllFinished().Should().Be(1);
+            runs.GetAll().Should().BeEmpty();
         }
 
         [Test]
