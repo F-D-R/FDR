@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
 using System.Threading;
@@ -81,6 +82,27 @@ namespace FDR.Tools.Library.Test
             actions.ForEach(a => runner.Run(a, tempFolder, token));
 
             files.ValidateExistance();
+        }
+
+        [Test]
+        public void ResizeActionWithTheImportsList()
+        {
+            // An import runs its actions with its own list of the files; the resize merges the folder's listing into it (as Hash
+            // does), so each photo is listed and resized once, into the folder of the pattern
+            var appConfig = new AppConfig();
+            appConfig.ResizeConfigs.Add("small", new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "small/{name}", ResizeMethod = ResizeMethod.max_height, MaxWidth = 1000, MaxHeight = 50, ClearMetadata = true });
+            var smallFolderPath = Path.Combine(tempFolderPath, "small");
+            var first = files.Add(tempFolderPath, "01.jpg", smallFolderPath, "01.jpg", null, null, null, 200, 100);
+            var second = files.Add(tempFolderPath, "02.jpg", smallFolderPath, "02.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            var allFiles = new List<ExifFile>() { new ExifFile(first), new ExifFile(second) };
+
+            new ActionRunner(appConfig, reporter).Run(new Action() { Type = ActionType.resize, Config = "small" }, tempFolder, token, allFiles);
+
+            files.ValidateImageSize(100, 50);
+            Directory.GetFiles(smallFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("01.jpg", "02.jpg");
+            allFiles.Should().HaveCount(2, "the folder's listing adds no second entry for a photo the list has");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
         }
     }
 }
