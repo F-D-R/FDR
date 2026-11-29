@@ -80,20 +80,32 @@ namespace FDR.Web.Pages
             return new FileInfo(path);
         }
 
+        // The example is worked out on a temporary file of a fixed name (the pattern needs a real file for its dates), so one
+        // example at a time: otherwise a request could delete the file while another one still uses it
+        private static readonly object exampleLock = new();
+
+        // The example name for the pattern editor (of the Rename and the Resize page); a pattern that doesn't fit the example
+        // file's name, e.g. {name:5,10} on a shorter name, gets a message instead of an error page
         public IActionResult OnGetCalculateExample(string? pattern)
         {
             Console.WriteLine($"RenameModel.OnGetCalculateExample... {pattern}");
 
-            FileInfo? file = null;
-            try
+            lock (exampleLock)
             {
-                file = CreateTmpJpgFile();
-                if (file == null) return Content("");
-                return Content(Rename.EvaluateFileNamePattern(pattern??"", file, 1));
-            }
-            finally
-            {
-                if (file != null && file.Exists) file.Delete();
+                FileInfo? file = null;
+                try
+                {
+                    file = CreateTmpJpgFile();
+                    return Content(Rename.EvaluateFileNamePattern(pattern ?? "", file, 1));
+                }
+                catch (Exception ex)
+                {
+                    return Content($"The pattern doesn't fit the example: {ex.Message}");
+                }
+                finally
+                {
+                    if (file != null && file.Exists) file.Delete();
+                }
             }
         }
 
