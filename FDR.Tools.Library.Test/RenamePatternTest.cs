@@ -189,6 +189,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void EvaluateTheExifDateAndTheWholeFolderName()
+        {
+            // {edate} (or {sdate}) is the photo's EXIF date, not its file dates, and {pfolder} without a range the whole name of
+            // the photo's folder. Both evaluators give the same; the one for a FileInfo makes the web's example.
+            var photo = files.Add(folderPath, "photo.jpg", folderPath, "photo.jpg", new DateTime(2007, 8, 9), new DateTime(2010, 11, 12), new DateTime(2001, 2, 3, 4, 5, 6));
+            files.CreateFiles();
+
+            Rename.EvaluateFileNamePattern("{pfolder}_{edate:yyMMdd_HHmmss}_{sdate:yyyy}", photo, 1)
+                .Should().Be("testfolder_010203_040506_2001");
+            Rename.EvaluateFileNamePattern("{pfolder}_{edate:yyMMdd_HHmmss}_{sdate:yyyy}", new ExifFile(photo), 1)
+                .Should().Be("testfolder_010203_040506_2001");
+        }
+
+        [Test]
         public void CalculateFileName()
         {
             var config = new RenameConfig();

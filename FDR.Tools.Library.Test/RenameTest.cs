@@ -641,6 +641,75 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void RenameByTheExifDate()
+        {
+            // {edate} names the photos by their EXIF date, not by their file dates, and the counter follows that date (it
+            // goes on across the days)
+            var fileDate = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "a.jpg", tempFolderPath, "010203_02.jpg", fileDate, fileDate, new DateTime(2001, 2, 3, 10, 0, 0));
+            files.Add(tempFolderPath, "b.jpg", tempFolderPath, "010203_01.jpg", fileDate, fileDate, new DateTime(2001, 2, 3, 9, 0, 0));
+            files.Add(tempFolderPath, "c.jpg", tempFolderPath, "010204_03.jpg", fileDate, fileDate, new DateTime(2001, 2, 4, 8, 0, 0));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{edate:yyMMdd}_{counter:2}" });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("010203_01.jpg", "010203_02.jpg", "010204_03.jpg");
+            new ExifFile(new FileInfo(Path.Combine(tempFolderPath, "010203_01.jpg"))).ExifTime.Should().Be(new DateTime(2001, 2, 3, 9, 0, 0), "b.jpg");
+            new ExifFile(new FileInfo(Path.Combine(tempFolderPath, "010203_02.jpg"))).ExifTime.Should().Be(new DateTime(2001, 2, 3, 10, 0, 0), "a.jpg");
+            new ExifFile(new FileInfo(Path.Combine(tempFolderPath, "010204_03.jpg"))).ExifTime.Should().Be(new DateTime(2001, 2, 4, 8, 0, 0), "c.jpg");
+        }
+
+        [Test]
+        public void RenameLeavesTheFilesThatHaveTheirNameAlready()
+        {
+            // A file whose new name is its name stays as it is: no warning, and it doesn't count as renamed
+            files.Add(tempFolderPath, "1.pri", tempFolderPath, "1.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "2.pri", tempFolderPath, "2.pri", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}" });
+
+            files.Validate();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 0 files were renamed.");
+            reporter.Of(MessageType.Verbose).Should().Contain(Path.Combine(tempFolderPath, "1.pri") + " matches the new name...");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void RenameGivesTheAdditionalFilesTheExtensionCaseToo()
+        {
+            // With the additional files, the photo's RAW file (same name, other extension) gets the photo's new name, and the
+            // extension case applies to both
+            files.Add(tempFolderPath, "img.jpg", tempFolderPath, "img_x.JPG", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "img.cr3", tempFolderPath, "img_x.CR3", new DateTime(2000, 1, 1));
+            files.CreateFiles();
+            var config = new RenameConfig() { FileFilter = "*.jpg", FilenamePattern = "{name}_x", AdditionalFiles = true, ExtensionCase = CharacterCasing.upper };
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("img_x.JPG", "img_x.CR3");
+            files.ValidateContent();
+        }
+
+        [Test]
+        public void RenameWarnsAboutANameItCantWorkOut()
+        {
+            // A pattern that doesn't fit a file's name (a range longer than the name) skips that file with a warning; without
+            // StopOnError the others are renamed
+            files.Add(tempFolderPath, "a.pri", tempFolderPath, "a.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "abcdefghijklmnop.pri", tempFolderPath, "fghijklmno.pri", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name:5,10}", StopOnError = false });
+
+            files.Validate();
+            var warnings = reporter.Of(MessageType.Warning);
+            warnings.Should().HaveCount(2);
+            warnings[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
+            warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
+        }
+
+        [Test]
         public void RenameFolderWithRenameConfig()
         {
             var config = new RenameConfig() { FilenamePattern = "{pfolder}" };
