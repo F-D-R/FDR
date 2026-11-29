@@ -37,7 +37,7 @@ else
                     <td class="text-end text-nowrap">
                         <form asp-page-handler="@(run.IsRunning ? "Stop" : "Remove")" method="post" class="d-inline">
                             <input type="hidden" name="id" value="@run.Id" />
-                            <button class="btn btn-sm @(run.IsRunning ? "btn-outline-danger" : "btn-outline-secondary")">@(run.IsRunning ? "Stop" : "Remove")</button>
+                            <button class="btn btn-sm @(run.IsRunning ? "btn-outline-danger" : "btn-outline-secondary")" title="@(run.IsRunning ? "Stop" : "Remove")"><span class="fa fa-fw @(run.IsRunning ? "fa-stop" : "fa-trash-can")"></span></button>
                         </form>
                     </td>
                 </tr>
