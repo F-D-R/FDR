@@ -80,7 +80,7 @@ else
 
 @if (selected != null)
 {
-    <div class="card">
+    <div id="report-card" class="card">
         <div class="card-header d-flex flex-wrap gap-2 justify-content-between">
             <span><strong>@selected.Operation</strong> <span class="text-break">@string.Join(", ", selected.Folders)</span></span>
             <span class="text-muted">#@selected.Id, started at @selected.StartedAt</span>
@@ -94,6 +94,11 @@ else
                 <pre id="detail-lines" class="small mt-2 mb-0"></pre>
             </details>
         </div>
+    </div>
+
+    <div class="jump-buttons">
+        <button type="button" id="jump-up" class="btn btn-sm btn-secondary shadow d-none"><span class="fa fa-fw fa-angles-up"></span></button>
+        <button type="button" id="jump-down" class="btn btn-sm btn-secondary shadow d-none" title="Jump to the end of the report; while the run goes on, the page follows it there"><span class="fa fa-fw fa-angles-down"></span></button>
     </div>
 }
 
@@ -148,6 +153,17 @@ else
 
     #free-progress .report-progress {
         margin-left: 0;
+    }
+
+    /* The jump buttons float at the bottom right of the window, over the report, so they take no room of their own */
+    .jump-buttons {
+        position: fixed;
+        right: 1rem;
+        bottom: 1rem;
+        z-index: 1030;
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
     }
 
     #detail-lines {
@@ -266,26 +282,72 @@ else
             document.getElementById("banner").append(banner);
         }
 
+        // While the page is at its end, it follows the report there
+        function isAtBottom() {
+            return window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
+        }
+
+        // At once: Bootstrap makes scrolling smooth, but an animation that takes seconds on a long report would fall behind the
+        // new lines, and the page wouldn't be at its end any more to follow them
+        function scrollToEnd() {
+            window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+        }
+
+        // Each jump button shows only when it would move the page. The up arrow shows while the page isn't at its top: it
+        // jumps to the report's start while that's above the window, otherwise to the top of the page with the run list
+        // (so with a long list and a short report, the report's start can be in view at the end). The down arrow shows
+        // while the page isn't at its end.
+        const reportCard = document.getElementById("report-card");
+        const jumpUp = document.getElementById("jump-up");
+        const jumpDown = document.getElementById("jump-down");
+
+        // After a jump to the report's start, the card can be a fraction of a pixel above the window
+        function isReportStartAbove() {
+            return reportCard.getBoundingClientRect().top <= -1;
+        }
+
+        function showJumpButtons() {
+            jumpUp.classList.toggle("d-none", window.scrollY < 1);
+            jumpUp.title = isReportStartAbove() ? "Jump to the start of the report" : "Jump to the top of the page";
+            jumpDown.classList.toggle("d-none", isAtBottom());
+        }
+
+        if (reportCard) {
+            jumpUp.addEventListener("click", () => {
+                if (isReportStartAbove())
+                    reportCard.scrollIntoView({ behavior: "instant" });
+                else
+                    window.scrollTo({ top: 0, behavior: "instant" });
+            });
+            jumpDown.addEventListener("click", scrollToEnd);
+            window.addEventListener("scroll", showJumpButtons, { passive: true });
+            window.addEventListener("resize", showJumpButtons);
+            document.getElementById("details").addEventListener("toggle", showJumpButtons);   // opening the details makes the page longer
+        }
+
         async function poll() {
             const response = await fetch(`?handler=Entries&id=${runId}&from=${next}`);
             if (!response.ok) return;   // the run was removed
             const data = await response.json();
 
-            const atBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40;
+            const atBottom = isAtBottom();
             data.entries.forEach(add);
             next += data.entries.length;
             document.getElementById("detail-count").textContent = detailCount;
             document.getElementById("details").classList.toggle("d-none", detailCount === 0);
             showProgress(data.percent);
             showCounts(data.warnings, data.errors);
-            if (atBottom && data.entries.length > 0) window.scrollTo(0, document.body.scrollHeight);
+            if (atBottom && data.entries.length > 0) scrollToEnd();
+            showJumpButtons();
 
             if (!data.finished)
                 setTimeout(poll, 1000);
             else if (wasRunning)
                 location.reload();   // the run ended while it was shown: the list shows its result and the Remove button
-            else
+            else {
                 finish(data.result, data.duration);
+                showJumpButtons();   // the banner made the page longer
+            }
         }
 
         if (runId > 0) poll();
