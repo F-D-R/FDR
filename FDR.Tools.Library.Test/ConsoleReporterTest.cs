@@ -100,7 +100,7 @@ namespace FDR.Tools.Library.Test
             reporter.Progress(0, 5);        // a new loop
 
             var text = output.ToString();
-            text.Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("0 / 300 - 0%", "3 / 300 - 1%", "30 / 300 - 10%", "0 / 5 - 0%");
+            text.Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("0 / 300 = 0%", "3 / 300 = 1%", "30 / 300 = 10%", "0 / 5 = 0%");
             text.Should().NotContain(Environment.NewLine, "the progress overwrites its own line");
         }
 
@@ -113,7 +113,7 @@ namespace FDR.Tools.Library.Test
             reporter.Progress(0, 5);
             reporter.Info("Done");
 
-            output.ToString().Should().Be("    30 / 300 - 10%\r" + "    0 / 5 - 0%    \r" + "Done          " + Environment.NewLine);
+            output.ToString().Should().Be("    30 / 300 = 10%\r" + "    0 / 5 = 0%    \r" + "Done          " + Environment.NewLine);
         }
 
         [Test]

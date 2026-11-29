@@ -46,10 +46,10 @@ namespace FDR.Tools.Library
             Write(CoverProgress(message), ColorOf(type), true);
         }
 
-        // The counts and the percent, as on the web, but with a plain dash: the console's code page may have no long one.
-        // Written when the percent grows, so a loop over many files writes about a hundred lines at most, and a thread that
-        // reports late doesn't move it back; a new loop (nothing done yet, or another total) starts again. The line is
-        // overwritten by the next one, so it covers the previous one, which may be longer.
+        // The counts and the percent, as on the web: "56 / 300 = 18%". Written when the percent grows, so a loop over many
+        // files writes about a hundred lines at most, and a thread that reports late doesn't move it back; a new loop (nothing
+        // done yet, or another total) starts again. The line is overwritten by the next one, so it covers the previous one,
+        // which may be longer.
         public void Progress(int done, int total)
         {
             var percent = ProgressPercent.Of(done, total);
@@ -58,7 +58,7 @@ namespace FDR.Tools.Library
                 if (done != 0 && total == lastTotal && percent <= lastPercent) return;
                 lastTotal = total;
                 lastPercent = percent;
-                var text = $"    {done} / {total} - {percent}%";
+                var text = $"    {done} / {total} = {percent}%";
                 Write(text.PadRight(progressLength) + "\r", ColorOf(MessageType.Status), false);
                 progressLength = text.Length;
             }

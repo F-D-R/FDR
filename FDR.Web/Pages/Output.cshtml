@@ -294,7 +294,7 @@ else
         }
 
         // At the running step (the last one that hasn't ended), or below the lines when no step runs, also while a filter
-        // hides the steps; the bar says "done / total — percent%" (progress: done, total and percent, or null)
+        // hides the steps; the bar says "done / total = percent%" (progress: done, total and percent, or null)
         let lastProgress = null;
 
         function showProgress(progressData) {
@@ -307,7 +307,7 @@ else
             progress.firstChild.style.width = percent + "%";
             progress.style.setProperty("--progress", percent + "%");
             progress.setAttribute("aria-valuenow", percent);
-            const text = `${progressData.done} / ${progressData.total} — ${percent}%`;
+            const text = `${progressData.done} / ${progressData.total} = ${percent}%`;
             progress.querySelectorAll(".report-progress-text").forEach(span => span.textContent = text);
             const step = filter === "all" ? openSteps[openSteps.length - 1] : null;
             (step ?? document.getElementById("free-progress")).append(progress);
