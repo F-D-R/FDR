@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
 using System.Threading;
@@ -180,6 +182,35 @@ namespace FDR.Tools.Library.Test
             System.Action info = () => new Raw(reporter).PrintFolderInfo(folder, tokenSource.Token);
             info.Should().Throw<System.OperationCanceledException>().WithMessage($"Cancelled while loading the files from {folder}!");
             reporter.Of(MessageType.Info).Should().NotContain(m => m.Contains("Sum:"), "nothing is counted after a stop");
+        }
+
+        [Test]
+        [SetCulture("en-US")]
+        public void FolderInfoCountsTheFilesOfEachFolderAndType()
+        {
+            // Each folder with files gets its sum and its file types (the empty panorama folder isn't listed), then the whole
+            // tree; the sizes are in B, kB or MB, with at most three decimals in the culture's format
+            File.WriteAllBytes(Path.Combine(folderPath, "a.JPG"), new byte[1024]);
+            File.WriteAllBytes(Path.Combine(folderPath, "b.JPG"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(folderPath, "c.CR3"), new byte[500]);
+            File.WriteAllBytes(Path.Combine(folderPath, ".a.JPG.md5"), new byte[24]);
+            File.WriteAllBytes(Path.Combine(rawFolderPath, "d.CR3"), new byte[1024 * 1024]);
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+
+            var lines = reporter.Of(MessageType.Info);
+            lines.Should().ContainInOrder($"Printing folder info for {folder}",
+                $"    {folderPath}", "        Sum: 4 files 3.512kB",
+                $"    {rawFolderPath}", "        Sum: 1 files 1MB",
+                $"{folder}", "    Sum: 5 files 1.003MB");
+            lines.Should().NotContain(m => m.Contains("panorama"));
+
+            // The types follow their sum, in the order the files were listed
+            TypesAfter("        Sum: 4 files 3.512kB", 3).Should().BeEquivalentTo("        .JPG: 2 files 3kB", "        .CR3: 1 files 500B", "        .md5: 1 files 24B");
+            TypesAfter("        Sum: 1 files 1MB", 1).Should().Equal("        .CR3: 1 files 1MB");
+            TypesAfter("    Sum: 5 files 1.003MB", 3).Should().BeEquivalentTo("    .JPG: 2 files 3kB", "    .CR3: 2 files 1MB", "    .md5: 1 files 24B");
+
+            IEnumerable<string> TypesAfter(string sumLine, int count) => lines.Skip(lines.IndexOf(sumLine) + 1).Take(count);
         }
 
         [Test]
