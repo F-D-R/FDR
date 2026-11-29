@@ -163,10 +163,36 @@ else
         font-size: .875em;
     }
 
+    /* The progress bar with its text in the middle, twice: in the bar's blue on the track, and in white clipped to the
+       filled part (--progress), so each letter turns white as the bar reaches it */
     .report-progress {
+        position: relative;
         flex-basis: 100%;
-        height: .4rem;
+        height: 1.1rem;
         margin: .25rem 0 .25rem 1.7em;
+    }
+
+    .report-progress-text {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: .75rem;
+        white-space: nowrap;
+        color: var(--bs-progress-bar-bg);
+    }
+
+    .report-progress-text.inverse {
+        color: var(--bs-progress-bar-color);
+        clip-path: inset(0 calc(100% - var(--progress, 0%)) 0 0);
+        transition: clip-path .6s ease;     /* as Bootstrap's bar grows */
+    }
+
+    @@media (prefers-reduced-motion: reduce) {
+        .report-progress-text.inverse {
+            transition: none;
+        }
     }
 
     #free-progress .report-progress {
@@ -215,9 +241,13 @@ else
             Error: { css: "bg-danger-subtle text-danger-emphasis", icon: "fa-circle-xmark" }
         };
 
+        // The bar, and its text twice: on the track, and over the bar (see the style)
         const progress = document.createElement("div");
         progress.className = "progress report-progress";
-        progress.innerHTML = '<div class="progress-bar"></div>';
+        progress.setAttribute("role", "progressbar");
+        progress.setAttribute("aria-valuemin", "0");
+        progress.setAttribute("aria-valuemax", "100");
+        progress.innerHTML = '<div class="progress-bar"></div><span class="report-progress-text"></span><span class="report-progress-text inverse" aria-hidden="true"></span>';
 
         // The message type is kept on the row for the filter
         function addRow(messageType, css, icon, text) {
@@ -263,24 +293,22 @@ else
             }
         }
 
-        // At the running step (the last one that hasn't ended) with the percent in place of the time, or below the lines,
-        // also while a filter hides the steps
+        // At the running step (the last one that hasn't ended), or below the lines when no step runs, also while a filter
+        // hides the steps; the percentage is in the bar
         let lastPercent = null;
 
         function showProgress(percent) {
             lastPercent = percent;
-            openSteps.forEach(row => row.querySelector(".report-time").textContent = "");
             if (percent == null) {
                 progress.remove();
                 return;
             }
             progress.firstChild.style.width = percent + "%";
+            progress.style.setProperty("--progress", percent + "%");
+            progress.setAttribute("aria-valuenow", percent);
+            progress.querySelectorAll(".report-progress-text").forEach(text => text.textContent = percent + "%");
             const step = filter === "all" ? openSteps[openSteps.length - 1] : null;
-            if (step) {
-                step.querySelector(".report-time").textContent = percent + "%";
-                step.append(progress);
-            } else
-                document.getElementById("free-progress").append(progress);
+            (step ?? document.getElementById("free-progress")).append(progress);
         }
 
         // The filter: all lines, the warnings and errors, or the errors only. The button shows in colour while a filter is on.
