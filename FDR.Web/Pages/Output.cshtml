@@ -294,19 +294,21 @@ else
         }
 
         // At the running step (the last one that hasn't ended), or below the lines when no step runs, also while a filter
-        // hides the steps; the percentage is in the bar
-        let lastPercent = null;
+        // hides the steps; the bar says "done / total — percent%" (progress: done, total and percent, or null)
+        let lastProgress = null;
 
-        function showProgress(percent) {
-            lastPercent = percent;
-            if (percent == null) {
+        function showProgress(progressData) {
+            lastProgress = progressData;
+            if (progressData == null) {
                 progress.remove();
                 return;
             }
+            const percent = progressData.percent;
             progress.firstChild.style.width = percent + "%";
             progress.style.setProperty("--progress", percent + "%");
             progress.setAttribute("aria-valuenow", percent);
-            progress.querySelectorAll(".report-progress-text").forEach(text => text.textContent = percent + "%");
+            const text = `${progressData.done} / ${progressData.total} — ${percent}%`;
+            progress.querySelectorAll(".report-progress-text").forEach(span => span.textContent = text);
             const step = filter === "all" ? openSteps[openSteps.length - 1] : null;
             (step ?? document.getElementById("free-progress")).append(progress);
         }
@@ -415,7 +417,7 @@ else
                     localStorage.setItem("fdr.output.filter", filter);
                 } catch { }
                 applyFilter();
-                showProgress(lastPercent);   // below the lines while a filter hides the steps
+                showProgress(lastProgress);   // below the lines while a filter hides the steps
                 showJumpButtons();
             }));
             applyFilter();
@@ -431,7 +433,7 @@ else
             next += data.entries.length;
             document.getElementById("detail-count").textContent = detailCount;
             document.getElementById("details").classList.toggle("d-none", detailCount === 0);
-            showProgress(data.percent);
+            showProgress(data.progress);
             showCounts(data.warnings, data.errors);
             showFilterEmpty();
             if (atBottom && data.entries.length > 0) scrollToEnd();

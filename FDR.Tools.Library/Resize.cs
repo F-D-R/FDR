@@ -125,7 +125,7 @@ namespace FDR.Tools.Library
 
             var orderedFiles = files.OrderBy(f => f.FullName).ToList();
             int done = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, fileCount);
 
             // Several images at a time, as many as there are processors (4 on a Pi), at most 8: more brought no speed-up in the
             // measurements, only used more memory (each image needs the memory of a whole decoded photo)
@@ -146,7 +146,7 @@ namespace FDR.Tools.Library
                     if (config.StopOnError) throw;
                     reporter.Error($"Failed to resize {file.Name}, skipping it: {ex.Message}");
                 }
-                reporter.Progress(100 * Interlocked.Increment(ref done) / fileCount);
+                reporter.Progress(Interlocked.Increment(ref done), fileCount);
             });
 
         }

@@ -28,8 +28,9 @@ namespace FDR.Tools.Library
         // text, as "(65ms)", the web on the right, like the time of a step.
         void Report(string message, MessageType type, TimeSpan? duration = null);
 
-        // Progress of the current step in percent; on the console it overwrites its own line
-        void Progress(int percent);
+        // Progress of the current step: done of total (files, usually). The reporters show the counts and the percent of
+        // them; the console overwrites its own line.
+        void Progress(int done, int total);
 
         // A timed step: the start message now, the end message (built when the step ends, so it can contain counts) with the
         // time taken when it's disposed. "{time}" in the end message is replaced by the time, otherwise it's added at the end.
@@ -88,6 +89,16 @@ namespace FDR.Tools.Library
         {
             if (message.IndexOf("{time}", StringComparison.InvariantCultureIgnoreCase) < 0) return null;
             return message.Replace("{time}", time, StringComparison.InvariantCultureIgnoreCase);
+        }
+    }
+
+    public static class ProgressPercent
+    {
+        // The percent of the progress, rounded down, as the operations computed it before they reported the counts;
+        // 0 while there's nothing to do
+        public static int Of(int done, int total)
+        {
+            return total > 0 ? (int)(100L * done / total) : 0;
         }
     }
 }

@@ -70,20 +70,21 @@ namespace FDR.Tools.Library.Test
         public void ProgressBelongsToTheRunningStep()
         {
             var memory = new MemoryReporter();
-            memory.Read().Percent.Should().BeNull();
-            memory.Progress(40);
-            memory.Read().Percent.Should().Be(40);
+            memory.Read().Progress.Should().BeNull();
+            memory.Progress(120, 300);
+            memory.Read().Progress.Should().Be(new ReportProgress(120, 300), "the counts and the percent of them");
+            memory.Read().Progress!.Percent.Should().Be(40);
 
             var step = memory.Step("Copying...", () => "Copied");
-            memory.Read().Percent.Should().BeNull("a new step starts without the previous progress");
-            memory.Progress(70);
-            memory.Read().Percent.Should().Be(70);
+            memory.Read().Progress.Should().BeNull("a new step starts without the previous progress");
+            memory.Progress(7, 10);
+            memory.Read().Progress.Should().Be(new ReportProgress(7, 10));
             step.Dispose();
-            memory.Read().Percent.Should().BeNull("the finished step's progress is over");
+            memory.Read().Progress.Should().BeNull("the finished step's progress is over");
 
-            memory.Progress(10);
+            memory.Progress(1, 10);
             memory.Finish();
-            memory.Read().Percent.Should().BeNull();
+            memory.Read().Progress.Should().BeNull();
         }
 
         [Test]

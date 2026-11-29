@@ -93,7 +93,7 @@ namespace FDR.Web.Pages
                     e.StepStartIndex,
                     e.Duration
                 }),
-                report.Percent,
+                progress = report.Progress == null ? null : new { report.Progress.Done, report.Progress.Total, report.Progress.Percent },
                 report.Warnings,
                 report.Errors,
                 finished = report.Result != RunResult.Running,

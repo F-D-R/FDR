@@ -83,7 +83,7 @@ namespace FDR.Tools.Library
             {
                 var step = reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status);
                 var done = 0;
-                reporter.Progress(0);
+                reporter.Progress(0, files.Count);
                 var parallelOptions = new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = token };
                 Parallel.ForEach(files, parallelOptions, file =>
                 {
@@ -93,7 +93,7 @@ namespace FDR.Tools.Library
                     }
                     finally
                     {
-                        reporter.Progress(100 * Interlocked.Increment(ref done) / files.Count);
+                        reporter.Progress(Interlocked.Increment(ref done), files.Count);
                     }
                 });
                 step.Dispose();

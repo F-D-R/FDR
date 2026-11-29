@@ -89,16 +89,43 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void ProgressWritesEachPercentOnceOnItsOwnLine()
+        public void ProgressWritesTheCountsWhenThePercentGrows()
         {
             var reporter = new ConsoleReporter();
-            reporter.Progress(10);
-            reporter.Progress(10);
-            reporter.Progress(20);
+            reporter.Progress(0, 300);
+            reporter.Progress(3, 300);
+            reporter.Progress(4, 300);      // still 1%
+            reporter.Progress(30, 300);
+            reporter.Progress(29, 300);     // a thread reporting late
+            reporter.Progress(0, 5);        // a new loop
 
             var text = output.ToString();
-            text.Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("10%", "20%");
+            text.Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("0 / 300 - 0%", "3 / 300 - 1%", "30 / 300 - 10%", "0 / 5 - 0%");
             text.Should().NotContain(Environment.NewLine, "the progress overwrites its own line");
+        }
+
+        [Test]
+        public void WhatComesAfterTheProgressCoversIt()
+        {
+            // The next progress line and a message after it start on the line, and both are shorter than what they overwrite
+            var reporter = new ConsoleReporter();
+            reporter.Progress(30, 300);
+            reporter.Progress(0, 5);
+            reporter.Info("Done");
+
+            output.ToString().Should().Be("    30 / 300 - 10%\r" + "    0 / 5 - 0%    \r" + "Done          " + Environment.NewLine);
+        }
+
+        [Test]
+        public void ProgressPercentIsRoundedDown()
+        {
+            // As the operations computed it before they reported the counts
+            ProgressPercent.Of(0, 300).Should().Be(0);
+            ProgressPercent.Of(2, 300).Should().Be(0);
+            ProgressPercent.Of(120, 300).Should().Be(40);
+            ProgressPercent.Of(299, 300).Should().Be(99);
+            ProgressPercent.Of(300, 300).Should().Be(100);
+            ProgressPercent.Of(0, 0).Should().Be(0, "nothing to do");
         }
 
         [Test]

@@ -61,9 +61,9 @@ namespace FDR.Tools.Library.Test
                 cancelSource.Cancel();
         }
 
-        public void Progress(int percent)
+        public void Progress(int done, int total)
         {
-            console.Progress(percent);
+            console.Progress(done, total);
         }
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)

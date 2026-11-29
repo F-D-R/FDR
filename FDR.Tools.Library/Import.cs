@@ -147,13 +147,13 @@ namespace FDR.Tools.Library
             {
                 i = 0;
                 DateTime dummy;
-                reporter.Progress(0);
+                reporter.Progress(0, fileCount);
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
                 Parallel.ForEach(files, parallelOptions, file =>
                 {
                     i++;
                     dummy = file.ExifTime;
-                    reporter.Progress(100 * i / fileCount);
+                    reporter.Progress(i, fileCount);
                 });
             }
 
@@ -205,7 +205,7 @@ namespace FDR.Tools.Library
             // Copy
             dates = files.Select(f => f.ExifTime.Date).Distinct().OrderBy(d => d).ToList();
             i = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, fileCount);
             foreach (var date in dates)
             {
                 var count = files.Where(f => f.ExifTime.Date == date).Count();
@@ -220,7 +220,7 @@ namespace FDR.Tools.Library
                         if (token.IsCancellationRequested)
                             throw new OperationCanceledException($"Import cancelled after {i} of {files.Count} files! Delete the imported folder(s) and import again.");
 
-                        reporter.Progress(100 * i / fileCount);
+                        reporter.Progress(i, fileCount);
                         ImportFile(config.DestRoot, file, config.DestStructure, config.DateFormat);
                         i++;
                         copied++;

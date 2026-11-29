@@ -29,9 +29,15 @@ namespace FDR.Tools.Library
         Failed                  // red: ended by an error
     }
 
-    // What the web shows at one moment: the lines after the ones it already has, the progress of the running step, the result,
-    // and the number of warnings and errors reported so far in the whole run
-    public sealed record ReportSnapshot(IReadOnlyList<ReportEntry> Entries, int? Percent, RunResult Result, int Warnings, int Errors);
+    // The progress of the running step: done of total, and the percent of that
+    public sealed record ReportProgress(int Done, int Total)
+    {
+        public int Percent => ProgressPercent.Of(Done, Total);
+    }
+
+    // What the web shows at one moment: the lines after the ones it already has, the progress of the running step (if it has
+    // one), the result, and the number of warnings and errors reported so far in the whole run
+    public sealed record ReportSnapshot(IReadOnlyList<ReportEntry> Entries, ReportProgress? Progress, RunResult Result, int Warnings, int Errors);
 
     // Keeps what one run reports in memory for the web: every line in order (the verbose details too, which the web shows on
     // request), the progress and the result. The web reads it from another thread while the run goes on, and asks only for
@@ -40,7 +46,7 @@ namespace FDR.Tools.Library
     {
         private readonly object sync = new();
         private readonly List<ReportEntry> entries = new();
-        private int? percent;
+        private ReportProgress? progress;
         private int warnings;
         private int errors;
         private RunResult result = RunResult.Running;
@@ -55,9 +61,9 @@ namespace FDR.Tools.Library
             }
         }
 
-        public void Progress(int percent)
+        public void Progress(int done, int total)
         {
-            lock (sync) this.percent = percent;
+            lock (sync) progress = new ReportProgress(done, total);
         }
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
@@ -66,7 +72,7 @@ namespace FDR.Tools.Library
             lock (sync)
             {
                 // The progress belongs to the step that runs, so a new step starts without the previous one's
-                percent = null;
+                progress = null;
                 return new MemoryStep(this, Add(ReportEntryType.StepStart, type, start).Index, end, type);
             }
         }
@@ -92,7 +98,7 @@ namespace FDR.Tools.Library
 
             lock (sync)
             {
-                percent = null;
+                progress = null;
                 result = exception switch
                 {
                     OperationCanceledException => RunResult.Stopped,
@@ -127,7 +133,7 @@ namespace FDR.Tools.Library
             lock (sync)
             {
                 from = Math.Clamp(from, 0, entries.Count);
-                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), percent, result, warnings, errors);
+                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), progress, result, warnings, errors);
             }
         }
 
@@ -162,7 +168,7 @@ namespace FDR.Tools.Library
                 var inPlace = StepMessage.WithTimeInPlace(message, time);
                 lock (reporter.sync)
                 {
-                    reporter.percent = null;
+                    reporter.progress = null;
                     reporter.Add(ReportEntryType.StepEnd, type, inPlace ?? message, start, inPlace == null ? time : null);
                 }
             }

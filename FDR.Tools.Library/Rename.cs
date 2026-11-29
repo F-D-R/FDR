@@ -283,7 +283,7 @@ namespace FDR.Tools.Library
             return Path.Combine(file.DirectoryName??"", newName + extension);
         }
 
-        public void RenameFile(ExifFile file, RenameConfig config, ref int counter, int progressPercent)
+        public void RenameFile(ExifFile file, RenameConfig config, ref int counter, int progressDone, int progressTotal)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
@@ -319,7 +319,7 @@ namespace FDR.Tools.Library
                 }
             }
 
-            reporter.Progress(progressPercent);
+            reporter.Progress(progressDone, progressTotal);
             return;
 
             void Rename(FileInfo file, string newDir, string newName)
@@ -357,7 +357,7 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
         }
 
-        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressPercent)
+        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressDone, int progressTotal)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
@@ -396,7 +396,7 @@ namespace FDR.Tools.Library
                 counter++;
             }
 
-            reporter.Progress(progressPercent);
+            reporter.Progress(progressDone, progressTotal);
             return;
 
             void SetNewLocation(ExifFile file, string newDir, string newName)
@@ -490,11 +490,11 @@ namespace FDR.Tools.Library
                 var exifStep = reporter.Step($"Loading EXIF date of {datedCount} files...", () => $"Loaded EXIF date of {datedCount} files.");
                 i = 0;
                 DateTime dummy;
-                reporter.Progress(0);
+                reporter.Progress(0, datedCount);
                 Common.ParallelForEach(datedFiles, 8, token, _ => Cancelled(), file =>
                 {
                     dummy = file.ExifTime;
-                    reporter.Progress(100 * Interlocked.Increment(ref i) / datedCount);
+                    reporter.Progress(Interlocked.Increment(ref i), datedCount);
                 });
                 exifStep.Dispose();
             }
@@ -519,13 +519,13 @@ namespace FDR.Tools.Library
                 runConfig.FilenamePattern = config.FilenamePattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
 
                 int counter = 1;
-                reporter.Progress(0);
+                reporter.Progress(0, fileCount);
                 foreach (var file in files)
                 {
                     if (token.IsCancellationRequested) throw new OperationCanceledException(Cancelled());
                     try
                     {
-                        CalculateNewLocation(allFiles, file, runConfig, ref counter, 100 * counter / fileCount);
+                        CalculateNewLocation(allFiles, file, runConfig, ref counter, counter, fileCount);
                     }
                     catch (Exception ex)
                     {
@@ -556,7 +556,7 @@ namespace FDR.Tools.Library
             var toMove = allFiles.Where(f => f.NewLocationSpecified).ToList();
             var renameStep = reporter.Step($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", MessageType.Status);
             i = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, toMove.Count);
             Common.ParallelForEach(toMove, 8, token, _ => Cancelled(), file =>
             {
                 var newLocation = file.NewLocation!;
@@ -573,7 +573,7 @@ namespace FDR.Tools.Library
                     Interlocked.Increment(ref failed);
                     reporter.Warning(message);
                 }
-                reporter.Progress(100 * Interlocked.Increment(ref i) / toMove.Count);
+                reporter.Progress(Interlocked.Increment(ref i), toMove.Count);
             });
             renameStep.Dispose();
 

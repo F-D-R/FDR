@@ -11,7 +11,11 @@ namespace FDR.Tools.Library
         // One lock for every reporter, because there's only one console
         private static readonly object consoleLock = new();
 
+        private int lastTotal = -1;
         private int lastPercent = -1;
+
+        // The length of the progress line on the console; it's overwritten by what comes next, which has to cover it all
+        private int progressLength;
 
         // Whether the Verbose details are shown (-verbose)
         public bool ShowVerbose { get; set; }
@@ -36,25 +40,44 @@ namespace FDR.Tools.Library
             if (type == MessageType.Verbose)
             {
                 // Indented, so the details stand apart from the messages they belong to
-                if (ShowVerbose) Write("    " + message, ColorOf(type), true);
+                if (ShowVerbose) Write(CoverProgress("    " + message), ColorOf(type), true);
                 return;
             }
-            Write(message, ColorOf(type), true);
+            Write(CoverProgress(message), ColorOf(type), true);
         }
 
-        public void Progress(int percent)
+        // The counts and the percent, as on the web, but with a plain dash: the console's code page may have no long one.
+        // Written when the percent grows, so a loop over many files writes about a hundred lines at most, and a thread that
+        // reports late doesn't move it back; a new loop (nothing done yet, or another total) starts again. The line is
+        // overwritten by the next one, so it covers the previous one, which may be longer.
+        public void Progress(int done, int total)
         {
+            var percent = ProgressPercent.Of(done, total);
             lock (consoleLock)
             {
-                if (percent == lastPercent) return;
+                if (done != 0 && total == lastTotal && percent <= lastPercent) return;
+                lastTotal = total;
                 lastPercent = percent;
-                Write($"    {percent}%                   \r", ColorOf(MessageType.Status), false);
+                var text = $"    {done} / {total} - {percent}%";
+                Write(text.PadRight(progressLength) + "\r", ColorOf(MessageType.Status), false);
+                progressLength = text.Length;
             }
         }
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
         {
-            return new ConsoleStep(start, end, ColorOf(type));
+            return new ConsoleStep(CoverProgress(start), end, ColorOf(type));
+        }
+
+        // A line written after a progress line starts on it, so it's padded to cover it all
+        private string CoverProgress(string text)
+        {
+            lock (consoleLock)
+            {
+                var covering = text.PadRight(progressLength);
+                progressLength = 0;
+                return covering;
+            }
         }
 
         public int? Choose(string question, IReadOnlyList<string> options)

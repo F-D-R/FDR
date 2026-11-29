@@ -108,7 +108,7 @@ namespace FDR.Tools.Library
 
             var i = 0;
             var hashCount = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, fileCount);
 
             Common.ParallelForEach(files, 8, token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
             {
@@ -126,7 +126,7 @@ namespace FDR.Tools.Library
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
                     File.SetAttributes(md5File, FileAttributes.Hidden);
 
-                reporter.Progress(100 * i / fileCount);
+                reporter.Progress(i, fileCount);
             });
 
             if (errCount > 0)
@@ -148,7 +148,7 @@ namespace FDR.Tools.Library
             int warnCount = 0;
 
             var i = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, fileCount);
 
             Common.ParallelForEach(files, 8, token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
             {
@@ -185,7 +185,7 @@ namespace FDR.Tools.Library
                     CreateHashFile(md5File, newHash, fileDate);
                 }
 
-                reporter.Progress(100 * i / fileCount);
+                reporter.Progress(i, fileCount);
             });
 
             if (errCount > 0)
@@ -215,7 +215,7 @@ namespace FDR.Tools.Library
             var diff = 0;
             var diffDate = 0;
             var plus = 0;
-            reporter.Progress(0);
+            reporter.Progress(0, fileCount);
 
             Common.ParallelForEach(files, 4, token, done => $"Comparison cancelled after {done} of {fileCount} files!", file =>
             {
@@ -273,7 +273,7 @@ namespace FDR.Tools.Library
                     }
                 }
 
-                reporter.Progress(100 * i / fileCount);
+                reporter.Progress(i, fileCount);
             });
 
 
