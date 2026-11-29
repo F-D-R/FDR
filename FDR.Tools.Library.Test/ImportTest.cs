@@ -335,6 +335,71 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ImportFilesSkipsADayWhoseFolderIsThere()
+        {
+            // A day whose folder is already there isn't imported again, also when the folder got a description after the date:
+            // a warning, as it was imported before (unlike an unfinished import, which is an error); the other days are imported
+            var existing = Path.Combine(destinationRoot, "20220309 Trip");
+            Directory.CreateDirectory(existing);
+            File.WriteAllText(Path.Combine(existing, "earlier.cr3"), "earlier");
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220309"), "100CANON_01.cr3", new DateTime(2022, 03, 09, 10, 0, 1));
+            files.Add(source1, "02.cr3", Path.Combine(destinationRoot, "20220309"), "100CANON_02.cr3", new DateTime(2022, 03, 09, 10, 0, 2));
+            files.Add(source1, "03.cr3", Path.Combine(destinationRoot, "20220310"), "100CANON_03.cr3", new DateTime(2022, 03, 10, 10, 0, 3));
+            files.CreateFiles();
+            files[0].Keep = false;
+            files[1].Keep = false;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Warning).Should().Equal($"2022-03-09: Destination exists (1 files in {existing}), ignoring 2 files");
+            Directory.GetFiles(existing).Select(f => Path.GetFileName(f)).Should().Equal("earlier.cr3");
+            Directory.Exists(Path.Combine(destinationRoot, "20220309")).Should().BeFalse();
+            File.Exists(Path.Combine(destinationRoot, ".20220309.importing")).Should().BeFalse("only the imported days get a marker");
+        }
+
+        [Test]
+        public void ImportStopsBetweenTheCopyAndTheActions()
+        {
+            // Cancelled when the copy has finished: the photos are all copied, but neither renamed nor moved, and the folder
+            // keeps its marker, as the import isn't finished. The actions were listed as details before the import started.
+            var configs = new Dictionary<string, ImportConfig>() { { "ic", importConfig } };
+            var dest = Path.Combine(destinationRoot, "2022", "220311");
+            files.Add(source1, "01.cr3", dest, "100CANON_01.cr3", new DateTime(2022, 03, 11, 10, 0, 1));
+            files.Add(source1, "02.cr3", dest, "100CANON_02.cr3", new DateTime(2022, 03, 11, 10, 0, 2));
+            files.CreateFiles();
+
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Copied ", 1, MessageType.Detail);
+            System.Action import = () => new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(configs, new DirectoryInfo(dcim1), true, false, false, tokenSource.Token);
+            import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
+
+            files.Validate();
+            Directory.Exists(Path.Combine(dest, "RAW")).Should().BeFalse("the move action didn't run");
+            File.Exists(Path.Combine(destinationRoot, "2022", ".220311.importing")).Should().BeTrue();
+            reporter.Of(MessageType.Verbose).Should().ContainInOrder("Action: rename - rc", "Action: move - mc");
+        }
+
+        [Test]
+        public void ImportWizardStopsWhenTheUserAbortsTheConfiguration()
+        {
+            // Without -auto the wizard asks for the configuration even when a rule matched the source; it shows the matched
+            // one first. Aborting that question (no answer left) stops the import before anything is copied.
+            var configs = new Dictionary<string, ImportConfig>() { { "matching", NewImportConfig("???CANON") }, { "other", NewImportConfig("pictures") } };
+            configs["matching"].Name = "matching";
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220312"), "100CANON_01.cr3", new DateTime(2022, 03, 12));
+            files.CreateFiles();
+            reporter.Answers.Enqueue(0);
+
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeFalse();
+
+            reporter.Messages.Select(m => m.Message).Should().ContainInOrder("Select source:", "Select configuration:");
+            reporter.Of(MessageType.Info).Should().Contain(m => m.StartsWith($"Selected source: {dcim1}\tConfig: matching (1 files on drive "));
+            reporter.Of(MessageType.Error).Should().Equal("Import aborted...");
+            Directory.Exists(Path.Combine(destinationRoot, "20220312")).Should().BeFalse();
+        }
+
+        [Test]
         public void ImportFilesWarnsAboutAnUnfinishedImport()
         {
             // The first import is cancelled after 2 of 5 files, so its marker stays next to the folder
