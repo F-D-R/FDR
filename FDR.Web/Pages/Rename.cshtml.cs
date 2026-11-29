@@ -109,19 +109,6 @@ namespace FDR.Web.Pages
             }
         }
 
-        public void SelectFolder()
-        {
-            Console.WriteLine("SelectFolder...");
-        }
-        public void OnPostSelectFolder()
-        {
-            Console.WriteLine("OnPostSelectFolder...");
-        }
-        public void OnGetSelectFolder()
-        {
-            Console.WriteLine("OnGetSelectFolder...");
-        }
-
         public IActionResult OnPost()
         {
             Console.WriteLine("RenameModel.OnPost...");

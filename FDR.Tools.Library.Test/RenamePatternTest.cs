@@ -105,32 +105,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void EvaluateFolderNamePattern()
-        {
-            Rename.EvaluateFolderNamePattern("pre_{name:0,2}_{name:2,2}_post", folder)
-                .Should().Be($"pre_te_st_post");
-
-            Rename.EvaluateFolderNamePattern("pre_{cdate:yyyy}_{cdate:MM}_{cdate:dd}_post", folder)
-                .Should().Be($"pre_2001_02_03_post");
-            Rename.EvaluateFolderNamePattern("pre_{cdate:yyyy_MM_dd}_post", folder)
-                .Should().Be($"pre_2001_02_03_post");
-
-            Rename.EvaluateFolderNamePattern("pre_{mdate:yyyy}_{mdate:MM}_{mdate:dd}_post", folder)
-                .Should().Be($"pre_2004_05_06_post");
-            Rename.EvaluateFolderNamePattern("pre_{mdate:yyyy_MM_dd}_post", folder)
-                .Should().Be($"pre_2004_05_06_post");
-
-            var date = DateTime.Now;
-            Rename.EvaluateFolderNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", null)
-                .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-            Rename.EvaluateFolderNamePattern("pre_{now:yyyy_MM_dd}_post", null)
-                .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-
-            Rename.EvaluateFolderNamePattern("pre_{pfolder:0,2}_{pfolder:2,2}_post", folder)
-                .Should().Be($"pre_te_mp_post");
-        }
-
-        [Test]
         public void EvaluateFileNamePattern()
         {
             Rename.EvaluateFileNamePattern("pre_{name:0,2}_{name:2,2}_post", file, 1)

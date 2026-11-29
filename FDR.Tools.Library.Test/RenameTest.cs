@@ -614,33 +614,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void RenameFolderWithPattern()
-        {
-            string pattern = "{pfolder}";
-
-            var folderPath = Path.Combine(tempFolderPath, "folder");
-            var newFolderPath = Path.Combine(tempFolderPath, Path.GetFileName(tempFolderPath));
-            Directory.CreateDirectory(folderPath);
-            Directory.SetCreationTime(folderPath, new DateTime(2001, 2, 3));
-            Directory.SetLastWriteTime(folderPath, new DateTime(2004, 5, 6));
-            var folder = new DirectoryInfo(folderPath);
-            folder.Should().NotBeNull();
-            folder.Parent.Should().NotBeNull();
-            var parentPath = folder.Parent.FullName;
-            parentPath.Should().NotBeNullOrWhiteSpace();
-            parentPath.Should().Be(tempFolderPath);
-
-            files.Add(folderPath, "1.aaa", newFolderPath, "1.aaa");
-            files.Add(folderPath, "2.bbb", newFolderPath, "2.bbb");
-            files.CreateFiles();
-
-            Rename.RenameFolder(folder, pattern);
-
-            files.Validate();
-            Directory.Delete(newFolderPath, true);
-        }
-
-        [Test]
         public void RenameByTheExifDate()
         {
             // {edate} names the photos by their EXIF date, not by their file dates, and the counter follows that date (it
@@ -707,34 +680,6 @@ namespace FDR.Tools.Library.Test
             warnings.Should().HaveCount(2);
             warnings[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
             warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
-        }
-
-        [Test]
-        public void RenameFolderWithRenameConfig()
-        {
-            var config = new RenameConfig() { FilenamePattern = "{pfolder}" };
-            config.Should().NotBeNull();
-
-            var folderPath = Path.Combine(tempFolderPath, "folder");
-            var newFolderPath = Path.Combine(tempFolderPath, Path.GetFileName(tempFolderPath));
-            Directory.CreateDirectory(folderPath);
-            Directory.SetCreationTime(folderPath, new DateTime(2001, 2, 3));
-            Directory.SetLastWriteTime(folderPath, new DateTime(2004, 5, 6));
-            var folder = new DirectoryInfo(folderPath);
-            folder.Should().NotBeNull();
-            folder.Parent.Should().NotBeNull();
-            var parentPath = folder.Parent.FullName;
-            parentPath.Should().NotBeNullOrWhiteSpace();
-            parentPath.Should().Be(tempFolderPath);
-
-            files.Add(folderPath, "1.aaa", newFolderPath, "1.aaa");
-            files.Add(folderPath, "2.bbb", newFolderPath, "2.bbb");
-            files.CreateFiles();
-
-            Rename.RenameFolder(folder, config);
-
-            files.Validate();
-            Directory.Delete(newFolderPath, true);
         }
     }
 }

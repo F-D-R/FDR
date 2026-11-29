@@ -39,11 +39,6 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        public void OnPostSelectFolder()
-        {
-            Console.WriteLine("HashModel.OnPostSelectFolder...");
-        }
-
         public IActionResult OnPost()
         {
             Console.WriteLine("HashModel.OnPost...");

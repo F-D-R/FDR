@@ -61,19 +61,6 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        public void SelectFolder()
-        {
-            Console.WriteLine("SelectFolder...");
-        }
-        public void OnPostSelectFolder()
-        {
-            Console.WriteLine("OnPostSelectFolder...");
-        }
-        public void OnGetSelectFolder()
-        {
-            Console.WriteLine("OnGetSelectFolder...");
-        }
-
         public IActionResult OnPost()
         {
             Console.WriteLine("ResizeModel.OnPost...");

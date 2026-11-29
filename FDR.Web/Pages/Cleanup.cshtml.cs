@@ -35,11 +35,6 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        public void OnPostSelectFolder()
-        {
-            Console.WriteLine("CleanupModel.OnPostSelectFolder...");
-        }
-
         public IActionResult OnPost()
         {
             Console.WriteLine("CleanupModel.OnPost...");

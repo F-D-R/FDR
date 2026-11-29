@@ -151,33 +151,6 @@ namespace FDR.Tools.Library
             return result;
         }
 
-        public static string EvaluateFolderNamePattern(string pattern, DirectoryInfo? folder)
-        {
-            string result = EvaluateNamePattern(pattern, folder);
-
-            var regex = new Regex(REGEX, RegexOptions.IgnoreCase | RegexOptions.Singleline);
-            foreach (Match match in regex.Matches(pattern))
-            {
-                string arg = match.Groups.Count > 2 ? match.Groups[2].Value : string.Empty;
-
-                switch (match.Groups[1].Value.ToLower())
-                {
-                    case PFOLDER:
-                        if (folder != null)
-                        {
-                            var args = arg.Split(",");
-                            if (args.Length >= 2)
-                                result = result.Replace(match.Value, folder.Parent?.Name.Substring(int.Parse(args[0]), int.Parse(args[1])), StringComparison.InvariantCultureIgnoreCase);
-                            else
-                                result = result.Replace(match.Value, folder.Parent?.Name, StringComparison.InvariantCultureIgnoreCase);
-                        }
-                        break;
-                }
-            }
-
-            return result;
-        }
-
         public static string EvaluateFileNamePattern(string pattern, FileInfo? file, int counter = 1)
         {
             string result = EvaluateNamePattern(pattern, file);
@@ -244,24 +217,6 @@ namespace FDR.Tools.Library
             return EvaluateFileNamePattern(result, file?.FileInfo, counter);
         }
 
-        public static void RenameFolder(DirectoryInfo folder, string? pattern)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(pattern);
-            ArgumentNullException.ThrowIfNull(folder);
-            if (!folder.Exists) throw new DirectoryNotFoundException("Folder doesn't exist! " + folder.FullName);
-
-            var path = folder.Parent?.FullName;
-
-            var name = EvaluateFolderNamePattern(pattern, folder);
-            folder.MoveTo(Path.Combine(path??"", name));
-        }
-
-        public static void RenameFolder(DirectoryInfo folder, RenameConfig config)
-        {
-            ArgumentNullException.ThrowIfNull(config);
-            RenameFolder(folder, config.FilenamePattern);
-        }
-
         public static string CalculateFileName(ExifFile file, RenameConfig config, int counter = 1)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -281,73 +236,6 @@ namespace FDR.Tools.Library
                 extension = extension.ToUpper();
 
             return Path.Combine(file.DirectoryName??"", newName + extension);
-        }
-
-        public void RenameFile(ExifFile file, RenameConfig config, ref int counter, int progressDone, int progressTotal)
-        {
-            ArgumentNullException.ThrowIfNull(config);
-            ArgumentNullException.ThrowIfNull(file);
-            if (!File.Exists(file.FullName)) return;    //file.Exists wouldn't work here without Refresh()!
-
-            var origName = file.Name;
-            var newFullName = CalculateFileName(file, config, counter);
-            var newName = Path.GetFileName(newFullName);
-            string newDir = Path.GetDirectoryName(newFullName)??"";
-
-            if (string.Compare(file.FullName, newFullName, false) == 0)
-            {
-                reporter.Verbose($"{file.FullName} matches the new name...");
-            }
-            else
-            {
-                List<ExifFile>? files = null;
-                if (config.AdditionalFiles)
-                    files = Common.GetFiles(file.Directory!, Path.GetFileNameWithoutExtension(file.FullName) + ".*", false).ToList();
-                else
-                    files = new List<ExifFile>() { file };
-
-                //Get the oldest file and rename all according to that
-                if (files != null && files.Count > 0)
-                {
-                    var oldestFile = files.OrderBy(f => f.ExifTime).First();
-                    newFullName = CalculateFileName(oldestFile, config, counter);
-                    newName = Path.GetFileNameWithoutExtension(newFullName);
-
-                    files.ForEach(f => Rename(f.FileInfo, newDir, newName));
-
-                    counter++;
-                }
-            }
-
-            reporter.Progress(progressDone, progressTotal);
-            return;
-
-            void Rename(FileInfo file, string newDir, string newName)
-            {
-                var ext = file.Extension;
-                if (config.ExtensionCase == CharacterCasing.lower)
-                    ext = ext.ToLower();
-                else if (config.ExtensionCase == CharacterCasing.upper)
-                    ext = ext.ToUpper();
-
-                var destFile = newName + ext;
-                var destPath = Path.Combine(newDir, destFile);
-
-                if (string.Compare(file.FullName, destPath, false) != 0)
-                {
-                    var destFolder = Path.GetDirectoryName(destPath);
-                    if (destFolder != null && !Directory.Exists(destFolder))
-                    {
-                        reporter.Verbose($"Creating destination folder {destFolder}");
-                        Directory.CreateDirectory(destFolder);
-                    }
-
-                    reporter.Verbose($"Moving file {file.FullName} to {destPath}");
-                    File.Move(file.FullName, destPath);
-                }
-                else
-                    reporter.Verbose($"{file.Name} matches the new name...");
-            }
         }
 
         // How the names of a file and its additional files start: the files of the same name with any extension (e.g.

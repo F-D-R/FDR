@@ -47,9 +47,6 @@ namespace FDR.Tools.Library
 
         public bool NewLocationSpecified => !string.IsNullOrWhiteSpace(NewLocation);
 
-        private bool _IsDeleted = false;
-        public bool IsDeleted => _IsDeleted;
-
         public readonly DateTime CreationTimeUtc;
 
         public readonly DateTime CreationTime;
@@ -98,62 +95,11 @@ namespace FDR.Tools.Library
             return GetExifDate(CreationTime < LastWriteTime ? CreationTime : LastWriteTime);
         }
 
-        public string CalculateNewLocation(RenameConfig config, int counter = 1)
-        {
-            ArgumentNullException.ThrowIfNull(config);
-            if (!Exists) throw new FileNotFoundException("File doesn't exist!", FullName);
-
-            var newName = Rename.EvaluateFileNamePattern(config.FilenamePattern??"{name}", this, counter);
-            if (config.FilenameCase == CharacterCasing.lower)
-                newName = newName.ToLower();
-            else if (config.FilenameCase == CharacterCasing.upper)
-                newName = newName.ToUpper();
-
-            var extension = Path.GetExtension(Name);
-            if (config.ExtensionCase == CharacterCasing.lower)
-                extension = extension.ToLower();
-            else if (config.ExtensionCase == CharacterCasing.upper)
-                extension = extension.ToUpper();
-
-            NewLocation = Path.Combine(DirectoryName??"", newName + extension);
-            return NewLocation;
-        }
-
         public bool Exists => FileInfo.Exists;
-
-        public FileInfo CopyTo(string dest)
-        {
-            return FileInfo.CopyTo(dest);
-        }
-
-        public FileInfo CopyToNewLocation()
-        {
-            var fi = FileInfo;
-            if (NewLocationSpecified)
-            {
-                fi = FileInfo.CopyTo(NewLocation!);
-                NewLocation = null;
-            }
-            return fi;
-        }
 
         public void CopyAndSwitchTo(string dest)
         {
             FileInfo = FileInfo.CopyTo(dest);
-        }
-
-        public void CopyAndSwitchToNewLocation()
-        {
-            if (NewLocationSpecified)
-            {
-                FileInfo = FileInfo.CopyTo(NewLocation!);
-                NewLocation = null;
-            }
-        }
-
-        public void MoveTo(string dest)
-        {
-            FileInfo.MoveTo(dest);
         }
 
         public void MoveToNewLocation()
@@ -168,7 +114,6 @@ namespace FDR.Tools.Library
         public void Delete()
         {
             FileInfo.Delete();
-            _IsDeleted = true;
         }
     }
 
