@@ -29,8 +29,9 @@ namespace FDR.Tools.Library
         Failed                  // red: ended by an error
     }
 
-    // What the web shows at one moment: the lines after the ones it already has, the progress of the running step, and the result
-    public sealed record ReportSnapshot(IReadOnlyList<ReportEntry> Entries, int? Percent, RunResult Result);
+    // What the web shows at one moment: the lines after the ones it already has, the progress of the running step, the result,
+    // and the number of warnings and errors reported so far in the whole run
+    public sealed record ReportSnapshot(IReadOnlyList<ReportEntry> Entries, int? Percent, RunResult Result, int Warnings, int Errors);
 
     // Keeps what one run reports in memory for the web: every line in order (the verbose details too, which the web shows on
     // request), the progress and the result. The web reads it from another thread while the run goes on, and asks only for
@@ -108,13 +109,25 @@ namespace FDR.Tools.Library
             get { lock (sync) return result; }
         }
 
-        // The lines from the given index on (all of them from 0), with the progress and the result at the same moment
+        // The number of warnings reported so far
+        public int Warnings
+        {
+            get { lock (sync) return warnings; }
+        }
+
+        // The number of errors reported so far
+        public int Errors
+        {
+            get { lock (sync) return errors; }
+        }
+
+        // The lines from the given index on (all of them from 0), with the progress, the result and the counts at the same moment
         public ReportSnapshot Read(int from = 0)
         {
             lock (sync)
             {
                 from = Math.Clamp(from, 0, entries.Count);
-                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), percent, result);
+                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), percent, result, warnings, errors);
             }
         }
 

@@ -53,7 +53,19 @@ else
                     <td class="text-nowrap">@run.StartedAt</td>
                     <td>@run.Operation</td>
                     <td class="text-break">@string.Join(", ", run.Folders)</td>
-                    <td><span class="badge text-bg-@look.Color"><span class="fa @look.Icon"></span> @look.Label</span></td>
+                    <td>
+                        <span class="badge text-bg-@look.Color"><span class="fa @look.Icon"></span> @look.Label</span>
+                        @if (run.IsRunning)
+                        {
+                            // The warnings and errors so far, each when there is one; the shown run's are kept up to date
+                            var warnings = run.Reporter.Warnings;
+                            var errors = run.Reporter.Errors;
+                            <span id="counts-@run.Id">
+                                <span class="badge text-bg-warning @(warnings == 0 ? "d-none" : "")" title="Warnings"><span class="fa fa-triangle-exclamation"></span> <span class="count">@warnings</span></span>
+                                <span class="badge text-bg-danger @(errors == 0 ? "d-none" : "")" title="Errors"><span class="fa fa-circle-xmark"></span> <span class="count">@errors</span></span>
+                            </span>
+                        }
+                    </td>
                     <td class="text-end text-nowrap">
                         <form asp-page-handler="@(run.IsRunning ? "Stop" : "Remove")" method="post" class="d-inline">
                             <input type="hidden" name="id" value="@run.Id" />
@@ -231,6 +243,17 @@ else
                 document.getElementById("free-progress").append(progress);
         }
 
+        // The run's warnings and errors so far on its row in the list, while it runs
+        function showCounts(warnings, errors) {
+            const counts = document.getElementById("counts-" + runId);
+            if (!counts) return;
+            [warnings, errors].forEach((count, i) => {
+                const badge = counts.children[i];
+                badge.querySelector(".count").textContent = count;
+                badge.classList.toggle("d-none", count === 0);
+            });
+        }
+
         function finish(result, duration) {
             // A step that was running when the run stopped or failed didn't end
             openSteps.forEach(row => row.querySelector(".report-icon").className = "report-icon fa fa-circle-stop text-muted");
@@ -254,6 +277,7 @@ else
             document.getElementById("detail-count").textContent = detailCount;
             document.getElementById("details").classList.toggle("d-none", detailCount === 0);
             showProgress(data.percent);
+            showCounts(data.warnings, data.errors);
             if (atBottom && data.entries.length > 0) window.scrollTo(0, document.body.scrollHeight);
 
             if (!data.finished)

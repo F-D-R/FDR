@@ -103,6 +103,26 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CountsTheWarningsAndErrorsWhileItRuns()
+        {
+            // The web shows them on a running run's row
+            var memory = new MemoryReporter();
+            memory.Warning("Skipped a file");
+            memory.Info("Fine");
+            memory.Error("Invalid image");
+            memory.Warning("Skipped another file");
+
+            memory.Warnings.Should().Be(2);
+            memory.Errors.Should().Be(1);
+            var report = memory.Read();
+            report.Result.Should().Be(RunResult.Running);
+            (report.Warnings, report.Errors).Should().Be((2, 1));
+            var newLines = memory.Read(4);
+            newLines.Entries.Should().BeEmpty();
+            (newLines.Warnings, newLines.Errors).Should().Be((2, 1), "the counts are the whole run's, not only the new lines'");
+        }
+
+        [Test]
         public void StoppedRunEndsWithAWarning()
         {
             // The step that was running when the run stopped has no end

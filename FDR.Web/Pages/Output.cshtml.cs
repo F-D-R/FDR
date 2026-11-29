@@ -94,6 +94,8 @@ namespace FDR.Web.Pages
                     e.Duration
                 }),
                 report.Percent,
+                report.Warnings,
+                report.Errors,
                 finished = report.Result != RunResult.Running,
                 result = new { look.Label, look.Color, look.Icon },
                 duration = run.Duration == null ? null : Common.GetTimeString(run.Duration.Value)
