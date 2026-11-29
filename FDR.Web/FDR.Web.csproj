@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>c4a96018-9ac7-4862-9189-ebe41543b3ba</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
@@ -12,10 +11,6 @@
     <!-- The web runs the operations itself, but FDR's appsettings.json is the web's settings file too (the configurations
          and the Kestrel endpoint), and "fdr -web" needs FDR.exe next to FDR.Web.exe, so both come with this reference. -->
     <ProjectReference Include="..\FDR\FDR.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Pages\Shared\Components\" />
   </ItemGroup>
 
   <ItemGroup>
