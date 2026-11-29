@@ -1,4 +1,8 @@
-﻿using System;
+﻿// The FTP publish of the old FDRTools, ported but neither finished nor used yet. It's built only with the FTP symbol (e.g.
+// <DefineConstants>$(DefineConstants);FTP</DefineConstants> in the project), so until then it isn't in the library and
+// doesn't count as untested code.
+#if FTP
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
@@ -666,3 +670,4 @@ namespace FDR.Tools.Library.FTP
         }
     }
 }
+#endif
