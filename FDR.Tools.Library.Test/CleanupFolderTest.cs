@@ -172,6 +172,39 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupDeletesTheRawFolderItEmptied()
+        {
+            // When the last RAW file of a folder goes (its JPG is gone, while the folder above has other JPGs), with its hash
+            // and error files, the emptied RAW folder goes too
+            files.Add(folderPath, "other.jpg", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            files.Add(rawFolderPath, ".gone.cr3.md5", false);
+            files.Add(rawFolderPath, "gone.cr3.error", false);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+            Directory.Exists(rawFolderPath).Should().BeFalse();
+            reporter.Of(MessageType.Verbose).Should().Contain($"Deleting raw folder: {rawFolderPath}");
+        }
+
+        [Test]
+        public void CleanupKeepsARawFolderWithOtherFiles()
+        {
+            // A file Cleanup doesn't handle, e.g. an editor's sidecar, keeps the RAW folder after its last RAW file has gone
+            files.Add(folderPath, "other.jpg", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            files.Add(rawFolderPath, "gone.xmp", true);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Verbose).Should().NotContain(m => m.StartsWith("Deleting raw folder: "));
+        }
+
+        [Test]
         public void FolderInfoStopsWhileListing()
         {
             files.Add(folderPath, "keep1m.jpg", true);
