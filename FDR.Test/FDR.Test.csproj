@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+		<PackageReference Include="nunit" Version="5.0.0" />
+		<PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The command names, the configurations and ImageSharp for the test photos -->
+		<ProjectReference Include="..\FDR.Tools.Library\FDR.Tools.Library.csproj" />
+		<!-- FDR.exe is tested as a script runs it, from a copy of its build folder (see FdrExeTestBase): it's built first, but not
+		     referenced, so neither it nor its appsettings.json gets into this project's output -->
+		<ProjectReference Include="..\FDR\FDR.csproj" ReferenceOutputAssembly="false" Private="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Where the tests find FDR.exe's build -->
+		<AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+			<_Parameter1>FdrBuildFolder</_Parameter1>
+			<_Parameter2>$(MSBuildThisFileDirectory)..\FDR\bin\$(Configuration)\$(TargetFramework)\</_Parameter2>
+		</AssemblyAttribute>
+	</ItemGroup>
+
+</Project>

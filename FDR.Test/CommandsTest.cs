@@ -1,0 +1,154 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using AwesomeAssertions;
+using SixLabors.ImageSharp;
+
+namespace FDR.Test
+{
+    // Each command runs, with the options that matter for it. What the operations do in detail is the library tests' part.
+    [TestFixture]
+    public class CommandsTest : FdrExeTestBase
+    {
+        [Test]
+        public void HashAddsTheMissingHashFilesAndRehashRewritesThem()
+        {
+            var hashFile = Path.Combine(workFolderPath, ".photo.cr3.md5");
+            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+            Run("-hash", workFolderPath).ExitCode.Should().Be(0);
+            var hash = File.ReadAllText(hashFile);
+
+            File.SetAttributes(hashFile, FileAttributes.Normal);
+            File.WriteAllText(hashFile, "wrong");
+            Run("-hash", workFolderPath).ExitCode.Should().Be(0);
+            File.ReadAllText(hashFile).Should().Be("wrong", "-hash keeps an existing hash file");
+
+            Run("-rehash", workFolderPath).ExitCode.Should().Be(0);
+            File.ReadAllText(hashFile).Should().Be(hash);
+
+            File.SetAttributes(hashFile, FileAttributes.Normal);
+            File.WriteAllText(hashFile, "wrong");
+            Run("-hash", workFolderPath, "-force").ExitCode.Should().Be(0);
+            File.ReadAllText(hashFile).Should().Be(hash, "-force makes -hash a rehash");
+        }
+
+        [Test]
+        public void Verify()
+        {
+            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+            Run("-hash", workFolderPath);
+
+            var run = Run("-verify", workFolderPath);
+
+            run.ExitCode.Should().Be(0);
+            run.Lines.Should().Contain(line => line.StartsWith($"Verification of 1 files in {workFolderPath} folder succeeded..."));
+        }
+
+        [Test]
+        public void Cleanup()
+        {
+            // A RAW file whose JPG is gone goes, as the folder above has other JPGs
+            var gone = Path.Combine(workFolderPath, "RAW", "gone.cr3");
+            CreateFile(gone, new DateTime(2022, 3, 1));
+            CreateFile(Path.Combine(workFolderPath, "other.jpg"), new DateTime(2022, 3, 1));
+
+            Run("-cleanup", workFolderPath).ExitCode.Should().Be(0);
+
+            File.Exists(gone).Should().BeFalse();
+            File.Exists(Path.Combine(workFolderPath, "other.jpg")).Should().BeTrue();
+        }
+
+        [Test]
+        public void FolderInfo()
+        {
+            File.WriteAllBytes(Path.Combine(workFolderPath, "a.cr3"), new byte[100]);
+
+            var run = Run("-folderinfo", workFolderPath);
+
+            run.ExitCode.Should().Be(0);
+            run.Lines.Should().Contain("    Sum: 1 files 100B");
+        }
+
+        [Test]
+        public void RenameWithItsConfig()
+        {
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+            File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
+
+            var run = Run("-rename", workFolderPath, "-config", "x", "-verbose");
+
+            run.ExitCode.Should().Be(0);
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("a_x.cr3", "b_x.cr3");
+            run.Lines.Should().Contain(line => line.TrimStart().StartsWith("Moving file "), "-verbose shows the details");
+        }
+
+        [Test]
+        public void AFailedRunEndsWithExitCode1AndTheStackTraceOnlyWithVerbose()
+        {
+            // Two files can't both be named "same": with StopOnError, the default, the rename stops with an error
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+            File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
+
+            var run = Run("-rename", workFolderPath, "-config", "same");
+            run.ExitCode.Should().Be(1);
+            run.Lines.Should().Contain(line => line.StartsWith("Error: Failed to rename "));
+            run.Lines.Should().NotContain(line => line.TrimStart().StartsWith("at "));
+
+            // The one renamed first keeps "same", the other clashes again
+            var verbose = Run("-rename", workFolderPath, "-config", "same", "-verbose");
+            verbose.ExitCode.Should().Be(1);
+            verbose.Lines.Should().Contain(line => line.TrimStart().StartsWith("at FDR."));
+        }
+
+        [Test]
+        public void ResizeWithItsConfigAndForce()
+        {
+            CreateJpg(Path.Combine(workFolderPath, "photo.jpg"), 200, 100);
+            var resized = Path.Combine(workFolderPath, "small", "photo.jpg");
+
+            Run("-resize", workFolderPath, "-config", "small").ExitCode.Should().Be(0);
+            Image.Identify(resized).Height.Should().Be(50);
+
+            // The resized photo is there now: without -force that's an error naming the option, with -force it's overwritten
+            var again = Run("-resize", workFolderPath, "-config", "small");
+            again.ExitCode.Should().Be(1);
+            again.Lines.Should().Contain(line => line.Contains("Destination file already exists, use -force to overwrite it"));
+
+            File.Delete(resized);
+            CreateJpg(resized, 10, 10);
+            Run("-resize", workFolderPath, "-config", "small", "-force").ExitCode.Should().Be(0);
+            Image.Identify(resized).Height.Should().Be(50);
+        }
+
+        [Test]
+        public void ImportWithAndWithoutItsActions()
+        {
+            // -auto takes the only import configuration, whose rename action names the photos {name}_x; -noactions leaves it out
+            var dcim = Path.Combine(workFolderPath, "DCIM");
+            CreateFile(Path.Combine(dcim, "100CANON", "01.cr3"), new DateTime(2022, 3, 1, 10, 0, 0));
+            var day = Path.Combine(destinationFolderPath, "20220301");
+
+            Run("-import", dcim, "-auto", "-noactions").ExitCode.Should().Be(0);
+            Directory.GetFiles(day).Select(file => Path.GetFileName(file)).Should().Equal("100CANON_01.cr3");
+
+            Directory.Delete(day, true);
+            Run("-import", dcim, "-auto").ExitCode.Should().Be(0);
+            Directory.GetFiles(day).Select(file => Path.GetFileName(file)).Should().Equal("100CANON_01_x.cr3");
+        }
+
+        [Test]
+        public void ImportWithoutAutoAndWithoutAKeyboardIsAborted()
+        {
+            // Without -auto the import asks which source; with no keyboard (e.g. a script) that counts as aborted
+            var dcim = Path.Combine(workFolderPath, "DCIM");
+            CreateFile(Path.Combine(dcim, "100CANON", "01.cr3"), new DateTime(2022, 3, 1, 10, 0, 0));
+
+            var run = Run("-import", dcim);
+
+            run.ExitCode.Should().Be(1);
+            run.Lines.Should().Contain("Import aborted...");
+            Directory.GetDirectories(destinationFolderPath).Should().BeEmpty();
+        }
+    }
+}
