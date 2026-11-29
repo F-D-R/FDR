@@ -350,6 +350,13 @@ namespace FDR.Tools.Library
             }
         }
 
+        // How the names of a file and its additional files start: the files of the same name with any extension (e.g.
+        // IMG_0001.JPG and IMG_0001.CR3), in the same folder
+        private static string SameNameStart(ExifFile file)
+        {
+            return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
+        }
+
         private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressPercent)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -370,7 +377,7 @@ namespace FDR.Tools.Library
             {
                 if (config.AdditionalFiles)
                 {
-                    string fileStart = Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
+                    string fileStart = SameNameStart(file);
                     reporter.Verbose($"Look for additional files starting with: {fileStart}");
                     var files = allFiles.Where(f => f.FullName.StartsWith(fileStart)).ToList();
 
@@ -465,20 +472,35 @@ namespace FDR.Tools.Library
             string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far.";
 
             int i = 0;
-            if (config.NeedsOrdering())
+            // The EXIF dates the rename reads: to order the files for a counter, for {edate} in the names, and, with the
+            // additional files, to name each group after its oldest file. They're all loaded here, 8 at a time: on a NAS one
+            // takes about 50 ms, and the calculation below would read them one by one.
+            if (config.NeedsOrdering() || config.HasExifDate() || config.AdditionalFiles)
             {
+                var datedFiles = files;
+                if (config.AdditionalFiles)
+                    datedFiles = files.SelectMany(f =>
+                    {
+                        var start = SameNameStart(f);
+                        return allFiles.Where(other => other.FullName.StartsWith(start));
+                    }).Distinct().ToList();
+                int datedCount = datedFiles.Count;
+
                 //Parallel exif loading; when it's cancelled, the step doesn't end with a "Loaded" message
-                var exifStep = reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files.");
+                var exifStep = reporter.Step($"Loading EXIF date of {datedCount} files...", () => $"Loaded EXIF date of {datedCount} files.");
                 i = 0;
                 DateTime dummy;
                 reporter.Progress(0);
-                Common.ParallelForEach(files, 8, token, _ => Cancelled(), file =>
+                Common.ParallelForEach(datedFiles, 8, token, _ => Cancelled(), file =>
                 {
                     dummy = file.ExifTime;
-                    reporter.Progress(100 * Interlocked.Increment(ref i) / fileCount);
+                    reporter.Progress(100 * Interlocked.Increment(ref i) / datedCount);
                 });
                 exifStep.Dispose();
+            }
 
+            if (config.NeedsOrdering())
+            {
                 //Ordering files
                 using (reporter.Step($"Ordering {fileCount} files...", () => $"Ordered {fileCount} files."))
                 {

@@ -370,18 +370,45 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "2.pri", tempFolderPath, "2.pri", new DateTime(2000, 1, 1, 0, 0, 2));
             files.CreateFiles();
 
-            foreach (var (pattern, stepStart) in new[] { ("{cdate:yyMMdd}_{counter:auto}", "Loading EXIF date"), ("{name}_x", "Calculating new location") })
+            foreach (var (pattern, stepStart, stepEnd) in new[] { ("{cdate:yyMMdd}_{counter:auto}", "Loading EXIF date", "Loaded EXIF"), ("{name}_x", "Calculating new location", "Calculated") })
             {
                 using var tokenSource = new CancellationTokenSource();
                 reporter.CancelAt(tokenSource, stepStart, 1, MessageType.Detail);
                 var config = new RenameConfig() { FilenamePattern = pattern };
+                var before = reporter.Messages.Count;
                 System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
                 rename.Should().Throw<OperationCanceledException>().WithMessage("Rename cancelled! 0 files were renamed so far.");
+                reporter.Messages.Skip(before).Select(m => m.Message).Should().NotContain(m => m.StartsWith(stepEnd), "a stopped step doesn't say it's done");
             }
 
             files.Validate();
             reporter.Of(MessageType.Success).Should().BeEmpty();
-            reporter.Messages.Select(m => m.Message).Should().NotContain(m => m.StartsWith("Loaded EXIF") || m.StartsWith("Calculated"), "a stopped step doesn't say it's done");
+        }
+
+        [Test]
+        public void TheAdditionalFilesDatesAreLoadedWithTheOthers()
+        {
+            // A group is named after its oldest file, so the rename needs the EXIF date of the additional files too (e.g. the
+            // CR3 of a JPG). They're loaded with the filtered files, 8 at a time, not one by one while the names are
+            // calculated: on a NAS each takes about 50 ms. Stopped when the calculation starts, all of them are loaded.
+            files.Add(tempFolderPath, "1.jpg", tempFolderPath, "1.jpg", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(tempFolderPath, "1.cr3", tempFolderPath, "1.cr3", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(tempFolderPath, "2.jpg", tempFolderPath, "2.jpg", new DateTime(2000, 1, 1, 0, 0, 2));
+            files.Add(tempFolderPath, "2.cr3", tempFolderPath, "2.cr3", new DateTime(2000, 1, 1, 0, 0, 2));
+            files.Add(tempFolderPath, "3.cr3", tempFolderPath, "3.cr3", new DateTime(2000, 1, 1, 0, 0, 3));
+            files.CreateFiles();
+
+            var allFiles = new System.Collections.Generic.List<ExifFile>();
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Calculating new location", 1, MessageType.Detail);
+            var config = new RenameConfig() { FileFilter = "*.jpg", FilenamePattern = "{edate:yyMMdd}_{name}" };
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, allFiles, tokenSource.Token);
+            rename.Should().Throw<OperationCanceledException>();
+
+            reporter.Messages.Select(m => m.Message).Should().Contain("Loaded EXIF date of 4 files.", "the two JPGs and their CR3s, not the CR3 without a JPG");
+            allFiles.Where(f => f.Name != "3.cr3").Should().HaveCount(4).And.OnlyContain(f => f.IsExifLoaded);
+            allFiles.Single(f => f.Name == "3.cr3").IsExifLoaded.Should().BeFalse();
+            files.Validate();
         }
 
         [Test]
