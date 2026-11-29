@@ -81,12 +81,23 @@ else
 @if (selected != null)
 {
     <div id="report-card" class="card">
-        <div class="card-header d-flex flex-wrap gap-2 justify-content-between">
+        <div class="card-header hover-buttons d-flex flex-wrap align-items-center gap-2 justify-content-between">
             <span><strong>@selected.Operation</strong> <span class="text-break">@string.Join(", ", selected.Folders)</span></span>
-            <span class="text-muted">#@selected.Id, started at @selected.StartedAt</span>
+            <span class="d-flex align-items-center gap-2">
+                <span class="text-muted">#@selected.Id, started at @selected.StartedAt</span>
+                <span class="dropdown">
+                    <button type="button" id="filter-toggle" class="btn btn-sm btn-outline-secondary py-0" data-bs-toggle="dropdown" aria-expanded="false" title="Filter the report"><span class="fa fa-fw fa-filter"></span></button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><button type="button" class="dropdown-item" data-filter="all">All lines</button></li>
+                        <li><button type="button" class="dropdown-item" data-filter="warnings">Warnings and errors</button></li>
+                        <li><button type="button" class="dropdown-item" data-filter="errors">Errors only</button></li>
+                    </ul>
+                </span>
+            </span>
         </div>
         <div class="card-body">
             <div id="report"></div>
+            <div id="filter-empty" class="text-muted fst-italic d-none"></div>
             <div id="free-progress"></div>
             <div id="banner"></div>
             <details id="details" class="mt-3 d-none" open="@selected.ShowVerbose">
@@ -107,13 +118,20 @@ else
         cursor: pointer;
     }
 
-    /* The buttons of a row (and of the header) show only under the mouse, or while the row has the keyboard focus. Hidden,
-       they keep their place, so the columns don't move, and the keyboard can still reach them (they show when focused).
-       Where nothing can hover (a touch screen), they always show. */
+    /* The buttons of a row (and of the list's and the report's header) show only under the mouse, or while the row has the
+       keyboard focus. Hidden, they keep their place, so the columns don't move, and the keyboard can still reach them (they
+       show when focused). Where nothing can hover (a touch screen), they always show. A button that tells something, like
+       the filter while it's on, keeps showing (keep-shown). */
     @@media (hover: hover) {
-        .hover-buttons:not(:hover):not(:focus-within) button {
+        .hover-buttons:not(:hover):not(:focus-within) .btn:not(.keep-shown) {
             opacity: 0;
         }
+    }
+
+    /* The report's filter hides the other lines */
+    #report.filter-warnings .report-row:not([data-message-type=Warning]):not([data-message-type=Error]),
+    #report.filter-errors .report-row:not([data-message-type=Error]) {
+        display: none;
     }
 
     .report-row {
@@ -201,9 +219,11 @@ else
         progress.className = "progress report-progress";
         progress.innerHTML = '<div class="progress-bar"></div>';
 
-        function addRow(css, icon, text) {
+        // The message type is kept on the row for the filter
+        function addRow(messageType, css, icon, text) {
             const row = document.createElement("div");
             row.className = "report-row " + css;
+            row.dataset.messageType = messageType;
             row.innerHTML = '<span class="report-icon"></span><span class="report-text"></span><span class="report-time text-muted"></span>';
             row.querySelector(".report-icon").className = "report-icon fa " + icon;
             row.querySelector(".report-text").textContent = text;
@@ -220,7 +240,7 @@ else
             const quiet = entry.messageType === "Detail" ? "text-muted" : "";
             switch (entry.entryType) {
                 case "StepStart": {
-                    const row = addRow(quiet, "fa-spinner fa-spin", entry.text);
+                    const row = addRow(entry.messageType, quiet, "fa-spinner fa-spin", entry.text);
                     row.id = "step-" + entry.index;
                     openSteps.push(row);
                     break;
@@ -237,26 +257,63 @@ else
                 default: {
                     if (!entry.text.trim()) break;   // the empty lines that space out the console
                     const look = tinted[entry.messageType];
-                    const row = addRow(look ? look.css : quiet + (entry.messageType === "Title" ? " fw-bold" : ""), look ? look.icon : "", entry.text);
+                    const row = addRow(entry.messageType, look ? look.css : quiet + (entry.messageType === "Title" ? " fw-bold" : ""), look ? look.icon : "", entry.text);
                     row.querySelector(".report-time").textContent = entry.duration ?? "";   // e.g. the time of the whole operation in its summary
                 }
             }
         }
 
-        // At the running step (the last one that hasn't ended) with the percent in place of the time, or below the lines
+        // At the running step (the last one that hasn't ended) with the percent in place of the time, or below the lines,
+        // also while a filter hides the steps
+        let lastPercent = null;
+
         function showProgress(percent) {
+            lastPercent = percent;
             openSteps.forEach(row => row.querySelector(".report-time").textContent = "");
             if (percent == null) {
                 progress.remove();
                 return;
             }
             progress.firstChild.style.width = percent + "%";
-            const step = openSteps[openSteps.length - 1];
+            const step = filter === "all" ? openSteps[openSteps.length - 1] : null;
             if (step) {
                 step.querySelector(".report-time").textContent = percent + "%";
                 step.append(progress);
             } else
                 document.getElementById("free-progress").append(progress);
+        }
+
+        // The filter: all lines, the warnings and errors, or the errors only. The button shows in colour while a filter is on.
+        // The browser keeps the choice, also over the reload at the end of a run.
+        const filterLooks = {
+            all: { classes: ["btn-outline-secondary"], title: "Filter the report" },
+            warnings: { classes: ["btn-warning", "keep-shown"], title: "Showing only the warnings and errors" },
+            errors: { classes: ["btn-danger", "keep-shown"], title: "Showing only the errors" }
+        };
+        let filter = "all";
+        try {
+            filter = localStorage.getItem("fdr.output.filter") ?? "all";
+        } catch { }
+        if (!filterLooks[filter]) filter = "all";
+
+        function applyFilter() {
+            report.classList.toggle("filter-warnings", filter === "warnings");
+            report.classList.toggle("filter-errors", filter === "errors");
+            // Only the look's classes change: Bootstrap finds the open menu by the button's "show" class, to close it
+            const toggle = document.getElementById("filter-toggle");
+            Object.values(filterLooks).forEach(look => toggle.classList.remove(...look.classes));
+            toggle.classList.add(...filterLooks[filter].classes);
+            toggle.title = filterLooks[filter].title;
+            document.querySelectorAll("[data-filter]").forEach(item => item.classList.toggle("active", item.dataset.filter === filter));
+            showFilterEmpty();
+        }
+
+        // With a filter on, a line says so when no line is left to show
+        function showFilterEmpty() {
+            const shown = filter === "all" ? 1 : report.querySelectorAll(filter === "errors" ? "[data-message-type=Error]" : "[data-message-type=Warning], [data-message-type=Error]").length;
+            const empty = document.getElementById("filter-empty");
+            empty.textContent = filter === "errors" ? "No errors" : "No warnings or errors";
+            empty.classList.toggle("d-none", shown > 0);
         }
 
         // The run's warnings and errors so far on its row in the list, while it runs
@@ -323,6 +380,17 @@ else
             window.addEventListener("scroll", showJumpButtons, { passive: true });
             window.addEventListener("resize", showJumpButtons);
             document.getElementById("details").addEventListener("toggle", showJumpButtons);   // opening the details makes the page longer
+
+            document.querySelectorAll("[data-filter]").forEach(item => item.addEventListener("click", () => {
+                filter = item.dataset.filter;
+                try {
+                    localStorage.setItem("fdr.output.filter", filter);
+                } catch { }
+                applyFilter();
+                showProgress(lastPercent);   // below the lines while a filter hides the steps
+                showJumpButtons();
+            }));
+            applyFilter();
         }
 
         async function poll() {
@@ -337,6 +405,7 @@ else
             document.getElementById("details").classList.toggle("d-none", detailCount === 0);
             showProgress(data.percent);
             showCounts(data.warnings, data.errors);
+            showFilterEmpty();
             if (atBottom && data.entries.length > 0) scrollToEnd();
             showJumpButtons();
 
