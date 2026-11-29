@@ -70,6 +70,14 @@ else
         cursor: pointer;
     }
 
+    /* A row's button shows only under the mouse, or while the row has the keyboard focus; hidden, it still keeps its
+       place, so the columns don't move. Where nothing can hover (a touch screen), it always shows. */
+    @@media (hover: hover) {
+        .run-row:not(:hover):not(:focus-within) button {
+            visibility: hidden;
+        }
+    }
+
     .report-row {
         display: flex;
         flex-wrap: wrap;
