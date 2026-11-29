@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using NUnit.Framework;
@@ -172,6 +173,92 @@ namespace FDR.Tools.Library.Test
             new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
             File.ReadAllText(md5Path).Should().Be(hash);
+        }
+
+        [Test]
+        public void HashKeepsAnExistingHashFileAndHidesIt()
+        {
+            // Hash only adds the missing hash files: an existing one keeps its content, even a wrong one (finding that is
+            // Verify's job), and its date; the one of SetUp isn't hidden, so Hash hides it
+            File.WriteAllText(md5Path, "dummy");
+            File.SetLastWriteTime(md5Path, new DateTime(2000, 12, 31));
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.ReadAllText(md5Path).Should().Be("dummy");
+            File.GetLastWriteTime(md5Path).Should().Be(new DateTime(2000, 12, 31));
+            File.GetAttributes(md5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("0 new hash files were created for 1 files in ");
+        }
+
+        [Test]
+        public void HashWithTheImportsListHashesEachFileOnce()
+        {
+            // As an import's action, Hash gets the import's list, which already holds the photo; the folder's own listing is
+            // merged into it, so the photo isn't listed twice. (test.jpg isn't a real image, so it's also reported as invalid.)
+            File.Delete(md5Path);
+            var allFiles = new List<ExifFile>() { new ExifFile(new FileInfo(filePath)) };
+
+            new Verify(reporter).HashFolder(tempFolder, false, allFiles);
+
+            File.ReadAllText(md5Path).Should().Be(hash);
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 1 files in ").And.EndWith(", but there were 1 invalid images!");
+            allFiles.Should().ContainSingle(f => f.FullName == filePath);
+        }
+
+        [Test]
+        public void VerifyWarnsWhenAPhotosDateHasChanged()
+        {
+            // Same content, but the photo's date isn't the one its hash file keeps: a warning, with the dates as a detail;
+            // the hash file stays as it was, so the next verify warns again
+            File.SetLastWriteTime(filePath, new DateTime(2001, 1, 5, 12, 0, 0));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("Verification of 1 files in ").And.EndWith(" folder succeeded with 1 warnings...");
+            reporter.Of(MessageType.Verbose).Should().ContainSingle(m => m.StartsWith(filePath + " - Date has changed from ")).Which.Should().EndWith($" to {File.GetLastWriteTimeUtc(filePath):yyyy-MM-dd}");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            File.Exists(errPath).Should().BeFalse();
+            File.GetLastWriteTime(md5Path).Should().Be(new DateTime(2000, 12, 31));
+        }
+
+        [Test]
+        public void VerifyHashesThePhotosWithoutAHashFile()
+        {
+            // A photo without a hash file gets one, as Hash would make it: hidden, with the photo's date. An invalid image
+            // gets one too, but also an error file, and counts as an error. (test.jpg isn't a real image.)
+            File.Delete(md5Path);
+            var photoPath = Path.Combine(tempFolderPath, "photo.jpg");
+            files.Add(tempFolderPath, "photo.jpg");
+            files.CreateFiles();
+            var photoMd5Path = Verify.GetMd5FileName(new FileInfo(photoPath));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(photoMd5Path).Should().Be(Verify.ComputeHash(new FileInfo(photoPath)));
+            File.GetLastWriteTimeUtc(photoMd5Path).Should().Be(File.GetLastWriteTimeUtc(photoPath));
+            File.GetAttributes(photoMd5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.Exists(Verify.GetErrorFileName(new FileInfo(photoPath))).Should().BeFalse();
+
+            File.ReadAllText(md5Path).Should().Be(hash);
+            File.ReadAllText(errPath).Should().EndWith("\tInvalid image!");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors!");
+        }
+
+        [Test]
+        public void VerifyCountsErrorsAndWarningsTogether()
+        {
+            // test.jpg has a wrong hash (an error), photo.jpg the right one but an older date (a warning)
+            File.WriteAllText(md5Path, "dummy");
+            var photo = files.Add(tempFolderPath, "photo.jpg");
+            files.CreateFiles();
+            Verify.CreateHashFile(Verify.GetMd5FileName(photo), Verify.ComputeHash(photo), new DateTime(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors and 1 warnings!");
+            File.ReadAllText(errPath).Should().Contain("\tInvalid hash! It has changed from dummy to " + hash);
+            File.Exists(Verify.GetErrorFileName(photo)).Should().BeFalse();
         }
     }
 }
