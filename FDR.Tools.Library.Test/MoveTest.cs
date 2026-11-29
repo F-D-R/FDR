@@ -1,6 +1,6 @@
 ﻿using System.IO;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using NUnit.Framework.Internal;
 
 namespace FDR.Tools.Library.Test

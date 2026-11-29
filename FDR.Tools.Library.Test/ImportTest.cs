@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using System.Linq;
 using Newtonsoft.Json;
 using System.Threading;

@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using System.Text.RegularExpressions;
 
 namespace FDR.Tools.Library.Test

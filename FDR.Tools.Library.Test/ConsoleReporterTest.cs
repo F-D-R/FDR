@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FDR.Tools.Library.Test
 {

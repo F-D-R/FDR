@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using NUnit.Framework.Internal;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;

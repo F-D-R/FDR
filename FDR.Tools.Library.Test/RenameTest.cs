@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using NUnit.Framework.Internal;
 
 namespace FDR.Tools.Library.Test

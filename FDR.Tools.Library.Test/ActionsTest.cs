@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using System.Threading;
 
 namespace FDR.Tools.Library.Test

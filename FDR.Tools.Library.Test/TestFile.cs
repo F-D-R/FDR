@@ -5,7 +5,7 @@ using System.IO;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp;
-using FluentAssertions;
+using AwesomeAssertions;
 
 namespace FDR.Tools.Library.Test
 {

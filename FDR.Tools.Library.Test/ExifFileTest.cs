@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
 using NUnit.Framework;
-using FluentAssertions;
+using AwesomeAssertions;
 using NUnit.Framework.Internal;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
