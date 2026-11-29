@@ -13,7 +13,7 @@
 }
 else
 {
-    <table class="table table-sm align-middle">
+    <table class="table table-sm table-hover align-middle">
         <thead>
             <tr>
                 <th>#</th>
@@ -28,8 +28,8 @@ else
             @foreach (var run in Model.RunList)
             {
                 var look = OutputModel.Look(run.Reporter.Result);
-                <tr class="@(run.Id == Model.Id ? "table-active" : "")">
-                    <td>@run.Id</td>
+                <tr class="run-row @(run.Id == Model.Id ? "table-active" : "")" data-href="@Url.Page("./Output", new { id = run.Id })">
+                    <td><a class="text-decoration-none" asp-page="./Output" asp-route-id="@run.Id">@run.Id</a></td>
                     <td class="text-nowrap">@run.StartedAt</td>
                     <td>@run.Operation</td>
                     <td class="text-break">@string.Join(", ", run.Folders)</td>
@@ -37,7 +37,6 @@ else
                     <td class="text-end text-nowrap">
                         <form asp-page-handler="@(run.IsRunning ? "Stop" : "Remove")" method="post" class="d-inline">
                             <input type="hidden" name="id" value="@run.Id" />
-                            <a class="btn btn-sm btn-outline-secondary" asp-page="./Output" asp-route-id="@run.Id">View</a>
                             <button class="btn btn-sm @(run.IsRunning ? "btn-outline-danger" : "btn-outline-secondary")">@(run.IsRunning ? "Stop" : "Remove")</button>
                         </form>
                     </td>
@@ -67,6 +66,10 @@ else
 }
 
 <style>
+    .run-row {
+        cursor: pointer;
+    }
+
     .report-row {
         display: flex;
         flex-wrap: wrap;
@@ -114,6 +117,12 @@ else
 
 @section Scripts {
     <script>
+        // A click on a run's row opens its report, but not on its button or link, nor when text was selected in it (e.g. to copy a folder)
+        document.querySelectorAll(".run-row").forEach(row => row.addEventListener("click", event => {
+            if (event.target.closest("a, button") || getSelection().toString()) return;
+            location.href = row.dataset.href;
+        }));
+
         // The report of the selected run: its lines are fetched as they come, a step's row changes when the step ends, the
         // progress is shown at the running step, and the result at the end
         const runId = @(selected?.Id ?? 0);
