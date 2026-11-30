@@ -18,6 +18,10 @@ namespace FDR.Tools.Library.Test
         private string filePath;
         private string md5Path;
         private string errPath;
+        // Where a damaged test.mov goes, with its hash and error files
+        private string markedPath;
+        private string markedMd5Path;
+        private string markedErrPath;
         private const string fileContent = "1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890";
         private const string hash = "Scs2COKzP61rZd+MuPSWaA==";
 
@@ -29,6 +33,9 @@ namespace FDR.Tools.Library.Test
             filePath = Path.Combine(tempFolderPath, "test.mov");
             md5Path = Path.Combine(tempFolderPath, ".test.mov.md5");
             errPath = Path.Combine(tempFolderPath, "test.mov.error");
+            markedPath = Path.Combine(tempFolderPath, "test_invalid.mov");
+            markedMd5Path = Path.Combine(tempFolderPath, ".test_invalid.mov.md5");
+            markedErrPath = Path.Combine(tempFolderPath, "test_invalid.mov.error");
         }
 
         [SetUp]
@@ -69,7 +76,7 @@ namespace FDR.Tools.Library.Test
 
             File.WriteAllText(md5Path, "dummy");
             new Verify(reporter).VerifyFolder(tempFolder);
-            File.Exists(errPath).Should().BeTrue();
+            File.Exists(markedErrPath).Should().BeTrue("a damaged file is marked, and its error file is under the marked name");
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().Contain(" folder resulted in 1 errors!");
         }
 
@@ -253,7 +260,7 @@ namespace FDR.Tools.Library.Test
             new Verify(reporter).VerifyFolder(tempFolder);
 
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors and 1 warnings!");
-            File.ReadAllText(errPath).Should().Contain("\tInvalid hash! It has changed from dummy to " + hash);
+            File.ReadAllText(markedErrPath).Should().Contain("\tInvalid hash! It has changed from dummy to " + hash);
             File.Exists(Verify.GetErrorFileName(photo)).Should().BeFalse();
         }
 
@@ -413,19 +420,34 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void ARawWhoseContentChangedIsRefused()
+        public void ARawWhoseContentChangedIsRefusedAndMarked()
         {
-            // Newer than its hash file, but more changed than DPP's recipe: the change isn't accepted, and the old hash file stays
+            // Newer than its hash file, but more changed than DPP's recipe: nothing changes a RAW's content on purpose, so it's
+            // damage, e.g. its sensor data encrypted. It's marked, and its old hash file goes with it, unchanged.
             var path = HashedPhoto("photo.cr3", CameraCr3);
-            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
-            var hashedText = File.ReadAllText(hashFile);
+            var hashedText = File.ReadAllText(Verify.GetMd5FileName(new FileInfo(path)));
             SaveEdited(path, WithRecipe(TestFile.WholeFileWithText(".cr3", "the camera's sensor dat@"), 500));
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe. " + Verify.IntendedChangeHint);
-            File.ReadAllText(hashFile).Should().Be(hashedText);
+            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.cr3.error")).Should().EndWith("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe. " + Verify.IntendedChangeHint);
+            File.ReadAllText(Path.Combine(tempFolderPath, ".photo_invalid.cr3.md5")).Should().Be(hashedText);
+            File.Exists(path).Should().BeFalse();
+        }
+
+        [Test]
+        public void ARawWhoseContentChangedAgainstAnOldHashFileIsRefusedButNotMarked()
+        {
+            // A version 1 hash file of a RAW that had DPP's recipe already when it was hashed: its hash covers the recipe too, so
+            // after the next edit FDR can't tell whether the content changed. Refused, but not taken for damage.
+            var path = HashedPhoto("photo.cr3", WithRecipe(CameraCr3, 500), true);
+            SaveEdited(path, WithRecipe(CameraCr3, 700));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().Contain("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe, unless it had a recipe already when it was hashed");
+            reporter.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" marked _invalid"));
         }
 
         [Test]
@@ -442,20 +464,19 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AJpgTurnedIntoRubbishIsRefused()
+        public void AJpgTurnedIntoRubbishIsRefusedAndMarked()
         {
-            // As ransomware leaves it, with a new date: it isn't whole, so the change isn't accepted
+            // As ransomware leaves it, with a new date: it isn't whole, so the change isn't accepted, and the photo is marked
             var path = HashedPhoto("photo.jpg", Jpeg(100));
-            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
-            var hashedText = File.ReadAllText(hashFile);
+            var hashedText = File.ReadAllText(Verify.GetMd5FileName(new FileInfo(path)));
             var rubbish = new byte[5000];
             new Random(1).NextBytes(rubbish);
             SaveEdited(path, rubbish);
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but it isn't whole: It doesn't start like a JPEG image. " + Verify.IntendedChangeHint);
-            File.ReadAllText(hashFile).Should().Be(hashedText);
+            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.jpg.error")).Should().EndWith("\tChanged since it was hashed, but it isn't whole: It doesn't start like a JPEG image. " + Verify.IntendedChangeHint);
+            File.ReadAllText(Path.Combine(tempFolderPath, ".photo_invalid.jpg.md5")).Should().Be(hashedText);
         }
 
         [Test]
@@ -467,23 +488,80 @@ namespace FDR.Tools.Library.Test
             new Verify(reporter).VerifyFolder(tempFolder);
 
             File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but a change of this format can't be checked: check it by hand. " + Verify.IntendedChangeHint);
+            File.Exists(path).Should().BeTrue("FDR can't tell whether it's damaged, so it isn't marked");
         }
 
         [Test]
-        public void AFileFoundInvalidTakesItsErrorFileAlong()
+        public void ADamagedPhotoIsMarkedWithItsHashAndErrorFiles()
         {
-            // A refused change that isn't whole, its hash file deleted anyway: Hash marks the photo, and its error file goes with
-            // it and tells the new reason, so none is left behind under the old name
-            var path = HashedPhoto("photo.jpg", Jpeg(100));
-            SaveEdited(path, Jpeg(80)[..^2]);
+            // Changed with its date kept: marked, with its hidden hash file unchanged (the record of what it was) and its error
+            // file from before, which now tells the new problem; nothing is left under the old name. The next Verify finds it
+            // damaged again, but doesn't mark it twice.
+            File.SetAttributes(md5Path, FileAttributes.Hidden);
+            var hashedText = File.ReadAllText(md5Path);
+            File.WriteAllText(errPath, "earlier");
+            File.WriteAllText(filePath, fileContent.Replace('1', 'x'));
+            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+
             new Verify(reporter).VerifyFolder(tempFolder);
-            File.SetAttributes(Verify.GetMd5FileName(new FileInfo(path)), FileAttributes.Normal);
-            File.Delete(Verify.GetMd5FileName(new FileInfo(path)));
 
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test_invalid.mov", ".test_invalid.mov.md5", "test_invalid.mov.error");
+            File.ReadAllText(markedMd5Path).Should().Be(hashedText);
+            File.GetAttributes(markedMd5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.ReadAllText(markedErrPath).Should().Contain("\tInvalid hash! ");
+            reporter.Of(MessageType.Detail).Should().Contain("1 files were marked _invalid in their names.");
+            reporter.Of(MessageType.Verbose).Should().Contain($"{filePath} - Marked as test_invalid.mov");
+
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+            File.Exists(markedPath).Should().BeTrue();
+            again.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+            again.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" marked _invalid"));
+        }
+
+        [Test]
+        public void AMarkedPhotoFineAgainKeepsItsMarkWhenItsNameIsTaken()
+        {
+            // Restored both over the marked file and under its old name: the marked one is fine, but can't have its name back, so
+            // it keeps the marked one, with a warning, and the person deletes the one not needed
+            File.WriteAllText(filePath, fileContent.Replace('1', 'x'));
+            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.WriteAllText(markedPath, fileContent);
+            File.SetLastWriteTime(markedPath, new DateTime(2000, 12, 31));
+            File.WriteAllText(filePath, fileContent);
+
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+
+            File.Exists(markedPath).Should().BeTrue();
+            again.Of(MessageType.Warning).Should().Contain($"{markedPath} is fine now, but keeps its marked name, as test.mov is taken.");
+            again.Of(MessageType.Warning).Should().Contain(m => m.EndsWith(" folder succeeded with 1 warnings..."));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ANewFileMarkedInvalidGetsItsNameBackOnceWhole(bool byVerify)
+        {
+            // Marked by Hash, then replaced with an intact copy under the marked name: Hash (or Verify) hashes it, and it gets its
+            // name back, with its new hash file, while its error file goes
+            File.WriteAllText(Path.Combine(tempFolderPath, "broken.jpg"), "not a JPEG");
             new Verify(reporter).HashFolder(tempFolder);
+            var marked = Path.Combine(tempFolderPath, "broken_invalid.jpg");
+            File.WriteAllBytes(marked, Jpeg(50));
 
-            File.Exists(Path.Combine(tempFolderPath, "photo.jpg.error")).Should().BeFalse();
-            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.jpg.error")).Should().Contain("\tInvalid file! ");
+            var again = new RecordingReporter();
+            if (byVerify)
+                new Verify(again).VerifyFolder(tempFolder);
+            else
+                new Verify(again).HashFolder(tempFolder);
+
+            var restored = Path.Combine(tempFolderPath, "broken.jpg");
+            FileHashIn(Path.Combine(tempFolderPath, ".broken.jpg.md5")).Should().Be(Md5(File.ReadAllBytes(restored)));
+            File.GetAttributes(Path.Combine(tempFolderPath, ".broken.jpg.md5")).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            Directory.GetFiles(tempFolderPath, "broken*").Should().Equal(restored);
+            again.Of(MessageType.Detail).Should().Contain("1 files marked _invalid are fine now, and got their names back.");
+            again.Of(MessageType.Error).Should().BeEmpty();
         }
 
         [TestCase(false)]
@@ -522,48 +600,53 @@ namespace FDR.Tools.Library.Test
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().Contain("\tInvalid hash! It has changed from ");
+            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.cr3.error")).Should().Contain("\tInvalid hash! It has changed from ");
             reporter.Of(MessageType.Warning).Should().NotContain(m => m.Contains(" is accepted"));
         }
 
         [Test]
-        public void ADamagedPhotoRestoredFromTheBackupLosesItsErrorFile()
+        public void ADamagedPhotoRestoredFromTheBackupGetsItsNameBack()
         {
-            // Damaged at rest, so Verify writes an error file; once the photo is restored as it was, with its date, the next
-            // Verify finds it intact and deletes the error file, saying so in a detail
+            // Damaged at rest, so Verify marks it and writes an error file; once the photo is restored as it was, with its date,
+            // over the marked file, the next Verify finds it intact: it gets its name back with its hash file, and the error file
+            // is deleted, each said in a detail
             File.WriteAllText(filePath, fileContent.Replace('1', 'x'));
             File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
             new Verify(reporter).VerifyFolder(tempFolder);
-            File.ReadAllText(errPath).Should().Contain("\tInvalid hash! ");
+            File.ReadAllText(markedErrPath).Should().Contain("\tInvalid hash! ");
 
-            File.WriteAllText(filePath, fileContent);
-            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+            File.WriteAllText(markedPath, fileContent);
+            File.SetLastWriteTime(markedPath, new DateTime(2000, 12, 31));
             var again = new RecordingReporter();
             new Verify(again).VerifyFolder(tempFolder);
 
-            File.Exists(errPath).Should().BeFalse();
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test.mov", ".test.mov.md5");
+            FileHashIn(md5Path).Should().Be(hash);
+            again.Of(MessageType.Detail).Should().Contain("1 files marked _invalid are fine now, and got their names back.");
             again.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
-            again.Of(MessageType.Verbose).Should().Contain(errPath + " - Deleted, as the photo is fine now");
+            again.Of(MessageType.Verbose).Should().Contain(markedErrPath + " - Deleted, as the photo is fine now");
+            again.Of(MessageType.Verbose).Should().Contain($"{markedPath} - Fine now, so it's test.mov again");
             again.Of(MessageType.Success).Should().ContainSingle();
         }
 
         [Test]
-        public void AnAcceptedChangeDeletesTheErrorFileOfAnEarlierRefusal()
+        public void AnAcceptedChangeUnmarksAnEarlierRefusal()
         {
-            // An editor's save broke off before the end, so the change was refused; the next save is whole, so it's accepted
-            // and the error file goes
+            // An editor's save broke off before the end, so the change was refused and the photo marked; the next save over the
+            // marked file is whole, so it's accepted: the photo gets its name back with its new hash, and the error file goes
             var path = HashedPhoto("photo.jpg", Jpeg(100));
-            var errorFile = Verify.GetErrorFileName(new FileInfo(path));
             SaveEdited(path, Jpeg(80)[..^2]);
             new Verify(reporter).VerifyFolder(tempFolder);
-            File.ReadAllText(errorFile).Should().Contain("\tChanged since it was hashed, but it isn't whole: ");
+            var marked = Path.Combine(tempFolderPath, "photo_invalid.jpg");
+            File.ReadAllText(marked + ".error").Should().Contain("\tChanged since it was hashed, but it isn't whole: ");
 
-            SaveEdited(path, Jpeg(80));
+            SaveEdited(marked, Jpeg(80));
             var again = new RecordingReporter();
             new Verify(again).VerifyFolder(tempFolder);
 
-            again.Of(MessageType.Warning).Should().Contain(m => m.StartsWith($"{path} has changed since it was hashed, and the change is accepted"));
-            File.Exists(errorFile).Should().BeFalse();
+            again.Of(MessageType.Warning).Should().Contain(m => m.StartsWith($"{marked} has changed since it was hashed, and the change is accepted"));
+            Directory.GetFiles(tempFolderPath, "photo*").Should().Equal(path);
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(path))).Should().Be(Md5(File.ReadAllBytes(path)));
             again.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
         }
 

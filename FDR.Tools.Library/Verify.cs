@@ -78,7 +78,7 @@ namespace FDR.Tools.Library
         // whether the file was whole. Nothing else writes a hash file for a photo that has none, and nothing rewrites one but
         // an accepted change or the renewal in Verify: a change that can't be accepted is handled by hand, by deleting the
         // hash file, so the photo is checked again as a new one.
-        private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed)
+        private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
             HashFile hashes;
             if (FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength)
@@ -87,7 +87,9 @@ namespace FDR.Tools.Library
                 var problem = FileStructure.FindProblem(file.Name, bytes);
                 if (problem != null)
                 {
-                    MarkInvalid(file, problem, listed);
+                    reporter.Verbose($"{file.FullName} - Invalid file, so it got no hash: {problem}");
+                    MarkInvalid(file, listed, counts);
+                    File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
                     return false;
                 }
                 hashes = HashFile.Compute(bytes);
@@ -99,49 +101,104 @@ namespace FDR.Tools.Library
             return true;
         }
 
-        // Marks an invalid file in its name, with its extension kept, so a viewer still shows it and a person sees it at once; its
-        // error file goes with it (it has no hash file, being new) and tells why. Even an invalid RAW stays (Cleanup leaves a
-        // marked file alone), as its name is what leads to its intact copy on the backup. A file marked already, or one whose
-        // marked name is taken, keeps its name; nothing is overwritten.
-        private void MarkInvalid(ExifFile file, string problem, Dictionary<string, ExifFile> listed)
+        // What a run of Hash or Verify counts of the markers and the error files, from its parallel threads, for its summary
+        private sealed class MarkerAndErrorFileCounts
         {
-            var oldLocation = file.FullName;
-            if (!IsMarkedInvalid(file.Name))
-            {
-                var markedLocation = Path.Combine(file.DirectoryName ?? "", Path.GetFileNameWithoutExtension(file.Name) + InvalidMarker + file.Extension);
-                if (!File.Exists(markedLocation))
-                {
-                    file.NewLocation = markedLocation;
-                    file.MoveToNewLocation();
-                    var newErrorFileLocation = GetErrorFileName(new FileInfo(markedLocation));
-                    if (listed.TryGetValue(GetErrorFileName(new FileInfo(oldLocation)), out var errorFile) && !File.Exists(newErrorFileLocation))
-                    {
-                        errorFile.NewLocation = newErrorFileLocation;
-                        errorFile.MoveToNewLocation();
-                    }
-                }
-            }
-            File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
-            reporter.Verbose($"{oldLocation} - Invalid file, so it got no hash and is now {file.Name}: {problem}");
+            public int Marked;
+            public int Unmarked;
+            public int KeptMarked;
+            public int DeletedErrorFiles;
         }
 
-        // A photo found fine (its hash matches, its change is accepted, or it got its first hash as a whole file) has no problem
-        // left to note, so its error file goes, if the listing has one: e.g. once a damaged photo is restored from the backup.
-        // The error files are notes for a person: nothing in FDR reads them.
-        private void DeleteErrorFile(ExifFile file, Dictionary<string, ExifFile> listed, ref int deletedErrorFileCount)
+        // Marks an invalid photo in its name, with its extension kept, so a viewer still shows it and a person sees it at once: a
+        // new one that isn't whole, or a damaged one. Its hash file (a damaged photo's, the record of what it was) and its error
+        // file go with it. Even an invalid RAW stays (Cleanup leaves a marked file alone), as its name is what leads to its
+        // intact copy on the backup. A photo marked already, or one whose marked name is taken, keeps its name; nothing is
+        // overwritten. The caller writes the error file that tells why, under the new name.
+        private void MarkInvalid(ExifFile file, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
+        {
+            if (IsMarkedInvalid(file.Name)) return;
+            var oldLocation = file.FullName;
+            var markedLocation = Path.Combine(file.DirectoryName ?? "", Path.GetFileNameWithoutExtension(file.Name) + InvalidMarker + file.Extension);
+            if (File.Exists(markedLocation)) return;
+
+            MoveWithHelperFiles(file, markedLocation, listed);
+            Interlocked.Increment(ref counts.Marked);
+            reporter.Verbose($"{oldLocation} - Marked as {file.Name}");
+        }
+
+        // A photo found fine (its hash matches, its change is accepted, or it got its hash as a whole new file) has no problem
+        // left to note, so its error file goes, and if it was marked invalid, it gets its name back: e.g. once a damaged photo is
+        // restored from the backup over the marked file, or its hash file is deleted after a change checked by hand
+        private void FoundFine(ExifFile file, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
+        {
+            DeleteErrorFile(file, listed, counts);
+            Unmark(file, listed, counts);
+        }
+
+        // The error files are notes for a person: nothing in FDR reads them. The listing tells whether the photo has one.
+        private void DeleteErrorFile(ExifFile file, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
             var errorFile = GetErrorFileName(file.FileInfo);
             if (!listed.ContainsKey(errorFile)) return;
 
             File.Delete(errorFile);
-            Interlocked.Increment(ref deletedErrorFileCount);
+            Interlocked.Increment(ref counts.DeletedErrorFiles);
             reporter.Verbose($"{errorFile} - Deleted, as the photo is fine now");
         }
 
-        private void ReportDeletedErrorFiles(int deletedErrorFileCount)
+        // A marked photo gets its old name back, with its hash file. If the name is taken, e.g. by a copy restored under it, the
+        // photo keeps the marked name, with a warning, so the person can delete the one not needed.
+        private void Unmark(ExifFile file, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
-            if (deletedErrorFileCount > 0)
-                reporter.Detail($"{deletedErrorFileCount} error files were deleted, as their photos are fine now.");
+            if (!IsMarkedInvalid(file.Name)) return;
+            var markedLocation = file.FullName;
+            var unmarkedLocation = Path.Combine(file.DirectoryName ?? "", Path.GetFileNameWithoutExtension(file.Name)[..^InvalidMarker.Length] + file.Extension);
+            if (File.Exists(unmarkedLocation))
+            {
+                Interlocked.Increment(ref counts.KeptMarked);
+                reporter.Warning($"{markedLocation} is fine now, but keeps its marked name, as {Path.GetFileName(unmarkedLocation)} is taken.");
+                return;
+            }
+
+            MoveWithHelperFiles(file, unmarkedLocation, listed);
+            Interlocked.Increment(ref counts.Unmarked);
+            reporter.Verbose($"{markedLocation} - Fine now, so it's {file.Name} again");
+        }
+
+        // Moves a photo with its hash and error files, the ones that are there now: the listing may hold one deleted since, and not
+        // one written since (a new hash file). A helper file in the way under the new name stays, and the photo's own stays behind.
+        // The moves are rare (only for invalid photos), so asking the disk is fine; a listed helper file follows in the listing too,
+        // as an import's actions share it.
+        private static void MoveWithHelperFiles(ExifFile file, string newLocation, Dictionary<string, ExifFile> listed)
+        {
+            var oldLocation = file.FullName;
+            file.NewLocation = newLocation;
+            file.MoveToNewLocation();
+            foreach (var (helperLocation, newHelperLocation) in new[]
+            {
+                (GetMd5FileName(new FileInfo(oldLocation)), GetMd5FileName(new FileInfo(newLocation))),
+                (GetErrorFileName(new FileInfo(oldLocation)), GetErrorFileName(new FileInfo(newLocation)))
+            })
+            {
+                if (!File.Exists(helperLocation) || File.Exists(newHelperLocation)) continue;
+                if (listed.TryGetValue(helperLocation, out var helper))
+                {
+                    helper.NewLocation = newHelperLocation;
+                    helper.MoveToNewLocation();
+                }
+                else
+                    File.Move(helperLocation, newHelperLocation);
+            }
+        }
+
+        // The details of the summary: the photos that got their names back, and the error files deleted
+        private void ReportFoundFine(MarkerAndErrorFileCounts counts)
+        {
+            if (counts.Unmarked > 0)
+                reporter.Detail($"{counts.Unmarked} files marked {InvalidMarker} are fine now, and got their names back.");
+            if (counts.DeletedErrorFiles > 0)
+                reporter.Detail($"{counts.DeletedErrorFiles} error files were deleted, as their photos are fine now.");
         }
 
         // Gives the photos without a hash file one, each checked first (see HashNewFile); the ones with a hash file are Verify's
@@ -160,7 +217,7 @@ namespace FDR.Tools.Library
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
             int invalidCount = 0;
-            int deletedErrorFileCount = 0;
+            var counts = new MarkerAndErrorFileCounts();
             var listed = ByPath(allFiles);
 
             var i = 0;
@@ -176,10 +233,10 @@ namespace FDR.Tools.Library
                 listed.TryGetValue(md5File, out var md5);
                 if (md5 == null)
                 {
-                    if (HashNewFile(file, md5File, listed))
+                    if (HashNewFile(file, md5File, listed, counts))
                     {
                         Interlocked.Increment(ref hashCount);
-                        DeleteErrorFile(file, listed, ref deletedErrorFileCount);
+                        FoundFine(file, listed, counts);
                     }
                     else
                         Interlocked.Increment(ref invalidCount);
@@ -190,34 +247,50 @@ namespace FDR.Tools.Library
                 reporter.Progress(i, fileCount);
             });
 
-            ReportDeletedErrorFiles(deletedErrorFileCount);
+            ReportFoundFine(counts);
             if (invalidCount > 0)
                 reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but {invalidCount} files are invalid: they got no hash, and their names are marked {InvalidMarker}.", watch.Elapsed);
             else
                 reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder...", watch.Elapsed);
         }
 
+        // What Verify makes of a photo's change since it was hashed
+        private enum ChangeCheckResult
+        {
+            Accepted,   // changed on purpose: it gets the new hash
+            Invalid,    // damaged: it isn't whole, or a Canon RAW's content has changed; it's marked in its name
+            Unchecked   // FDR can't tell: a person has to check it
+        }
+
         // Whether a photo's change since it was hashed (it's newer than its hash file) can be accepted, and why. A Canon RAW
         // (CR3, CR2, CRW) has to keep its content, i.e. only DPP's recipe at its end may have changed, and its structure has to
         // be whole; for a version 1 hash file the hash of the whole file stands for the content, as it was mostly taken before
-        // any recipe was saved. A JPG or TIF, which editors rewrite, has to be whole. A change of any other format can't be
-        // checked, so it isn't accepted.
-        private static (bool Accepted, string Reason) CheckChange(ExifFile file, HashFile stored, HashFile actual, byte[]? bytes)
+        // any recipe was saved. Nothing changes a RAW's content on purpose, while a partial encryption of its sensor data would
+        // keep its structure whole, so a changed content counts as damage; but only against a content hash, as a version 1 hash
+        // file of a RAW that had a recipe already when it was hashed can't tell its content. A JPG or TIF, which editors
+        // rewrite, has to be whole. A change of any other format, or of a file too large to check, can't be checked, so it
+        // isn't accepted either.
+        private static (ChangeCheckResult Result, string Reason) CheckChange(ExifFile file, HashFile stored, HashFile actual, byte[]? bytes)
         {
             var extension = file.Extension.ToUpperInvariant();
             if (extension is ".CR3" or ".CR2" or ".CRW")
             {
-                if (string.Compare(stored.ContentHash ?? stored.FileHash, actual.ContentHash, true) != 0)
-                    return (false, "its content has changed too, not only DPP's recipe.");
-                var problem = bytes == null ? "it's too large to check." : FileStructure.FindProblem(file.Name, bytes);
-                return problem == null ? (true, "only DPP's recipe has changed.") : (false, $"it isn't whole: {problem}");
+                if (stored.ContentHash != null && string.Compare(stored.ContentHash, actual.ContentHash, true) != 0)
+                    return (ChangeCheckResult.Invalid, "its content has changed too, not only DPP's recipe.");
+                if (stored.ContentHash == null && string.Compare(stored.FileHash, actual.ContentHash, true) != 0)
+                    return (ChangeCheckResult.Unchecked, "its content has changed too, not only DPP's recipe, unless it had a recipe already when it was hashed, which its old hash file can't tell: check it by hand.");
+                return CheckStructure("only DPP's recipe has changed.");
             }
             if (extension is ".JPG" or ".JPEG" or ".TIF" or ".TIFF")
+                return CheckStructure("its structure is whole.");
+            return (ChangeCheckResult.Unchecked, "a change of this format can't be checked: check it by hand.");
+
+            (ChangeCheckResult, string) CheckStructure(string acceptedReason)
             {
-                var problem = bytes == null ? "it's too large to check." : FileStructure.FindProblem(file.Name, bytes);
-                return problem == null ? (true, "its structure is whole.") : (false, $"it isn't whole: {problem}");
+                if (bytes == null) return (ChangeCheckResult.Unchecked, "it's too large to check.");
+                var problem = FileStructure.FindProblem(file.Name, bytes);
+                return problem == null ? (ChangeCheckResult.Accepted, acceptedReason) : (ChangeCheckResult.Invalid, $"it isn't whole: {problem}");
             }
-            return (false, "a change of this format can't be checked: check it by hand.");
         }
 
         public void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
@@ -232,7 +305,7 @@ namespace FDR.Tools.Library
             int errCount = 0;
             int warnCount = 0;
             int renewedCount = 0;
-            int deletedErrorFileCount = 0;
+            var counts = new MarkerAndErrorFileCounts();
             // The listing tells which hash and error files exist, and the hash files' dates, so only the hash files' text is read
             var listed = ByPath(allFiles);
 
@@ -273,27 +346,30 @@ namespace FDR.Tools.Library
                     {
                         // Newer than its hash file: changed on purpose, if it passes the checks of its format (see CheckChange);
                         // only then it gets a new hash, as every later step trusts the hash
-                        var (accepted, reason) = CheckChange(file, stored, hashes, bytes);
-                        if (accepted)
+                        var (result, reason) = CheckChange(file, stored, hashes, bytes);
+                        if (result == ChangeCheckResult.Accepted)
                         {
                             hashes.Write(md5File, fileDate, true);
                             Interlocked.Increment(ref warnCount);
                             reporter.Warning($"{file.FullName} has changed since it was hashed, and the change is accepted, as {reason}");
-                            DeleteErrorFile(file, listed, ref deletedErrorFileCount);
+                            FoundFine(file, listed, counts);
                         }
                         else
                         {
+                            // Refused: a damaged one is marked, with its hash file, before its error file is written under its name
                             Interlocked.Increment(ref errCount);
                             reporter.Verbose($"{file.FullName} - Changed since it was hashed, but {reason}");
-                            File.WriteAllText(errFile, $"{DateTime.Now}\tChanged since it was hashed, but {reason} {IntendedChangeHint}");
+                            if (result == ChangeCheckResult.Invalid) MarkInvalid(file, listed, counts);
+                            File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tChanged since it was hashed, but {reason} {IntendedChangeHint}");
                         }
                     }
                     else if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
                     {
-                        // Changed while its date stayed: damaged
+                        // Changed while its date stayed: damaged, so it's marked
                         Interlocked.Increment(ref errCount);
                         reporter.Verbose($"{file.FullName} - Invalid hash!");
-                        File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}");
+                        MarkInvalid(file, listed, counts);
+                        File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}");
                     }
                     else if (stored != null)
                     {
@@ -312,20 +388,24 @@ namespace FDR.Tools.Library
                             reporter.Verbose($"{md5File} - Renewed to version {HashFile.CurrentVersion}");
                         }
 
-                        DeleteErrorFile(file, listed, ref deletedErrorFileCount);
+                        FoundFine(file, listed, counts);
                     }
                 }
-                else if (HashNewFile(file, md5File, listed))
-                    DeleteErrorFile(file, listed, ref deletedErrorFileCount);
+                else if (HashNewFile(file, md5File, listed, counts))
+                    FoundFine(file, listed, counts);
                 else
                     Interlocked.Increment(ref errCount);
 
                 reporter.Progress(i, fileCount);
             });
 
+            // A photo fine again that keeps its marked name, as the name is taken, is a warning
+            warnCount += counts.KeptMarked;
             if (renewedCount > 0)
                 reporter.Detail($"{renewedCount} hash files were renewed to version {HashFile.CurrentVersion}.");
-            ReportDeletedErrorFiles(deletedErrorFileCount);
+            if (counts.Marked > 0)
+                reporter.Detail($"{counts.Marked} files were marked {InvalidMarker} in their names.");
+            ReportFoundFine(counts);
             if (errCount > 0)
             {
                 if (warnCount > 0)
