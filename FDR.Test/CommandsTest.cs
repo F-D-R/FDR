@@ -12,25 +12,26 @@ namespace FDR.Test
     public class CommandsTest : FdrExeTestBase
     {
         [Test]
-        public void HashAddsTheMissingHashFilesAndRehashRewritesThem()
+        public void HashOnlyAddsTheMissingHashFiles()
         {
+            // An existing hash file is Verify's, even a wrong one, with -force too; a hash file is rewritten only by hand, by
+            // deleting it. -rehash is gone.
             var hashFile = Path.Combine(workFolderPath, ".clip.mov.md5");
             File.WriteAllText(Path.Combine(workFolderPath, "clip.mov"), "clip");
             Run("-hash", workFolderPath).ExitCode.Should().Be(0);
-            var hash = File.ReadAllText(hashFile);
+            File.Exists(hashFile).Should().BeTrue();
 
             File.SetAttributes(hashFile, FileAttributes.Normal);
             File.WriteAllText(hashFile, "wrong");
             Run("-hash", workFolderPath).ExitCode.Should().Be(0);
             File.ReadAllText(hashFile).Should().Be("wrong", "-hash keeps an existing hash file");
-
-            Run("-rehash", workFolderPath).ExitCode.Should().Be(0);
-            File.ReadAllText(hashFile).Should().Be(hash);
-
-            File.SetAttributes(hashFile, FileAttributes.Normal);
-            File.WriteAllText(hashFile, "wrong");
             Run("-hash", workFolderPath, "-force").ExitCode.Should().Be(0);
-            File.ReadAllText(hashFile).Should().Be(hash, "-force makes -hash a rehash");
+            File.ReadAllText(hashFile).Should().Be("wrong", "-force doesn't make -hash a rehash any more");
+
+            var rehash = Run("-rehash", workFolderPath);
+            rehash.ExitCode.Should().Be(-1);
+            rehash.Lines.Should().Contain("Unknown parameter: -rehash!");
+            File.ReadAllText(hashFile).Should().Be("wrong");
         }
 
         [Test]

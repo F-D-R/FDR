@@ -47,8 +47,7 @@ namespace FDR.Tools.Library.Test
             actions.Add(new Action() { Type = ActionType.move, Config = "move" });
             actions.Add(new Action() { Type = ActionType.hash });
             actions.Add(new Action() { Type = ActionType.cleanup });
-            actions.Add(new Action() { Type = ActionType.rehash });
-            actions.Should().HaveCount(6);
+            actions.Should().HaveCount(5);
 
             files.Add(tempFolderPath, "01.jpg", tempFolderPath, "dest_004.jpg", new DateTime(2022, 1, 4));
             files.Add(tempFolderPath, "02.jpg", tempFolderPath, "dest_003.jpg", new DateTime(2022, 1, 3));

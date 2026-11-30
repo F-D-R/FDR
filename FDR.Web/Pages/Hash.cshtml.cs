@@ -20,10 +20,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        [DisplayName("Force re-hash")]
-        [BindProperty]
-        public bool Force { get; set; } = false;
-
         [DisplayName("Verbose output")]
         [BindProperty]
         public bool Verbose { get; set; } = false;
@@ -60,11 +56,9 @@ namespace FDR.Web.Pages
 
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
-            Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            var force = Force;
-            return this.StartRun(Runs, Operation.Hash, new[] { folder.FullName }, Verbose, (reporter, token) => new Verify(reporter).HashFolder(folder, force, null, token));
+            return this.StartRun(Runs, Operation.Hash, new[] { folder.FullName }, Verbose, (reporter, token) => new Verify(reporter).HashFolder(folder, null, token));
         }
     }
 }

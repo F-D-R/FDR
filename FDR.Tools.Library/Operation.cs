@@ -2,8 +2,8 @@
 
 namespace FDR.Tools.Library
 {
-    // What FDR does: on the command line these are the commands (see CommandLine), in the web the runs. Help, Rehash and Web are
-    // the command line's own: the web hashes with a Force checkbox, and it is the web. The order is the help's order.
+    // What FDR does: on the command line these are the commands (see CommandLine), in the web the runs. Help and Web are the
+    // command line's own, as the web is the web. The order is the help's order.
     public enum Operation
     {
         [CommandLineValue("[<command>]")]
@@ -17,10 +17,6 @@ namespace FDR.Tools.Library
         [CommandLineValue("<folder>")]
         [Display(Description = "Create hash of files in a folder")]
         Hash,
-
-        [CommandLineValue("<folder>")]
-        [Display(Description = "Recreate hashes of all files in a folder")]
-        Rehash,
 
         [CommandLineValue("<folder>")]
         [Display(Description = "Verify the files in a folder against their saved hash")]

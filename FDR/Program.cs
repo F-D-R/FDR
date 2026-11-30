@@ -75,10 +75,7 @@ namespace FDR
                 {
                     if (givenCommand != null) StopWithError($"Only one command can be given: {givenCommand} and {args[i]}!");
                     givenCommand = args[i];
-
-                    // -rehash is a hash that recreates every hash file
-                    operation = command == Operation.Rehash ? Operation.Hash : command;
-                    if (command == Operation.Rehash) force = true;
+                    operation = command;
 
                     var value = CommandLine.ValueOf(command);
                     if (command == Operation.Help)
@@ -146,7 +143,7 @@ namespace FDR
                     case Operation.Hash:
                         reporter.Title($"FDR Tools {version} - Hash");
                         if (!IsFolderValid(folder)) return;
-                        new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, null, token);
+                        new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), null, token);
                         break;
 
                     case Operation.Verify:
@@ -363,9 +360,7 @@ namespace FDR
                 if (func =="import")
                     Import.ShowImportHelp(reporter);
                 else if (func == "hash")
-                    reporter.Info("\nCreates hidden hash files of files in the folder given after the -hash option for which there were none yet.");
-                else if (func == "rehash")
-                    reporter.Info("\nRecreates the hidden hash files of all files in the folder given after the -rehash option whether they existed or not.");
+                    reporter.Info("\nCreates hidden hash files of files in the folder given after the -hash option for which there were none yet, if their structure is whole; an invalid file is marked _invalid in its name instead. To hash a file again, e.g. after a change Verify refused but you checked by hand, delete its hash file first.");
                 else if (func == "verify")
                     reporter.Info("\nVerifies the files in the folder given after the -verify option against their saved hidden hash and creates error files whenever there are differences.");
                 else if (func == "diff")

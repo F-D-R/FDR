@@ -94,6 +94,11 @@ namespace FDR.Tools.Library
     {
         public static Dictionary<string, string> GetImportConfigAttributeList()
         {
+            // The action types come from their enum, so the help lists every type there is, and the ones without a config value
+            var actionTypes = string.Join(", ", Enum.GetNames<ActionType>().Select(name => $"\"{name}\""));
+            var actionTypesWithoutConfig = Enum.GetValues<ActionType>().Where(type => new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
+            var actionTypesWithoutConfigText = actionTypesWithoutConfig.Count > 1 ? string.Join(", ", actionTypesWithoutConfig.SkipLast(1)) + " and " + actionTypesWithoutConfig[^1] : string.Concat(actionTypesWithoutConfig);
+
             var attributes = new Dictionary<string, string>()
             {
                 { nameof(Name), "Name of the import configuration. It helps choosing one during the import wizard." },
@@ -102,7 +107,7 @@ namespace FDR.Tools.Library
                 { nameof(DestStructure), $"The type of the folder structure. There are one, two and three level deep structures. Possible values are: \"{nameof(FolderStructure.date)}\", \"{nameof(FolderStructure.year_date)}\", \"{nameof(FolderStructure.year_month)}\", \"{nameof(FolderStructure.year_month_date)}\", \"{nameof(FolderStructure.year_month_day)}\". Default is \"{nameof(FolderStructure.year_date)}\"." },
                 { nameof(DateFormat), $"Format of the date part of the folder structure. Default is \"{DEFAULT_DATEFORMAT}\"." },
                 { nameof(FileFilter), "Filter condition for the files to import. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\"." },
-                { nameof(Actions), $"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"Type\" and a \"Config\" value. The type determines what kind of action that is. Possible type values are: \"{nameof(ActionType.rename)}\", \"{nameof(ActionType.move)}\", \"{nameof(ActionType.resize)}\", \"{nameof(ActionType.hash)}\", \"{nameof(ActionType.rehash)}\", \"{nameof(ActionType.cleanup)}\". The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). Some actions like the {nameof(ActionType.hash)}, {nameof(ActionType.rehash)} and {nameof(ActionType.cleanup)} don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.move)}\", \"{nameof(Action.Config)}\":\"some_moveconfig_name\"}}]." }
+                { nameof(Actions), $"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"Type\" and a \"Config\" value. The type determines what kind of action that is. Possible type values are: {actionTypes}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {actionTypesWithoutConfigText} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.move)}\", \"{nameof(Action.Config)}\":\"some_moveconfig_name\"}}]." }
             };
             return attributes;
         }

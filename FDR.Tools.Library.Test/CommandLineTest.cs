@@ -18,7 +18,6 @@ namespace FDR.Tools.Library.Test
 
         [TestCase("-hash", Operation.Hash)]
         [TestCase("-HASH", Operation.Hash)]
-        [TestCase("-rehash", Operation.Rehash)]
         [TestCase("-folderinfo", Operation.FolderInfo)]
         [TestCase("-web", Operation.Web)]
         [TestCase("-ui", Operation.Web)]

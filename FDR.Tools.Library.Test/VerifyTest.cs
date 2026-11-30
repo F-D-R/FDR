@@ -132,22 +132,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AFileFoundInvalidTakesItsOldHashFileAlong()
-        {
-            // A rehash finds a file invalid that had a hash file from when it was whole: the file is marked, and its old hash file
-            // goes with it, unchanged, as the record of what it was
-            File.WriteAllText(Path.Combine(tempFolderPath, "broken.jpg"), "not a JPEG");
-            var oldHashFile = Path.Combine(tempFolderPath, ".broken.jpg.md5");
-            File.WriteAllText(oldHashFile, "old");
-            File.SetAttributes(oldHashFile, FileAttributes.Hidden);
-
-            new Verify(reporter).HashFolder(tempFolder, true);
-
-            File.Exists(oldHashFile).Should().BeFalse();
-            File.ReadAllText(Path.Combine(tempFolderPath, ".broken_invalid.jpg.md5")).Should().Be("old");
-        }
-
-        [Test]
         public void HashFolderStopsWhenCancelled()
         {
             // Cancelled when the files are listed, before the hashing starts: no file is hashed and no hash file is written
@@ -155,7 +139,7 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "Loaded ", 1, MessageType.Detail);
 
-            System.Action hash = () => new Verify(reporter).HashFolder(tempFolder, false, null, tokenSource.Token);
+            System.Action hash = () => new Verify(reporter).HashFolder(tempFolder, null, tokenSource.Token);
             hash.Should().Throw<OperationCanceledException>().WithMessage("Hashing cancelled after 0 of 1 files!*");
 
             File.Exists(md5Path).Should().BeFalse();
@@ -188,20 +172,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void RehashTests()
-        {
-            // The hash file is rewritten in place, so it keeps its creation time; its text and date are the new ones
-            File.WriteAllText(md5Path, "dummy");
-            new Verify(reporter).HashFolder(tempFolder, true);
-            File.Exists(md5Path).Should().BeTrue();
-            FileHashIn(md5Path).Should().Be(hash);
-            File.GetLastWriteTimeUtc(md5Path).Should().Be(File.GetLastWriteTimeUtc(filePath));
-            new Verify(reporter).HashFolder(tempFolder, true);
-            File.Exists(md5Path).Should().BeTrue();
-            FileHashIn(md5Path).Should().Be(hash);
-        }
-
-        [Test]
         public void HashKeepsAnExistingHashFileAndHidesIt()
         {
             // Hash only adds the missing hash files: an existing one keeps its content, even a wrong one (finding that is
@@ -225,7 +195,7 @@ namespace FDR.Tools.Library.Test
             File.Delete(md5Path);
             var allFiles = new List<ExifFile>() { new ExifFile(new FileInfo(filePath)) };
 
-            new Verify(reporter).HashFolder(tempFolder, false, allFiles);
+            new Verify(reporter).HashFolder(tempFolder, allFiles);
 
             FileHashIn(md5Path).Should().Be(hash);
             reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 1 files in ");
@@ -314,8 +284,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AHashFileOfANewerVersionIsNeverOverwritten()
         {
-            // Written by a newer FDR: Verify counts it as an error without calling the photo damaged, and leaves it; not even a
-            // rehash overwrites it
+            // Written by a newer FDR: Verify counts it as an error without calling the photo damaged, and leaves it; Hash leaves
+            // it too, as it only takes the photos without a hash file
             const string newer = "FDR hash 3\nfile md5 x\n";
             File.WriteAllText(md5Path, newer);
 
@@ -324,9 +294,10 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
             File.Exists(errPath).Should().BeFalse();
 
-            new Verify(reporter).HashFolder(tempFolder, true);
+            var hashing = new RecordingReporter();
+            new Verify(hashing).HashFolder(tempFolder);
             File.ReadAllText(md5Path).Should().Be(newer);
-            reporter.Of(MessageType.Error).Should().Contain("1 hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
+            hashing.Of(MessageType.Error).Should().BeEmpty();
         }
 
         [Test]
@@ -453,7 +424,7 @@ namespace FDR.Tools.Library.Test
             new Verify(reporter).VerifyFolder(tempFolder);
 
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe.");
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe. " + Verify.IntendedChangeHint);
             File.ReadAllText(hashFile).Should().Be(hashedText);
         }
 
@@ -483,7 +454,7 @@ namespace FDR.Tools.Library.Test
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but it isn't whole: It doesn't start like a JPEG image.");
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but it isn't whole: It doesn't start like a JPEG image. " + Verify.IntendedChangeHint);
             File.ReadAllText(hashFile).Should().Be(hashedText);
         }
 
@@ -495,7 +466,50 @@ namespace FDR.Tools.Library.Test
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
-            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but a change of this format can't be checked: check it by hand.");
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but a change of this format can't be checked: check it by hand. " + Verify.IntendedChangeHint);
+        }
+
+        [Test]
+        public void AFileFoundInvalidTakesItsErrorFileAlong()
+        {
+            // A refused change that isn't whole, its hash file deleted anyway: Hash marks the photo, and its error file goes with
+            // it and tells the new reason, so none is left behind under the old name
+            var path = HashedPhoto("photo.jpg", Jpeg(100));
+            SaveEdited(path, Jpeg(80)[..^2]);
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.SetAttributes(Verify.GetMd5FileName(new FileInfo(path)), FileAttributes.Normal);
+            File.Delete(Verify.GetMd5FileName(new FileInfo(path)));
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.Exists(Path.Combine(tempFolderPath, "photo.jpg.error")).Should().BeFalse();
+            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.jpg.error")).Should().Contain("\tInvalid file! ");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ARefusedChangeIsAcceptedByDeletingItsHashFile(bool byVerify)
+        {
+            // What the error file tells: once the hash file is deleted, Hash (or Verify) takes the photo as a new one, checks it,
+            // gives it the hash of its changed content and deletes its error file
+            var path = HashedPhoto("clip.mp4", Encoding.ASCII.GetBytes("a video"));
+            SaveEdited(path, Encoding.ASCII.GetBytes("another video"));
+            new Verify(reporter).VerifyFolder(tempFolder);
+            var errorFile = Verify.GetErrorFileName(new FileInfo(path));
+            File.Exists(errorFile).Should().BeTrue();
+
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            File.SetAttributes(hashFile, FileAttributes.Normal);
+            File.Delete(hashFile);
+            var again = new RecordingReporter();
+            if (byVerify)
+                new Verify(again).VerifyFolder(tempFolder);
+            else
+                new Verify(again).HashFolder(tempFolder);
+
+            FileHashIn(hashFile).Should().Be(Md5(Encoding.ASCII.GetBytes("another video")));
+            File.Exists(errorFile).Should().BeFalse();
+            again.Of(MessageType.Error).Should().BeEmpty();
         }
 
         [Test]

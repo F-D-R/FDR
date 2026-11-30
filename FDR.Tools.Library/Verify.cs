@@ -57,24 +57,6 @@ namespace FDR.Tools.Library
             return files.GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // Whether a hash file was written by a newer FDR, which nothing may overwrite. One that can't be read at all isn't.
-        private static bool IsOfNewerVersion(string hashFile)
-        {
-            try
-            {
-                HashFile.Parse(File.ReadAllText(hashFile));
-                return false;
-            }
-            catch (NewerHashFileException)
-            {
-                return true;
-            }
-            catch (InvalidDataException)
-            {
-                return false;
-            }
-        }
-
         // What marks an invalid file in its name, before its extension: IMG_0001.CR3 becomes IMG_0001_invalid.CR3
         public const string InvalidMarker = "_invalid";
 
@@ -83,14 +65,20 @@ namespace FDR.Tools.Library
             return Path.GetFileNameWithoutExtension(fileName).EndsWith(InvalidMarker, StringComparison.OrdinalIgnoreCase);
         }
 
+        // How a refused change is accepted by hand, in its error file: a person who knows the change was intended deletes the
+        // hash file, and the photo is checked and hashed again as a new one (see HashNewFile)
+        internal const string IntendedChangeHint = "If the change was intended, delete its hash file: the next Hash or Verify checks it again, and hashes it if it's whole.";
+
         // Files up to this size are read into memory to check their structure; a larger one (a video can be gigabytes) is only
         // hashed as it streams, without a check
         private const long CheckedFileMaxLength = 1024L * 1024 * 1024;
 
         // A file without a hash file gets one, but only when it's whole: it's read once, and both hashes and the structural check
         // come from the same bytes (see FileStructure). An invalid file gets no hash; it's marked in its name instead. Returns
-        // whether the file was whole.
-        private bool HashNewFile(ExifFile file, string md5File, bool hashFileExists, Dictionary<string, ExifFile> listed)
+        // whether the file was whole. Nothing else writes a hash file for a photo that has none, and nothing rewrites one but
+        // an accepted change or the renewal in Verify: a change that can't be accepted is handled by hand, by deleting the
+        // hash file, so the photo is checked again as a new one.
+        private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed)
         {
             HashFile hashes;
             if (FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength)
@@ -107,14 +95,14 @@ namespace FDR.Tools.Library
             else
                 hashes = HashFile.Compute(file.FileInfo);
 
-            hashes.Write(md5File, file.LastWriteTimeUtc, hashFileExists);
+            hashes.Write(md5File, file.LastWriteTimeUtc, false);
             return true;
         }
 
         // Marks an invalid file in its name, with its extension kept, so a viewer still shows it and a person sees it at once; its
-        // hash and error files go with it, and the error file tells why. Even an invalid RAW stays (Cleanup leaves a marked file
-        // alone), as its name is what leads to its intact copy on the backup. A file marked already, or one whose marked name is
-        // taken, keeps its name; nothing is overwritten.
+        // error file goes with it (it has no hash file, being new) and tells why. Even an invalid RAW stays (Cleanup leaves a
+        // marked file alone), as its name is what leads to its intact copy on the backup. A file marked already, or one whose
+        // marked name is taken, keeps its name; nothing is overwritten.
         private void MarkInvalid(ExifFile file, string problem, Dictionary<string, ExifFile> listed)
         {
             var oldLocation = file.FullName;
@@ -125,16 +113,12 @@ namespace FDR.Tools.Library
                 {
                     file.NewLocation = markedLocation;
                     file.MoveToNewLocation();
-                    foreach (var (helperLocation, newHelperLocation) in new[]
+                    var newErrorFileLocation = GetErrorFileName(new FileInfo(markedLocation));
+                    if (listed.TryGetValue(GetErrorFileName(new FileInfo(oldLocation)), out var errorFile) && !File.Exists(newErrorFileLocation))
                     {
-                        (GetMd5FileName(new FileInfo(oldLocation)), GetMd5FileName(new FileInfo(markedLocation))),
-                        (GetErrorFileName(new FileInfo(oldLocation)), GetErrorFileName(new FileInfo(markedLocation)))
-                    })
-                        if (listed.TryGetValue(helperLocation, out var helper) && !File.Exists(newHelperLocation))
-                        {
-                            helper.NewLocation = newHelperLocation;
-                            helper.MoveToNewLocation();
-                        }
+                        errorFile.NewLocation = newErrorFileLocation;
+                        errorFile.MoveToNewLocation();
+                    }
                 }
             }
             File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
@@ -160,7 +144,8 @@ namespace FDR.Tools.Library
                 reporter.Detail($"{deletedErrorFileCount} error files were deleted, as their photos are fine now.");
         }
 
-        public void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
+        // Gives the photos without a hash file one, each checked first (see HashNewFile); the ones with a hash file are Verify's
+        public void HashFolder(DirectoryInfo folder, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
             reporter.Info($"Creating hash files for folder {folder}");
 
@@ -175,7 +160,6 @@ namespace FDR.Tools.Library
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
             int invalidCount = 0;
-            int newerCount = 0;
             int deletedErrorFileCount = 0;
             var listed = ByPath(allFiles);
 
@@ -190,17 +174,10 @@ namespace FDR.Tools.Library
                 var md5File = GetMd5FileName(file.FileInfo);
 
                 listed.TryGetValue(md5File, out var md5);
-                if (md5 == null || force)
+                if (md5 == null)
                 {
-                    // A hash file of a newer version is never overwritten, not even by a rehash
-                    if (md5 != null && IsOfNewerVersion(md5File))
+                    if (HashNewFile(file, md5File, listed))
                     {
-                        Interlocked.Increment(ref newerCount);
-                        reporter.Verbose($"{md5File} - Written by a newer FDR, left as it is");
-                    }
-                    else if (HashNewFile(file, md5File, md5 != null, listed))
-                    {
-                        if (md5 != null && !md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden)) File.SetAttributes(md5File, FileAttributes.Hidden);
                         Interlocked.Increment(ref hashCount);
                         DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                     }
@@ -214,8 +191,6 @@ namespace FDR.Tools.Library
             });
 
             ReportDeletedErrorFiles(deletedErrorFileCount);
-            if (newerCount > 0)
-                reporter.Error($"{newerCount} hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
             if (invalidCount > 0)
                 reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but {invalidCount} files are invalid: they got no hash, and their names are marked {InvalidMarker}.", watch.Elapsed);
             else
@@ -310,7 +285,7 @@ namespace FDR.Tools.Library
                         {
                             Interlocked.Increment(ref errCount);
                             reporter.Verbose($"{file.FullName} - Changed since it was hashed, but {reason}");
-                            File.WriteAllText(errFile, $"{DateTime.Now}\tChanged since it was hashed, but {reason}");
+                            File.WriteAllText(errFile, $"{DateTime.Now}\tChanged since it was hashed, but {reason} {IntendedChangeHint}");
                         }
                     }
                     else if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
@@ -340,7 +315,7 @@ namespace FDR.Tools.Library
                         DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                     }
                 }
-                else if (HashNewFile(file, md5File, false, listed))
+                else if (HashNewFile(file, md5File, listed))
                     DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                 else
                     Interlocked.Increment(ref errCount);

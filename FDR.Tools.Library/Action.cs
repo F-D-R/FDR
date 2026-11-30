@@ -19,8 +19,6 @@ namespace FDR.Tools.Library
         resize,
         [Display(Name = "Hash")]
         hash,
-        [Display(Name = "Rehash")]
-        rehash,
         [Display(Name = "Cleanup")]
         cleanup
     }
@@ -39,7 +37,7 @@ namespace FDR.Tools.Library
             ActionType.rename => nameof(AppConfig.RenameConfigs),
             ActionType.move => nameof(AppConfig.MoveConfigs),
             ActionType.resize => nameof(AppConfig.ResizeConfigs),
-            ActionType.hash or ActionType.rehash or ActionType.cleanup => null,
+            ActionType.hash or ActionType.cleanup => null,
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
@@ -112,11 +110,7 @@ namespace FDR.Tools.Library
                     break;
 
                 case ActionType.hash:
-                    new Verify(reporter).HashFolder(folder, false, allFiles, token);
-                    break;
-
-                case ActionType.rehash:
-                    new Verify(reporter).HashFolder(folder, true, allFiles, token);
+                    new Verify(reporter).HashFolder(folder, allFiles, token);
                     break;
 
                 case ActionType.cleanup:

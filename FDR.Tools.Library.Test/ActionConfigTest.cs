@@ -23,7 +23,7 @@ namespace FDR.Tools.Library.Test
             validate.Should().NotThrow();
             validateIn.Should().NotThrow();
 
-            config.Type = ActionType.rehash;
+            config.Type = ActionType.cleanup;
             config.Config = null;
             validate.Should().NotThrow();
             validateIn.Should().NotThrow();
@@ -68,7 +68,7 @@ namespace FDR.Tools.Library.Test
 
             var import = new ImportConfig() { DestRoot = "dummy" };
             import.Actions.Add(new Action() { Type = ActionType.hash });
-            import.Actions.Add(new Action() { Type = ActionType.rehash });
+            import.Actions.Add(new Action() { Type = ActionType.cleanup });
             appConfig.ImportConfigs.Add("import", import);
             validate.Should().NotThrow();
 
