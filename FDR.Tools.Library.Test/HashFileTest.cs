@@ -66,7 +66,7 @@ namespace FDR.Tools.Library.Test
 
         // DPP's recipe trailer as it appends it: a 28-byte header and a 64-byte footer, both starting with the marker and holding
         // the data's length
-        private static byte[] RecipeTrailer(int dataLength)
+        internal static byte[] RecipeTrailer(int dataLength)
         {
             var marker = Encoding.ASCII.GetBytes("CANON OPTIONAL DATA\0");
             var trailer = new byte[28 + dataLength + 64];
@@ -80,7 +80,7 @@ namespace FDR.Tools.Library.Test
         }
 
         // The trailer as DPP puts it into a CR3: in a CNOP box in a uuid box of its own
-        private static byte[] RecipeBox(byte[] trailer)
+        internal static byte[] RecipeBox(byte[] trailer)
         {
             var box = new byte[32 + trailer.Length];
             BinaryPrimitives.WriteUInt32BigEndian(box.AsSpan(0, 4), (uint)box.Length);
