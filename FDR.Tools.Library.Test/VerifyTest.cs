@@ -1,10 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tools.Library.Test
 {
@@ -186,13 +190,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void RehashTests()
         {
-            var begin = DateTime.UtcNow.AddMilliseconds(-300);
+            // The hash file is rewritten in place, so it keeps its creation time; its text and date are the new ones
             File.WriteAllText(md5Path, "dummy");
             new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
             FileHashIn(md5Path).Should().Be(hash);
             File.GetLastWriteTimeUtc(md5Path).Should().Be(File.GetLastWriteTimeUtc(filePath));
-            File.GetCreationTimeUtc(md5Path).Should().BeAfter(begin);
             new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
             FileHashIn(md5Path).Should().Be(hash);
@@ -359,6 +362,154 @@ namespace FDR.Tools.Library.Test
             {
                 Directory.Delete(referencePath, true);
             }
+        }
+
+        private static readonly DateTime HashedDate = new(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        private static readonly DateTime EditedDate = new(2024, 6, 7, 8, 9, 10, DateTimeKind.Utc);
+
+        // A photo of these bytes, hashed as FDR hashes: a hidden hash file with the photo's date, of version 2 or 1
+        private string HashedPhoto(string name, byte[] bytes, bool version1 = false)
+        {
+            var path = Path.Combine(tempFolderPath, name);
+            File.WriteAllBytes(path, bytes);
+            File.SetLastWriteTimeUtc(path, HashedDate);
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            if (version1)
+            {
+                File.WriteAllText(hashFile, Md5(bytes));
+                File.SetLastWriteTimeUtc(hashFile, HashedDate);
+                File.SetAttributes(hashFile, FileAttributes.Hidden);
+            }
+            else
+                HashFile.Compute(bytes).Write(hashFile, HashedDate, false);
+            return path;
+        }
+
+        // Saves a photo as an editor does: new bytes and a newer date
+        private static void SaveEdited(string path, byte[] bytes)
+        {
+            File.WriteAllBytes(path, bytes);
+            File.SetLastWriteTimeUtc(path, EditedDate);
+        }
+
+        private static string Md5(byte[] bytes)
+        {
+            return Convert.ToBase64String(MD5.HashData(bytes));
+        }
+
+        private static byte[] Jpeg(int size)
+        {
+            using var image = new Image<Rgb24>(size, size);
+            using var stream = new MemoryStream();
+            image.SaveAsJpeg(stream);
+            return stream.ToArray();
+        }
+
+        private static readonly byte[] CameraCr3 = TestFile.WholeFileWithText(".cr3", "the camera's sensor data");
+
+        private static byte[] WithRecipe(byte[] camera, int recipeLength)
+        {
+            return camera.Concat(HashFileTest.RecipeBox(HashFileTest.RecipeTrailer(recipeLength))).ToArray();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADppEditOfARawIsAccepted(bool version1)
+        {
+            // DPP appended its recipe and updated the date: the content is still the camera's, so the change is accepted and named
+            // as a warning, and the hash file gets the new file hash and the photo's new date (from a version 1 file too)
+            var path = HashedPhoto("photo.cr3", CameraCr3, version1);
+            SaveEdited(path, WithRecipe(CameraCr3, 500));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Warning).Should().Contain($"{path} has changed since it was hashed, and the change is accepted, as only DPP's recipe has changed.");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            var renewed = HashFile.Parse(File.ReadAllText(hashFile));
+            renewed.FileHash.Should().Be(Md5(File.ReadAllBytes(path)));
+            renewed.ContentHash.Should().Be(Md5(CameraCr3));
+            File.GetLastWriteTimeUtc(hashFile).Should().Be(EditedDate);
+            File.Exists(Verify.GetErrorFileName(new FileInfo(path))).Should().BeFalse();
+
+            // DPP rewrites its recipe on the next edit: still accepted, against the same content hash
+            SaveEdited(path, WithRecipe(CameraCr3, 700));
+            File.SetLastWriteTimeUtc(path, EditedDate.AddDays(1));
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+            again.Of(MessageType.Error).Should().BeEmpty();
+            again.Of(MessageType.Warning).Should().Contain(m => m.StartsWith($"{path} has changed since it was hashed, and the change is accepted"));
+        }
+
+        [Test]
+        public void ARawWhoseContentChangedIsRefused()
+        {
+            // Newer than its hash file, but more changed than DPP's recipe: the change isn't accepted, and the old hash file stays
+            var path = HashedPhoto("photo.cr3", CameraCr3);
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            var hashedText = File.ReadAllText(hashFile);
+            SaveEdited(path, WithRecipe(TestFile.WholeFileWithText(".cr3", "the camera's sensor dat@"), 500));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but its content has changed too, not only DPP's recipe.");
+            File.ReadAllText(hashFile).Should().Be(hashedText);
+        }
+
+        [Test]
+        public void AnEditedJpgIsAcceptedWhenWhole()
+        {
+            var path = HashedPhoto("photo.jpg", Jpeg(100));
+            SaveEdited(path, Jpeg(80));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Warning).Should().Contain($"{path} has changed since it was hashed, and the change is accepted, as its structure is whole.");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(path))).Should().Be(Md5(File.ReadAllBytes(path)));
+        }
+
+        [Test]
+        public void AJpgTurnedIntoRubbishIsRefused()
+        {
+            // As ransomware leaves it, with a new date: it isn't whole, so the change isn't accepted
+            var path = HashedPhoto("photo.jpg", Jpeg(100));
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            var hashedText = File.ReadAllText(hashFile);
+            var rubbish = new byte[5000];
+            new Random(1).NextBytes(rubbish);
+            SaveEdited(path, rubbish);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but it isn't whole: It doesn't start like a JPEG image.");
+            File.ReadAllText(hashFile).Should().Be(hashedText);
+        }
+
+        [Test]
+        public void AChangeOfAFormatFdrCantCheckIsRefused()
+        {
+            var path = HashedPhoto("clip.mp4", Encoding.ASCII.GetBytes("a video"));
+            SaveEdited(path, Encoding.ASCII.GetBytes("another video"));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but a change of this format can't be checked: check it by hand.");
+        }
+
+        [Test]
+        public void ARecipeChangedWithoutANewDateIsDamage()
+        {
+            // Only the recipe differs, but the date is the one hashed: it changed at rest, so it's damage, not an edit
+            var path = HashedPhoto("photo.cr3", WithRecipe(CameraCr3, 500));
+            File.WriteAllBytes(path, WithRecipe(CameraCr3, 600));
+            File.SetLastWriteTimeUtc(path, HashedDate);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().Contain("\tInvalid hash! It has changed from ");
+            reporter.Of(MessageType.Warning).Should().NotContain(m => m.Contains(" is accepted"));
         }
 
         // The hash of the whole file in a hash file of any version

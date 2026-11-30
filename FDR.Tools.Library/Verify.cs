@@ -200,6 +200,29 @@ namespace FDR.Tools.Library
                 reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder...", watch.Elapsed);
         }
 
+        // Whether a photo's change since it was hashed (it's newer than its hash file) can be accepted, and why. A Canon RAW
+        // (CR3, CR2, CRW) has to keep its content, i.e. only DPP's recipe at its end may have changed, and its structure has to
+        // be whole; for a version 1 hash file the hash of the whole file stands for the content, as it was mostly taken before
+        // any recipe was saved. A JPG or TIF, which editors rewrite, has to be whole. A change of any other format can't be
+        // checked, so it isn't accepted.
+        private static (bool Accepted, string Reason) CheckChange(ExifFile file, HashFile stored, HashFile actual, byte[]? bytes)
+        {
+            var extension = file.Extension.ToUpperInvariant();
+            if (extension is ".CR3" or ".CR2" or ".CRW")
+            {
+                if (string.Compare(stored.ContentHash ?? stored.FileHash, actual.ContentHash, true) != 0)
+                    return (false, "its content has changed too, not only DPP's recipe.");
+                var problem = bytes == null ? "it's too large to check." : FileStructure.FindProblem(file.Name, bytes);
+                return problem == null ? (true, "only DPP's recipe has changed.") : (false, $"it isn't whole: {problem}");
+            }
+            if (extension is ".JPG" or ".JPEG" or ".TIF" or ".TIFF")
+            {
+                var problem = bytes == null ? "it's too large to check." : FileStructure.FindProblem(file.Name, bytes);
+                return problem == null ? (true, "its structure is whole.") : (false, $"it isn't whole: {problem}");
+            }
+            return (false, "a change of this format can't be checked: check it by hand.");
+        }
+
         public void VerifyFolder(DirectoryInfo folder, CancellationToken token = default)
         {
             reporter.Info($"Verifying folder {folder}");
@@ -228,7 +251,9 @@ namespace FDR.Tools.Library
 
                 if (listed.TryGetValue(md5File, out var md5))
                 {
-                    var hashes = HashFile.Compute(file.FileInfo);
+                    // A format FDR checks is read into memory once: the hashes, and the check if the photo has changed, come from it
+                    byte[]? bytes = FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength ? File.ReadAllBytes(file.FullName) : null;
+                    var hashes = bytes != null ? HashFile.Compute(bytes) : HashFile.Compute(file.FileInfo);
                     HashFile? stored = null;
                     try
                     {
@@ -246,8 +271,27 @@ namespace FDR.Tools.Library
                         File.WriteAllText(errFile, $"{DateTime.Now}\tThe hash file can't be read: {ex.Message}");
                     }
 
-                    if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
+                    if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0 && fileDate > md5.LastWriteTimeUtc)
                     {
+                        // Newer than its hash file: changed on purpose, if it passes the checks of its format (see CheckChange);
+                        // only then it gets a new hash, as every later step trusts the hash
+                        var (accepted, reason) = CheckChange(file, stored, hashes, bytes);
+                        if (accepted)
+                        {
+                            hashes.Write(md5File, fileDate, true);
+                            Interlocked.Increment(ref warnCount);
+                            reporter.Warning($"{file.FullName} has changed since it was hashed, and the change is accepted, as {reason}");
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref errCount);
+                            reporter.Verbose($"{file.FullName} - Changed since it was hashed, but {reason}");
+                            File.WriteAllText(errFile, $"{DateTime.Now}\tChanged since it was hashed, but {reason}");
+                        }
+                    }
+                    else if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
+                    {
+                        // Changed while its date stayed: damaged
                         Interlocked.Increment(ref errCount);
                         reporter.Verbose($"{file.FullName} - Invalid hash!");
                         File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}");
