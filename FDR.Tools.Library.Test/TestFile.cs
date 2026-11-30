@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Text;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp;
@@ -57,9 +59,46 @@ namespace FDR.Tools.Library.Test
                 CreateJpgFile();
             else
             {
-                File.WriteAllText(GetSourcePath(), GetSourcePath());
+                File.WriteAllBytes(GetSourcePath(), WholeFileWithText(Path.GetExtension(GetSourcePath()), GetSourcePath()));
                 File.SetCreationTime(GetSourcePath(), Created);
                 File.SetLastWriteTime(GetSourcePath(), Modified);
+            }
+        }
+
+        // A file holding the text, which tells which file it is (see ValidateContent). A RAW format FDR checks gets the least of
+        // its structure around the text, so Hash and Verify take it for whole: an empty TIFF directory (CR2, DNG, NEF, TIF), an
+        // ftyp box and the text in a free box (CR3), or a heap with an empty table (CRW).
+        public static byte[] WholeFileWithText(string extension, string text)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            switch (extension.ToLowerInvariant())
+            {
+                case ".cr2":
+                case ".dng":
+                case ".nef":
+                case ".tif":
+                case ".tiff":
+                    byte[] tiff = [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                    return tiff.Concat(bytes).ToArray();
+                case ".cr3":
+                    var ftyp = new byte[20];
+                    BinaryPrimitives.WriteUInt32BigEndian(ftyp.AsSpan(0, 4), 20);
+                    Encoding.ASCII.GetBytes("ftypcrx ").CopyTo(ftyp, 4);
+                    var free = new byte[8];
+                    BinaryPrimitives.WriteUInt32BigEndian(free.AsSpan(0, 4), (uint)(8 + bytes.Length));
+                    Encoding.ASCII.GetBytes("free").CopyTo(free, 4);
+                    return ftyp.Concat(free).Concat(bytes).ToArray();
+                case ".crw":
+                    var header = new byte[26];
+                    header[0] = (byte)'I';
+                    header[1] = (byte)'I';
+                    BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(2, 4), 26);
+                    Encoding.ASCII.GetBytes("HEAPCCDR").CopyTo(header, 6);
+                    var table = new byte[6];
+                    BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(2, 4), (uint)bytes.Length);
+                    return header.Concat(bytes).Concat(table).ToArray();
+                default:
+                    return bytes;
             }
         }
     }
@@ -121,7 +160,7 @@ namespace FDR.Tools.Library.Test
 
         public void ValidateContent()
         {
-            this.Where(f => string.Compare(Path.GetExtension(f.GetSourcePath()), ".jpg") != 0).ToList().ForEach(f => File.ReadAllText(f.GetDestPath()).Should().Be(f.GetSourcePath(), f.Name));
+            this.Where(f => string.Compare(Path.GetExtension(f.GetSourcePath()), ".jpg") != 0).ToList().ForEach(f => File.ReadAllText(f.GetDestPath()).Should().Contain(f.GetSourcePath(), f.Name));
         }
 
         public void ValidateImageSize(int width, int height)

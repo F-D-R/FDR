@@ -84,13 +84,22 @@ namespace FDR.Tools.Library
             return $"{Header}{CurrentVersion}\nfile {Algorithm} {FileHash}\ncontent {Algorithm} {ContentHash}\n";
         }
 
+        private const int BufferLength = 1024 * 1024;
+        private const int TailLength = 1024 * 1024;     // where the recipe is looked for: far more than it takes (8 KB in the samples)
+
+        // Both hashes of a file already in memory, the same as Compute(FileInfo) gives
+        public static HashFile Compute(ReadOnlySpan<byte> bytes)
+        {
+            int tailLength = Math.Min(bytes.Length, TailLength);
+            int contentLength = bytes.Length - tailLength + ContentLength(bytes[^tailLength..]);
+            return new HashFile(Convert.ToBase64String(MD5.HashData(bytes)), Convert.ToBase64String(MD5.HashData(bytes[..contentLength])), CurrentVersion);
+        }
+
         // Both hashes of a file in one read: every byte goes to both, apart from the last bytes, which are held back until the end,
         // as DPP's recipe sits there and only the file hash gets it
         public static HashFile Compute(FileInfo file)
         {
             ArgumentNullException.ThrowIfNull(file);
-            const int BufferLength = 1024 * 1024;
-            const int TailLength = 1024 * 1024;     // far more than a recipe takes (8 KB in the samples)
 
             using var fileMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
             using var contentMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);

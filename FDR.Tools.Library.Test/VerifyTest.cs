@@ -14,7 +14,6 @@ namespace FDR.Tools.Library.Test
         private string filePath;
         private string md5Path;
         private string errPath;
-        private string missingPath;
         private const string fileContent = "1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890";
         private const string hash = "Scs2COKzP61rZd+MuPSWaA==";
 
@@ -23,10 +22,9 @@ namespace FDR.Tools.Library.Test
         {
             base.OneTimeSetUp();
 
-            filePath = Path.Combine(tempFolderPath, "test.jpg");
-            md5Path = Path.Combine(tempFolderPath, ".test.jpg.md5");
-            errPath = Path.Combine(tempFolderPath, "test.jpg.error");
-            missingPath = Path.Combine(tempFolderPath, "missing.jpg");
+            filePath = Path.Combine(tempFolderPath, "test.mov");
+            md5Path = Path.Combine(tempFolderPath, ".test.mov.md5");
+            errPath = Path.Combine(tempFolderPath, "test.mov.error");
         }
 
         [SetUp]
@@ -89,43 +87,60 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void IsValidImageTests()
+        public void HashGivesAnInvalidFileNoHashButAMarkedName()
         {
-            Verify.IsValidImage((string)null).Should().BeFalse();
-            Verify.IsValidImage((FileInfo)null).Should().BeFalse();
-
-            Verify.IsValidImage("dummy").Should().BeFalse();
-
-            Verify.IsValidImage(missingPath).Should().BeFalse();
-            Verify.IsValidImage(new FileInfo(missingPath)).Should().BeFalse();
-
-            Verify.IsValidImage(filePath).Should().BeFalse();
-            Verify.IsValidImage(new FileInfo(filePath)).Should().BeFalse();
-
-            string name = Guid.NewGuid().ToString() + ".jpg";
-            var jpgPath = Path.Combine(tempFolderPath, name);
-            files.Add(tempFolderPath, name, true);
+            // A JPG whose structure isn't whole gets no hash file: its name is marked, keeping the extension, and an error file
+            // tells why. The whole JPG next to it gets its hash. (test.mov has its hash file already.)
+            File.WriteAllText(Path.Combine(tempFolderPath, "broken.jpg"), "not a JPEG");
+            files.Add(tempFolderPath, "photo.jpg");
             files.CreateFiles();
-            files.ValidateSource();
 
-            Verify.IsValidImage(jpgPath).Should().BeTrue();
-            Verify.IsValidImage(new FileInfo(jpgPath)).Should().BeTrue();
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.Exists(Path.Combine(tempFolderPath, "broken.jpg")).Should().BeFalse();
+            File.Exists(Path.Combine(tempFolderPath, "broken_invalid.jpg")).Should().BeTrue();
+            File.Exists(Path.Combine(tempFolderPath, ".broken_invalid.jpg.md5")).Should().BeFalse();
+            File.ReadAllText(Path.Combine(tempFolderPath, "broken_invalid.jpg.error")).Should().EndWith("\tInvalid file! It doesn't start like a JPEG image.");
+            File.Exists(Path.Combine(tempFolderPath, ".photo.jpg.md5")).Should().BeTrue();
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 3 files in ")
+                .And.EndWith(" folder, but 1 files are invalid: they got no hash, and their names are marked _invalid.");
+
+            // The next Hash checks it again, as it still has no hash, but doesn't mark it twice
+            var again = new RecordingReporter();
+            new Verify(again).HashFolder(tempFolder);
+            File.Exists(Path.Combine(tempFolderPath, "broken_invalid.jpg")).Should().BeTrue();
+            again.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("0 new hash files were created for 3 files in ");
         }
 
         [Test]
-        public void ValidateImageTests()
+        public void VerifyChecksAFileWithoutAHashFileToo()
         {
-            new Verify(reporter).ValidateImage(new FileInfo(missingPath)).Should().BeFalse();
-
-            new Verify(reporter).ValidateImage(new FileInfo(filePath)).Should().BeFalse();
-
-            string name = Guid.NewGuid().ToString() + ".jpg";
-            var jpgPath = Path.Combine(tempFolderPath, name);
-            files.Add(tempFolderPath, name, true);
+            // As Hash does: a CR3 cut off at its end gets no hash but a marked name, and counts as an error
+            var cr3 = files.Add(tempFolderPath, "cut.cr3");
             files.CreateFiles();
-            files.ValidateSource();
+            File.WriteAllBytes(cr3.FullName, File.ReadAllBytes(cr3.FullName)[..^5]);
 
-            new Verify(reporter).ValidateImage(new FileInfo(jpgPath)).Should().BeTrue();
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.Exists(Path.Combine(tempFolderPath, "cut_invalid.cr3")).Should().BeTrue();
+            File.Exists(Path.Combine(tempFolderPath, ".cut_invalid.cr3.md5")).Should().BeFalse();
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors!");
+        }
+
+        [Test]
+        public void AFileFoundInvalidTakesItsOldHashFileAlong()
+        {
+            // A rehash finds a file invalid that had a hash file from when it was whole: the file is marked, and its old hash file
+            // goes with it, unchanged, as the record of what it was
+            File.WriteAllText(Path.Combine(tempFolderPath, "broken.jpg"), "not a JPEG");
+            var oldHashFile = Path.Combine(tempFolderPath, ".broken.jpg.md5");
+            File.WriteAllText(oldHashFile, "old");
+            File.SetAttributes(oldHashFile, FileAttributes.Hidden);
+
+            new Verify(reporter).HashFolder(tempFolder, true);
+
+            File.Exists(oldHashFile).Should().BeFalse();
+            File.ReadAllText(Path.Combine(tempFolderPath, ".broken_invalid.jpg.md5")).Should().Be("old");
         }
 
         [Test]
@@ -203,14 +218,14 @@ namespace FDR.Tools.Library.Test
         public void HashWithTheImportsListHashesEachFileOnce()
         {
             // As an import's action, Hash gets the import's list, which already holds the photo; the folder's own listing is
-            // merged into it, so the photo isn't listed twice. (test.jpg isn't a real image, so it's also reported as invalid.)
+            // merged into it, so the photo isn't listed twice
             File.Delete(md5Path);
             var allFiles = new List<ExifFile>() { new ExifFile(new FileInfo(filePath)) };
 
             new Verify(reporter).HashFolder(tempFolder, false, allFiles);
 
             FileHashIn(md5Path).Should().Be(hash);
-            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 1 files in ").And.EndWith(", but there were 1 invalid images!");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 1 files in ");
             allFiles.Should().ContainSingle(f => f.FullName == filePath);
         }
 
@@ -233,8 +248,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void VerifyHashesThePhotosWithoutAHashFile()
         {
-            // A photo without a hash file gets one, as Hash would make it: hidden, with the photo's date. An invalid image
-            // gets one too, but also an error file, and counts as an error. (test.jpg isn't a real image.)
+            // A photo without a hash file gets one, as Hash would make it: hidden, with the photo's date. (A video gets its hash
+            // without a check, as test.mov shows.)
             File.Delete(md5Path);
             var photoPath = Path.Combine(tempFolderPath, "photo.jpg");
             files.Add(tempFolderPath, "photo.jpg");
@@ -249,14 +264,14 @@ namespace FDR.Tools.Library.Test
             File.Exists(Verify.GetErrorFileName(new FileInfo(photoPath))).Should().BeFalse();
 
             FileHashIn(md5Path).Should().Be(hash);
-            File.ReadAllText(errPath).Should().EndWith("\tInvalid image!");
-            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors!");
+            File.Exists(errPath).Should().BeFalse();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ");
         }
 
         [Test]
         public void VerifyCountsErrorsAndWarningsTogether()
         {
-            // test.jpg has a wrong hash (an error), photo.jpg the right one but an older date (a warning)
+            // test.mov has a wrong hash (an error), photo.jpg the right one but an older date (a warning)
             File.WriteAllText(md5Path, "dummy");
             var photo = files.Add(tempFolderPath, "photo.jpg");
             files.CreateFiles();
@@ -281,7 +296,7 @@ namespace FDR.Tools.Library.Test
             var renewed = HashFile.Parse(File.ReadAllText(md5Path));
             renewed.Version.Should().Be(HashFile.CurrentVersion);
             renewed.FileHash.Should().Be(hash);
-            renewed.ContentHash.Should().Be(hash, "test.jpg has no recipe in it");
+            renewed.ContentHash.Should().Be(hash, "test.mov has no recipe in it");
             File.GetLastWriteTime(md5Path).Should().Be(new DateTime(2000, 12, 31));
             File.GetAttributes(md5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
             reporter.Of(MessageType.Detail).Should().Contain("1 hash files were renewed to version 2.");
@@ -331,8 +346,8 @@ namespace FDR.Tools.Library.Test
             Directory.CreateDirectory(referencePath);
             try
             {
-                File.Copy(filePath, Path.Combine(referencePath, "test.jpg"));
-                File.Copy(md5Path, Path.Combine(referencePath, ".test.jpg.md5"));
+                File.Copy(filePath, Path.Combine(referencePath, Path.GetFileName(filePath)));
+                File.Copy(md5Path, Path.Combine(referencePath, Path.GetFileName(md5Path)));
                 HashFile.Compute(new FileInfo(filePath)).Write(md5Path, new DateTime(2000, 12, 31).ToUniversalTime(), true);
 
                 new Verify(reporter).DiffFolder(tempFolder, new DirectoryInfo(referencePath));

@@ -175,15 +175,6 @@ namespace FDR.Tools.Library
             return (ms < 1000) ? $"{ms}ms" : $"{ms / 1000}s";
         }
 
-        public static bool IsImageFile(string file)
-        {
-            return ".JPG|.JPEG|.TIF|.TIFF|".Contains(Path.GetExtension(file) + '|', StringComparison.InvariantCultureIgnoreCase);
-        }
-        public static bool IsImageFile(FileInfo file)
-        {
-            return IsImageFile(file.Name);
-        }
-
         // Runs the body for each item, several at a time, handing them out one by one (so a few large files don't end up on
         // the same thread). When the token is cancelled, the items already started finish, no new ones start, and it ends
         // with an OperationCanceledException whose message comes from cancelledMessage(number of finished items).

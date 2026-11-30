@@ -190,6 +190,34 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupKeepsARawMarkedInvalid()
+        {
+            // An invalid RAW stays, though without a JPG of its marked name it would look culled: its name is what leads to its
+            // intact copy on the backup. The culled RAW next to it goes.
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(rawFolderPath, "photo_invalid.cr3", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+        }
+
+        [Test]
+        public void AJpgMarkedInvalidKeepsItsRaw()
+        {
+            // The RAW is what the JPG can be extracted from again; the marker after the name reads as an edit's mark
+            files.Add(folderPath, "photo_invalid.jpg", true);
+            files.Add(rawFolderPath, "photo.cr3", true);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+        }
+
+        [Test]
         public void CleanupKeepsARawFolderWithOtherFiles()
         {
             // A file Cleanup doesn't handle, e.g. an editor's sidecar, keeps the RAW folder after its last RAW file has gone

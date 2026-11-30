@@ -109,6 +109,14 @@ namespace FDR.Tools.Library
                     // Handle only RAW folder files:
                     if (string.Compare(file.Directory?.Name, DEFAULT_RAW_FOLDER, true) != 0) return;
 
+                    // A RAW found invalid stays, as its name is what leads to its intact copy on the backup. (Without its JPG it would
+                    // look culled: the JPG keeps the name without the marker.)
+                    if (Verify.IsMarkedInvalid(file.Name))
+                    {
+                        reporter.Verbose($"Keeping raw file marked invalid: {file.FullName}");
+                        return;
+                    }
+
                     var rawFolder = file.Directory;
                     var jpgFolder = rawFolder?.Parent;
                     if (jpgFolder == null) return;

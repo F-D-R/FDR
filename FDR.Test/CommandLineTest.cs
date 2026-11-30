@@ -81,11 +81,11 @@ namespace FDR.Test
         [Test]
         public void CommandsAndOptionsInAnyLetterCase()
         {
-            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+            File.WriteAllText(Path.Combine(workFolderPath, "clip.mov"), "clip");
 
             Run("-HASH", workFolderPath, "-Verbose").ExitCode.Should().Be(0);
 
-            File.Exists(Path.Combine(workFolderPath, ".photo.cr3.md5")).Should().BeTrue();
+            File.Exists(Path.Combine(workFolderPath, ".clip.mov.md5")).Should().BeTrue();
         }
 
         [Test]

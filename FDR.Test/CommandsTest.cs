@@ -14,8 +14,8 @@ namespace FDR.Test
         [Test]
         public void HashAddsTheMissingHashFilesAndRehashRewritesThem()
         {
-            var hashFile = Path.Combine(workFolderPath, ".photo.cr3.md5");
-            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+            var hashFile = Path.Combine(workFolderPath, ".clip.mov.md5");
+            File.WriteAllText(Path.Combine(workFolderPath, "clip.mov"), "clip");
             Run("-hash", workFolderPath).ExitCode.Should().Be(0);
             var hash = File.ReadAllText(hashFile);
 
@@ -34,9 +34,22 @@ namespace FDR.Test
         }
 
         [Test]
+        public void HashRefusesAnInvalidPhoto()
+        {
+            // A RAW that isn't whole (here not a CR3 at all) gets no hash but a marked name and an error file, and the summary
+            // says so
+            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+
+            var run = Run("-hash", workFolderPath);
+
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo_invalid.cr3", "photo_invalid.cr3.error");
+            run.Lines.Should().Contain(line => line.Contains(" files are invalid: they got no hash, and their names are marked _invalid."));
+        }
+
+        [Test]
         public void Verify()
         {
-            File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
+            File.WriteAllText(Path.Combine(workFolderPath, "clip.mov"), "clip");
             Run("-hash", workFolderPath);
 
             var run = Run("-verify", workFolderPath);

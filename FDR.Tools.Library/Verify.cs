@@ -2,7 +2,6 @@
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
-using SixLabors.ImageSharp;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
@@ -76,35 +75,70 @@ namespace FDR.Tools.Library
             }
         }
 
-        internal static bool IsValidImage(string file)
+        // What marks an invalid file in its name, before its extension: IMG_0001.CR3 becomes IMG_0001_invalid.CR3
+        public const string InvalidMarker = "_invalid";
+
+        internal static bool IsMarkedInvalid(string fileName)
         {
-            try
-            {
-                // The whole image is decoded to find damaged data, then released right away
-                using var image = Image.Load(File.ReadAllBytes(file));
-                return true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
+            return Path.GetFileNameWithoutExtension(fileName).EndsWith(InvalidMarker, StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static bool IsValidImage(FileInfo file)
-        {
-            if (file == null) return false;
-            return IsValidImage(file.FullName);
-        }
+        // Files up to this size are read into memory to check their structure; a larger one (a video can be gigabytes) is only
+        // hashed as it streams, without a check
+        private const long CheckedFileMaxLength = 1024L * 1024 * 1024;
 
-        internal bool ValidateImage(FileInfo file)
+        // A file without a hash file gets one, but only when it's whole: it's read once, and both hashes and the structural check
+        // come from the same bytes (see FileStructure). An invalid file gets no hash; it's marked in its name instead. Returns
+        // whether the file was whole.
+        private bool HashNewFile(ExifFile file, string md5File, bool hashFileExists, Dictionary<string, ExifFile> listed)
         {
-            if (Common.IsImageFile(file) && !IsValidImage(file))
+            HashFile hashes;
+            if (FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength)
             {
-                reporter.Verbose($"{file.FullName} - Invalid image!");
-                File.WriteAllText(GetErrorFileName(file), $"{DateTime.Now}\tInvalid image!");
-                return false;
+                var bytes = File.ReadAllBytes(file.FullName);
+                var problem = FileStructure.FindProblem(file.Name, bytes);
+                if (problem != null)
+                {
+                    MarkInvalid(file, problem, listed);
+                    return false;
+                }
+                hashes = HashFile.Compute(bytes);
             }
+            else
+                hashes = HashFile.Compute(file.FileInfo);
+
+            hashes.Write(md5File, file.LastWriteTimeUtc, hashFileExists);
             return true;
+        }
+
+        // Marks an invalid file in its name, with its extension kept, so a viewer still shows it and a person sees it at once; its
+        // hash and error files go with it, and the error file tells why. Even an invalid RAW stays (Cleanup leaves a marked file
+        // alone), as its name is what leads to its intact copy on the backup. A file marked already, or one whose marked name is
+        // taken, keeps its name; nothing is overwritten.
+        private void MarkInvalid(ExifFile file, string problem, Dictionary<string, ExifFile> listed)
+        {
+            var oldLocation = file.FullName;
+            if (!IsMarkedInvalid(file.Name))
+            {
+                var markedLocation = Path.Combine(file.DirectoryName ?? "", Path.GetFileNameWithoutExtension(file.Name) + InvalidMarker + file.Extension);
+                if (!File.Exists(markedLocation))
+                {
+                    file.NewLocation = markedLocation;
+                    file.MoveToNewLocation();
+                    foreach (var (helperLocation, newHelperLocation) in new[]
+                    {
+                        (GetMd5FileName(new FileInfo(oldLocation)), GetMd5FileName(new FileInfo(markedLocation))),
+                        (GetErrorFileName(new FileInfo(oldLocation)), GetErrorFileName(new FileInfo(markedLocation)))
+                    })
+                        if (listed.TryGetValue(helperLocation, out var helper) && !File.Exists(newHelperLocation))
+                        {
+                            helper.NewLocation = newHelperLocation;
+                            helper.MoveToNewLocation();
+                        }
+                }
+            }
+            File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
+            reporter.Verbose($"{oldLocation} - Invalid file, so it got no hash and is now {file.Name}: {problem}");
         }
 
         public void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
@@ -121,7 +155,7 @@ namespace FDR.Tools.Library
 
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
-            int errCount = 0;
+            int invalidCount = 0;
             int newerCount = 0;
             var listed = ByPath(allFiles);
 
@@ -144,13 +178,13 @@ namespace FDR.Tools.Library
                         Interlocked.Increment(ref newerCount);
                         reporter.Verbose($"{md5File} - Written by a newer FDR, left as it is");
                     }
-                    else
+                    else if (HashNewFile(file, md5File, md5 != null, listed))
                     {
-                        if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
-                        HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, md5 != null);
                         if (md5 != null && !md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden)) File.SetAttributes(md5File, FileAttributes.Hidden);
                         Interlocked.Increment(ref hashCount);
                     }
+                    else
+                        Interlocked.Increment(ref invalidCount);
                 }
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
                     File.SetAttributes(md5File, FileAttributes.Hidden);
@@ -160,8 +194,8 @@ namespace FDR.Tools.Library
 
             if (newerCount > 0)
                 reporter.Error($"{newerCount} hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
-            if (errCount > 0)
-                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images!", watch.Elapsed);
+            if (invalidCount > 0)
+                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but {invalidCount} files are invalid: they got no hash, and their names are marked {InvalidMarker}.", watch.Elapsed);
             else
                 reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder...", watch.Elapsed);
         }
@@ -192,10 +226,9 @@ namespace FDR.Tools.Library
                 var errFile = GetErrorFileName(file.FileInfo);
                 var fileDate = file.LastWriteTimeUtc;
 
-                var hashes = HashFile.Compute(file.FileInfo);
-
                 if (listed.TryGetValue(md5File, out var md5))
                 {
+                    var hashes = HashFile.Compute(file.FileInfo);
                     HashFile? stored = null;
                     try
                     {
@@ -237,11 +270,8 @@ namespace FDR.Tools.Library
                         }
                     }
                 }
-                else
-                {
-                    if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
-                    hashes.Write(md5File, fileDate, false);
-                }
+                else if (!HashNewFile(file, md5File, false, listed))
+                    Interlocked.Increment(ref errCount);
 
                 reporter.Progress(i, fileCount);
             });

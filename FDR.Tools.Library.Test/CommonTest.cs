@@ -45,26 +45,6 @@ namespace FDR.Tools.Library.Test
             Common.WildcardToRegex(filter).Should().Be(result);
         }
 
-        [TestCase(".CR3", false)]
-        [TestCase(".CR2", false)]
-        [TestCase(".CRW", false)]
-        [TestCase(".DNG", false)]
-        [TestCase(".JPG", true)]
-        [TestCase(".JPEG", true)]
-        [TestCase(".TIF", true)]
-        [TestCase(".TIFF", true)]
-        [TestCase(".EXE", false)]
-        [TestCase(".MD5", false)]
-        [TestCase(".AVI", false)]
-        [TestCase(".MP4", false)]
-        [TestCase(".MOV", false)]
-        public void IsImageFileTests(string file, bool result)
-        {
-            Common.IsImageFile(file).Should().Be(result);
-            var fi = new FileInfo("dummy" + file);
-            Common.IsImageFile(fi).Should().Be(result);
-        }
-
         [Test]
         public void GetExifDateOnly()
         {
