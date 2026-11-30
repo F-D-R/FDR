@@ -267,7 +267,7 @@ namespace FDR.Tools.Library
                 {
                     string fileStart = SameNameStart(file);
                     reporter.Verbose($"Look for additional files starting with: {fileStart}");
-                    var files = allFiles.Where(f => f.FullName.StartsWith(fileStart)).ToList();
+                    var files = allFiles.Where(f => f.FullName.StartsWith(fileStart) && !Verify.IsHelperFile(f.Name)).ToList();
 
                     var oldestFile = files.OrderBy(f => f.ExifTime).First();
                     newFullName = CalculateFileName(oldestFile, config, counter);
@@ -354,7 +354,8 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
-            var files = Common.GetFiles(allFiles, folder, filter, config.Recursive);
+            // FDR's own hash, error and marker files aren't renamed by the pattern: a photo's own ones move with it (below)
+            var files = Common.GetFiles(allFiles, folder, filter, config.Recursive).Where(f => !Verify.IsHelperFile(f.Name)).ToList();
             int fileCount = files.Count;
 
             string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far.";
@@ -370,7 +371,7 @@ namespace FDR.Tools.Library
                     datedFiles = files.SelectMany(f =>
                     {
                         var start = SameNameStart(f);
-                        return allFiles.Where(other => other.FullName.StartsWith(start));
+                        return allFiles.Where(other => other.FullName.StartsWith(start) && !Verify.IsHelperFile(other.Name));
                     }).Distinct().ToList();
                 int datedCount = datedFiles.Count;
 
@@ -439,29 +440,62 @@ namespace FDR.Tools.Library
                 });
             }
 
-            //Parallel renaming (with the RAW, hash and other files that go with the filtered ones); when it's stopped, the step
-            //doesn't end with a "Renamed" message
+            //Parallel renaming (with the RAW and other files that go with the filtered ones); when it's stopped, the step doesn't
+            //end with a "Renamed" message
             var toMove = allFiles.Where(f => f.NewLocationSpecified).ToList();
+            // Each moved file's own hash and error files follow it. They're looked up in the listing, so a file without them
+            // costs no request to the disk, and they're moved in the list too, so the next action of an import finds them.
+            var listed = allFiles.GroupBy(f => f.FullName).ToDictionary(g => g.Key, g => g.First());
             var renameStep = reporter.Step($"Renaming {fileCount} files...", () => $"Renamed {renamed} files.", MessageType.Status);
             i = 0;
             reporter.Progress(0, toMove.Count);
             Common.ParallelForEach(toMove, 8, token, _ => Cancelled(), file =>
             {
+                var oldLocation = file.FullName;
                 var newLocation = file.NewLocation!;
+                var moved = false;
                 try
                 {
-                    reporter.Verbose($"Moving file {file.FullName} to {newLocation}");
+                    reporter.Verbose($"Moving file {oldLocation} to {newLocation}");
                     file.MoveToNewLocation();
                     Interlocked.Increment(ref renamed);
+                    moved = true;
                 }
                 catch (Exception ex)
                 {
-                    var message = $"Failed to rename {RelativePath(file.FullName)} to {RelativePath(newLocation)}: {ex.Message}";
+                    var message = $"Failed to rename {RelativePath(oldLocation)} to {RelativePath(newLocation)}: {ex.Message}";
                     if (config.StopOnError) throw new IOException(message, ex);
                     Interlocked.Increment(ref failed);
                     reporter.Warning(message);
                 }
+
+                if (moved)
+                {
+                    MoveAlong(Verify.GetMd5FileName(new FileInfo(oldLocation)), Verify.GetMd5FileName(new FileInfo(newLocation)));
+                    MoveAlong(Verify.GetErrorFileName(new FileInfo(oldLocation)), Verify.GetErrorFileName(new FileInfo(newLocation)));
+                }
                 reporter.Progress(Interlocked.Increment(ref i), toMove.Count);
+
+                // Nothing is overwritten: a hash or error file that can't follow (e.g. an old one already has the new name) stays
+                // where it is, with a warning
+                void MoveAlong(string helperLocation, string newHelperLocation)
+                {
+                    if (!listed.TryGetValue(helperLocation, out var helper)) return;
+                    try
+                    {
+                        reporter.Verbose($"Moving file {helperLocation} to {newHelperLocation}");
+                        helper.NewLocation = newHelperLocation;
+                        helper.MoveToNewLocation();
+                    }
+                    catch (Exception ex)
+                    {
+                        helper.NewLocation = null;
+                        var message = $"Failed to move {RelativePath(helperLocation)} along with {RelativePath(oldLocation)} to {RelativePath(newHelperLocation)}: {ex.Message}";
+                        if (config.StopOnError) throw new IOException(message, ex);
+                        Interlocked.Increment(ref failed);
+                        reporter.Warning(message);
+                    }
+                }
             });
             renameStep.Dispose();
 

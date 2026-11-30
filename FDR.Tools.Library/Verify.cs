@@ -51,6 +51,15 @@ namespace FDR.Tools.Library
             return Path.Combine(file.DirectoryName??"", Path.GetFileNameWithoutExtension(file.Name));
         }
 
+        // FDR's own files next to the photos: the hidden hash files and the error files of Hash and Verify, and the hidden markers
+        // of unfinished imports (see Import.GetImportMarker). They aren't photos, so a rename leaves them out, and a photo's own
+        // hash and error files move with it.
+        internal static bool IsHelperFile(string fileName)
+        {
+            return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase)))
+                || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static void CreateHashFile(string hashFile, string hash, DateTime fileDateUtc)
         {
             if (File.Exists(hashFile)) File.SetAttributes(hashFile, FileAttributes.Normal);

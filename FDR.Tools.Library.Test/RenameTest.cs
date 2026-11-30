@@ -681,5 +681,128 @@ namespace FDR.Tools.Library.Test
             warnings[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
             warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
         }
+
+        // Creates the listed files of the test as hidden, as Hash makes its hash files
+        private void HideFiles(params string[] names)
+        {
+            foreach (var name in names)
+                File.SetAttributes(Path.Combine(tempFolderPath, name), FileAttributes.Hidden);
+        }
+
+        [Test]
+        public void RenameTakesTheHashAndErrorFilesAlong()
+        {
+            // A photo's hash file (hidden) and error file move with it and keep their kind of name; they aren't renamed or
+            // counted as photos themselves
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "a_x.cr3", date);
+            files.Add(tempFolderPath, ".a.cr3.md5", tempFolderPath, ".a_x.cr3.md5", date);
+            files.Add(tempFolderPath, "a.cr3.error", tempFolderPath, "a_x.cr3.error", date);
+            files.Add(tempFolderPath, "b.cr3", tempFolderPath, "b_x.cr3", date.AddSeconds(1));
+            files.Add(tempFolderPath, ".b.cr3.md5", tempFolderPath, ".b_x.cr3.md5", date.AddSeconds(1));
+            files.CreateFiles();
+            HideFiles(".a.cr3.md5", ".b.cr3.md5");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(5, "nothing else is renamed");
+            File.GetAttributes(Path.Combine(tempFolderPath, ".a_x.cr3.md5")).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("Renaming of 2 files in ").And.EndWith(" folder succeeded: 2 files were renamed.");
+        }
+
+        [Test]
+        public void TheHashFilesTakeNoCounterNumbers()
+        {
+            // Two photos with hash files: the counter has one digit and numbers the photos only
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "p1.cr3", date);
+            files.Add(tempFolderPath, ".a.cr3.md5", tempFolderPath, ".p1.cr3.md5", date);
+            files.Add(tempFolderPath, "b.cr3", tempFolderPath, "p2.cr3", date.AddSeconds(1));
+            files.Add(tempFolderPath, ".b.cr3.md5", tempFolderPath, ".p2.cr3.md5", date.AddSeconds(1));
+            files.CreateFiles();
+            HideFiles(".a.cr3.md5", ".b.cr3.md5");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "p{counter:auto}" });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(4);
+        }
+
+        [Test]
+        public void MoveTakesTheHashFilesAlong()
+        {
+            // The raw move: the CR3 goes into RAW with its hash file, the JPG stays with its own
+            var date = new DateTime(2000, 1, 1);
+            var raw = Path.Combine(tempFolderPath, "RAW");
+            files.Add(tempFolderPath, "a.cr3", raw, "a.cr3", date);
+            files.Add(tempFolderPath, ".a.cr3.md5", raw, ".a.cr3.md5", date);
+            files.Add(tempFolderPath, "a.jpg", tempFolderPath, "a.jpg", date);
+            files.Add(tempFolderPath, ".a.jpg.md5", tempFolderPath, ".a.jpg.md5", date);
+            files.CreateFiles();
+            HideFiles(".a.cr3.md5", ".a.jpg.md5");
+
+            new Rename(reporter).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.CR?", RelativeFolder = "RAW" });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("a.jpg", ".a.jpg.md5");
+        }
+
+        [Test]
+        public void TheAdditionalFilesTakeTheirHashFilesAlongToo()
+        {
+            // The photo's RAW file goes with it as an additional file, each with its own hash file. The RAW's error file isn't
+            // taken for an additional file of the photo (it used to become img_x.error, losing the .cr3), it follows the RAW.
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "img.jpg", tempFolderPath, "img_x.jpg", date);
+            files.Add(tempFolderPath, ".img.jpg.md5", tempFolderPath, ".img_x.jpg.md5", date);
+            files.Add(tempFolderPath, "img.cr3", tempFolderPath, "img_x.cr3", date);
+            files.Add(tempFolderPath, ".img.cr3.md5", tempFolderPath, ".img_x.cr3.md5", date);
+            files.Add(tempFolderPath, "img.cr3.error", tempFolderPath, "img_x.cr3.error", date);
+            files.CreateFiles();
+            HideFiles(".img.jpg.md5", ".img.cr3.md5");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FileFilter = "*.jpg", FilenamePattern = "{name}_x", AdditionalFiles = true });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(5);
+        }
+
+        [Test]
+        public void AHashFileThatCantFollowItsPhotoIsAWarning()
+        {
+            // An old hash file already has the photo's new name (its own photo is gone). Nothing is overwritten: the old one is
+            // left alone, the photo's hash file stays where it was, and it's a warning (an error with StopOnError).
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "new.cr3", date);
+            files.Add(tempFolderPath, ".a.cr3.md5", tempFolderPath, ".a.cr3.md5", date);
+            files.Add(tempFolderPath, ".new.cr3.md5", tempFolderPath, ".new.cr3.md5", date);
+            files.CreateFiles();
+            HideFiles(".a.cr3.md5", ".new.cr3.md5");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "new", StopOnError = false });
+
+            files.Validate();
+            var warnings = reporter.Of(MessageType.Warning);
+            warnings.Should().HaveCount(2);
+            warnings[0].Should().StartWith("Failed to move .a.cr3.md5 along with a.cr3 to .new.cr3.md5: ");
+            warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
+        }
+
+        [Test]
+        public void TheListKnowsWhereTheHashFilesWent()
+        {
+            // An import runs its actions with one list of the files: after the rename, the hash files are in it under their new
+            // names only, so the next action finds them
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "a_x.cr3", new DateTime(2000, 1, 1));
+            files.CreateFiles();
+            new Verify(reporter).HashFolder(tempFolder);
+            var allFiles = Common.GetFiles(tempFolder, "*.*", false);
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" }, allFiles);
+
+            allFiles.Select(file => file.Name).Should().BeEquivalentTo("a_x.cr3", ".a_x.cr3.md5");
+            allFiles.Should().OnlyContain(file => File.Exists(file.FullName));
+        }
     }
 }
