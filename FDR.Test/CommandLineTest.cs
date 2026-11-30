@@ -23,7 +23,7 @@ namespace FDR.Test
             foreach (var option in Enum.GetValues<CommandLineOption>())
                 help.Lines.Should().Contain(line => line.StartsWith("  " + string.Join(", ", CommandLine.NamesOf(option)) + " "), option.ToString());
             help.Lines.SkipWhile(line => line != "Exit codes:").Skip(1).Where(line => line.Length > 0 && !line.StartsWith("     ")).Select(line => line.Trim().Split(' ')[0])
-                .Should().Equal(new[] { "0", "1", "2", "-1" }, "the codes scripts get, as the tests of the runs check them");
+                .Should().Equal(new[] { "0", "1", "2", "3" }, "the codes scripts get, as the tests of the runs check them");
             help.Lines.Where(line => !line.EndsWith("FDR.dll")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
             help.ErrorOutput.Should().BeEmpty();
 
@@ -39,16 +39,28 @@ namespace FDR.Test
             help.Lines.Should().Contain(line => line.Contains(nameof(RenameConfig.FilenamePattern)));
         }
 
+        [TestCase("hash")]
+        [TestCase("verify")]
+        [TestCase("cleanup")]
+        public void HelpOfTheCommandsThatMarkInvalidFiles(string command)
+        {
+            // Hash and Verify mark invalid files in their names, and Cleanup keeps a marked RAW: each help names the marker
+            var help = Run("-help", command);
+
+            help.ExitCode.Should().Be(0);
+            help.Lines.Should().Contain(line => line.Contains(Verify.InvalidMarker));
+        }
+
         [Test]
         public void HelpOfAnUnknownCommand()
         {
             var help = Run("-help", "nothing");
 
-            help.ExitCode.Should().Be(-1);
+            help.ExitCode.Should().Be(1);
             help.Lines.Should().Contain("Invalid command: nothing");
         }
 
-        // A command line that can't be run stops before anything is done, with the reason, a hint to the help and exit code -1.
+        // A command line that can't be run stops before anything is done, with the reason, a hint to the help and exit code 1.
         // <work> stands for the work folder, which has a photo, so a hash would leave a trace.
         [TestCase(new[] { "-hash", "<work>", "-forse" }, "Unknown parameter: -forse!")]
         [TestCase(new[] { "-hash", "<work>", "stray" }, "Unknown parameter: stray!")]
@@ -65,7 +77,7 @@ namespace FDR.Test
 
             var run = Run(arguments.Select(argument => argument == "<work>" ? workFolderPath : argument).ToArray());
 
-            run.ExitCode.Should().Be(-1);
+            run.ExitCode.Should().Be(1);
             run.Lines.Should().ContainInOrder(error, "See help for details: FDR.exe -help");
             run.Lines.Should().Contain(line => line.StartsWith("FDR Tools ") && line.EndsWith(" - ERROR"));
             Directory.GetFiles(workFolderPath).Should().ContainSingle("nothing ran, so there's no hash file");
@@ -76,7 +88,7 @@ namespace FDR.Test
         {
             var run = Run("-verbose", "-force");
 
-            run.ExitCode.Should().Be(-1);
+            run.ExitCode.Should().Be(1);
             run.Lines.Should().ContainInOrder("Missing command!", "Usage:", "Commands (exactly one):", "Options:");
         }
 
@@ -93,13 +105,13 @@ namespace FDR.Test
         [Test]
         public void AMissingSettingsFileStopsEverything()
         {
-            // Even the help: the reason goes to the standard output, which the web shows too, and the exit code is 1
+            // Even the help: the reason goes to the standard output, which the web shows too, and the exit code is 2
             var withoutSettings = Path.Combine(tempFolderPath, "fdr-without-settings");
             CopyFdr(withoutSettings, null);
 
             var run = RunFdr(withoutSettings, "-help");
 
-            run.ExitCode.Should().Be(1);
+            run.ExitCode.Should().Be(2);
             run.Lines.Should().Contain(line => line.StartsWith("Error: the settings file doesn't exist: ") && line.EndsWith("appsettings.json"));
             run.ErrorOutput.Should().BeEmpty();
         }
@@ -112,7 +124,7 @@ namespace FDR.Test
 
             var run = RunFdr(brokenSettings, "-help");
 
-            run.ExitCode.Should().Be(1);
+            run.ExitCode.Should().Be(2);
             run.Lines.Should().Contain(line => line.StartsWith("Error: the settings file ") && line.Contains(" isn't valid JSON: "));
             run.ErrorOutput.Should().BeEmpty();
         }
@@ -130,11 +142,11 @@ namespace FDR.Test
             Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().Equal("a_y.cr3");
 
             var withoutX = Run("-rename", workFolderPath, "-config", "x", "-configfile", configFile);
-            withoutX.ExitCode.Should().Be(1);
+            withoutX.ExitCode.Should().Be(2);
             withoutX.Lines.Should().Contain("Given rename configuration does not exist!");
         }
 
-        // Errors found before the work starts: the reason and exit code 1. <work> stands for the work folder, which has a photo,
+        // Errors found before the work starts: the reason and exit code 2. <work> stands for the work folder, which has a photo,
         // <nowhere> for a folder that doesn't exist.
         [TestCase(new[] { "-hash", "<nowhere>" }, "Folder doesn't exist!")]
         [TestCase(new[] { "-diff", "<work>" }, "Folder name is missing!")]
@@ -145,14 +157,14 @@ namespace FDR.Test
         [TestCase(new[] { "-resize", "<work>", "-config", "nope" }, "Given resize configuration does not exist!")]
         [TestCase(new[] { "-import", "<work>", "-auto" }, "Error: The given import folder is not a DCIM folder!")]
         [TestCase(new[] { "-web" }, "Missing URL configuration!")]
-        public void AnErrorBeforeTheWorkEndsWithExitCode1(string[] arguments, string error)
+        public void AnErrorBeforeTheWorkEndsWithExitCode2(string[] arguments, string error)
         {
             File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");
             var nowhere = Path.Combine(tempFolderPath, "nowhere");
 
             var run = Run(arguments.Select(argument => argument == "<work>" ? workFolderPath : argument == "<nowhere>" ? nowhere : argument).ToArray());
 
-            run.ExitCode.Should().Be(1);
+            run.ExitCode.Should().Be(2);
             run.Lines.Should().Contain(error);
             Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().Equal("photo.cr3");
         }

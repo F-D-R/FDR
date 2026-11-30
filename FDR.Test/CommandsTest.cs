@@ -29,7 +29,7 @@ namespace FDR.Test
             File.ReadAllText(hashFile).Should().Be("wrong", "-force doesn't make -hash a rehash any more");
 
             var rehash = Run("-rehash", workFolderPath);
-            rehash.ExitCode.Should().Be(-1);
+            rehash.ExitCode.Should().Be(1);
             rehash.Lines.Should().Contain("Unknown parameter: -rehash!");
             File.ReadAllText(hashFile).Should().Be("wrong");
         }
@@ -45,7 +45,7 @@ namespace FDR.Test
 
             Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo_invalid.cr3", "photo_invalid.cr3.error");
             run.Lines.Should().Contain(line => line.Contains(" files are invalid: they got no hash, and their names are marked _invalid."));
-            run.ExitCode.Should().Be(2, "the run finished, but with errors");
+            run.ExitCode.Should().Be(3, "the run finished, but with errors");
         }
 
         [Test]
@@ -61,7 +61,7 @@ namespace FDR.Test
         }
 
         [Test]
-        public void AVerifyThatFindsDamageEndsWithExitCode2()
+        public void AVerifyThatFindsDamageEndsWithExitCode3()
         {
             // What a scheduled Verify is for: a warning alone (here a date that changed) keeps exit code 0, while damage (a
             // change with the date kept) is an error, so the run that finished ends with 2
@@ -79,7 +79,7 @@ namespace FDR.Test
             File.WriteAllText(clip, "clap");
             File.SetLastWriteTime(clip, date);
             var damaged = Run("-verify", workFolderPath);
-            damaged.ExitCode.Should().Be(2);
+            damaged.ExitCode.Should().Be(3);
             damaged.Lines.Should().Contain(line => line.Contains(" folder resulted in 1 errors!"));
         }
 
@@ -122,20 +122,20 @@ namespace FDR.Test
         }
 
         [Test]
-        public void AFailedRunEndsWithExitCode1AndTheStackTraceOnlyWithVerbose()
+        public void AFailedRunEndsWithExitCode2AndTheStackTraceOnlyWithVerbose()
         {
             // Two files can't both be named "same": with StopOnError, the default, the rename stops with an error
             File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
             File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
 
             var run = Run("-rename", workFolderPath, "-config", "same");
-            run.ExitCode.Should().Be(1);
+            run.ExitCode.Should().Be(2);
             run.Lines.Should().Contain(line => line.StartsWith("Error: Failed to rename "));
             run.Lines.Should().NotContain(line => line.TrimStart().StartsWith("at "));
 
             // The one renamed first keeps "same", the other clashes again
             var verbose = Run("-rename", workFolderPath, "-config", "same", "-verbose");
-            verbose.ExitCode.Should().Be(1);
+            verbose.ExitCode.Should().Be(2);
             verbose.Lines.Should().Contain(line => line.TrimStart().StartsWith("at FDR."));
         }
 
@@ -150,7 +150,7 @@ namespace FDR.Test
 
             // The resized photo is there now: without -force that's an error naming the option, with -force it's overwritten
             var again = Run("-resize", workFolderPath, "-config", "small");
-            again.ExitCode.Should().Be(1);
+            again.ExitCode.Should().Be(2);
             again.Lines.Should().Contain(line => line.Contains("Destination file already exists, use -force to overwrite it"));
 
             File.Delete(resized);
@@ -184,7 +184,7 @@ namespace FDR.Test
 
             var run = Run("-import", dcim);
 
-            run.ExitCode.Should().Be(1);
+            run.ExitCode.Should().Be(2);
             run.Lines.Should().Contain("Import aborted...");
             Directory.GetDirectories(destinationFolderPath).Should().BeEmpty();
         }

@@ -34,21 +34,23 @@ namespace FDR.Tools.Library
         Verbose
     }
 
-    // How a run of FDR.exe ends, for scripts and scheduled tasks; the help lists them in this order (Enum.GetValues sorts the
-    // values as unsigned, so -1 comes last). They follow the web's results: finished with errors isn't the same as failed.
+    // How a run of FDR.exe ends, for scripts and scheduled tasks, numbered by the phase it ends in: the command line, the
+    // run, the result. All of them fit the 0 to 255 that Linux keeps of an exit code, so a script sees the same number on
+    // Windows and Linux. The help lists them in this order. They follow the web's results: finished with errors isn't the
+    // same as failed.
     public enum ExitCode
     {
         [Display(Description = "Succeeded, with warnings at most")]
         Succeeded = 0,
 
+        [Display(Description = "The command line can't be run, e.g. an unknown option or a missing command")]
+        InvalidCommandLine = 1,
+
         [Display(Description = "Didn't run or didn't finish: an error before the work or one that stopped it, a stop with Ctrl+C, or an aborted import")]
-        NotFinished = 1,
+        NotFinished = 2,
 
         [Display(Description = "Finished, but with errors, e.g. damaged or invalid photos, or files that failed")]
-        FinishedWithErrors = 2,
-
-        [Display(Description = "The command line can't be run, e.g. an unknown option or a missing command")]
-        InvalidCommandLine = -1
+        FinishedWithErrors = 3
     }
 
     // The value a command or an option takes, as the help shows it: "<folder>" when it must be given, "[<folder>]" when it

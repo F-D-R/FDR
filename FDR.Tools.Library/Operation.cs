@@ -15,11 +15,11 @@ namespace FDR.Tools.Library
         Import,
 
         [CommandLineValue("<folder>")]
-        [Display(Description = "Create hash of files in a folder")]
+        [Display(Description = "Check and hash the files in a folder that have no hash yet")]
         Hash,
 
         [CommandLineValue("<folder>")]
-        [Display(Description = "Verify the files in a folder against their saved hash")]
+        [Display(Description = "Verify the files in a folder against their hash, and check their changes")]
         Verify,
 
         [CommandLineValue("<folder>")]
@@ -27,7 +27,7 @@ namespace FDR.Tools.Library
         Diff,
 
         [CommandLineValue("<folder>")]
-        [Display(Description = "Delete unnecessary raw, hash and err files")]
+        [Display(Description = "Delete the RAW files whose JPG was deleted, and the hash and error files whose files are gone")]
         Cleanup,
 
         [CommandLineValue("<folder>")]

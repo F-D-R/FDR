@@ -249,21 +249,21 @@ namespace FDR
             }
             finally
             {
-                // A run that finished but reported errors ends with exit code 2, so a script or a scheduled task can tell: e.g. a
+                // A run that finished but reported errors ends with exit code 3, so a script or a scheduled task can tell: e.g. a
                 // Verify that found damage, a Hash or Verify with invalid files, a Resize whose files failed. One that didn't run
-                // or didn't finish has 1 already; warnings alone keep 0.
+                // or didn't finish has 2 already; warnings alone keep 0.
                 if (Environment.ExitCode == (int)ExitCode.Succeeded && reporter.Errors > 0) Environment.ExitCode = (int)ExitCode.FinishedWithErrors;
             }
         }
 
-        // An error found before the work starts: printed in red, and the run ends with exit code 1
+        // An error found before the work starts: printed in red, and the run ends with exit code 2
         private static void Error(string message)
         {
             reporter.Error(message);
             Environment.ExitCode = (int)ExitCode.NotFinished;
         }
 
-        // Prints why the folder can't be used, and then the run ends with exit code 1
+        // Prints why the folder can't be used, and then the run ends with exit code 2
         private static bool IsFolderValid(string folder)
         {
             if (Common.IsFolderValid(folder, reporter)) return true;
@@ -298,7 +298,7 @@ namespace FDR
         }
 
         // A command line that can't be run: the error, then what's given to show after it or else the hint to the help, and
-        // exit code -1
+        // exit code 1
         private static void StopWithError(string message, System.Action? showAfter = null)
         {
             reporter.Title($"FDR Tools {version} - ERROR");
@@ -360,13 +360,25 @@ namespace FDR
                 if (func =="import")
                     Import.ShowImportHelp(reporter);
                 else if (func == "hash")
-                    reporter.Info("\nCreates hidden hash files of files in the folder given after the -hash option for which there were none yet, if their structure is whole; an invalid file is marked _invalid in its name instead. To hash a file again, e.g. after a change Verify refused but you checked by hand, delete its hash file first.");
+                {
+                    reporter.Info("\nCreates hidden hash files for the files in the folder given after the -hash option, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats; other files, like videos, aren't checked):");
+                    reporter.Info($"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.");
+                    reporter.Info($"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.");
+                    reporter.Info("The files that have a hash file already are left to -verify. To hash a file again, e.g. after a change -verify refused but you checked by hand, delete its hash file first.");
+                }
                 else if (func == "verify")
-                    reporter.Info("\nVerifies the files in the folder given after the -verify option against their saved hidden hash and creates error files whenever there are differences.");
+                {
+                    reporter.Info("\nVerifies the files in the folder given after the -verify option, subfolders included, against their hidden hash files:");
+                    reporter.Info("- A file that matches its hash is intact. An old hash file is renewed to the current version.");
+                    reporter.Info("- A file changed with a newer date is accepted if its format's checks pass: a Canon RAW (CR3, CR2, CRW) whose only change is DPP's recipe, or a JPG or TIF that's whole. It gets the new hash, with a warning. Any other change is refused, with an error file that tells why.");
+                    reporter.Info($"- A damaged file is marked {Verify.InvalidMarker} in its name, with an error file: one changed with its date kept, one changed but not whole, or a Canon RAW whose content changed. Its hash file goes with it.");
+                    reporter.Info("- A file without a hash file is checked and hashed as with -hash.");
+                    reporter.Info($"A file found fine has its error file deleted, and if it was marked {Verify.InvalidMarker}, it gets its name back, e.g. once a damaged file is restored from the backup over the marked one. The run ends with exit code {(int)ExitCode.FinishedWithErrors} if it found errors.");
+                }
                 else if (func == "diff")
                     reporter.Info("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
                 else if (func == "cleanup")
-                    reporter.Info("\nDeletes unnecessary raw, hash and err files.");
+                    reporter.Info($"\nDeletes, in the folder given after the -cleanup option and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once that folder has JPGs at all; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone.");
                 else if (func == "rename")
                     Rename.ShowRenameHelp(reporter);
                 else if (func == "move")

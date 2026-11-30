@@ -57,10 +57,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheExitCodesAreListedByTheirNumbers()
         {
-            // In the order of the values, -1 last, with the texts of the members
+            // In the order of the values, the phase each ends in, with the texts of the members
             var exitCodes = CommandLine.GetExitCodeHelpList();
-            exitCodes.Keys.Should().Equal("0", "1", "2", "-1");
-            exitCodes["2"].Should().Be(CommandLine.DescriptionOf(ExitCode.FinishedWithErrors));
+            exitCodes.Keys.Should().Equal("0", "1", "2", "3");
+            exitCodes["3"].Should().Be(CommandLine.DescriptionOf(ExitCode.FinishedWithErrors));
         }
 
         [Test]
@@ -69,7 +69,7 @@ namespace FDR.Tools.Library.Test
             var commands = CommandLine.GetHelpList<Operation>();
             commands.Should().HaveCount(Enum.GetValues<Operation>().Length);
             commands.Keys.Should().Contain("-help [<command>]", "-import [<folder>]", "-hash <folder>", "-web, -ui");
-            commands["-hash <folder>"].Should().Be("Create hash of files in a folder");
+            commands["-hash <folder>"].Should().Be(CommandLine.DescriptionOf(Operation.Hash));
 
             var options = CommandLine.GetHelpList<CommandLineOption>();
             options.Should().HaveCount(Enum.GetValues<CommandLineOption>().Length);
