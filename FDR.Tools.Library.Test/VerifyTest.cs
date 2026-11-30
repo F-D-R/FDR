@@ -512,6 +512,82 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Warning).Should().NotContain(m => m.Contains(" is accepted"));
         }
 
+        [Test]
+        public void ADamagedPhotoRestoredFromTheBackupLosesItsErrorFile()
+        {
+            // Damaged at rest, so Verify writes an error file; once the photo is restored as it was, with its date, the next
+            // Verify finds it intact and deletes the error file, saying so in a detail
+            File.WriteAllText(filePath, fileContent.Replace('1', 'x'));
+            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(errPath).Should().Contain("\tInvalid hash! ");
+
+            File.WriteAllText(filePath, fileContent);
+            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+
+            File.Exists(errPath).Should().BeFalse();
+            again.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
+            again.Of(MessageType.Verbose).Should().Contain(errPath + " - Deleted, as the photo is fine now");
+            again.Of(MessageType.Success).Should().ContainSingle();
+        }
+
+        [Test]
+        public void AnAcceptedChangeDeletesTheErrorFileOfAnEarlierRefusal()
+        {
+            // An editor's save broke off before the end, so the change was refused; the next save is whole, so it's accepted
+            // and the error file goes
+            var path = HashedPhoto("photo.jpg", Jpeg(100));
+            var errorFile = Verify.GetErrorFileName(new FileInfo(path));
+            SaveEdited(path, Jpeg(80)[..^2]);
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(errorFile).Should().Contain("\tChanged since it was hashed, but it isn't whole: ");
+
+            SaveEdited(path, Jpeg(80));
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+
+            again.Of(MessageType.Warning).Should().Contain(m => m.StartsWith($"{path} has changed since it was hashed, and the change is accepted"));
+            File.Exists(errorFile).Should().BeFalse();
+            again.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ANewHashDeletesTheErrorFile(bool byVerify)
+        {
+            // The hash file couldn't be read, so Verify wrote an error file; once the broken hash file is deleted, Hash (or
+            // Verify) gives the photo a new hash, and the error file goes
+            File.WriteAllText(md5Path, "FDR hash 2\nfile sha1 x\n");
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(errPath).Should().Contain("\tThe hash file can't be read: ");
+
+            File.Delete(md5Path);
+            var again = new RecordingReporter();
+            if (byVerify)
+                new Verify(again).VerifyFolder(tempFolder);
+            else
+                new Verify(again).HashFolder(tempFolder);
+
+            FileHashIn(md5Path).Should().Be(hash);
+            File.Exists(errPath).Should().BeFalse();
+            again.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
+        }
+
+        [Test]
+        public void AnErrorFileStaysWhileThePhotoIsUnchecked()
+        {
+            // A hash file of a newer FDR leaves the photo unchecked, so the error file from before stays as it is
+            File.WriteAllText(md5Path, "FDR hash 3\nfile md5 x\n");
+            File.WriteAllText(errPath, "earlier");
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.ReadAllText(errPath).Should().Be("earlier");
+            reporter.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" error files were deleted"));
+        }
+
         // The hash of the whole file in a hash file of any version
         private static string FileHashIn(string hashFile)
         {

@@ -141,6 +141,25 @@ namespace FDR.Tools.Library
             reporter.Verbose($"{oldLocation} - Invalid file, so it got no hash and is now {file.Name}: {problem}");
         }
 
+        // A photo found fine (its hash matches, its change is accepted, or it got its first hash as a whole file) has no problem
+        // left to note, so its error file goes, if the listing has one: e.g. once a damaged photo is restored from the backup.
+        // The error files are notes for a person: nothing in FDR reads them.
+        private void DeleteErrorFile(ExifFile file, Dictionary<string, ExifFile> listed, ref int deletedErrorFileCount)
+        {
+            var errorFile = GetErrorFileName(file.FileInfo);
+            if (!listed.ContainsKey(errorFile)) return;
+
+            File.Delete(errorFile);
+            Interlocked.Increment(ref deletedErrorFileCount);
+            reporter.Verbose($"{errorFile} - Deleted, as the photo is fine now");
+        }
+
+        private void ReportDeletedErrorFiles(int deletedErrorFileCount)
+        {
+            if (deletedErrorFileCount > 0)
+                reporter.Detail($"{deletedErrorFileCount} error files were deleted, as their photos are fine now.");
+        }
+
         public void HashFolder(DirectoryInfo folder, bool force = false, List<ExifFile>? allFiles = null, CancellationToken token = default)
         {
             reporter.Info($"Creating hash files for folder {folder}");
@@ -157,6 +176,7 @@ namespace FDR.Tools.Library
             int fileCount = files.Count;
             int invalidCount = 0;
             int newerCount = 0;
+            int deletedErrorFileCount = 0;
             var listed = ByPath(allFiles);
 
             var i = 0;
@@ -182,6 +202,7 @@ namespace FDR.Tools.Library
                     {
                         if (md5 != null && !md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden)) File.SetAttributes(md5File, FileAttributes.Hidden);
                         Interlocked.Increment(ref hashCount);
+                        DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                     }
                     else
                         Interlocked.Increment(ref invalidCount);
@@ -192,6 +213,7 @@ namespace FDR.Tools.Library
                 reporter.Progress(i, fileCount);
             });
 
+            ReportDeletedErrorFiles(deletedErrorFileCount);
             if (newerCount > 0)
                 reporter.Error($"{newerCount} hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
             if (invalidCount > 0)
@@ -235,7 +257,8 @@ namespace FDR.Tools.Library
             int errCount = 0;
             int warnCount = 0;
             int renewedCount = 0;
-            // The listing tells which hash files exist and their dates, so only their text is read
+            int deletedErrorFileCount = 0;
+            // The listing tells which hash and error files exist, and the hash files' dates, so only the hash files' text is read
             var listed = ByPath(allFiles);
 
             var i = 0;
@@ -281,6 +304,7 @@ namespace FDR.Tools.Library
                             hashes.Write(md5File, fileDate, true);
                             Interlocked.Increment(ref warnCount);
                             reporter.Warning($"{file.FullName} has changed since it was hashed, and the change is accepted, as {reason}");
+                            DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                         }
                         else
                         {
@@ -312,9 +336,13 @@ namespace FDR.Tools.Library
                             Interlocked.Increment(ref renewedCount);
                             reporter.Verbose($"{md5File} - Renewed to version {HashFile.CurrentVersion}");
                         }
+
+                        DeleteErrorFile(file, listed, ref deletedErrorFileCount);
                     }
                 }
-                else if (!HashNewFile(file, md5File, false, listed))
+                else if (HashNewFile(file, md5File, false, listed))
+                    DeleteErrorFile(file, listed, ref deletedErrorFileCount);
+                else
                     Interlocked.Increment(ref errCount);
 
                 reporter.Progress(i, fileCount);
@@ -322,6 +350,7 @@ namespace FDR.Tools.Library
 
             if (renewedCount > 0)
                 reporter.Detail($"{renewedCount} hash files were renewed to version {HashFile.CurrentVersion}.");
+            ReportDeletedErrorFiles(deletedErrorFileCount);
             if (errCount > 0)
             {
                 if (warnCount > 0)
