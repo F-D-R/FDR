@@ -159,7 +159,7 @@ Same scope, from scratch, after the fixes above. The numbers continue from the f
 
 ### Bugs reproduced
 
-- [ ] **11. Rename and Move break the hash files.** *Reopened, to be fixed later.* First decided as won't fix, because rename and move normally run during the import, before any hash file exists. Reopened because a pattern can move a photo to another drive or share, where the move is a copy, and only a hash file that travels with the photo can show damage in that copy. Running Cleanup and Hash after a rename or move by hand isn't a real workaround: the new hashes would accept, and so hide, any damage done before them. A hash file is a hidden file next to its photo, named `.<photo name>.md5`. Rename and Move don't treat it as part of the photo:
+- [ ] **11. Rename and Move break the hash files.** *Reopened, to be fixed later; now the first step of the Hash and Verify feature (see the feature review).* First decided as won't fix, because rename and move normally run during the import, before any hash file exists. Reopened because a pattern can move a photo to another drive or share, where the move is a copy, and only a hash file that travels with the photo can show damage in that copy. Running Cleanup and Hash after a rename or move by hand isn't a real workaround: the new hashes would accept, and so hide, any damage done before them. A hash file is a hidden file next to its photo, named `.<photo name>.md5`. Rename and Move don't treat it as part of the photo:
   - With the `*.*` filter (every rename config) the hidden `.md5` files are listed like photos ([Common.cs:148](../FDR.Tools.Library/Common.cs) skips only system files) and renamed by the pattern. They even take counter numbers: two hashed photo pairs renamed with `{edate:yyMMdd}_{counter:auto}` became `240501_2.*` and `240501_5.*`, next to the hidden `240501_1.md5`, `_3.md5`, `_4.md5` and `_6.md5`.
   - With a narrower filter (the `raw` move, `*.CR?|*.DNG`) the photos move and their `.md5` files stay behind under the old name.
   - Either way no photo has its hash any more. Verify then reported success and wrote new hashes for the renamed photos as if they were new, so damage done before the rename would go unnoticed. Cleanup later deletes the old hash files as orphans. `.error` files and the import's `.importing` markers match `*.*` too.
@@ -309,3 +309,43 @@ Updated after the decisions on items 11–19 (12 and 17 won't be fixed; 11, 16 a
 4. The bug 9 stopgap, if wanted.
 5. The NAS candidates, measured with test images in a NAS folder.
 6. The maintenance and security items when convenient.
+
+## Feature review (2026-11-30)
+
+The features one by one, starting from the user's problems with each. The user described the whole workflow FDR serves first: importing from the cards (sometimes several sources for one trip) into `yyyy/yyMMdd` folders that later get a place suffix; renaming by EXIF date and original name, files that belong together renamed together; the RAWs moved into a subfolder; extracting the embedded JPGs and culling in FastStone Image Viewer, which FDR doesn't need to replace; real RAW conversions in Canon DPP; deleting the RAWs whose JPG was culled; hashing and verifying on the NAS; a single offline backup that has to stay valid; and publishing. Each feature gets its decisions here, then its steps, one commit each.
+
+### Hash and Verify
+
+Purpose: prove that the photos on the NAS, and later on the backup, are intact, so that only intact files get backed up, a damaged copy can be repaired from an intact one, and nothing damaged gets a hash that later steps would trust.
+
+Problems:
+- An intended edit is a false alarm. DPP saves its recipe into the RAW and the JPG tools rewrite the JPG; both update the file's date, but Verify reports the changed hash as an error, with no way to accept it.
+- The date alone can't tell an edit from damage: anything that changes a file together with its date, ransomware for one, would be accepted. So every modification has to be verified before it gets a new hash, as the later steps only check the hash.
+- The hash files don't travel with renames and moves (item 11).
+- A Verify that finds damage ends with exit code 0 (item 26).
+- Rehash (`-rehash`, or `-hash` with `-force`, and the Force checkbox on the web's Hash page) was introduced mainly to correct the hashes after intended edits. It rewrites every hash of a folder without any check, so it would bless damage just as well. With the change detection doing its main job, its role has to be re-evaluated: for example, dropping it, or keeping it only as the manual way to accept what the checks can't prove (a modified NEF or DNG, a JPG whose earlier version can't be compared), for chosen files rather than whole folders, and still never for a file that fails the checks it can run.
+
+What DPP does, checked on samples in the NAS test folder: it never changes the camera's bytes. It keeps its recipe in a single trailer at the end of the file, and a later edit rewrites only that trailer.
+- A CR3 saved by DPP, then once more after a crop: up to the recipe both are byte-identical to the camera's file, and the crop changed 34 bytes, all in the recipe, rewritten in place.
+- A CR2 edited years ago: its trailer was rewritten in place and grew from 5,676 to 8,088 bytes; everything before it stayed the same.
+- A CRW without a recipe: the trailer was appended at the old end of the file.
+- The trailer is a 28-byte header starting with "CANON OPTIONAL DATA", the recipe data, and a 64-byte footer with the same marker and the data's length (4 bytes, big-endian, right after the marker), so it starts at the file length minus (the data length + 92). In a CR3 it sits in a `uuid` box (`210f1687-9149-11e4-8111-00242131fce4`) holding a `CNOP` box, with 32 bytes of box headers around it. The footer ends with the camera file's own last bytes (`FF D9`, or the CRW's root pointer), so programs that read the file from its end still work. ExifTool documents the same trailer ("VRD") for JPG and TIFF files too.
+
+The design, as agreed:
+- The content hash is the hash of the file without DPP's trailer (without the box around it for a CR3); a file without a trailer has its file hash as its content hash.
+- A photo whose date is newer than its hash file's has been modified. A changed content with the date unchanged is damage, an error.
+- A modified file gets a new hash only after it's verified:
+  - CR3, CR2, CRW: its content hash must be unchanged. Then the new file hash is written, and the report names the file as changed since hashed. Otherwise it's an error.
+  - JPG, TIF: a strict decode (`DecoderOptions.SegmentIntegrityHandling` set to `Strict`; the default, `IgnoreAncillary`, already refuses recoverable errors in the image data). Partly encrypted JPEG data breaks the rule that an `FF` byte is followed by `00`, so a strict decode catches it almost at once. Valid-looking but wrong content can't be caught without the earlier version (a fingerprint in the hash file, or the backup's copy): a later decision.
+  - Any other modified format (NEF, DNG): an error, to be checked by hand, until we know how its editor writes.
+- Hash finds the modified photos from the folder listing (the photo's date against its hash file's), so it doesn't read the unchanged ones; Verify applies the same rules while it reads everything.
+- Versioned hash files. Version 1 is today's: only the base64 MD5, with the hash file's date set to the photo's. Version 2 starts with a line naming the format and its version, then a line per value (`file md5 …`, `content md5 …`); the hash file's date keeps meaning the photo's date. A version 1 file counts as the file hash; an unknown newer version is refused and never overwritten. Verify renews a version 1 file silently when its hash still matches, computing the content hash from the same read: one small write per photo, once, and the same on the backup drive. A RAW edited before it was ever hashed gets its content hash that way too, while the full hash still proves it intact. Every FDR install has to be updated before the first renewal, as an older one would report the renewed files as changed.
+- The hash files travel with renames and moves (item 11): they're left out of the rename list and moved along with their photos. Estimated cost: one extra small move per hashed photo, 8 at a time, about 6 to 10 seconds for 6000 photos on the NAS; to be measured.
+- Hashing during the import belongs to the import, not to this feature, and needs item 11 first.
+
+Steps, one commit each (the order to be decided):
+- [ ] The hash files travel with renames and moves (item 11), with the cost measured on the NAS.
+- [ ] Versioned hash files, renewed silently by Verify.
+- [ ] Change detection in Hash and Verify: the content hash for CR3, CR2 and CRW, the strict decode for JPG and TIF, and an error for any other modified format.
+- [ ] Rehash's new role, once re-evaluated (see the problems above).
+- [ ] Item 26 (the exit code of a run that finds errors), if decided so.
