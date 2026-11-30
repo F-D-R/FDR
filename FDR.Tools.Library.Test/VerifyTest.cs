@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
@@ -52,8 +53,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ComputeHashTests()
         {
-            Verify.ComputeHash(new FileInfo(filePath)).Should().Be(hash);
-            Verify.ComputeHash(new FileInfo(md5Path)).Should().NotBe(hash);
+            HashFile.Compute(new FileInfo(filePath)).FileHash.Should().Be(hash);
+            HashFile.Compute(new FileInfo(md5Path)).FileHash.Should().NotBe(hash);
         }
 
         [Test]
@@ -71,13 +72,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void CreateHashFileTests()
+        public void WriteHashFileTests()
         {
+            // A new hash file is hidden and gets the photo's date; an existing one is rewritten in place and stays hidden
             File.Delete(md5Path);
-            File.Exists(md5Path).Should().BeFalse();
-            Verify.CreateHashFile(md5Path, hash, DateTime.UtcNow);
-            File.Exists(md5Path).Should().BeTrue();
-            File.ReadAllText(md5Path).Should().Be(hash);
+            var date = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+            HashFile.Compute(new FileInfo(filePath)).Write(md5Path, date, false);
+            FileHashIn(md5Path).Should().Be(hash);
+            File.GetAttributes(md5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.GetLastWriteTimeUtc(md5Path).Should().Be(date);
+
+            HashFile.Compute(new FileInfo(filePath)).Write(md5Path, date.AddDays(1), true);
+            File.GetAttributes(md5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.GetLastWriteTimeUtc(md5Path).Should().Be(date.AddDays(1));
+            HashFile.Parse(File.ReadAllText(md5Path)).IsCurrent.Should().BeTrue();
         }
 
         [Test]
@@ -154,10 +162,10 @@ namespace FDR.Tools.Library.Test
             File.Exists(md5Path).Should().BeFalse("after deleted");
             new Verify(reporter).HashFolder(tempFolder);
             File.Exists(md5Path).Should().BeTrue("after HashFolder");
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
             new Verify(reporter).HashFolder(tempFolder);
             File.Exists(md5Path).Should().BeTrue("after second HashFolder");
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
         }
 
         [Test]
@@ -167,12 +175,12 @@ namespace FDR.Tools.Library.Test
             File.WriteAllText(md5Path, "dummy");
             new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
             File.GetLastWriteTimeUtc(md5Path).Should().Be(File.GetLastWriteTimeUtc(filePath));
             File.GetCreationTimeUtc(md5Path).Should().BeAfter(begin);
             new Verify(reporter).HashFolder(tempFolder, true);
             File.Exists(md5Path).Should().BeTrue();
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
         }
 
         [Test]
@@ -201,7 +209,7 @@ namespace FDR.Tools.Library.Test
 
             new Verify(reporter).HashFolder(tempFolder, false, allFiles);
 
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 1 files in ").And.EndWith(", but there were 1 invalid images!");
             allFiles.Should().ContainSingle(f => f.FullName == filePath);
         }
@@ -235,12 +243,12 @@ namespace FDR.Tools.Library.Test
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
-            File.ReadAllText(photoMd5Path).Should().Be(Verify.ComputeHash(new FileInfo(photoPath)));
+            FileHashIn(photoMd5Path).Should().Be(Convert.ToBase64String(MD5.HashData(File.ReadAllBytes(photoPath))));
             File.GetLastWriteTimeUtc(photoMd5Path).Should().Be(File.GetLastWriteTimeUtc(photoPath));
             File.GetAttributes(photoMd5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
             File.Exists(Verify.GetErrorFileName(new FileInfo(photoPath))).Should().BeFalse();
 
-            File.ReadAllText(md5Path).Should().Be(hash);
+            FileHashIn(md5Path).Should().Be(hash);
             File.ReadAllText(errPath).Should().EndWith("\tInvalid image!");
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors!");
         }
@@ -252,13 +260,96 @@ namespace FDR.Tools.Library.Test
             File.WriteAllText(md5Path, "dummy");
             var photo = files.Add(tempFolderPath, "photo.jpg");
             files.CreateFiles();
-            Verify.CreateHashFile(Verify.GetMd5FileName(photo), Verify.ComputeHash(photo), new DateTime(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc));
+            HashFile.Compute(photo).Write(Verify.GetMd5FileName(photo), new DateTime(2000, 1, 1, 12, 0, 0, DateTimeKind.Utc), false);
 
             new Verify(reporter).VerifyFolder(tempFolder);
 
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors and 1 warnings!");
             File.ReadAllText(errPath).Should().Contain("\tInvalid hash! It has changed from dummy to " + hash);
             File.Exists(Verify.GetErrorFileName(photo)).Should().BeFalse();
+        }
+
+        [Test]
+        public void VerifyRenewsTheOldHashFileOfAnIntactPhoto()
+        {
+            // SetUp writes a version 1 hash file, dated as the photo: as the photo is intact, Verify renews it to the current
+            // version with both hashes, keeping its date and its hidden attribute, and the next Verify finds nothing to renew
+            File.SetAttributes(md5Path, FileAttributes.Hidden);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            var renewed = HashFile.Parse(File.ReadAllText(md5Path));
+            renewed.Version.Should().Be(HashFile.CurrentVersion);
+            renewed.FileHash.Should().Be(hash);
+            renewed.ContentHash.Should().Be(hash, "test.jpg has no recipe in it");
+            File.GetLastWriteTime(md5Path).Should().Be(new DateTime(2000, 12, 31));
+            File.GetAttributes(md5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            reporter.Of(MessageType.Detail).Should().Contain("1 hash files were renewed to version 2.");
+            reporter.Of(MessageType.Success).Should().ContainSingle();
+
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+            again.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" renewed "));
+            again.Of(MessageType.Success).Should().ContainSingle();
+        }
+
+        [Test]
+        public void AHashFileOfANewerVersionIsNeverOverwritten()
+        {
+            // Written by a newer FDR: Verify counts it as an error without calling the photo damaged, and leaves it; not even a
+            // rehash overwrites it
+            const string newer = "FDR hash 3\nfile md5 x\n";
+            File.WriteAllText(md5Path, newer);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(md5Path).Should().Be(newer);
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+            File.Exists(errPath).Should().BeFalse();
+
+            new Verify(reporter).HashFolder(tempFolder, true);
+            File.ReadAllText(md5Path).Should().Be(newer);
+            reporter.Of(MessageType.Error).Should().Contain("1 hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
+        }
+
+        [Test]
+        public void AHashFileThatCantBeReadIsAnError()
+        {
+            File.WriteAllText(md5Path, "FDR hash 2\nfile sha1 x\n");
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+            File.ReadAllText(errPath).Should().Contain("\tThe hash file can't be read: ");
+        }
+
+        [Test]
+        public void DiffMatchesARenewedHashFileWithAnOldOne()
+        {
+            // The same photo in two folders, with a renewed hash file in one and a version 1 file in the other: Diff compares the
+            // file hashes, not the text
+            var referencePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(referencePath);
+            try
+            {
+                File.Copy(filePath, Path.Combine(referencePath, "test.jpg"));
+                File.Copy(md5Path, Path.Combine(referencePath, ".test.jpg.md5"));
+                HashFile.Compute(new FileInfo(filePath)).Write(md5Path, new DateTime(2000, 12, 31).ToUniversalTime(), true);
+
+                new Verify(reporter).DiffFolder(tempFolder, new DirectoryInfo(referencePath));
+
+                reporter.Of(MessageType.Success).Should().Equal("All the checked files match...");
+                Directory.Exists(Path.Combine(tempFolderPath, "diff")).Should().BeFalse();
+            }
+            finally
+            {
+                Directory.Delete(referencePath, true);
+            }
+        }
+
+        // The hash of the whole file in a hash file of any version
+        private static string FileHashIn(string hashFile)
+        {
+            return HashFile.Parse(File.ReadAllText(hashFile)).FileHash;
         }
     }
 }

@@ -23,14 +23,6 @@ namespace FDR.Tools.Library
             this.reporter = reporter;
         }
 
-        internal static string ComputeHash(FileInfo file)
-        {
-            using var md5 = MD5.Create();
-            using var fileStream = Common.OpenReadSequential(file);
-            var hash = md5.ComputeHash(fileStream);
-            return Convert.ToBase64String(hash);
-        }
-
         internal static string GetMd5FileName(FileInfo file)
         {
             return Path.Combine(file.DirectoryName??"", "." + file.Name + ".md5");
@@ -60,12 +52,28 @@ namespace FDR.Tools.Library
                 || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase);
         }
 
-        internal static void CreateHashFile(string hashFile, string hash, DateTime fileDateUtc)
+        // The files of a listing by their full path, so a photo's hash file can be looked up without a request to the disk
+        private static Dictionary<string, ExifFile> ByPath(List<ExifFile> files)
         {
-            if (File.Exists(hashFile)) File.SetAttributes(hashFile, FileAttributes.Normal);
-            File.WriteAllText(hashFile, hash);
-            File.SetLastWriteTimeUtc(hashFile, fileDateUtc);
-            File.SetAttributes(hashFile, File.GetAttributes(hashFile) | FileAttributes.Hidden);
+            return files.GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        }
+
+        // Whether a hash file was written by a newer FDR, which nothing may overwrite. One that can't be read at all isn't.
+        private static bool IsOfNewerVersion(string hashFile)
+        {
+            try
+            {
+                HashFile.Parse(File.ReadAllText(hashFile));
+                return false;
+            }
+            catch (NewerHashFileException)
+            {
+                return true;
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
         }
 
         internal static bool IsValidImage(string file)
@@ -114,6 +122,8 @@ namespace FDR.Tools.Library
             var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
             int fileCount = files.Count;
             int errCount = 0;
+            int newerCount = 0;
+            var listed = ByPath(allFiles);
 
             var i = 0;
             var hashCount = 0;
@@ -125,12 +135,22 @@ namespace FDR.Tools.Library
 
                 var md5File = GetMd5FileName(file.FileInfo);
 
-                var md5 = allFiles.Where(f => string.Compare(f.FullName, md5File, false) == 0).FirstOrDefault();
+                listed.TryGetValue(md5File, out var md5);
                 if (md5 == null || force)
                 {
-                    if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
-                    CreateHashFile(md5File, ComputeHash(file.FileInfo), file.LastWriteTimeUtc);
-                    Interlocked.Increment(ref hashCount);
+                    // A hash file of a newer version is never overwritten, not even by a rehash
+                    if (md5 != null && IsOfNewerVersion(md5File))
+                    {
+                        Interlocked.Increment(ref newerCount);
+                        reporter.Verbose($"{md5File} - Written by a newer FDR, left as it is");
+                    }
+                    else
+                    {
+                        if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
+                        HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, md5 != null);
+                        if (md5 != null && !md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden)) File.SetAttributes(md5File, FileAttributes.Hidden);
+                        Interlocked.Increment(ref hashCount);
+                    }
                 }
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
                     File.SetAttributes(md5File, FileAttributes.Hidden);
@@ -138,6 +158,8 @@ namespace FDR.Tools.Library
                 reporter.Progress(i, fileCount);
             });
 
+            if (newerCount > 0)
+                reporter.Error($"{newerCount} hash files were left as they are, as a newer FDR wrote them: update FDR to rehash them.");
             if (errCount > 0)
                 reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but there were {errCount} invalid images!", watch.Elapsed);
             else
@@ -155,6 +177,9 @@ namespace FDR.Tools.Library
             int fileCount = files.Count;
             int errCount = 0;
             int warnCount = 0;
+            int renewedCount = 0;
+            // The listing tells which hash files exist and their dates, so only their text is read
+            var listed = ByPath(allFiles);
 
             var i = 0;
             reporter.Progress(0, fileCount);
@@ -167,36 +192,62 @@ namespace FDR.Tools.Library
                 var errFile = GetErrorFileName(file.FileInfo);
                 var fileDate = file.LastWriteTimeUtc;
 
-                var newHash = ComputeHash(file.FileInfo);
+                var hashes = HashFile.Compute(file.FileInfo);
 
-                if (File.Exists(md5File))
+                if (listed.TryGetValue(md5File, out var md5))
                 {
-                    var oldHash = File.ReadAllText(md5File).Trim();
-                    if (string.Compare(oldHash, newHash, true) != 0)
+                    HashFile? stored = null;
+                    try
+                    {
+                        stored = HashFile.Parse(File.ReadAllText(md5File));
+                    }
+                    catch (NewerHashFileException ex)
+                    {
+                        Interlocked.Increment(ref errCount);
+                        reporter.Verbose($"{md5File} - {ex.Message}");
+                    }
+                    catch (InvalidDataException ex)
+                    {
+                        Interlocked.Increment(ref errCount);
+                        reporter.Verbose($"{md5File} - The hash file can't be read: {ex.Message}");
+                        File.WriteAllText(errFile, $"{DateTime.Now}\tThe hash file can't be read: {ex.Message}");
+                    }
+
+                    if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
                     {
                         Interlocked.Increment(ref errCount);
                         reporter.Verbose($"{file.FullName} - Invalid hash!");
-                        File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {oldHash} to {newHash}");
+                        File.WriteAllText(errFile, $"{DateTime.Now}\tInvalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}");
                     }
-                    else
+                    else if (stored != null)
                     {
-                        var md5Date = File.GetLastWriteTimeUtc(md5File);
+                        var md5Date = md5.LastWriteTimeUtc;
                         if (fileDate != md5Date)
                         {
                             Interlocked.Increment(ref warnCount);
                             reporter.Verbose($"{file.FullName} - Date has changed from {md5Date:yyyy-MM-dd} to {fileDate:yyyy-MM-dd}");
+                        }
+
+                        // A hash file of an older version is renewed, now that the photo is found intact; it keeps its date
+                        if (!stored.IsCurrent)
+                        {
+                            hashes.Write(md5File, md5Date, true);
+                            Interlocked.Increment(ref renewedCount);
+                            reporter.Verbose($"{md5File} - Renewed to version {HashFile.CurrentVersion}");
                         }
                     }
                 }
                 else
                 {
                     if (!ValidateImage(file.FileInfo)) Interlocked.Increment(ref errCount);
-                    CreateHashFile(md5File, newHash, fileDate);
+                    hashes.Write(md5File, fileDate, false);
                 }
 
                 reporter.Progress(i, fileCount);
             });
 
+            if (renewedCount > 0)
+                reporter.Detail($"{renewedCount} hash files were renewed to version {HashFile.CurrentVersion}.");
             if (errCount > 0)
             {
                 if (warnCount > 0)
@@ -208,6 +259,20 @@ namespace FDR.Tools.Library
                 reporter.Warning($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings...", watch.Elapsed);
             else
                 reporter.Success($"Verification of {fileCount} files in {folder} folder succeeded...", watch.Elapsed);
+        }
+
+        // The hash of the whole file from a hash file of any known version, or null (with the reason as a detail) if it can't be read
+        private string? ReadFileHash(string hashFile)
+        {
+            try
+            {
+                return HashFile.Parse(File.ReadAllText(hashFile)).FileHash;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or NewerHashFileException)
+            {
+                reporter.Verbose($"{hashFile} - {ex.Message}");
+                return null;
+            }
         }
 
         public void DiffFolder(DirectoryInfo folder, DirectoryInfo reference, CancellationToken token = default)
@@ -239,7 +304,7 @@ namespace FDR.Tools.Library
                 if (File.Exists(md5File))
                 {
                     Interlocked.Increment(ref verified);
-                    var hash = File.ReadAllText(md5File);
+                    var hash = ReadFileHash(md5File);
                     var date = file.LastWriteTimeUtc;
 
                     var relPath = Path.GetRelativePath(folder.FullName, md5File);
@@ -248,10 +313,11 @@ namespace FDR.Tools.Library
 
                     if (File.Exists(refMd5))
                     {
-                        var refHash = File.ReadAllText(refMd5);
+                        var refHash = ReadFileHash(refMd5);
                         var refDate = File.GetLastWriteTimeUtc(refMd5);
 
-                        var hashDiff = hash.Trim() != refHash.Trim();
+                        // The file hashes, so a renewed hash file still matches the old version of the same photo
+                        var hashDiff = hash == null || refHash == null || string.Compare(hash, refHash, true) != 0;
                         var dateDiff = date != refDate;
 
                         if (hashDiff && dateDiff)
