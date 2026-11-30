@@ -17,11 +17,13 @@ namespace FDR.Test
             var help = Run();
 
             help.ExitCode.Should().Be(0);
-            help.Lines.Should().ContainInOrder("Usage:", "  FDR.exe <command> [options]", "Commands (exactly one):", "Options:");
+            help.Lines.Should().ContainInOrder("Usage:", "  FDR.exe <command> [options]", "Commands (exactly one):", "Options:", "Exit codes:");
             foreach (var command in Enum.GetValues<Operation>())
                 help.Lines.Should().Contain(line => line.StartsWith("  " + string.Join(", ", CommandLine.NamesOf(command)) + " "), command.ToString());
             foreach (var option in Enum.GetValues<CommandLineOption>())
                 help.Lines.Should().Contain(line => line.StartsWith("  " + string.Join(", ", CommandLine.NamesOf(option)) + " "), option.ToString());
+            help.Lines.SkipWhile(line => line != "Exit codes:").Skip(1).Where(line => line.Length > 0 && !line.StartsWith("     ")).Select(line => line.Trim().Split(' ')[0])
+                .Should().Equal(new[] { "0", "1", "2", "-1" }, "the codes scripts get, as the tests of the runs check them");
             help.Lines.Where(line => !line.EndsWith("FDR.dll")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
             help.ErrorOutput.Should().BeEmpty();
 

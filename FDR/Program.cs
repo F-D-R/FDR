@@ -140,7 +140,7 @@ namespace FDR
                             return;
                         }
                         if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
-                            Environment.ExitCode = 1;   // no source, no config, or aborted: the import didn't run
+                            Environment.ExitCode = (int)ExitCode.NotFinished;   // no source, no config, or aborted: the import didn't run
                         break;
 
                     case Operation.Hash:
@@ -248,7 +248,14 @@ namespace FDR
                 // -verbose. The run didn't finish either way, hence the exit code.
                 reporter.ReportException(ex);
                 if (verbose && ex is not OperationCanceledException) reporter.Error(ex.ToString());
-                Environment.ExitCode = 1;
+                Environment.ExitCode = (int)ExitCode.NotFinished;
+            }
+            finally
+            {
+                // A run that finished but reported errors ends with exit code 2, so a script or a scheduled task can tell: e.g. a
+                // Verify that found damage, a Hash or Verify with invalid files, a Resize whose files failed. One that didn't run
+                // or didn't finish has 1 already; warnings alone keep 0.
+                if (Environment.ExitCode == (int)ExitCode.Succeeded && reporter.Errors > 0) Environment.ExitCode = (int)ExitCode.FinishedWithErrors;
             }
         }
 
@@ -256,14 +263,14 @@ namespace FDR
         private static void Error(string message)
         {
             reporter.Error(message);
-            Environment.ExitCode = 1;
+            Environment.ExitCode = (int)ExitCode.NotFinished;
         }
 
         // Prints why the folder can't be used, and then the run ends with exit code 1
         private static bool IsFolderValid(string folder)
         {
             if (Common.IsFolderValid(folder, reporter)) return true;
-            Environment.ExitCode = 1;
+            Environment.ExitCode = (int)ExitCode.NotFinished;
             return false;
         }
 
@@ -288,7 +295,7 @@ namespace FDR
                     reporter.Error($"Error: the settings file {path} isn't valid JSON: {ex.Message}");
                 else
                     reporter.Error($"Error: the settings file {path} can't be read: {ex.Message}");
-                Environment.ExitCode = 1;
+                Environment.ExitCode = (int)ExitCode.NotFinished;
                 return false;
             }
         }
@@ -305,7 +312,7 @@ namespace FDR
             {
                 reporter.Info("");
                 showAfter();
-                Environment.Exit(-1);
+                Environment.Exit((int)ExitCode.InvalidCommandLine);
             }
         }
 
@@ -315,10 +322,11 @@ namespace FDR
                 reporter.Info("See help for details: FDR.exe -help");
             else
                 reporter.Info("See help for details: dotnet FDR.dll -help");
-            Environment.Exit(-1);
+            Environment.Exit((int)ExitCode.InvalidCommandLine);
         }
 
-        // The usage with the commands and the options: the help without a command, and what options without a command get
+        // The usage with the commands, the options and the exit codes: the help without a command, and what options without a
+        // command get
         private static void DisplayUsage()
         {
             reporter.Info("Usage:");
@@ -337,6 +345,9 @@ namespace FDR
             reporter.Info("");
             reporter.Info("Options:");
             Common.ShowAttributeHelp(reporter, CommandLine.GetHelpList<CommandLineOption>(), false);
+            reporter.Info("");
+            reporter.Info("Exit codes:");
+            Common.ShowAttributeHelp(reporter, CommandLine.GetExitCodeHelpList(), false);
         }
 
         private static void DisplayHelp(string version, string? function = null)

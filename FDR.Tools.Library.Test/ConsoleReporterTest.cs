@@ -60,6 +60,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ErrorsAreCountedForTheExitCode()
+        {
+            // Only the errors, as the web counts them; a warning or a verbose detail isn't one
+            var reporter = new ConsoleReporter();
+            reporter.Warning("warning");
+            reporter.Verbose("detail");
+            reporter.Errors.Should().Be(0);
+
+            reporter.Error("first");
+            reporter.Error("second", TimeSpan.FromSeconds(1));
+            reporter.Errors.Should().Be(2);
+        }
+
+        [Test]
         public void ReportWritesTheDurationAfterTheText()
         {
             // As the operations' summary lines always looked on the console

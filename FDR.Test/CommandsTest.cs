@@ -44,6 +44,7 @@ namespace FDR.Test
 
             Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo_invalid.cr3", "photo_invalid.cr3.error");
             run.Lines.Should().Contain(line => line.Contains(" files are invalid: they got no hash, and their names are marked _invalid."));
+            run.ExitCode.Should().Be(2, "the run finished, but with errors");
         }
 
         [Test]
@@ -56,6 +57,29 @@ namespace FDR.Test
 
             run.ExitCode.Should().Be(0);
             run.Lines.Should().Contain(line => line.StartsWith($"Verification of 1 files in {workFolderPath} folder succeeded..."));
+        }
+
+        [Test]
+        public void AVerifyThatFindsDamageEndsWithExitCode2()
+        {
+            // What a scheduled Verify is for: a warning alone (here a date that changed) keeps exit code 0, while damage (a
+            // change with the date kept) is an error, so the run that finished ends with 2
+            var clip = Path.Combine(workFolderPath, "clip.mov");
+            var date = new DateTime(2022, 3, 1, 10, 0, 0);
+            File.WriteAllText(clip, "clip");
+            File.SetLastWriteTime(clip, date);
+            Run("-hash", workFolderPath).ExitCode.Should().Be(0);
+
+            File.SetLastWriteTime(clip, date.AddDays(1));
+            var warned = Run("-verify", workFolderPath);
+            warned.ExitCode.Should().Be(0, "a warning isn't an error");
+            warned.Lines.Should().Contain(line => line.Contains(" folder succeeded with 1 warnings..."));
+
+            File.WriteAllText(clip, "clap");
+            File.SetLastWriteTime(clip, date);
+            var damaged = Run("-verify", workFolderPath);
+            damaged.ExitCode.Should().Be(2);
+            damaged.Lines.Should().Contain(line => line.Contains(" folder resulted in 1 errors!"));
         }
 
         [Test]

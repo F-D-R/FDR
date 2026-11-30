@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 
 namespace FDR.Tools.Library
 {
@@ -20,6 +21,11 @@ namespace FDR.Tools.Library
         // Whether the Verbose details are shown (-verbose)
         public bool ShowVerbose { get; set; }
 
+        private int errors;
+
+        // The number of errors reported so far, as the web counts them: a run that finished with any ends with its own exit code
+        public int Errors => Volatile.Read(ref errors);
+
         public static ConsoleColor ColorOf(MessageType type)
         {
             return type switch
@@ -37,6 +43,7 @@ namespace FDR.Tools.Library
         public void Report(string message, MessageType type, TimeSpan? duration = null)
         {
             if (duration != null) message += $" ({Common.GetTimeString(duration.Value)})";
+            if (type == MessageType.Error) Interlocked.Increment(ref errors);
             if (type == MessageType.Verbose)
             {
                 // Indented, so the details stand apart from the messages they belong to

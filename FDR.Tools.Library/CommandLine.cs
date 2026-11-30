@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 
 namespace FDR.Tools.Library
@@ -31,6 +32,23 @@ namespace FDR.Tools.Library
 
         [Display(Description = "More detailed output")]
         Verbose
+    }
+
+    // How a run of FDR.exe ends, for scripts and scheduled tasks; the help lists them in this order (Enum.GetValues sorts the
+    // values as unsigned, so -1 comes last). They follow the web's results: finished with errors isn't the same as failed.
+    public enum ExitCode
+    {
+        [Display(Description = "Succeeded, with warnings at most")]
+        Succeeded = 0,
+
+        [Display(Description = "Didn't run or didn't finish: an error before the work or one that stopped it, a stop with Ctrl+C, or an aborted import")]
+        NotFinished = 1,
+
+        [Display(Description = "Finished, but with errors, e.g. damaged or invalid photos, or files that failed")]
+        FinishedWithErrors = 2,
+
+        [Display(Description = "The command line can't be run, e.g. an unknown option or a missing command")]
+        InvalidCommandLine = -1
     }
 
     // The value a command or an option takes, as the help shows it: "<folder>" when it must be given, "[<folder>]" when it
@@ -113,6 +131,12 @@ namespace FDR.Tools.Library
             return Enum.GetValues<T>().ToDictionary(
                 member => string.Join(", ", NamesOf(member)) + (ValueOf(member) is string value ? " " + value : ""),
                 member => DescriptionOf(member));
+        }
+
+        // The help's list of the exit codes: the number and what it means
+        public static Dictionary<string, string> GetExitCodeHelpList()
+        {
+            return Enum.GetValues<ExitCode>().ToDictionary(code => ((int)code).ToString(CultureInfo.InvariantCulture), code => DescriptionOf(code));
         }
 
         private static IEnumerable<TAttribute> AttributesOf<T, TAttribute>(T member) where T : struct, Enum where TAttribute : Attribute

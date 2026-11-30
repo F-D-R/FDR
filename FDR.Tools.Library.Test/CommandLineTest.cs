@@ -52,6 +52,16 @@ namespace FDR.Tools.Library.Test
             // The help lists every member, so each needs its text
             Enum.GetValues<Operation>().Should().OnlyContain(command => CommandLine.DescriptionOf(command).Length > 0);
             Enum.GetValues<CommandLineOption>().Should().OnlyContain(option => CommandLine.DescriptionOf(option).Length > 0);
+            Enum.GetValues<ExitCode>().Should().OnlyContain(code => CommandLine.DescriptionOf(code).Length > 0);
+        }
+
+        [Test]
+        public void TheExitCodesAreListedByTheirNumbers()
+        {
+            // In the order of the values, -1 last, with the texts of the members
+            var exitCodes = CommandLine.GetExitCodeHelpList();
+            exitCodes.Keys.Should().Equal("0", "1", "2", "-1");
+            exitCodes["2"].Should().Be(CommandLine.DescriptionOf(ExitCode.FinishedWithErrors));
         }
 
         [Test]
