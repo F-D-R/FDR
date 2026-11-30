@@ -163,8 +163,8 @@ else
         font-size: .875em;
     }
 
-    /* The progress bar with its text in the middle, twice: in the bar's blue on the track, and in white clipped to the
-       filled part (--progress), so each letter turns white as the bar reaches it */
+    /* The progress bar with its text twice: in the bar's blue on the track, and in white clipped to the filled part
+       (--progress), so each letter turns white as the bar reaches it. The counts are in the middle, the times on the right. */
     .report-progress {
         position: relative;
         flex-basis: 100%;
@@ -175,12 +175,28 @@ else
     .report-progress-text {
         position: absolute;
         inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         font-size: .75rem;
         white-space: nowrap;
         color: var(--bs-progress-bar-bg);
+    }
+
+    .report-progress-counts {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* Digits of one width, so the counting time doesn't jitter */
+    .report-progress-time {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: .5rem;
+        display: flex;
+        align-items: center;
+        font-variant-numeric: tabular-nums;
     }
 
     .report-progress-text.inverse {
@@ -241,13 +257,14 @@ else
             Error: { css: "bg-danger-subtle text-danger-emphasis", icon: "fa-circle-xmark" }
         };
 
-        // The bar, and its text twice: on the track, and over the bar (see the style)
+        // The bar, and its text twice: on the track, and over the bar (see the style); each has the counts and the times
         const progress = document.createElement("div");
         progress.className = "progress report-progress";
         progress.setAttribute("role", "progressbar");
         progress.setAttribute("aria-valuemin", "0");
         progress.setAttribute("aria-valuemax", "100");
-        progress.innerHTML = '<div class="progress-bar"></div><span class="report-progress-text"></span><span class="report-progress-text inverse" aria-hidden="true"></span>';
+        const progressText = '<span class="report-progress-counts"></span><span class="report-progress-time"></span>';
+        progress.innerHTML = `<div class="progress-bar"></div><span class="report-progress-text">${progressText}</span><span class="report-progress-text inverse" aria-hidden="true">${progressText}</span>`;
 
         // The message type is kept on the row for the filter
         function addRow(messageType, css, icon, text) {
@@ -294,7 +311,9 @@ else
         }
 
         // At the running step (the last one that hasn't ended), or below the lines when no step runs, also while a filter
-        // hides the steps; the bar says "done / total = percent%" (progress: done, total and percent, or null)
+        // hides the steps. The bar says "done / total = percent%" in the middle, and on the right the time since it started,
+        // with the estimated time left counting down once there is one: "1:23 (-2:10)". (progress: done, total, percent,
+        // elapsed and remaining, or null)
         let lastProgress = null;
 
         function showProgress(progressData) {
@@ -307,8 +326,11 @@ else
             progress.firstChild.style.width = percent + "%";
             progress.style.setProperty("--progress", percent + "%");
             progress.setAttribute("aria-valuenow", percent);
-            const text = `${progressData.done} / ${progressData.total} = ${percent}%`;
-            progress.querySelectorAll(".report-progress-text").forEach(span => span.textContent = text);
+            const counts = `${progressData.done} / ${progressData.total} = ${percent}%`;
+            const times = progressData.elapsed + (progressData.remaining ? ` (-${progressData.remaining})` : "");
+            progress.querySelectorAll(".report-progress-counts").forEach(span => span.textContent = counts);
+            progress.querySelectorAll(".report-progress-time").forEach(span => span.textContent = times);
+            progress.setAttribute("aria-valuetext", progressData.remaining ? `${counts}, ${progressData.elapsed} so far, about ${progressData.remaining} left` : `${counts}, ${progressData.elapsed} so far`);
             const step = filter === "all" ? openSteps[openSteps.length - 1] : null;
             (step ?? document.getElementById("free-progress")).append(progress);
         }

@@ -57,6 +57,16 @@ namespace FDR.Tools.Library
             return files.GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         }
 
+        // Hash and Verify take the files in the order of their names, not their paths, with the path deciding only between equal
+        // names. So a JPG and its RAW in the RAW folder come next to each other, and as the renames start the names with the
+        // shooting date and time, the videos come mixed in too. The small and the large files then share the run evenly, and
+        // the progress bar's estimate, which counts files, keeps close to the time really left. In path order all the JPGs came
+        // first: measured on a day of 68 JPGs and 105 CR3s, the bar said 10 seconds left at 37% when 87 were.
+        internal static List<ExifFile> InNameOrder(List<ExifFile> files)
+        {
+            return files.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         // What marks an invalid file in its name, before its extension: IMG_0001.CR3 becomes IMG_0001_invalid.CR3
         public const string InvalidMarker = "_invalid";
 
@@ -214,7 +224,7 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
-            var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
+            var files = InNameOrder(Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true));
             int fileCount = files.Count;
             int invalidCount = 0;
             var counts = new MarkerAndErrorFileCounts();
@@ -300,7 +310,7 @@ namespace FDR.Tools.Library
             var watch = Stopwatch.StartNew();
 
             var allFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
-            var files = Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true);
+            var files = InNameOrder(Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true));
             int fileCount = files.Count;
             int errCount = 0;
             int warnCount = 0;

@@ -139,6 +139,19 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void FilesAreTakenInNameOrder()
+        {
+            // Each JPG next to its RAW, and in the order of the names (which start with the shooting time after a rename), so
+            // the small and the large files come mixed; equal names in path order
+            var paths = new[] { "RAW/b.cr3", "b.jpg", "a.jpg", "RAW/a.cr3", "c.mov", "other/a.jpg" }.Select(p => Path.Combine(tempFolderPath, p)).ToList();
+            paths.ForEach(p => { Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, "x"); });
+
+            var ordered = Verify.InNameOrder(paths.Select(p => new ExifFile(new FileInfo(p))).ToList());
+
+            ordered.Select(f => Path.GetRelativePath(tempFolderPath, f.FullName).Replace('\\', '/')).Should().Equal("RAW/a.cr3", "a.jpg", "other/a.jpg", "RAW/b.cr3", "b.jpg", "c.mov");
+        }
+
+        [Test]
         public void HashFolderStopsWhenCancelled()
         {
             // Cancelled when the files are listed, before the hashing starts: no file is hashed and no hash file is written

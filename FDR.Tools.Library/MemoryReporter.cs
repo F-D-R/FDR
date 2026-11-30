@@ -29,10 +29,37 @@ namespace FDR.Tools.Library
         Failed                  // red: ended by an error
     }
 
-    // The progress of the running step: done of total, and the percent of that
-    public sealed record ReportProgress(int Done, int Total)
+    // The progress of the running step: done of total, and the percent of that; the time since the bar started from 0, and once
+    // it has run a while, the estimated time left (see ProgressTime)
+    public sealed record ReportProgress(int Done, int Total, TimeSpan Elapsed = default, TimeSpan? Remaining = null)
     {
         public int Percent => ProgressPercent.Of(Done, Total);
+    }
+
+    // The times on the web's progress bar
+    public static class ProgressTime
+    {
+        // The estimate shows after this long, when the rate so far says something
+        public static readonly TimeSpan EstimateAfter = TimeSpan.FromSeconds(5);
+
+        // The time left: the rest at the average rate since the bar started (from startDone done), up to now. While the files
+        // go steadily, it counts down; while the count waits, the wait counts too, so the estimate grows: if the files in
+        // progress take longer and longer, the rest probably will too (so it goes up and down a little as Verify finishes its
+        // files 8 at a time). Rounded up to whole seconds, so it doesn't show 0 while something is left. Null while it's too
+        // early (elapsed is the bar's time so far), or before anything is done.
+        public static TimeSpan? Remaining(int done, int total, int startDone, TimeSpan elapsed)
+        {
+            if (elapsed < EstimateAfter || done <= startDone) return null;
+            var seconds = Math.Max(0, total - done) * elapsed.TotalSeconds / (done - startDone);
+            return TimeSpan.FromSeconds(Math.Ceiling(seconds));
+        }
+
+        // As a clock shows it, so a countdown reads well: "0:05", "12:34", "1:02:03"; parts of a second are left out
+        public static string Format(TimeSpan time)
+        {
+            var hours = (int)time.TotalHours;
+            return hours > 0 ? $"{hours}:{time.Minutes:00}:{time.Seconds:00}" : $"{time.Minutes}:{time.Seconds:00}";
+        }
     }
 
     // What the web shows at one moment: the lines after the ones it already has, the progress of the running step (if it has
@@ -51,6 +78,21 @@ namespace FDR.Tools.Library
         private int errors;
         private RunResult result = RunResult.Running;
 
+        // The clock of the progress bar's times; a test gives its own
+        private readonly TimeProvider time;
+
+        // The loop the bar counts: when it started, and from what count. A new loop starts as the console's does, when the bar
+        // starts from 0 or counts another total; a step in between doesn't end it (an import counts its copies of every day's
+        // folder in one bar).
+        private int loopTotal = -1;
+        private int loopStartDone;
+        private long loopStart;
+
+        public MemoryReporter(TimeProvider? time = null)
+        {
+            this.time = time ?? TimeProvider.System;
+        }
+
         public void Report(string message, MessageType type, TimeSpan? duration = null)
         {
             lock (sync)
@@ -63,7 +105,16 @@ namespace FDR.Tools.Library
 
         public void Progress(int done, int total)
         {
-            lock (sync) progress = new ReportProgress(done, total);
+            lock (sync)
+            {
+                if (done == 0 || total != loopTotal)
+                {
+                    loopTotal = total;
+                    loopStartDone = done;
+                    loopStart = time.GetTimestamp();
+                }
+                progress = new ReportProgress(done, total);
+            }
         }
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
@@ -127,13 +178,20 @@ namespace FDR.Tools.Library
             get { lock (sync) return errors; }
         }
 
-        // The lines from the given index on (all of them from 0), with the progress, the result and the counts at the same moment
+        // The lines from the given index on (all of them from 0), with the progress, the result and the counts at the same moment.
+        // The progress's times are taken now, so they go on while a slow file keeps the counts still.
         public ReportSnapshot Read(int from = 0)
         {
             lock (sync)
             {
                 from = Math.Clamp(from, 0, entries.Count);
-                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), progress, result, warnings, errors);
+                var timedProgress = progress;
+                if (timedProgress != null)
+                {
+                    var elapsed = time.GetElapsedTime(loopStart);
+                    timedProgress = timedProgress with { Elapsed = elapsed, Remaining = ProgressTime.Remaining(timedProgress.Done, timedProgress.Total, loopStartDone, elapsed) };
+                }
+                return new ReportSnapshot(entries.GetRange(from, entries.Count - from), timedProgress, result, warnings, errors);
             }
         }
 

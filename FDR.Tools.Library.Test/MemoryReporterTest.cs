@@ -66,10 +66,23 @@ namespace FDR.Tools.Library.Test
             first.Entries.Should().HaveCount(1);
         }
 
+        // A clock that moves only when the test says, for the progress bar's times
+        private sealed class ManualClock : TimeProvider
+        {
+            private long ticks;
+
+            public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+            public override long GetTimestamp() => ticks;
+
+            public void Advance(double seconds) => ticks += TimeSpan.FromSeconds(seconds).Ticks;
+        }
+
         [Test]
         public void ProgressBelongsToTheRunningStep()
         {
-            var memory = new MemoryReporter();
+            // The clock stands still here, so the times are 0 and there's no estimate
+            var memory = new MemoryReporter(new ManualClock());
             memory.Read().Progress.Should().BeNull();
             memory.Progress(120, 300);
             memory.Read().Progress.Should().Be(new ReportProgress(120, 300), "the counts and the percent of them");
@@ -85,6 +98,73 @@ namespace FDR.Tools.Library.Test
             memory.Progress(1, 10);
             memory.Finish();
             memory.Read().Progress.Should().BeNull();
+        }
+
+        [Test]
+        public void ProgressTimesItsLoopAndEstimatesTheRest()
+        {
+            var clock = new ManualClock();
+            var memory = new MemoryReporter(clock);
+
+            // The time runs from the bar's start from 0; no estimate before 5 seconds
+            memory.Progress(0, 100);
+            clock.Advance(4);
+            memory.Progress(10, 100);
+            memory.Read().Progress.Should().Be(new ReportProgress(10, 100, TimeSpan.FromSeconds(4), null));
+
+            // Then the rest at the rate so far: 20 in 6 seconds, so 80 more take 24
+            clock.Advance(2);
+            memory.Progress(20, 100);
+            memory.Read().Progress.Should().Be(new ReportProgress(20, 100, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(24)));
+
+            // While the count waits (e.g. for the next batch of files), the time goes on, and the wait counts in the rate, so the
+            // estimate grows: 20 in 8 seconds, so 80 more take 32
+            clock.Advance(2);
+            memory.Read().Progress.Should().Be(new ReportProgress(20, 100, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(32)));
+
+            // While the files go steadily, it counts down: 25 in 10 seconds, so 75 more take 30
+            clock.Advance(2);
+            memory.Progress(25, 100);
+            memory.Read().Progress.Should().Be(new ReportProgress(25, 100, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30)));
+
+            // A step in between doesn't end the loop, as an import counts every day's copies in one bar: 30 in 12 seconds, so
+            // 70 more take 28
+            using (memory.Step("Copying...", () => "Copied"))
+            {
+                clock.Advance(2);
+                memory.Progress(30, 100);
+                memory.Read().Progress.Should().Be(new ReportProgress(30, 100, TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(28)));
+            }
+
+            // A new loop starts from 0, or with another total, from the count it starts with
+            memory.Progress(0, 100);
+            memory.Read().Progress!.Elapsed.Should().Be(TimeSpan.Zero);
+            clock.Advance(10);
+            memory.Progress(5, 50);
+            clock.Advance(10);
+            memory.Progress(10, 50);
+            memory.Read().Progress.Should().Be(new ReportProgress(10, 50, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(80)), "5 in 10 seconds since the 50 started, so 40 more take 80");
+        }
+
+        [Test]
+        public void TheEstimateIsRoundedUpAndNeedsSomethingDone()
+        {
+            var ten = TimeSpan.FromSeconds(10);
+            ProgressTime.Remaining(3, 10, 0, ten).Should().Be(TimeSpan.FromSeconds(24), "7 more at 3 in 10 seconds take 23.3, shown as 24, so it never shows 0 while some are left");
+            ProgressTime.Remaining(8, 10, 3, ten).Should().Be(TimeSpan.FromSeconds(4), "5 since the bar started from 3, so 2 more take 4");
+            ProgressTime.Remaining(0, 10, 0, TimeSpan.FromSeconds(60)).Should().BeNull("nothing done yet tells no rate");
+            ProgressTime.Remaining(5, 10, 0, TimeSpan.FromSeconds(4.9)).Should().BeNull("too early");
+            ProgressTime.Remaining(10, 10, 0, TimeSpan.FromSeconds(30)).Should().Be(TimeSpan.Zero);
+        }
+
+        [Test]
+        public void TheTimesReadLikeAClock()
+        {
+            ProgressTime.Format(TimeSpan.Zero).Should().Be("0:00");
+            ProgressTime.Format(TimeSpan.FromSeconds(5.9)).Should().Be("0:05", "parts of a second are left out");
+            ProgressTime.Format(TimeSpan.FromSeconds(754)).Should().Be("12:34");
+            ProgressTime.Format(TimeSpan.FromSeconds(3723)).Should().Be("1:02:03");
+            ProgressTime.Format(TimeSpan.FromHours(27)).Should().Be("27:00:00");
         }
 
         [Test]
