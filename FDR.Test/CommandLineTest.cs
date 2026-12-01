@@ -36,7 +36,20 @@ namespace FDR.Test
             var help = Run("-help", "rename");
 
             help.ExitCode.Should().Be(0);
+            help.Lines.Should().Contain("Usage: FDR.exe " + CommandLine.UsageOf(Operation.Rename), "the whole command line comes first");
             help.Lines.Should().Contain(line => line.Contains(nameof(RenameConfig.FilenamePattern)));
+        }
+
+        [TestCase("web")]
+        [TestCase("ui")]
+        [TestCase("help")]
+        public void EveryCommandHasItsHelp(string command)
+        {
+            // Even the ones without a text of their own get their usage and their line of the list
+            var help = Run("-help", command);
+
+            help.ExitCode.Should().Be(0);
+            help.Lines.Should().Contain(line => line.StartsWith("Usage: FDR.exe -"));
         }
 
         [TestCase("hash")]
@@ -50,6 +63,18 @@ namespace FDR.Test
 
             help.ExitCode.Should().Be(0);
             help.Lines.Should().Contain(line => line.Contains(Verify.InvalidMarker));
+        }
+
+        [Test]
+        public void AnOptionTheCommandDoesntUseIsIgnoredWithAWarning()
+        {
+            // -force changes nothing for -hash: the run goes on and ends as it would, with a warning right after the title;
+            // -verbose is used by every command, so it gets none
+            var run = Run("-hash", workFolderPath, "-force", "-verbose");
+
+            run.ExitCode.Should().Be(0);
+            run.Lines.SkipWhile(line => !line.StartsWith("FDR Tools ")).Skip(1).First().Should().Be("-force has no effect with -hash, it's ignored.");
+            run.Lines.Should().ContainSingle(line => line.Contains(" has no effect with "));
         }
 
         [Test]
@@ -69,6 +94,9 @@ namespace FDR.Test
         [TestCase(new[] { "-hash" }, "Missing <folder> after -hash!")]
         [TestCase(new[] { "-hash", "-verbose" }, "Missing <folder> after -hash!")]
         [TestCase(new[] { "-diff", "<work>", "-reference" }, "Missing <folder> after -reference!")]
+        [TestCase(new[] { "-diff", "<work>" }, "-diff needs -reference <folder>!")]
+        [TestCase(new[] { "-rename", "<work>" }, "-rename needs -config <config>!")]
+        [TestCase(new[] { "-resize", "<work>", "-force" }, "-resize needs -config <config>!")]
         [TestCase(new[] { "-hash", "<work>", "-configfile" }, "Missing <file> after -configfile!")]
         [TestCase(new[] { "-hash", "<work>", "-verify", "<work>" }, "Only one command can be given: -hash and -verify!")]
         [TestCase(new[] { "-ui", "-help" }, "Only one command can be given: -ui and -help!")]
@@ -150,11 +178,8 @@ namespace FDR.Test
         // Errors found before the work starts: the reason and exit code 2. <work> stands for the work folder, which has a photo,
         // <nowhere> for a folder that doesn't exist.
         [TestCase(new[] { "-hash", "<nowhere>" }, "Folder doesn't exist!")]
-        [TestCase(new[] { "-diff", "<work>" }, "Folder name is missing!")]
         [TestCase(new[] { "-diff", "<work>", "-reference", "<nowhere>" }, "Folder doesn't exist!")]
-        [TestCase(new[] { "-rename", "<work>" }, "Rename configuration is not defined!")]
         [TestCase(new[] { "-rename", "<work>", "-config", "nope" }, "Given rename configuration does not exist!")]
-        [TestCase(new[] { "-resize", "<work>" }, "Resize configuration is not defined!")]
         [TestCase(new[] { "-resize", "<work>", "-config", "nope" }, "Given resize configuration does not exist!")]
         [TestCase(new[] { "-import", "<work>", "-auto" }, "Error: The given import folder is not a DCIM folder!")]
         [TestCase(new[] { "-web" }, "Missing URL configuration!")]

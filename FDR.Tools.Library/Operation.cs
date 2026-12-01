@@ -3,7 +3,8 @@
 namespace FDR.Tools.Library
 {
     // What FDR does: on the command line these are the commands (see CommandLine), in the web the runs. Help and Web are the
-    // command line's own, as the web is the web. The order is the help's order.
+    // command line's own, as the web is the web. The order is the help's order. A command names its own options, the ones it
+    // can't run without and the ones it may take (MandatoryOptions, OptionalOptions); the shared ones are in CommandLineOption.
     public enum Operation
     {
         [CommandLineValue("[<command>]")]
@@ -11,6 +12,7 @@ namespace FDR.Tools.Library
         Help,
 
         [CommandLineValue("[<folder>]")]
+        [OptionalOptions(CommandLineOption.Auto, CommandLineOption.NoActions, CommandLineOption.Force)]
         [Display(Description = "Import memory card content or optionally the content of a folder")]
         Import,
 
@@ -23,6 +25,7 @@ namespace FDR.Tools.Library
         Verify,
 
         [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Reference)]
         [Display(Description = "Compare the files of a folder to a reference one")]
         Diff,
 
@@ -31,10 +34,13 @@ namespace FDR.Tools.Library
         Cleanup,
 
         [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
         [Display(Description = "Rename image files based on a given configuration")]
         Rename,
 
         [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
+        [OptionalOptions(CommandLineOption.Force)]
         [Display(Description = "Resize image files based on a given configuration")]
         Resize,
 

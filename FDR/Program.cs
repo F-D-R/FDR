@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -69,6 +71,7 @@ namespace FDR
             // The commands and the options come from their enums (see CommandLine), like the help. Exactly one command: without
             // any argument that's the help, and a second command would otherwise silently replace the first.
             string? givenCommand = null;
+            var givenOptions = new List<CommandLineOption>();
             for (int i = 0; i < args.Length; i++)
             {
                 if (CommandLine.TryFind(args[i], out Operation command))
@@ -85,6 +88,7 @@ namespace FDR
                 }
                 else if (CommandLine.TryFind(args[i], out CommandLineOption option))
                 {
+                    givenOptions.Add(option);
                     var value = CommandLine.ValueOf(option);
                     switch (option)
                     {
@@ -120,6 +124,13 @@ namespace FDR
             }
             // Options without a command: the usage right away, as it lists the commands to choose from
             if (givenCommand == null && args.Length > 0) StopWithError("Missing command!", DisplayUsage);
+            // A command without one of its mandatory options can't be run, e.g. -rename without -config (see MandatoryOptions)
+            foreach (var required in CommandLine.MandatoryOptionsOf(operation))
+                if (!givenOptions.Contains(required))
+                    StopWithError($"{CommandLine.NameOf(operation)} needs {CommandLine.NameOf(required)}{(CommandLine.ValueOf(required) is string value ? " " + value : "")}!");
+            // An option the command doesn't use changes nothing, so it doesn't stop the run: it's ignored, with a warning after
+            // the title (see ShowTitle), e.g. -force with -hash, which a script may pass out of habit
+            ignoredOptions = givenOptions.Distinct().Where(option => !CommandLine.IsUsedBy(option, operation)).ToList();
 
             AppConfig appConfig;
             var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
@@ -129,7 +140,7 @@ namespace FDR
                 switch (operation)
                 {
                     case Operation.Import:
-                        reporter.Title($"FDR Tools {version} - Import");
+                        ShowTitle("Import");
                         appConfig = settings.Current;
                         if (appConfig.ImportConfigs == null)
                         {
@@ -141,38 +152,33 @@ namespace FDR
                         break;
 
                     case Operation.Hash:
-                        reporter.Title($"FDR Tools {version} - Hash");
+                        ShowTitle("Hash");
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), null, token);
                         break;
 
                     case Operation.Verify:
-                        reporter.Title($"FDR Tools {version} - Verify");
+                        ShowTitle("Verify");
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Diff:
-                        reporter.Title($"FDR Tools {version} - Diff");
+                        ShowTitle("Diff");
                         if (!IsFolderValid(folder)) return;
                         if (!IsFolderValid(reference)) return;
                         new Verify(reporter).DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
                         break;
 
                     case Operation.Cleanup:
-                        reporter.Title($"FDR Tools {version} - Cleanup");
+                        ShowTitle("Cleanup");
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Rename:
-                        reporter.Title($"FDR Tools {version} - Rename");
+                        ShowTitle("Rename");
                         if (!IsFolderValid(folder)) return;
-                        if (string.IsNullOrWhiteSpace(config))
-                        {
-                            Error("Rename configuration is not defined!");
-                            return;
-                        }
                         appConfig = settings.Current;
                         RenameConfig? renameConfig;
                         if (!appConfig.RenameConfigs.TryGetValue(config, out renameConfig))
@@ -184,13 +190,8 @@ namespace FDR
                         break;
 
                     case Operation.Resize:
-                        reporter.Title($"FDR Tools {version} - Resize");
+                        ShowTitle("Resize");
                         if (!IsFolderValid(folder)) return;
-                        if (string.IsNullOrWhiteSpace(config))
-                        {
-                            Error("Resize configuration is not defined!");
-                            return;
-                        }
                         appConfig = settings.Current;
                         ResizeConfig? resizeConfig;
                         if (!appConfig.ResizeConfigs.TryGetValue(config, out resizeConfig))
@@ -202,7 +203,7 @@ namespace FDR
                         break;
 
                     case Operation.Web:
-                        reporter.Title($"FDR Tools {version} - Web");
+                        ShowTitle("Web");
                         if (string.IsNullOrEmpty(URL))
                         {
                             Error("Missing URL configuration!");
@@ -229,7 +230,7 @@ namespace FDR
                         break;
 
                     case Operation.FolderInfo:
-                        reporter.Title($"FDR Tools {version} - FolderInfo");
+                        ShowTitle("FolderInfo");
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
@@ -254,6 +255,17 @@ namespace FDR
                 // or didn't finish has 2 already; warnings alone keep 0.
                 if (Environment.ExitCode == (int)ExitCode.Succeeded && reporter.Errors > 0) Environment.ExitCode = (int)ExitCode.FinishedWithErrors;
             }
+        }
+
+        // The options given that the command doesn't use (see CommandLine.IsUsedBy)
+        private static List<CommandLineOption> ignoredOptions = new();
+
+        // The title line of a run, then a warning for each option the command ignores
+        private static void ShowTitle(string name)
+        {
+            reporter.Title($"FDR Tools {version} - {name}");
+            foreach (var option in ignoredOptions)
+                reporter.Warning($"{CommandLine.NameOf(option)} has no effect with {CommandLine.NameOf(operation)}, it's ignored.");
         }
 
         // An error found before the work starts: printed in red, and the run ends with exit code 2
@@ -350,23 +362,33 @@ namespace FDR
         private static void DisplayHelp(string version, string? function = null)
         {
             var func = function?.Trim().ToLower();
-            reporter.Title($"FDR Tools {version} - Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
+            ShowTitle("Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
             reporter.Info(Assembly.GetExecutingAssembly().Location);
 
             if (string.IsNullOrWhiteSpace(func))
                 DisplayUsage();
+            else if (func == "move")
+                Import.ShowMoveHelp(reporter);      // the import's move action, not a command
+            else if (!CommandLine.TryFind("-" + func, out Operation command))
+            {
+                reporter.Error("Invalid command: " + func);
+                OfferHelpAndExit();
+            }
             else
             {
-                if (func =="import")
+                // The whole command line first, from the attributes the parser goes by, so it's always right; then what it does
+                reporter.Info("");
+                reporter.Info($"Usage: {ProgramName} {CommandLine.UsageOf(command)}");
+                if (command == Operation.Import)
                     Import.ShowImportHelp(reporter);
-                else if (func == "hash")
+                else if (command == Operation.Hash)
                 {
                     reporter.Info("\nCreates hidden hash files for the files in the folder given after the -hash option, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats; other files, like videos, aren't checked):");
                     reporter.Info($"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.");
                     reporter.Info($"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.");
                     reporter.Info("The files that have a hash file already are left to -verify. To hash a file again, e.g. after a change -verify refused but you checked by hand, delete its hash file first.");
                 }
-                else if (func == "verify")
+                else if (command == Operation.Verify)
                 {
                     reporter.Info("\nVerifies the files in the folder given after the -verify option, subfolders included, against their hidden hash files:");
                     reporter.Info("- A file that matches its hash is intact. An old hash file is renewed to the current version.");
@@ -375,11 +397,11 @@ namespace FDR
                     reporter.Info("- A file without a hash file is checked and hashed as with -hash.");
                     reporter.Info($"A file found fine has its error file deleted, and if it was marked {Verify.InvalidMarker}, it gets its name back, e.g. once a damaged file is restored from the backup over the marked one. The run ends with exit code {(int)ExitCode.FinishedWithErrors} if it found errors.");
                 }
-                else if (func == "diff")
+                else if (command == Operation.Diff)
                     reporter.Info("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
-                else if (func == "cleanup")
+                else if (command == Operation.Cleanup)
                     reporter.Info($"\nDeletes, in the folder given after the -cleanup option and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once that folder has JPGs at all; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone.");
-                else if (func == "folderinfo")
+                else if (command == Operation.FolderInfo)
                 {
                     reporter.Info("\nLists the folder given after the -folderinfo option and each of its subfolders with the number and size of their files, by file type (.JPG and .jpg are one), then the same for the whole folder, and at the end its status:");
                     reporter.Info("- the photos and videos, and how many of them have no hash file yet;");
@@ -388,18 +410,16 @@ namespace FDR
                     reporter.Info("- the imports that didn't finish.");
                     reporter.Info("It changes nothing. With -verbose, the files of the status are named.");
                 }
-                else if (func == "rename")
+                else if (command == Operation.Rename)
                     Rename.ShowRenameHelp(reporter);
-                else if (func == "move")
-                    Import.ShowMoveHelp(reporter);
-                else if (func == "resize")
+                else if (command == Operation.Resize)
                     Resize.ShowResizeHelp(reporter);
                 else
-                {
-                    reporter.Error("Invalid command: " + func);
-                    OfferHelpAndExit();
-                }
+                    reporter.Info("\n" + CommandLine.DescriptionOf(command) + ".");     // -help, -web: their line of the list
             }
         }
+
+        // How the program is started, as the help shows it
+        private static string ProgramName => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "FDR.exe" : "dotnet FDR.dll";
     }
 }

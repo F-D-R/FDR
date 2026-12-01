@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
 
@@ -74,6 +75,50 @@ namespace FDR.Tools.Library.Test
             var options = CommandLine.GetHelpList<CommandLineOption>();
             options.Should().HaveCount(Enum.GetValues<CommandLineOption>().Length);
             options.Keys.Should().Contain("-config <config>", "-configfile <file>", "-verbose");
+        }
+
+        [Test]
+        public void AnOptionIsUsedByTheCommandsThatNameItOrIsShared()
+        {
+            // A command names its own options, mandatory and optional: those are its, and only its
+            CommandLine.MandatoryOptionsOf(Operation.Rename).Should().Equal(CommandLineOption.Config);
+            CommandLine.OptionalOptionsOf(Operation.Resize).Should().Equal(CommandLineOption.Force);
+            CommandLine.MandatoryOptionsOf(Operation.Hash).Should().BeEmpty();
+            UsersOf(CommandLineOption.Config).Should().Equal(Operation.Rename, Operation.Resize);
+            UsersOf(CommandLineOption.Reference).Should().Equal(Operation.Diff);
+            UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize);
+            // A shared option (no command names it) is valid for the commands it names, or for every one
+            UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize);
+            UsersOf(CommandLineOption.Verbose).Should().Equal(Enum.GetValues<Operation>());
+
+            static Operation[] UsersOf(CommandLineOption option) => Enum.GetValues<Operation>().Where(command => CommandLine.IsUsedBy(option, command)).ToArray();
+        }
+
+        [Test]
+        public void AnOptionIsEitherSomeCommandsOwnOrShared()
+        {
+            // An option a command names as its own has no list of commands of its own (that would say two things), and no command
+            // names one both mandatory and optional
+            var owned = Enum.GetValues<Operation>().SelectMany(command => CommandLine.MandatoryOptionsOf(command).Concat(CommandLine.OptionalOptionsOf(command))).ToHashSet();
+            owned.Should().OnlyContain(option => option.GetAttribute<ValidForCommandsAttribute>() == null);
+            Enum.GetValues<Operation>().Should().OnlyContain(command => !CommandLine.MandatoryOptionsOf(command).Intersect(CommandLine.OptionalOptionsOf(command)).Any());
+        }
+
+        [Test]
+        public void ACommandsUsageHasEveryOptionItTakes()
+        {
+            // Its value, the options it requires, then in brackets every option it may use, in the Options list's order
+            CommandLine.UsageOf(Operation.Rename).Should().Be("-rename <folder> -config <config> [-configfile <file>] [-verbose]");
+            CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-configfile <file>] [-auto] [-noactions] [-force] [-verbose]");
+            CommandLine.UsageOf(Operation.Diff).Should().Be("-diff <folder> -reference <folder> [-verbose]");
+            CommandLine.UsageOf(Operation.Web).Should().Be("-web [-verbose]");
+        }
+
+        [Test]
+        public void TheHelpsListShowsACommandWithItsValueOnly()
+        {
+            // The options a command takes, the required ones too, are in its own help, so the list stays short
+            CommandLine.GetHelpList<Operation>().Keys.Should().Contain("-diff <folder>", "-rename <folder>", "-hash <folder>").And.NotContain(key => key.Contains(" -config") || key.Contains(" -reference"));
         }
 
         [Test]

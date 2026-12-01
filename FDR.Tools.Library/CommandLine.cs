@@ -6,7 +6,11 @@ using System.Linq;
 
 namespace FDR.Tools.Library
 {
-    // The settings that go with a command on the command line. The order is the help's order.
+    // The settings that go with a command on the command line. The order is the help's order. Which command takes which (see
+    // CommandLine.IsUsedBy): a command names its own, the mandatory ones (rather its second value, written as an option to keep
+    // the command line simple, e.g. -rename's -config) and the optional ones (MandatoryOptions and OptionalOptions on the
+    // Operation). An option no command names is shared: valid for the commands it names (ValidForCommands), or for every one
+    // (-verbose). A command ignores the others, with a warning.
     public enum CommandLineOption
     {
         [CommandLineValue("<folder>")]
@@ -14,6 +18,7 @@ namespace FDR.Tools.Library
         Reference,
 
         [CommandLineValue("<file>")]
+        [ValidForCommands(Operation.Import, Operation.Rename, Operation.Resize)]
         [Display(Description = "Path of the configuration file to use instead of appsettings.json")]
         ConfigFile,
 
@@ -32,6 +37,44 @@ namespace FDR.Tools.Library
 
         [Display(Description = "More detailed output")]
         Verbose
+    }
+
+    // The options a command can't run without, on the Operation: rather the command's second value, written as an option to keep
+    // the command line simple (e.g. -rename <folder> -config <config>). A command line without one can't be run.
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class MandatoryOptionsAttribute : Attribute
+    {
+        public MandatoryOptionsAttribute(params CommandLineOption[] options)
+        {
+            Options = options;
+        }
+
+        public IReadOnlyList<CommandLineOption> Options { get; }
+    }
+
+    // The options of its own a command may take, on the Operation (e.g. -import's -auto)
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class OptionalOptionsAttribute : Attribute
+    {
+        public OptionalOptionsAttribute(params CommandLineOption[] options)
+        {
+            Options = options;
+        }
+
+        public IReadOnlyList<CommandLineOption> Options { get; }
+    }
+
+    // The commands a shared option (one no command names as its own) is valid for, when not every command (e.g. -configfile,
+    // as only some commands read the settings); without it, a shared option is valid for every command (-verbose)
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class ValidForCommandsAttribute : Attribute
+    {
+        public ValidForCommandsAttribute(params Operation[] commands)
+        {
+            Commands = commands;
+        }
+
+        public IReadOnlyList<Operation> Commands { get; }
     }
 
     // How a run of FDR.exe ends, for scripts and scheduled tasks, numbered by the phase it ends in: the command line, the
@@ -102,6 +145,29 @@ namespace FDR.Tools.Library
             return member.GetAttribute<CommandLineValueAttribute>()?.Value;
         }
 
+        // The options a command can't run without (MandatoryOptions), none for most
+        public static IReadOnlyList<CommandLineOption> MandatoryOptionsOf(Operation command)
+        {
+            return command.GetAttribute<MandatoryOptionsAttribute>()?.Options ?? Array.Empty<CommandLineOption>();
+        }
+
+        // The options of its own a command may take (OptionalOptions)
+        public static IReadOnlyList<CommandLineOption> OptionalOptionsOf(Operation command)
+        {
+            return command.GetAttribute<OptionalOptionsAttribute>()?.Options ?? Array.Empty<CommandLineOption>();
+        }
+
+        // Whether a command uses an option: it names it as its own, mandatory or optional; an option that some command names
+        // belongs to those only; one that no command names is shared, valid for the commands it names (ValidForCommands), or for
+        // every command (-verbose)
+        public static bool IsUsedBy(CommandLineOption option, Operation command)
+        {
+            if (MandatoryOptionsOf(command).Contains(option) || OptionalOptionsOf(command).Contains(option)) return true;
+            if (Enum.GetValues<Operation>().Any(other => MandatoryOptionsOf(other).Contains(option) || OptionalOptionsOf(other).Contains(option))) return false;
+            var commands = option.GetAttribute<ValidForCommandsAttribute>()?.Commands;
+            return commands == null || commands.Contains(command);
+        }
+
         // A value in brackets can be left out
         public static bool IsOptional(string value)
         {
@@ -127,7 +193,21 @@ namespace FDR.Tools.Library
             return false;
         }
 
-        // The help's list of the commands or of the options: the names with the value, e.g. "-hash <folder>", and the text
+        // The whole command line of a command, for its own help: its value, its mandatory options, then in brackets every option
+        // it may use, in the Options list's order, e.g. "-rename <folder> -config <config> [-configfile <file>] [-verbose]"
+        public static string UsageOf(Operation command)
+        {
+            var required = MandatoryOptionsOf(command);
+            var optional = Enum.GetValues<CommandLineOption>().Where(option => IsUsedBy(option, command) && !required.Contains(option));
+            return NameOf(command) + (ValueOf(command) is string value ? " " + value : "")
+                + string.Concat(required.Select(option => " " + WithValue(option)))
+                + string.Concat(optional.Select(option => " [" + WithValue(option) + "]"));
+
+            static string WithValue(CommandLineOption option) => NameOf(option) + (ValueOf(option) is string value ? " " + value : "");
+        }
+
+        // The help's list of the commands or of the options: the names with the value, e.g. "-hash <folder>", and the text. A
+        // command's whole command line, with the options it takes, is in its own help (see UsageOf), so the list stays short.
         public static Dictionary<string, string> GetHelpList<T>() where T : struct, Enum
         {
             return Enum.GetValues<T>().ToDictionary(
