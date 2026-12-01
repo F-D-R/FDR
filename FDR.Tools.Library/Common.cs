@@ -124,6 +124,26 @@ namespace FDR.Tools.Library
             return files;
         }
 
+        // Selects a command's own files from a listing already in memory, as a timed step: "Selecting <filter> files..." then
+        // "Selected N of the M files: <filter>", M being the listing's files in the folder, so both the count of the listing
+        // line before it and the count the command works on are explained. FDR's own hash, error and marker files are never a
+        // command's files, not even with *.*; when the filter took some, the line says how many were left out.
+        public static List<ExifFile> GetFilesWithOutput(IReporter reporter, List<ExifFile> files, DirectoryInfo folder, string filter, bool recursive)
+        {
+            ArgumentNullException.ThrowIfNull(reporter);
+            ArgumentNullException.ThrowIfNull(files);
+            var selected = new List<ExifFile>();
+            var listed = 0;
+            var helpers = 0;
+            var step = reporter.Step($"Selecting {filter} files...", () => $"Selected {selected.Count} of the {listed} files: {filter}" + (helpers > 0 ? $" (without the {helpers} hash, error and marker files)" : ""));
+            var matching = GetFiles(files, folder, filter, recursive);
+            selected = matching.Where(f => !Verify.IsHelperFile(f.Name)).ToList();
+            helpers = matching.Count - selected.Count;
+            listed = GetFiles(files, folder, "*", recursive).Count;
+            step.Dispose();
+            return selected;
+        }
+
         public static List<ExifFile> GetFiles(List<ExifFile> files, DirectoryInfo folder, string filter, bool recursive)
         {
             ArgumentNullException.ThrowIfNull(files);

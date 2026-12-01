@@ -117,7 +117,7 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
-            var files = Common.GetFiles(allFiles, folder, filter, false);
+            var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, false);
             int fileCount = files.Count;
 
             //TODO: parallel exif loading if necessary

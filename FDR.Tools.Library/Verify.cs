@@ -225,7 +225,7 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
-            var files = InNameOrder(Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true));
+            var files = InNameOrder(Common.GetFilesWithOutput(reporter, allFiles, folder, DEFAULT_FILTER, true));
             int fileCount = files.Count;
             int invalidCount = 0;
             var counts = new MarkerAndErrorFileCounts();
@@ -311,7 +311,7 @@ namespace FDR.Tools.Library
             var watch = Stopwatch.StartNew();
 
             var allFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
-            var files = InNameOrder(Common.GetFiles(allFiles, folder, DEFAULT_FILTER, true));
+            var files = InNameOrder(Common.GetFilesWithOutput(reporter, allFiles, folder, DEFAULT_FILTER, true));
             int fileCount = files.Count;
             int errCount = 0;
             int warnCount = 0;

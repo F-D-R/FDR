@@ -57,6 +57,8 @@ namespace FDR.Test
             var run = Run("-verify", workFolderPath);
 
             run.ExitCode.Should().Be(0);
+            run.Lines.Should().Contain(line => line.StartsWith($"Loaded 2 files from {workFolderPath}"), "the video and its hash file");
+            run.Lines.Should().Contain(line => line.StartsWith("Selected 1 of the 2 files: *.CR3|"), "what Verify takes of them, and by which filter");
             run.Lines.Should().Contain(line => line.StartsWith($"Verification of 1 files in {workFolderPath} folder succeeded..."));
         }
 

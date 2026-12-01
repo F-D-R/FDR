@@ -354,8 +354,9 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
-            // FDR's own hash, error and marker files aren't renamed by the pattern: a photo's own ones move with it (below)
-            var files = Common.GetFiles(allFiles, folder, filter, config.Recursive).Where(f => !Verify.IsHelperFile(f.Name)).ToList();
+            // FDR's own hash, error and marker files aren't renamed by the pattern (the selection leaves them out): a photo's own ones
+            // move with it (below)
+            var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, config.Recursive);
             int fileCount = files.Count;
 
             string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far.";

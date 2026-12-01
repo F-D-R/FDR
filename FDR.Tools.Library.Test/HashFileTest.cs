@@ -47,7 +47,7 @@ namespace FDR.Tools.Library.Test
         {
             System.Action parse = () => HashFile.Parse("FDR hash 3\nfile md5 AAAA\nwhatever comes 3\n");
 
-            parse.Should().Throw<NewerHashFileException>().WithMessage("The hash file is of version 3, written by a newer FDR*");
+            parse.Should().Throw<NewerHashFileException>().WithMessage("The hash file is of version 3, which only a newer version can read*");
         }
 
         [TestCase("")]

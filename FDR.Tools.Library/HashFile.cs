@@ -10,7 +10,7 @@ namespace FDR.Tools.Library
     // A hash file of a newer version than this program knows. It's left as it is: never overwritten, never renewed.
     public sealed class NewerHashFileException : IOException
     {
-        public NewerHashFileException(int version) : base($"The hash file is of version {version}, written by a newer FDR; it's left as it is.")
+        public NewerHashFileException(int version) : base($"The hash file is of version {version}, which only a newer version can read; it's left as it is.")
         {
         }
     }
@@ -51,13 +51,13 @@ namespace FDR.Tools.Library
             if (!text.StartsWith(Header, StringComparison.Ordinal))
             {
                 var hash = text.Trim();
-                if (hash.Length == 0 || hash.Any(char.IsWhiteSpace)) throw new InvalidDataException("It isn't a hash file of any version FDR knows.");
+                if (hash.Length == 0 || hash.Any(char.IsWhiteSpace)) throw new InvalidDataException("It isn't a hash file of any known version.");
                 return new HashFile(hash, null, 1);
             }
 
             var lines = text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
             if (!int.TryParse(lines[0].AsSpan(Header.Length), out var version) || version < 2)
-                throw new InvalidDataException($"Its first line isn't a version FDR knows: {lines[0]}");
+                throw new InvalidDataException($"Its first line isn't a known version: {lines[0]}");
             if (version > CurrentVersion) throw new NewerHashFileException(version);
 
             string? fileHash = null;
@@ -65,12 +65,12 @@ namespace FDR.Tools.Library
             foreach (var line in lines.Skip(1))
             {
                 var parts = line.Split(' ');
-                if (parts.Length != 3 || parts[1] != Algorithm) throw new InvalidDataException($"A line isn't a hash FDR knows: {line}");
+                if (parts.Length != 3 || parts[1] != Algorithm) throw new InvalidDataException($"A line isn't a known hash: {line}");
                 switch (parts[0])
                 {
                     case "file": fileHash = parts[2]; break;
                     case "content": contentHash = parts[2]; break;
-                    default: throw new InvalidDataException($"A line isn't a hash FDR knows: {line}");
+                    default: throw new InvalidDataException($"A line isn't a known hash: {line}");
                 }
             }
             if (fileHash == null) throw new InvalidDataException("It has no hash of the file.");

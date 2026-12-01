@@ -293,6 +293,29 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void SelectingFromAListingSaysWhatWasTakenOfIt()
+        {
+            // The listing line counts every file; the selection says how many of them the command takes, by which filter. FDR's
+            // own files are never taken, not even with *.*, and then the line says so. The files of other folders in a shared
+            // list (an import's) don't count.
+            var sub = Path.Combine(tempFolderPath, "sub");
+            Directory.CreateDirectory(sub);
+            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.CR3", "a.jpg.error", ".day.importing", "notes.txt" })
+                File.WriteAllText(Path.Combine(tempFolderPath, name), "x");
+            File.WriteAllText(Path.Combine(sub, "c.jpg"), "x");
+            var listing = Common.GetFiles(tempFolder, "*.*", true);
+            listing.Add(new ExifFile(new FileInfo(Path.Combine(Path.GetTempPath(), "elsewhere.jpg"))));
+
+            Common.GetFilesWithOutput(reporter, listing, tempFolder, "*.JPG|*.CR3", true).Select(f => f.Name).Should().BeEquivalentTo("a.jpg", "b.CR3", "c.jpg");
+            Common.GetFilesWithOutput(reporter, listing, tempFolder, "*.*", false).Select(f => f.Name).Should().BeEquivalentTo("a.jpg", "b.CR3", "notes.txt");
+
+            reporter.Messages.Select(m => m.Message).Should().Equal(
+                "Selecting *.JPG|*.CR3 files...", "Selected 3 of the 7 files: *.JPG|*.CR3",
+                "Selecting *.* files...", "Selected 3 of the 6 files: *.* (without the 3 hash, error and marker files)");
+            reporter.Messages.Should().OnlyContain(m => m.Type == MessageType.Detail);
+        }
+
+        [Test]
         public void GetFilesFindAll()
         {
             files.Add(tempFolderPath, "1.aaa");
