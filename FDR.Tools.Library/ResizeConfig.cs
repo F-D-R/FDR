@@ -21,19 +21,10 @@ namespace FDR.Tools.Library
         stretch = 3
     }
 
+    // A resize names its files as a move does (FilenamePattern, RelativeFolder), but each photo on its own and only in the folder
+    // itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
     public class ResizeConfig : MoveConfig
     {
-        public static Dictionary<string, string> GetResizeConfigAttributeList()
-        {
-            var attributes = MoveConfig.GetMoveConfigAttributeList();
-            attributes.Add(nameof(ResizeMethod), $"The method of resizing. Possible values: \"{nameof(ResizeMethod.fit_in)}\", \"{nameof(ResizeMethod.max_width)}\", \"{nameof(ResizeMethod.max_height)}\", \"{nameof(ResizeMethod.stretch)}\". Default is {nameof(ResizeMethod.fit_in)}.");
-            attributes.Add(nameof(MaxWidth), "The maximum width to which the image will be resized.");
-            attributes.Add(nameof(MaxHeight), "The maximum height to which the image will be resized.");
-            attributes.Add(nameof(JpgQuality), $"The quality of the resized JPG image. Valid range is from 0 to 100. Default is {DEFAULT_QUALITY}.");
-            attributes.Add(nameof(ClearMetadata), "Defines if all the metadata should be erased from the resized image. Default is false.");
-            return attributes;
-        }
-
         private const string DEFAULT_FILTER = "*.JPG";
         private const int DEFAULT_QUALITY = 90;
         private const string INVALID_RESIZE_METHOD = "Invalid resize method!";
@@ -42,26 +33,31 @@ namespace FDR.Tools.Library
         [DisplayName("Resize method")]
         [Required]
         [Range(0, 3, ErrorMessage = INVALID_RESIZE_METHOD)]
+        [SettingDescription("The method of resizing.")]
         public ResizeMethod ResizeMethod { get; set; } = ResizeMethod.fit_in;
 
         [DisplayName("Max width")]
+        [SettingDescription("The maximum width to which the image will be resized.")]
         public int MaxWidth { get; set; }
 
         [DisplayName("Max height")]
+        [SettingDescription("The maximum height to which the image will be resized.")]
         public int MaxHeight { get; set; }
-
-        [DisplayName("Clear metadata")]
-        public bool ClearMetadata { get; set; }
 
         private int jpgQuality = DEFAULT_QUALITY;
 
         [DisplayName("JPG quality")]
         [Range(0, 100, ErrorMessage = JPG_QUALITY_ERROR)]
+        [SettingDescription("The quality of the resized JPG image, from 0 to 100.")]
         public int JpgQuality
         {
             get { return Math.Max(0, Math.Min(100, jpgQuality)); }
             set { jpgQuality = Math.Max(0, Math.Min(100, value)); }
         }
+
+        [DisplayName("Clear metadata")]
+        [SettingDescription("Defines if all the metadata should be erased from the resized image.")]
+        public bool ClearMetadata { get; set; }
 
         public override string FileFilter
         {

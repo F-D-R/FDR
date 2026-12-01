@@ -1,0 +1,108 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using AwesomeAssertions;
+
+namespace FDR.Tools.Library.Test
+{
+    // The help of the configurations' settings comes from their properties: the text, the possible values of an enum and the
+    // default of a new configuration
+    [TestFixture]
+    public class SettingHelpTest
+    {
+        [Test]
+        public void ResizeLeavesOutTheSettingsItDoesntUse()
+        {
+            // Resize resizes each photo on its own (no additional files) and only in the folder itself (not recursive), so its
+            // help doesn't offer them, while Rename and Move use both
+            SettingHelp.DescriptionsOf<ResizeConfig>().Keys.Should().NotContain(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) })
+                .And.Contain(new[] { nameof(ResizeConfig.FileFilter), nameof(ResizeConfig.FilenamePattern), nameof(ResizeConfig.RelativeFolder), nameof(ResizeConfig.StopOnError), nameof(ResizeConfig.JpgQuality) });
+            SettingHelp.DescriptionsOf<RenameConfig>().Keys.Should().Contain(new[] { nameof(RenameConfig.AdditionalFiles), nameof(RenameConfig.Recursive) });
+            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Should().Contain(new[] { nameof(MoveConfig.AdditionalFiles), nameof(MoveConfig.Recursive), nameof(MoveConfig.RelativeFolder) });
+        }
+
+        [Test]
+        public void TheDefaultIsTheConfigurationsOwn()
+        {
+            // As written in the settings file: a text and a value of an enum in quotes, a number and true or false without
+            SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.AdditionalFiles)].Should().EndWith(" Default is true.");
+            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.AdditionalFiles)].Should().EndWith(" Default is false.");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.FileFilter)].Should().EndWith(" Default is \"*.JPG\".");
+            SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.FileFilter)].Should().EndWith(" Default is \"*.*\".");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.JpgQuality)].Should().EndWith(" Default is 90.");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeMethod)].Should().EndWith(" Default is \"fit_in\".");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DateFormat)].Should().EndWith(" Default is \"yyMMdd\".");
+            // Nothing to say without a default: a setting that must be given, or a list that starts empty
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.MaxWidth)].Should().NotContain("Default is");
+            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.RelativeFolder)].Should().NotContain("Default is");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)].Should().NotContain("Default is");
+        }
+
+        [Test]
+        public void AnEnumSettingListsEveryValue()
+        {
+            // In the enum's order, so a new value is in the help too
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeMethod)].Should().Contain("Possible values: \"fit_in\", \"max_width\", \"max_height\", \"stretch\".");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DestStructure)].Should().Contain("Possible values: " + string.Join(", ", Enum.GetNames<FolderStructure>().Select(name => $"\"{name}\"")) + ".");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Rules)].Should().Contain(string.Join(", ", Enum.GetNames<ImportRuleType>().Select(name => $"\"{name}\"")));
+        }
+
+        [Test]
+        public void ACommandsOwnTextTakesThePlaceOfTheGeneralOne()
+        {
+            // Resize doesn't rename: its texts speak of resizing
+            var resize = SettingHelp.DescriptionsOf<ResizeConfig>();
+            resize[nameof(ResizeConfig.StopOnError)].Should().Contain("resiz").And.NotContain("renam");
+            resize[nameof(ResizeConfig.FilenamePattern)].Should().Contain("resized").And.NotContain("rename");
+            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.AdditionalFiles)].Should().Contain("moved");
+            SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.AdditionalFiles)].Should().Contain("renamed");
+        }
+
+        [Test]
+        public void EverySettingHasAText()
+        {
+            // Each property the settings file can set, in the order of the classes from the base, except the two Resize doesn't use
+            Settings<RenameConfig>().Should().Equal(SettingHelp.DescriptionsOf<RenameConfig>().Keys);
+            Settings<MoveConfig>().Should().Equal(SettingHelp.DescriptionsOf<MoveConfig>().Keys);
+            Settings<ResizeConfig>().Except(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) }).Should().Equal(SettingHelp.DescriptionsOf<ResizeConfig>().Keys);
+            Settings<ImportConfig>().Should().Equal(SettingHelp.DescriptionsOf<ImportConfig>().Keys);
+            foreach (var texts in new[] { SettingHelp.DescriptionsOf<RenameConfig>(), SettingHelp.DescriptionsOf<MoveConfig>(), SettingHelp.DescriptionsOf<ResizeConfig>(), SettingHelp.DescriptionsOf<ImportConfig>() })
+                texts.Values.Should().OnlyContain(text => text.Length > 0 && text.EndsWith('.'));
+
+            // A setting is a public property with a setter, or a list (Rules, Actions); the base classes' come first
+            static IEnumerable<string> Settings<T>() => typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => property.CanWrite || typeof(IList).IsAssignableFrom(property.PropertyType))
+                .OrderBy(property => Depth(property.GetMethod!.GetBaseDefinition().DeclaringType!)).ThenBy(property => RootOf(property).MetadataToken)
+                .Select(property => property.Name);
+
+            static int Depth(Type type) => type.BaseType == null ? 0 : 1 + Depth(type.BaseType);
+
+            static PropertyInfo RootOf(PropertyInfo property) => property.GetMethod!.GetBaseDefinition().DeclaringType!.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!;
+        }
+
+        [Test]
+        public void TheActionsTextListsTheActionTypesOfTheEnum()
+        {
+            // Every type there is, and the ones that need no config value
+            var help = SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)];
+
+            help.Should().Contain("Possible type values are: \"rename\", \"move\", \"resize\", \"hash\", \"cleanup\".");
+            help.Should().Contain(" The hash and cleanup actions don't need a config value.");
+        }
+
+        [Test]
+        public void TheResizeHelpShowsTheResizeTexts()
+        {
+            var reporter = new RecordingReporter();
+
+            Resize.ShowResizeHelp(reporter);
+
+            var lines = reporter.Of(MessageType.Info);
+            lines.Should().Contain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.JpgQuality)}\""));
+            lines.Should().NotContain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.Recursive)}\""));
+        }
+    }
+}

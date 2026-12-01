@@ -19,44 +19,19 @@ namespace FDR.Tools.Library
         unchanged = 2
     }
 
+    // The settings of a rename, which Move and Resize build on. Their help comes from the SettingDescription attributes (see
+    // SettingHelp), in the order they're declared here: Move and Resize have texts of their own where a rename's wouldn't fit,
+    // and Resize has none for the two settings it doesn't use (AdditionalFiles, Recursive).
     public class RenameConfig : ConfigPartBase
     {
-        public static Dictionary<string, string> GetRenameConfigAttributeList()
-        {
-            var attributes = new Dictionary<string, string>()
-            {
-                { nameof(FileFilter), "Filter condition for the files to process. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\"" },
-                { nameof(AdditionalFiles), "Defines if additional files with the same name should be renamed too (true) or not (false). Default is true." },
-                { nameof(FilenamePattern), "The name pattern to rename the files to. It can contain static text parts and placeholders described below. Example: \"{mdate:yyMMdd}_{counter:3}s\"" },
-                { nameof(FilenameCase), $"The character case of the new filename. Possible values: \"{nameof(CharacterCasing.unchanged)}\", \"{nameof(CharacterCasing.lower)}\", \"{nameof(CharacterCasing.upper)}\". Default is {nameof(CharacterCasing.unchanged)}." },
-                { nameof(ExtensionCase), $"The character case of the new file's extension. Possible values: \"{nameof(CharacterCasing.unchanged)}\", \"{nameof(CharacterCasing.lower)}\", \"{nameof(CharacterCasing.upper)}\". Default is {nameof(CharacterCasing.lower)}." },
-                { nameof(Recursive), "Defines if only the files of the current folder should be renamed (false) or the ones in the subfolders as well (true). Default is false." },
-                { nameof(StopOnError), "Defines whether to stop on the first error during batch renaming of several files (true) or to continue the batch (false). Default is true." }
-            };
-            return attributes;
-        }
-
         private const string DEFAULT_FILTER = "*.*";
         private const string FILENAME_PATTERN_ERROR = "Renaming filename pattern cannot be empty!";
         private const string INVALID_FILENAME_CASE = "Invalid filename case!";
         private const string INVALID_EXTENSION_CASE = "Invalid extension case!";
 
-        [DisplayName("Filename pattern")]
-        [Required(ErrorMessage = FILENAME_PATTERN_ERROR)]
-        public string? FilenamePattern { get; set; } = "{name}";
-
-        [DisplayName("Filename case")]
-        [Required]
-        [Range(0, 2, ErrorMessage = INVALID_FILENAME_CASE)]
-        public CharacterCasing FilenameCase { get; set; } = CharacterCasing.unchanged;
-
-        [DisplayName("Extension case")]
-        [Required]
-        [Range(0, 2, ErrorMessage = INVALID_EXTENSION_CASE)]
-        public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
-
         protected string? filter;
         [DisplayName("File filter")]
+        [SettingDescription("Filter condition for the files to process. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\".")]
         public virtual string FileFilter
         {
             get { return !string.IsNullOrWhiteSpace(filter) ? filter : DEFAULT_FILTER; }
@@ -64,11 +39,37 @@ namespace FDR.Tools.Library
         }
 
         [DisplayName("Additional files")]
+        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be renamed too (true) or not (false).", typeof(RenameConfig))]
+        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be moved too (true) or not (false).", typeof(MoveConfig))]
         public virtual bool AdditionalFiles { get; set; } = true;
 
+        [DisplayName("Filename pattern")]
+        [Required(ErrorMessage = FILENAME_PATTERN_ERROR)]
+        [SettingDescription("The name pattern to rename the files to. It can contain static text parts and placeholders described below. Example: \"{mdate:yyMMdd}_{counter:3}s\".")]
+        [SettingDescription("The name pattern of the moved files, within RelativeFolder. It can contain static text parts and placeholders described below. Example: \"{name}\".", typeof(MoveConfig))]
+        [SettingDescription("The name pattern of the resized files, within RelativeFolder; they're JPGs. It can contain static text parts and placeholders described below. Example: \"{name}_small\".", typeof(ResizeConfig))]
+        public string? FilenamePattern { get; set; } = "{name}";
+
+        [DisplayName("Filename case")]
+        [Required]
+        [Range(0, 2, ErrorMessage = INVALID_FILENAME_CASE)]
+        [SettingDescription("The character case of the new filename.")]
+        public CharacterCasing FilenameCase { get; set; } = CharacterCasing.unchanged;
+
+        [DisplayName("Extension case")]
+        [Required]
+        [Range(0, 2, ErrorMessage = INVALID_EXTENSION_CASE)]
+        [SettingDescription("The character case of the new file's extension.")]
+        public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
+
+        [SettingDescription("Defines if only the files of the folder should be renamed (false) or the ones in its subfolders as well (true).", typeof(RenameConfig))]
+        [SettingDescription("Defines if only the files of the folder should be moved (false) or the ones in its subfolders as well (true).", typeof(MoveConfig))]
         public bool Recursive { get; set; } = false;
 
         [DisplayName("Stop on errors")]
+        [SettingDescription("Defines whether to stop at the first error when renaming several files (true) or to go on with the others (false).")]
+        [SettingDescription("Defines whether to stop at the first error when moving several files (true) or to go on with the others (false).", typeof(MoveConfig))]
+        [SettingDescription("Defines whether to stop at the first error when resizing several files (true) or to go on with the others (false).", typeof(ResizeConfig))]
         public bool StopOnError { get; set; } = true;
 
         public bool NeedsOrdering()

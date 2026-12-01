@@ -28,7 +28,7 @@
         <div class="row mb-3">
             <label asp-for="RenameConfig.FileFilter" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="RenameConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.FileFilter)]">
+                <input asp-for="RenameConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.FileFilter)))">
             </div>
         </div>
         <div class="row mb-3">
@@ -36,7 +36,7 @@
             <label asp-for="RenameConfig.FilenamePattern" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="RenameConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.FilenamePattern)]">
+                    <input asp-for="RenameConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.FilenamePattern)))">
                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#RenameConfig_FilenamePatternFilenamePatternPopup" onclick="RenameConfig_FilenamePatternSelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
                 </div>
             </div>
@@ -44,19 +44,19 @@
         <div class="row mb-3">
             <label asp-for="RenameConfig.FilenameCase" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="RenameConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.FilenameCase)]"></select>
+                <select asp-for="RenameConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.FilenameCase)))"></select>
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="RenameConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="RenameConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.ExtensionCase)]"></select>
+                <select asp-for="RenameConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.ExtensionCase)))"></select>
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="RenameConfig.AdditionalFiles" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="RenameConfig.AdditionalFiles" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.AdditionalFiles)]">
+                <input asp-for="RenameConfig.AdditionalFiles" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.AdditionalFiles)))">
             </div>
         </div>
         <hr>
@@ -73,13 +73,13 @@
         <div class="row mb-3">
             <label asp-for="RenameConfig.Recursive" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="RenameConfig.Recursive" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.Recursive)]">
+                <input asp-for="RenameConfig.Recursive" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.Recursive)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="RenameConfig.StopOnError" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="RenameConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@RenameConfig.GetRenameConfigAttributeList()[nameof(RenameConfig.StopOnError)]">
+                <input asp-for="RenameConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.StopOnError)))">
             </div>
         </div>
         <div class="row mb-3">

@@ -123,15 +123,5 @@ namespace FDR.Tools.Library.Test
             config.Actions.Should().ContainSingle().Which.Config.Should().Be("rename");
             config.Rules.Should().ContainSingle().Which.Param.Should().Be("???CANON");
         }
-
-        [Test]
-        public void TheActionsHelpListsTheActionTypesOfTheEnum()
-        {
-            // The help follows the enum: every type there is, and the ones that need no config value
-            var help = ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.Actions)];
-
-            help.Should().Contain("Possible type values are: \"rename\", \"move\", \"resize\", \"hash\", \"cleanup\".");
-            help.Should().Contain(" The hash and cleanup actions don't need a config value.");
-        }
     }
 }

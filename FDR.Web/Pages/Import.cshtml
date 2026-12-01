@@ -25,13 +25,13 @@
         <div class="row mb-3">
             <label asp-for="ImportConfig.Name" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ImportConfig.Name" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.Name)]">
+                <input asp-for="ImportConfig.Name" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Name)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ImportConfig.FileFilter" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.FileFilter)]">
+                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter)))">
             </div>
         </div>
         <div class="row mb-3">
@@ -39,7 +39,7 @@
             <label asp-for="ImportConfig.DestRoot" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="ImportConfig.DestRoot" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.DestRoot)]">
+                    <input asp-for="ImportConfig.DestRoot" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestRoot)))">
                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ImportConfig_DestRootFolderPopup" onclick="ImportConfig_DestRootSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
                 </div>
             </div>
@@ -47,13 +47,13 @@
         <div class="row mb-3">
             <label asp-for="ImportConfig.DestStructure" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="ImportConfig.DestStructure" asp-items="Html.GetEnumSelectList<FolderStructure>()" onchange="SelectDestStructure()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.DestStructure)]"></select>
+                <select asp-for="ImportConfig.DestStructure" asp-items="Html.GetEnumSelectList<FolderStructure>()" onchange="SelectDestStructure()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestStructure)))"></select>
             </div>
         </div>
         <div class="row mb-3" id="DateFormatDiv">
             <label asp-for="ImportConfig.DateFormat" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ImportConfig.GetImportConfigAttributeList()[nameof(ImportConfig.DateFormat)]">
+                <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DateFormat)))">
             </div>
         </div>
         <hr>

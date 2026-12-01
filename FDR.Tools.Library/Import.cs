@@ -29,7 +29,7 @@ namespace FDR.Tools.Library
             reporter.Info("Imports memory card content based on the selected configuration.");
             reporter.Info("");
             reporter.Info("An import configuration has the following attributes in an ImportConfigs list:");
-            Common.ShowAttributeHelp(reporter, ImportConfig.GetImportConfigAttributeList());
+            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ImportConfig>());
         }
 
         public static void ShowMoveHelp(IReporter reporter)
@@ -39,7 +39,7 @@ namespace FDR.Tools.Library
             Rename.ShowUnfinishedRenameHelp(reporter);
             reporter.Info("");
             reporter.Info("The move function can have the following attributes in a MoveConfigs object:");
-            Common.ShowAttributeHelp(reporter, MoveConfig.GetMoveConfigAttributeList());
+            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<MoveConfig>());
             Rename.ShowFilenamePatternHelp(reporter);
         }
 

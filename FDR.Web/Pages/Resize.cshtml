@@ -28,37 +28,37 @@
         <div class="row mb-3">
             <label asp-for="ResizeConfig.FileFilter" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.FileFilter)]">
+                <input asp-for="ResizeConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FileFilter)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.ResizeMethod" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="ResizeConfig.ResizeMethod" asp-items="Html.GetEnumSelectList<ResizeMethod>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.ResizeMethod)]"></select>
+                <select asp-for="ResizeConfig.ResizeMethod" asp-items="Html.GetEnumSelectList<ResizeMethod>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeMethod)))"></select>
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.MaxWidth" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.MaxWidth)]">
+                <input asp-for="ResizeConfig.MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxWidth)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.MaxHeight" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.MaxHeight" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.MaxHeight)]">
+                <input asp-for="ResizeConfig.MaxHeight" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxHeight)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.JpgQuality" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.JpgQuality" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.JpgQuality)]">
+                <input asp-for="ResizeConfig.JpgQuality" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgQuality)))">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.ClearMetadata" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.ClearMetadata" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.ClearMetadata)]">
+                <input asp-for="ResizeConfig.ClearMetadata" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ClearMetadata)))">
             </div>
         </div>
         <div class="row mb-3">
@@ -66,7 +66,7 @@
             <label asp-for="ResizeConfig.FilenamePattern" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="ResizeConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.FilenamePattern)]">
+                    <input asp-for="ResizeConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenamePattern)))">
                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ResizeConfig_FilenamePatternFilenamePatternPopup" onclick="ResizeConfig_FilenamePatternSelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
                 </div>
             </div>
@@ -74,13 +74,13 @@
         <div class="row mb-3">
             <label asp-for="ResizeConfig.FilenameCase" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="ResizeConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.FilenameCase)]"></select>
+                <select asp-for="ResizeConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenameCase)))"></select>
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ResizeConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <select asp-for="ResizeConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.ExtensionCase)]"></select>
+                <select asp-for="ResizeConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ExtensionCase)))"></select>
             </div>
         </div>
         <hr>
@@ -95,15 +95,9 @@
             </div>
         </div>
         <div class="row mb-3">
-            <label asp-for="ResizeConfig.Recursive" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
-                <input asp-for="ResizeConfig.Recursive" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.Recursive)]">
-            </div>
-        </div>
-        <div class="row mb-3">
             <label asp-for="ResizeConfig.StopOnError" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="ResizeConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@ResizeConfig.GetResizeConfigAttributeList()[nameof(ResizeConfig.StopOnError)]">
+                <input asp-for="ResizeConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.StopOnError)))">
             </div>
         </div>
         <div class="row mb-3">

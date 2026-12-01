@@ -93,8 +93,6 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Filename pattern: {ResizeConfig.FilenamePattern}");
             Console.WriteLine($"Filename case: {ResizeConfig.FilenameCase}");
             Console.WriteLine($"Extension case: {ResizeConfig.ExtensionCase}");
-            Console.WriteLine($"Additional files: {ResizeConfig.AdditionalFiles}");
-            Console.WriteLine($"Recursive: {ResizeConfig.Recursive}");
             Console.WriteLine($"Stop on error: {ResizeConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Force: {Force}");

@@ -5,13 +5,6 @@ namespace FDR.Tools.Library
 {
     public class MoveConfig : RenameConfig
     {
-        public static Dictionary<string, string> GetMoveConfigAttributeList()
-        {
-            var attributes = RenameConfig.GetRenameConfigAttributeList();
-            attributes.Add(nameof(RelativeFolder), "Folder(s) name relative to the source folder. It can contain several folder names separated by slashes. Upper navigation is also supported with double dots. Example: \"*../some/other/folder\"");
-            return attributes;
-        }
-
         private const string DEFAULT_FILTER = "*.*";
 
         public override string FileFilter
@@ -20,6 +13,7 @@ namespace FDR.Tools.Library
             set { filter = value; }
         }
 
+        [SettingDescription("The folder of the new files, relative to the source folder. It can contain several folder names separated by slashes, and double dots to go up. Example: \"../some/other/folder\".")]
         public string? RelativeFolder { get; set; }
 
         public override bool AdditionalFiles { get; set; } = false;

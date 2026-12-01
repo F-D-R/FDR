@@ -90,53 +90,52 @@ namespace FDR.Tools.Library
         }
     }
 
+    // The help of the settings comes from the SettingDescription attributes (see SettingHelp): the rule and the action types
+    // from their enums ({ImportRuleType}, {ActionType}), and the actions that need no config value from ActionTypesWithoutConfig
     public sealed class ImportConfig : ConfigPartBase
     {
-        public static Dictionary<string, string> GetImportConfigAttributeList()
-        {
-            // The action types come from their enum, so the help lists every type there is, and the ones without a config value
-            var actionTypes = string.Join(", ", Enum.GetNames<ActionType>().Select(name => $"\"{name}\""));
-            var actionTypesWithoutConfig = Enum.GetValues<ActionType>().Where(type => new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
-            var actionTypesWithoutConfigText = actionTypesWithoutConfig.Count > 1 ? string.Join(", ", actionTypesWithoutConfig.SkipLast(1)) + " and " + actionTypesWithoutConfig[^1] : string.Concat(actionTypesWithoutConfig);
-
-            var attributes = new Dictionary<string, string>()
-            {
-                { nameof(Name), "Name of the import configuration. It helps choosing one during the import wizard." },
-                { nameof(Rules), $"List of rules, which can determine the suitable import configuration automatically based on the memory card content. Each rule has a \"Type\" and a \"Param\" value. The type determines what kind of checks the rule will test within the DCIM folder of the memory card. Possible type values are: \"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRuleType.contains_file)}\", \"{nameof(ImportRuleType.volume_label)}\". The param value is the name of the file, folder or volume label. Wildcards (*?) are supported for the file and folder names. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}]." },
-                { nameof(DestRoot), "The destination root folder. The import will build the configured folder structure within that." },
-                { nameof(DestStructure), $"The type of the folder structure. There are one, two and three level deep structures. Possible values are: \"{nameof(FolderStructure.date)}\", \"{nameof(FolderStructure.year_date)}\", \"{nameof(FolderStructure.year_month)}\", \"{nameof(FolderStructure.year_month_date)}\", \"{nameof(FolderStructure.year_month_day)}\". Default is \"{nameof(FolderStructure.year_date)}\"." },
-                { nameof(DateFormat), $"Format of the date part of the folder structure. Default is \"{DEFAULT_DATEFORMAT}\"." },
-                { nameof(FileFilter), "Filter condition for the files to import. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\"." },
-                { nameof(Actions), $"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"Type\" and a \"Config\" value. The type determines what kind of action that is. Possible type values are: {actionTypes}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {actionTypesWithoutConfigText} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.move)}\", \"{nameof(Action.Config)}\":\"some_moveconfig_name\"}}]." }
-            };
-            return attributes;
-        }
-
         private const string DEFAULT_FILTER = "*.*";
         private const string DEFAULT_DATEFORMAT = "yyMMdd";
 
+        [SettingDescription("Name of the import configuration. It helps choosing one during the import wizard.")]
         public string? Name { get; set; }
 
+        [SettingDescription($"List of rules, which can determine the suitable import configuration automatically based on the memory card content. Each rule has a \"{nameof(ImportRule.Type)}\" and a \"{nameof(ImportRule.Param)}\" value. The type determines what kind of checks the rule will test within the DCIM folder of the memory card. Possible type values are: {{{nameof(ImportRuleType)}}}. The param value is the name of the file, folder or volume label. Wildcards (*?) are supported for the file and folder names. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
         public ImportRules Rules { get; } = new ImportRules();
 
         [DisplayName("Destination root folder")]
+        [SettingDescription("The destination root folder. The import will build the configured folder structure within that.")]
         public string? DestRoot { get; set; }
 
         [DisplayName("Destination structure")]
+        [SettingDescription("The type of the folder structure. There are one, two and three level deep structures.")]
         public FolderStructure DestStructure { get; set; } = FolderStructure.year_date;
 
         [DisplayName("Date format")]
+        [SettingDescription("Format of the date part of the folder structure.")]
         public string DateFormat { get; set; } = DEFAULT_DATEFORMAT;
 
         private string? filter;
         [DisplayName("File filter")]
+        [SettingDescription("Filter condition for the files to import. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\".")]
         public string FileFilter
         {
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }
             set { filter = value; }
         }
 
+        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.move)}\", \"{nameof(Action.Config)}\":\"some_moveconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
+
+        // The action types that need no config value, for the Actions text, e.g. "hash and cleanup"
+        private static string ActionTypesWithoutConfig
+        {
+            get
+            {
+                var types = Enum.GetValues<ActionType>().Where(type => new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
+                return types.Count > 1 ? string.Join(", ", types.SkipLast(1)) + " and " + types[^1] : string.Concat(types);
+            }
+        }
 
         // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
         // so it copies exactly what the settings file holds, including properties added later.
