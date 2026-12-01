@@ -649,6 +649,73 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AFileThatHasItsNameAlreadyKeepsItsCounterNumber()
+        {
+            // Item 25: x1.pri has its new name, so it stays, but it still takes number 1; the newer y.pri gets 2 (it got 1 too
+            // and clashed with x1.pri)
+            files.Add(tempFolderPath, "x1.pri", tempFolderPath, "x1.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "y.pri", tempFolderPath, "x2.pri", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}" });
+
+            files.Validate();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 1 files were renamed.");
+        }
+
+        [Test]
+        public void ARenameRunAgainOnAHalfRenamedFolderFinishesIt()
+        {
+            // A counter rename that stopped after its first file: run again, each file gets the number of the first run, so the
+            // renamed one stays and the others follow it
+            var day = new DateTime(2024, 7, 21, 10, 0, 0);
+            files.Add(tempFolderPath, "240721_001.jpg", tempFolderPath, "240721_001.jpg", day);
+            files.Add(tempFolderPath, "IMG_0002.jpg", tempFolderPath, "240721_002.jpg", day.AddMinutes(1));
+            files.Add(tempFolderPath, "IMG_0003.jpg", tempFolderPath, "240721_003.jpg", day.AddMinutes(2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{edate:yyMMdd}_{counter:3}" });
+
+            files.Validate();
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void AGroupThatHasItsNameAlreadyIsNumberedOnce()
+        {
+            // With the additional files, the group of x1 (its two files have their names already) takes number 1 once, not once
+            // for each of its files, so the group of y gets 2
+            files.Add(tempFolderPath, "x1.jpg", tempFolderPath, "x1.jpg", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "x1.cr3", tempFolderPath, "x1.cr3", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "y.jpg", tempFolderPath, "x2.jpg", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "y.cr3", tempFolderPath, "x2.cr3", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}", AdditionalFiles = true });
+
+            files.Validate();
+        }
+
+        [Test]
+        public void TheFramesOfABurstAreNumberedByTheFractionOfTheirSecond()
+        {
+            // Three frames in the same second, their names in the other order: the fraction the camera wrote orders them, so a
+            // rename gives them the same numbers whatever they're called
+            // (The files' own dates are the whole second, so only the EXIF fraction can tell them apart.)
+            var second = new DateTime(2026, 1, 10, 14, 13, 33);
+            files.Add(tempFolderPath, "a.jpg", tempFolderPath, "x3.jpg", second, second, second.AddMilliseconds(190));
+            files.Add(tempFolderPath, "b.jpg", tempFolderPath, "x2.jpg", second, second, second.AddMilliseconds(120));
+            files.Add(tempFolderPath, "c.jpg", tempFolderPath, "x1.jpg", second, second, second.AddMilliseconds(50));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}" });
+
+            // Which photo became which: each one's own fraction tells
+            new[] { "x1.jpg", "x2.jpg", "x3.jpg" }.Select(name => new ExifFile(new FileInfo(Path.Combine(tempFolderPath, name))).ExifSubSecond.TotalMilliseconds)
+                .Should().Equal(50, 120, 190);
+        }
+
+        [Test]
         public void RenameGivesTheAdditionalFilesTheExtensionCaseToo()
         {
             // With the additional files, the photo's RAW file (same name, other extension) gets the photo's new name, and the

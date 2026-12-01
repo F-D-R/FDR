@@ -245,44 +245,37 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
         }
 
-        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, int progressDone, int progressTotal)
+        // The new location of a file, or with the additional files of its group, named after the group's oldest file. The file
+        // or the group takes the counter's number whether it moves or already has its name (item 25): a rename run again on a
+        // half-renamed folder gives each file the number it got the first time, so the renamed ones stay and the rest follow.
+        // The files numbered so far in this run are skipped, as a group is numbered once, at its first file.
+        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, HashSet<ExifFile> numbered, int progressDone, int progressTotal)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
-            if (file.NewLocationSpecified) return;      //file already has new location
+            if (numbered.Contains(file)) return;        // numbered with its group
+            if (file.NewLocationSpecified) return;      // a location left by an earlier action of an import (item 27)
             if (!File.Exists(file.FullName)) return;    //file.Exists wouldn't work here without Refresh()!
 
-            string origName = file.Name;
-            string newFullName = CalculateFileName(file, config, counter);
-            string newName = Path.GetFileName(newFullName);
-            string newDir = Path.GetDirectoryName(newFullName)??"";
-
-            if (string.Compare(file.FullName, newFullName, false) == 0)
+            var group = new List<ExifFile>() { file };
+            if (config.AdditionalFiles)
             {
-                reporter.Verbose($"{file.FullName} matches the new name...");
+                string fileStart = SameNameStart(file);
+                reporter.Verbose($"Look for additional files starting with: {fileStart}");
+                group = allFiles.Where(f => f.FullName.StartsWith(fileStart) && !Verify.IsHelperFile(f.Name)).ToList();
+                if (!group.Contains(file)) group.Add(file);
             }
-            else
+
+            var oldestFile = group.OrderBy(f => f.ExifTime).ThenBy(f => f.ExifSubSecond).First();
+            var newFullName = CalculateFileName(oldestFile, config, counter);
+            var newName = Path.GetFileNameWithoutExtension(newFullName);
+            var newDir = Path.GetDirectoryName(newFullName) ?? "";
+            foreach (var member in group)
             {
-                if (config.AdditionalFiles)
-                {
-                    string fileStart = SameNameStart(file);
-                    reporter.Verbose($"Look for additional files starting with: {fileStart}");
-                    var files = allFiles.Where(f => f.FullName.StartsWith(fileStart) && !Verify.IsHelperFile(f.Name)).ToList();
-
-                    var oldestFile = files.OrderBy(f => f.ExifTime).First();
-                    newFullName = CalculateFileName(oldestFile, config, counter);
-                    newName = Path.GetFileNameWithoutExtension(newFullName);
-
-                    files.ForEach(f => SetNewLocation(f, newDir, newName));
-                }
-                else
-                {
-                    reporter.Verbose($"New location for file {file.FullName} is {newFullName}");
-                    file.NewLocation = newFullName;
-                }
-
-                counter++;
+                SetNewLocation(member, newDir, newName);
+                numbered.Add(member);
             }
+            counter++;
 
             reporter.Progress(progressDone, progressTotal);
             return;
@@ -304,7 +297,7 @@ namespace FDR.Tools.Library
                     file.NewLocation = destPath;
                 }
                 else
-                    reporter.Verbose($"{file.Name} matches the new name...");
+                    reporter.Verbose($"{file.FullName} matches the new name...");
             }
         }
 
@@ -396,7 +389,8 @@ namespace FDR.Tools.Library
                 {
                     //TODO: configurable ordering
                     //TODO: ordering by the rename pattern without counter??? (plus the original name as secondary)
-                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => f.Name).ToList();
+                    // Within a second by the fraction the camera wrote (a burst), then by the name
+                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => f.ExifSubSecond).ThenBy(f => f.Name).ToList();
                 }
             }
 
@@ -409,13 +403,14 @@ namespace FDR.Tools.Library
                 runConfig.FilenamePattern = config.FilenamePattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
 
                 int counter = 1;
+                var numbered = new HashSet<ExifFile>();
                 reporter.Progress(0, fileCount);
                 foreach (var file in files)
                 {
                     if (token.IsCancellationRequested) throw new OperationCanceledException(Cancelled());
                     try
                     {
-                        CalculateNewLocation(allFiles, file, runConfig, ref counter, counter, fileCount);
+                        CalculateNewLocation(allFiles, file, runConfig, ref counter, numbered, counter, fileCount);
                     }
                     catch (Exception ex)
                     {

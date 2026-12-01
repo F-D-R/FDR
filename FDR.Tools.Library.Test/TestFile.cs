@@ -45,6 +45,8 @@ namespace FDR.Tools.Library.Test
                 exifProfile.SetValue(ExifTag.DateTime, Exif.ToString(EXIF_DATE_FORMAT));
                 exifProfile.SetValue(ExifTag.DateTimeOriginal, Exif.ToString(EXIF_DATE_FORMAT));
                 exifProfile.SetValue(ExifTag.DateTimeDigitized, Exif.ToString(EXIF_DATE_FORMAT));
+                // The fraction of a second, in hundredths as a Canon writes it, when the time has one (a burst)
+                if (Exif.Millisecond != 0) exifProfile.SetValue(ExifTag.SubsecTimeOriginal, (Exif.Millisecond / 10).ToString("00"));
                 image.Metadata.ExifProfile = exifProfile;
                 image.SaveAsJpeg(GetSourcePath());
                 File.SetCreationTime(GetSourcePath(), Created);

@@ -292,6 +292,23 @@ namespace FDR.Tools.Library.Test
             reporter.Messages.Select(m => m.Message).Should().Equal($"Loading files from {tempFolder}...");
         }
 
+        // The fraction of the shooting second is the digits after the decimal point: "05" is 0.05 seconds (a Canon writes
+        // hundredths), "5" is 0.5; without digits it's 0
+        [TestCase("05", 500_000)]
+        [TestCase("5", 5_000_000)]
+        [TestCase("123", 1_230_000)]
+        [TestCase(" 19 ", 1_900_000)]
+        [TestCase("", 0)]
+        [TestCase("ab", 0)]
+        public void TheFractionOfTheShootingSecond(string value, long ticks)
+        {
+            var subIfd = new MetadataExtractor.Formats.Exif.ExifSubIfdDirectory();
+            subIfd.Set(MetadataExtractor.Formats.Exif.ExifDirectoryBase.TagSubsecondTimeOriginal, value);
+
+            Common.GetExifSubSecond(new MetadataExtractor.Directory[] { subIfd }).Should().Be(TimeSpan.FromTicks(ticks));
+            Common.GetExifSubSecond(new MetadataExtractor.Directory[] { new MetadataExtractor.Formats.Exif.ExifSubIfdDirectory() }).Should().Be(TimeSpan.Zero, "no fraction without the tag");
+        }
+
         [Test]
         public void SelectingFromAListingSaysWhatWasTakenOfIt()
         {

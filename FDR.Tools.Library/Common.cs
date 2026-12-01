@@ -348,6 +348,26 @@ namespace FDR.Tools.Library
             return null;
         }
 
+        // The fraction of a second of the shooting time, which EXIF keeps in a tag of its own (SubSecTimeOriginal, or SubSecTime):
+        // the digits after the decimal point, e.g. "05" is 0.05 seconds. Zero without one, or if it isn't digits.
+        public static TimeSpan GetExifSubSecond(IEnumerable<MetadataExtractor.Directory>? exif)
+        {
+            if (exif == null) return TimeSpan.Zero;
+
+            const string ESIFD = "Exif SubIFD";
+            const int ESIFD_SubSecTimeOriginal = 37521;
+            const int ESIFD_SubSecTime = 37520;
+
+            foreach (var tag in new[] { ESIFD_SubSecTimeOriginal, ESIFD_SubSecTime })
+                foreach (var directory in exif)
+                    if (directory.Name == ESIFD && directory.ContainsTag(tag))
+                    {
+                        var digits = new string((directory.GetString(tag) ?? "").Trim().TakeWhile(char.IsDigit).Take(7).ToArray());
+                        if (digits.Length > 0) return TimeSpan.FromTicks(long.Parse(digits) * (long)Math.Pow(10, 7 - digits.Length));
+                    }
+            return TimeSpan.Zero;
+        }
+
         public static DateTime? GetExifDateOnly(this FileInfo file)
         {
             try

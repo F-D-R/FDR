@@ -56,43 +56,45 @@ namespace FDR.Tools.Library
         public readonly DateTime LastWriteTime;
 
         DateTime _ExifTime;
+        // The shooting time, in whole seconds as EXIF keeps it; without one the file's older date
         public DateTime ExifTime
         {
             get
             {
-                if (!IsExifLoaded)
-                {
-                    _ExifTime = GetExifDate();
-                    _IsExifLoaded = true;
-                }
+                LoadExif();
                 return _ExifTime;
+            }
+        }
+
+        TimeSpan _ExifSubSecond;
+        // The fraction of a second the camera writes in a tag of its own next to the shooting time, or 0 without one: whole
+        // seconds can't order the frames of a burst. Read with the shooting time, from the same read.
+        public TimeSpan ExifSubSecond
+        {
+            get
+            {
+                LoadExif();
+                return _ExifSubSecond;
             }
         }
 
         private bool _IsExifLoaded = false;
         public bool IsExifLoaded => _IsExifLoaded;
 
-        private DateTime? GetExifDateOnly()
+        private void LoadExif()
         {
+            if (_IsExifLoaded) return;
+
+            IEnumerable<MetadataExtractor.Directory>? directories = null;
             try
             {
-                IEnumerable<MetadataExtractor.Directory> directories = ImageMetadataReader.ReadMetadata(FullName);
-                return Common.GetExifDate(directories);
+                directories = ImageMetadataReader.ReadMetadata(FullName);
             }
             catch { }
 
-            return null;
-        }
-
-        private DateTime GetExifDate(DateTime defaultDate)
-        {
-            DateTime? date = GetExifDateOnly();
-            return date ?? defaultDate;
-        }
-
-        private DateTime GetExifDate()
-        {
-            return GetExifDate(CreationTime < LastWriteTime ? CreationTime : LastWriteTime);
+            _ExifTime = Common.GetExifDate(directories) ?? (CreationTime < LastWriteTime ? CreationTime : LastWriteTime);
+            _ExifSubSecond = Common.GetExifSubSecond(directories);
+            _IsExifLoaded = true;
         }
 
         public bool Exists => FileInfo.Exists;
