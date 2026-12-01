@@ -46,13 +46,15 @@ namespace FDR.Tools.Library.Test
             new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
             // Two files would get the same name: the check before the moves finds it (item 27), so neither of them gets it
-            // (before, either could win, as the files are moved in parallel), and both are reported
+            // (before, either could win, as the files are moved in parallel), and both are reported as errors, as they weren't
+            // renamed (so the run ends with exit code 3)
             files.Validate();
             tempFolder.GetFiles().Should().HaveCount(2);
-            var warnings = reporter.Of(MessageType.Warning);
-            warnings.Should().HaveCount(3);
-            warnings.Take(2).Should().BeEquivalentTo("Failed to rename aaa.pri to samename.pri: 2 files would get that name", "Failed to rename bbb.pri to samename.pri: 2 files would get that name");
-            warnings[2].Should().Contain("folder succeeded with 2 warnings: 0 files were renamed.");
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(3);
+            errors.Take(2).Should().BeEquivalentTo("Failed to rename aaa.pri to samename.pri: 2 files would get that name", "Failed to rename bbb.pri to samename.pri: 2 files would get that name");
+            errors[2].Should().Contain("folder resulted in 2 errors: 0 files were renamed.");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
 
         [Test]
@@ -797,9 +799,9 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void RenameWarnsAboutANameItCantWorkOut()
+        public void ANameRenameCantWorkOutIsAnError()
         {
-            // A pattern that doesn't fit a file's name (a range longer than the name) skips that file with a warning; without
+            // A pattern that doesn't fit a file's name (a range longer than the name) skips that file with an error; without
             // StopOnError the others are renamed
             files.Add(tempFolderPath, "a.pri", tempFolderPath, "a.pri", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "abcdefghijklmnop.pri", tempFolderPath, "fghijklmno.pri", new DateTime(2000, 1, 2));
@@ -808,10 +810,11 @@ namespace FDR.Tools.Library.Test
             new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name:5,10}", StopOnError = false });
 
             files.Validate();
-            var warnings = reporter.Of(MessageType.Warning);
-            warnings.Should().HaveCount(2);
-            warnings[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
-            warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(2);
+            errors[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
+            errors[1].Should().EndWith(" folder resulted in 1 errors: 1 files were renamed.");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
 
         // Creates the listed files of the test as hidden, as Hash makes its hash files
@@ -901,10 +904,10 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AHashFileThatCantFollowItsPhotoIsAWarning()
+        public void AHashFileThatCantFollowItsPhotoIsAnError()
         {
             // An old hash file already has the photo's new name (its own photo is gone). Nothing is overwritten: the old one is
-            // left alone, the photo's hash file stays where it was, and it's a warning (an error with StopOnError).
+            // left alone, the photo's hash file stays where it was, and it's an error (one that stops the run with StopOnError).
             var date = new DateTime(2000, 1, 1);
             files.Add(tempFolderPath, "a.cr3", tempFolderPath, "new.cr3", date);
             files.Add(tempFolderPath, ".a.cr3.md5", tempFolderPath, ".a.cr3.md5", date);
@@ -915,10 +918,11 @@ namespace FDR.Tools.Library.Test
             new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "new", StopOnError = false });
 
             files.Validate();
-            var warnings = reporter.Of(MessageType.Warning);
-            warnings.Should().HaveCount(2);
-            warnings[0].Should().StartWith("Failed to move .a.cr3.md5 along with a.cr3 to .new.cr3.md5: ");
-            warnings[1].Should().EndWith(" folder succeeded with 1 warnings: 1 files were renamed.");
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(2);
+            errors[0].Should().StartWith("Failed to move .a.cr3.md5 along with a.cr3 to .new.cr3.md5: ");
+            errors[1].Should().EndWith(" folder resulted in 1 errors: 1 files were renamed.");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
 
         [Test]
@@ -998,7 +1002,7 @@ namespace FDR.Tools.Library.Test
         public void ANameAFileThatStaysHasIsAClashFoundBeforeMoving(bool stopOnError)
         {
             // x1.pri isn't renamed (the filter leaves it out), so a.pri can't have its name: with StopOnError the run stops before
-            // anything moves, without it a.pri keeps its name with a warning, and the rest goes on
+            // anything moves, without it a.pri keeps its name with an error, and the rest goes on
             files.Add(tempFolderPath, "a.pri", tempFolderPath, stopOnError ? "a.pri" : "a.pri", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "b.pri", tempFolderPath, stopOnError ? "b.pri" : "x2.pri", new DateTime(2000, 1, 2));
             files.Add(tempFolderPath, "x1.pri", tempFolderPath, "x1.pri", new DateTime(2000, 1, 3));
@@ -1012,7 +1016,7 @@ namespace FDR.Tools.Library.Test
             else
             {
                 rename();
-                reporter.Of(MessageType.Warning).Should().Contain("Failed to rename a.pri to x1.pri: a file that isn't renamed has that name");
+                reporter.Of(MessageType.Error).Should().Contain("Failed to rename a.pri to x1.pri: a file that isn't renamed has that name");
             }
             files.Validate();
         }
@@ -1021,7 +1025,8 @@ namespace FDR.Tools.Library.Test
         public void AGroupKeepsItsNamesWhenOneOfItsFilesClashes()
         {
             // With the additional files, x1.jpg is taken by a file the filter leaves out, so a.jpg can't be x1.jpg: its RAW a.cr3
-            // keeps its name with it, so the two don't end up named apart
+            // keeps its name with it, so the two don't end up named apart. Each file that isn't renamed is an error, and the count
+            // at the end is theirs.
             files.Add(tempFolderPath, "a.cr3", tempFolderPath, "a.cr3", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "a.jpg", tempFolderPath, "a.jpg", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "x1.jpg", tempFolderPath, "x1.jpg", new DateTime(2000, 1, 2));
@@ -1030,7 +1035,11 @@ namespace FDR.Tools.Library.Test
             new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FileFilter = "?.cr3", FilenamePattern = "x{counter:1}", StopOnError = false });
 
             files.Validate();
-            reporter.Of(MessageType.Warning).Should().Contain("Failed to rename a.jpg to x1.jpg: a file that isn't renamed has that name").And.Contain("a.cr3 keeps its name too, with a.jpg of its group");
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(3);
+            errors.Take(2).Should().BeEquivalentTo("Failed to rename a.jpg to x1.jpg: a file that isn't renamed has that name", "a.cr3 keeps its name too, with a.jpg of its group");
+            errors[2].Should().EndWith(" folder resulted in 2 errors: 0 files were renamed.");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
 
         [Test]

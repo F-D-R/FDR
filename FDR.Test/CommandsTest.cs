@@ -143,6 +143,23 @@ namespace FDR.Test
         }
 
         [Test]
+        public void ARenameThatLeavesFilesBehindEndsWithExitCode3()
+        {
+            // The same clash without StopOnError: the run finishes, but the two files keep their old names, which a script has to
+            // learn from the exit code
+            var configFile = Path.Combine(tempFolderPath, "go-on.json");
+            File.WriteAllText(configFile, """{ "RenameConfigs": { "same": { "FilenamePattern": "same", "StopOnError": false } } }""");
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+            File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
+
+            var run = Run("-rename", workFolderPath, "-config", "same", "-configfile", configFile);
+
+            run.ExitCode.Should().Be(3);
+            run.Lines.Should().Contain(line => line.Contains(" folder resulted in 2 errors: 0 files were renamed."));
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("a.cr3", "b.cr3");
+        }
+
+        [Test]
         public void ResizeWithItsConfigAndForce()
         {
             CreateJpg(Path.Combine(workFolderPath, "photo.jpg"), 200, 100);

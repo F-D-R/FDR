@@ -460,7 +460,7 @@ namespace FDR.Tools.Library
                         var message = $"Failed to calculate the new name of {RelativePath(file.FullName)}: {ex.Message}";
                         if (config.StopOnError) throw new IOException(message, ex);
                         failed++;
-                        reporter.Warning(message);
+                        reporter.Error(message);
                     }
                 }
             }
@@ -532,13 +532,15 @@ namespace FDR.Tools.Library
             renameStep.Dispose();
 
 
+            // A file left with its old name (or a hash or error file left behind) is an error, without StopOnError too, so the run
+            // ends with its own exit code and a script learns that the folder isn't fully renamed
             if (failed > 0)
-                reporter.Warning($"Renaming of {fileCount} files in {folder.FullName} folder succeeded with {failed} warnings: {renamed} files were renamed.", stopwatch.Elapsed);
+                reporter.Error($"Renaming of {fileCount} files in {folder.FullName} folder resulted in {failed} errors: {renamed} files were renamed.", stopwatch.Elapsed);
             else
                 reporter.Success($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed.", stopwatch.Elapsed);
             return;
 
-            // Moves a file: when it fails, a warning, or with StopOnError the run stops with the error
+            // Moves a file: when it fails, an error, or with StopOnError the run stops with it
             bool Move(ExifFile file, string location, string how)
             {
                 var oldLocation = file.FullName;
@@ -553,13 +555,13 @@ namespace FDR.Tools.Library
                     var message = $"Failed to rename {RelativePath(oldLocation)} to {RelativePath(location)}: {ex.Message}";
                     if (config.StopOnError) throw new IOException(message, ex);
                     Interlocked.Increment(ref failed);
-                    reporter.Warning(message);
+                    reporter.Error(message);
                     return false;
                 }
             }
 
             // A moved file's hash and error files follow it. Nothing is overwritten: one that can't follow (e.g. an old one
-            // already has the new name) stays where it is, with a warning.
+            // already has the new name) stays where it is, with an error.
             void MoveHelpers(string oldLocation, string newLocation)
             {
                 MoveAlong(Verify.GetMd5FileName(new FileInfo(oldLocation)), Verify.GetMd5FileName(new FileInfo(newLocation)));
@@ -578,7 +580,7 @@ namespace FDR.Tools.Library
                         var message = $"Failed to move {RelativePath(helperLocation)} along with {RelativePath(oldLocation)} to {RelativePath(newHelperLocation)}: {ex.Message}";
                         if (config.StopOnError) throw new IOException(message, ex);
                         Interlocked.Increment(ref failed);
-                        reporter.Warning(message);
+                        reporter.Error(message);
                     }
                 }
             }
@@ -596,7 +598,7 @@ namespace FDR.Tools.Library
         // one that keeps its name, a hash or error file left behind), while the files that move away free theirs. The target
         // folders are listed from the disk, as the files loaded may not be all that are there (a filter like FDR*.CR2 misses
         // files the pattern can still hit). With StopOnError a clash stops the run here, before anything has moved; without it,
-        // the files of a clash keep their names with their whole group, with a warning each, and then the files whose targets
+        // the files of a clash keep their names with their whole group, with an error each, and then the files whose targets
         // they hold may clash too, until no clash is left. A target that is its file's own location in another letter case is
         // a case-only rename, not a clash. Returns how many files were left out of the plan.
         private int CheckPlan(Dictionary<ExifFile, string> plan, Dictionary<ExifFile, List<ExifFile>> groups, bool stopOnError, Func<string, string> relativePath)
@@ -625,12 +627,12 @@ namespace FDR.Tools.Library
                     if (!plan.TryGetValue(file, out var target)) continue;      // left out with its group already
                     var message = $"Failed to rename {relativePath(file.FullName)} to {relativePath(target)}: {reason}";
                     if (stopOnError) throw new IOException(message);
-                    reporter.Warning(message);
+                    reporter.Error(message);
                     foreach (var member in groups.TryGetValue(file, out var group) ? group : new List<ExifFile>() { file })
                         if (plan.Remove(member))
                         {
                             leftOut++;
-                            if (member != file) reporter.Warning($"{relativePath(member.FullName)} keeps its name too, with {relativePath(file.FullName)} of its group");
+                            if (member != file) reporter.Error($"{relativePath(member.FullName)} keeps its name too, with {relativePath(file.FullName)} of its group");
                         }
                 }
             }
