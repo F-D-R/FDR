@@ -451,6 +451,20 @@ namespace FDR.Tools.Library.Test
             config.FilenamePattern.Should().Be("{counter:auto}_{name:0,5}");
         }
 
+        [TestCase("{COUNTER:auto}")]
+        [TestCase("{Counter:AUTO}")]
+        public void TheAutoCounterInAnyLetterCase(string counter)
+        {
+            // The placeholders are found in any letter case, so is auto: 10 files get two digits
+            for (int n = 1; n <= 10; n++)
+                files.Add(tempFolderPath, $"{n}.pri", tempFolderPath, $"x{n:D2}.pri", new DateTime(2000, 1, 1, 0, 0, n));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x" + counter });
+
+            files.Validate();
+        }
+
         [Test]
         public void RenameFilesInFolderWithAutoCounterLength2()
         {
