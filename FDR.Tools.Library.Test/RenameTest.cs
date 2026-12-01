@@ -22,8 +22,10 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "bbb.pri", tempFolderPath, "bbb.pri", new DateTime(2000, 1, 2));
             files.CreateFiles();
 
+            // The clash is found before anything moves (item 27): the run stops, and both files keep their names
             System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config);
-            rename.Should().Throw<IOException>().WithMessage("Failed to rename ???.pri to samename.pri: *");
+            rename.Should().Throw<IOException>().WithMessage("Failed to rename ???.pri to samename.pri: 2 files would get that name");
+            tempFolder.GetFiles().Select(f => f.Name).Should().BeEquivalentTo("aaa.pri", "bbb.pri");
         }
 
         [Test]
@@ -40,23 +42,14 @@ namespace FDR.Tools.Library.Test
 
             new Rename(reporter).RenameFilesInFolder(tempFolder, config);
 
-            // The files are moved in parallel, so either of them can get the new name.
-            // The other one keeps its own name, and nothing is overwritten.
-            var aaa = Path.Combine(tempFolderPath, "aaa.pri");
-            var bbb = Path.Combine(tempFolderPath, "bbb.pri");
-            var renamedFrom = File.ReadAllText(Path.Combine(tempFolderPath, "samename.pri"));
-            renamedFrom.Should().BeOneOf(aaa, bbb);
-
-            var kept = renamedFrom == aaa ? bbb : aaa;
-            File.ReadAllText(kept).Should().Be(kept);
+            // Two files would get the same name: the check before the moves finds it (item 27), so neither of them gets it
+            // (before, either could win, as the files are moved in parallel), and both are reported
+            files.Validate();
             tempFolder.GetFiles().Should().HaveCount(2);
-
-            // The skipped file is reported, and only the successful rename is counted
             var warnings = reporter.Of(MessageType.Warning);
-            warnings.Should().HaveCount(2);
-            warnings[0].Should().StartWith($"Failed to rename {Path.GetFileName(kept)} to samename.pri: ");
-            warnings[1].Should().Contain("folder succeeded with 1 warnings: 1 files were renamed.");
-            reporter.Of(MessageType.Status).Should().Contain("Renamed 1 files.");
+            warnings.Should().HaveCount(3);
+            warnings.Take(2).Should().BeEquivalentTo("Failed to rename aaa.pri to samename.pri: 2 files would get that name", "Failed to rename bbb.pri to samename.pri: 2 files would get that name");
+            warnings[2].Should().Contain("folder succeeded with 2 warnings: 0 files were renamed.");
         }
 
         [Test]
@@ -870,6 +863,129 @@ namespace FDR.Tools.Library.Test
 
             allFiles.Select(file => file.Name).Should().BeEquivalentTo("a_x.cr3", ".a_x.cr3.md5");
             allFiles.Should().OnlyContain(file => File.Exists(file.FullName));
+        }
+
+        [Test]
+        public void AFailedRenameLeavesNothingForTheNextActionOfAnImport()
+        {
+            // Item 27's reproduction: a rename that can't name two files the same (without StopOnError, so the import goes on),
+            // then the raw move with the same list. Each run plans its own moves, so the move takes both into RAW, as any other.
+            var rawFolderPath = Path.Combine(tempFolderPath, "RAW");
+            files.Add(tempFolderPath, "a.cr3", rawFolderPath, "a.cr3", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "b.cr3", rawFolderPath, "b.cr3", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+            var allFiles = Common.GetFiles(tempFolder, "*.*", false);
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "same", StopOnError = false }, allFiles);
+            var moving = new RecordingReporter();
+            new Rename(moving).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.cr3", RelativeFolder = "RAW" }, allFiles);
+
+            files.Validate();
+            moving.Of(MessageType.Warning).Should().BeEmpty("the rename's failures stay with the rename");
+        }
+
+        [Test]
+        public void FilesThatTakeEachOthersNamesAreMovedOutOfTheWayFirst()
+        {
+            // A counter rename run again after an older photo came into the folder: every number shifts, so each file's new name
+            // is another file's name now. The files in the way get the mark in front of their names first, then all go to their
+            // places, their hash files with them; nothing clashes, and no mark is left.
+            files.Add(tempFolderPath, "new.pri", tempFolderPath, "x1.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "x1.pri", tempFolderPath, "x2.pri", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "x2.pri", tempFolderPath, "x3.pri", new DateTime(2000, 1, 3));
+            files.CreateFiles();
+            File.WriteAllText(Path.Combine(tempFolderPath, ".x1.pri.md5"), "hash of the old x1");
+            File.WriteAllText(Path.Combine(tempFolderPath, ".x2.pri.md5"), "hash of the old x2");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}" });
+
+            files.Validate();
+            File.ReadAllText(Path.Combine(tempFolderPath, ".x2.pri.md5")).Should().Be("hash of the old x1");
+            File.ReadAllText(Path.Combine(tempFolderPath, ".x3.pri.md5")).Should().Be("hash of the old x2");
+            File.Exists(Path.Combine(tempFolderPath, ".x1.pri.md5")).Should().BeFalse("new.pri had no hash file");
+            Directory.GetFiles(tempFolderPath).Should().NotContain(f => Path.GetFileName(f).Contains(Rename.MovingMarker));
+            reporter.Of(MessageType.Verbose).Should().Contain(m => m.Contains(" out of the way to ") && m.Contains(Rename.MovingMarker + "x1.pri"));
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void TwoFilesSwapTheirNames()
+        {
+            files.Add(tempFolderPath, "x2.pri", tempFolderPath, "x1.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "x1.pri", tempFolderPath, "x2.pri", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}" });
+
+            files.Validate();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 2 files were renamed.");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ANameAFileThatStaysHasIsAClashFoundBeforeMoving(bool stopOnError)
+        {
+            // x1.pri isn't renamed (the filter leaves it out), so a.pri can't have its name: with StopOnError the run stops before
+            // anything moves, without it a.pri keeps its name with a warning, and the rest goes on
+            files.Add(tempFolderPath, "a.pri", tempFolderPath, stopOnError ? "a.pri" : "a.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "b.pri", tempFolderPath, stopOnError ? "b.pri" : "x2.pri", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "x1.pri", tempFolderPath, "x1.pri", new DateTime(2000, 1, 3));
+            files.CreateFiles();
+            var config = new RenameConfig() { FileFilter = "?.pri", FilenamePattern = "x{counter:1}", StopOnError = stopOnError };
+
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config);
+
+            if (stopOnError)
+                rename.Should().Throw<IOException>().WithMessage("Failed to rename a.pri to x1.pri: a file that isn't renamed has that name");
+            else
+            {
+                rename();
+                reporter.Of(MessageType.Warning).Should().Contain("Failed to rename a.pri to x1.pri: a file that isn't renamed has that name");
+            }
+            files.Validate();
+        }
+
+        [Test]
+        public void AGroupKeepsItsNamesWhenOneOfItsFilesClashes()
+        {
+            // With the additional files, x1.jpg is taken by a file the filter leaves out, so a.jpg can't be x1.jpg: its RAW a.cr3
+            // keeps its name with it, so the two don't end up named apart
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "a.cr3", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "a.jpg", tempFolderPath, "a.jpg", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "x1.jpg", tempFolderPath, "x1.jpg", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FileFilter = "?.cr3", FilenamePattern = "x{counter:1}", StopOnError = false });
+
+            files.Validate();
+            reporter.Of(MessageType.Warning).Should().Contain("Failed to rename a.jpg to x1.jpg: a file that isn't renamed has that name").And.Contain("a.cr3 keeps its name too, with a.jpg of its group");
+        }
+
+        [Test]
+        public void ACaseOnlyRenameIsNoClash()
+        {
+            files.Add(tempFolderPath, "IMG.PRI", tempFolderPath, "img.pri", new DateTime(2000, 1, 1));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}", FilenameCase = CharacterCasing.lower, ExtensionCase = CharacterCasing.lower });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().Equal("img.pri");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void ARunInterruptedBetweenItsPhasesIsFinishedByTheNextOne()
+        {
+            // A file left with the mark by an interrupted run is taken as any other, as {name} leaves the mark out, and the report
+            // says it was caught mid-rename
+            files.Add(tempFolderPath, Rename.MovingMarker + "a.pri", tempFolderPath, "a_x.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "b.pri", tempFolderPath, "b_x.pri", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" });
+
+            files.Validate();
+            reporter.Of(MessageType.Detail).Should().Contain($"1 files were caught mid-rename by an earlier run (their names start with {Rename.MovingMarker}): they get their names now.");
         }
     }
 }

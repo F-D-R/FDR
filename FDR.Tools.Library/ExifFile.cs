@@ -34,19 +34,6 @@ namespace FDR.Tools.Library
 
         public DirectoryInfo? Directory => FileInfo.Directory;
 
-        string? _NewLocation;
-        public string? NewLocation
-        {
-            get { return _NewLocation; }
-            set
-            {
-                if (string.Compare(value, FullName, false) != 0)
-                    _NewLocation = value;
-            }
-        }
-
-        public bool NewLocationSpecified => !string.IsNullOrWhiteSpace(NewLocation);
-
         public readonly DateTime CreationTimeUtc;
 
         public readonly DateTime CreationTime;
@@ -104,13 +91,12 @@ namespace FDR.Tools.Library
             FileInfo = FileInfo.CopyTo(dest);
         }
 
-        public void MoveToNewLocation()
+        // Moves the file; the list that holds it follows, as its FileInfo is the moved one. Where a file is to go is the business
+        // of the run that moves it (see Rename's plan): the file keeps only facts about itself, so nothing of a run is left on
+        // it for the next one (item 27).
+        public void MoveTo(string location)
         {
-            if (NewLocationSpecified)
-            {
-                FileInfo.MoveTo(NewLocation!);
-                NewLocation = null;
-            }
+            FileInfo.MoveTo(location);
         }
 
         public void Delete()

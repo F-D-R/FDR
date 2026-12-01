@@ -73,31 +73,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void NewLocation()
-        {
-            string fileName = "1.jpg";
-            string fileFullName = Path.Combine(tempFolderPath, fileName);
-            string fileNewLocation = Path.Combine(tempFolderPath, "2.jpg");
-
-            var fi = files.Add(tempFolderPath, fileName, tempFolderPath, fileName);
-            files.CreateFiles();
-            fi.Refresh();
-
-            var ef = new ExifFile(fi);
-            ef.Should().NotBeNull();
-            ef.NewLocation.Should().BeNull();
-            ef.NewLocationSpecified.Should().BeFalse();
-
-            ef.NewLocation = fileFullName;
-            ef.NewLocation.Should().BeNull();
-            ef.NewLocationSpecified.Should().BeFalse();
-
-            ef.NewLocation = fileNewLocation;
-            ef.NewLocation.Should().Be(fileNewLocation);
-            ef.NewLocationSpecified.Should().BeTrue();
-        }
-
-        [Test]
         public void CopyAndSwitchTo()
         {
             string fileName = "1.jpg";
@@ -123,8 +98,9 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void MoveToNewLocation()
+        public void MoveTo()
         {
+            // The file follows its move, while the original name stays known
             string fileName = "1.jpg";
             string fileFullName = Path.Combine(tempFolderPath, fileName);
             string fileNewName = "2.jpg";
@@ -135,22 +111,12 @@ namespace FDR.Tools.Library.Test
             fi.Refresh();
 
             var ef = new ExifFile(fi);
-            ef.Should().NotBeNull();
-            ef.NewLocation.Should().BeNull();
-            ef.NewLocationSpecified.Should().BeFalse();
+            ef.MoveTo(fileNewLocation);
 
-            ef.NewLocation = fileNewLocation;
-            ef.NewLocation.Should().Be(fileNewLocation);
-            ef.NewLocationSpecified.Should().BeTrue();
-
-            ef.MoveToNewLocation();
             ef.FullName.Should().Be(fileNewLocation);
             ef.Name.Should().Be(fileNewName);
-            ef.NewLocation.Should().BeNull();
-            ef.NewLocationSpecified.Should().BeFalse();
             ef.OriginalFullName.Should().Be(fileFullName);
             ef.OriginalName.Should().Be(fileName);
-
             files.Validate();
         }
 

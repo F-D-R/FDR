@@ -184,8 +184,7 @@ namespace FDR.Tools.Library
         private static void MoveWithHelperFiles(ExifFile file, string newLocation, Dictionary<string, ExifFile> listed)
         {
             var oldLocation = file.FullName;
-            file.NewLocation = newLocation;
-            file.MoveToNewLocation();
+            file.MoveTo(newLocation);
             foreach (var (helperLocation, newHelperLocation) in new[]
             {
                 (GetMd5FileName(new FileInfo(oldLocation)), GetMd5FileName(new FileInfo(newLocation))),
@@ -194,10 +193,7 @@ namespace FDR.Tools.Library
             {
                 if (!File.Exists(helperLocation) || File.Exists(newHelperLocation)) continue;
                 if (listed.TryGetValue(helperLocation, out var helper))
-                {
-                    helper.NewLocation = newHelperLocation;
-                    helper.MoveToNewLocation();
-                }
+                    helper.MoveTo(newHelperLocation);
                 else
                     File.Move(helperLocation, newHelperLocation);
             }

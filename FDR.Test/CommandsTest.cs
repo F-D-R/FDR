@@ -126,7 +126,8 @@ namespace FDR.Test
         [Test]
         public void AFailedRunEndsWithExitCode2AndTheStackTraceOnlyWithVerbose()
         {
-            // Two files can't both be named "same": with StopOnError, the default, the rename stops with an error
+            // Two files can't both be named "same": with StopOnError, the default, the check before the moves stops the rename with
+            // an error, and both keep their names
             File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
             File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
 
@@ -135,7 +136,7 @@ namespace FDR.Test
             run.Lines.Should().Contain(line => line.StartsWith("Error: Failed to rename "));
             run.Lines.Should().NotContain(line => line.TrimStart().StartsWith("at "));
 
-            // The one renamed first keeps "same", the other clashes again
+            // So the next run finds the same clash
             var verbose = Run("-rename", workFolderPath, "-config", "same", "-verbose");
             verbose.ExitCode.Should().Be(2);
             verbose.Lines.Should().Contain(line => line.TrimStart().StartsWith("at FDR."));
