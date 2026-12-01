@@ -227,6 +227,13 @@ namespace FDR.Tools.Library
             return EvaluateFileNamePattern(result, file?.FileInfo, counter);
         }
 
+        // {counter:auto} as a fixed number of digits for a run over the given number of files: as many as the count has, e.g.
+        // {counter:3} for 120 files, so the names sort by their numbers. Rename and Resize both number a whole run.
+        internal static string? WithCounterDigits(string? pattern, int fileCount)
+        {
+            return pattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
+        }
+
         public static string CalculateFileName(ExifFile file, RenameConfig config, int counter = 1)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -435,7 +442,7 @@ namespace FDR.Tools.Library
                 // {counter:auto} becomes a fixed number of digits for this run. That goes into a copy, so the configuration
                 // given here (maybe one that others use too) never changes, not even when the rename stops with an error.
                 var runConfig = config.Clone();
-                runConfig.FilenamePattern = config.FilenamePattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}");
+                runConfig.FilenamePattern = WithCounterDigits(config.FilenamePattern, fileCount);
 
                 int counter = 1;
                 var numbered = new HashSet<ExifFile>();

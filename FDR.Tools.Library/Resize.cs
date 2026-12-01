@@ -124,6 +124,10 @@ namespace FDR.Tools.Library
             //TODO: configurable order
 
             var orderedFiles = files.OrderBy(f => f.FullName).ToList();
+            // {counter:auto} gets its number of digits from the files of this run, as in Rename. The rename configuration is a new
+            // one, so the configuration given here doesn't change.
+            var renameConfig = config.GetNewRenameConfig();
+            renameConfig.FilenamePattern = Rename.WithCounterDigits(renameConfig.FilenamePattern, fileCount);
             int done = 0;
             reporter.Progress(0, fileCount);
 
@@ -135,7 +139,7 @@ namespace FDR.Tools.Library
                 try
                 {
                     // The counter is the file's place in the ordered list, so it doesn't depend on which resize finishes first
-                    var newFullName = Rename.CalculateFileName(file, config.GetNewRenameConfig(), index + 1);
+                    var newFullName = Rename.CalculateFileName(file, renameConfig, index + 1);
                     if (string.Compare(Path.GetExtension(newFullName), ".jpg", true) != 0)
                         newFullName = Path.ChangeExtension(newFullName, ".jpg");
 

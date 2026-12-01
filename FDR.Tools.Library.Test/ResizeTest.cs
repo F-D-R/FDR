@@ -267,6 +267,29 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ResizeFilesInFolderWithAutoCounter()
+        {
+            // {counter:auto} has as many digits as the number of files, as in Rename: 12 files get 01 to 12, in the order of the
+            // names; the configuration keeps its pattern
+            for (int n = 1; n <= 12; n++)
+                files.Add(tempFolderPath, $"p{n:D2}.jpg", Path.Combine(tempFolderPath, "resized9"), $"{n:D2}.jpg", null, null, null, 20, 10);
+            files.CreateFiles();
+
+            var config = new ResizeConfig();
+            config.FileFilter = "*.jpg";
+            config.FilenamePattern = "resized9/{counter:auto}";
+            config.ResizeMethod = ResizeMethod.stretch;
+            config.MaxWidth = 10;
+            config.MaxHeight = 5;
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
+
+            files.Validate();
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized9")).Should().HaveCount(12);
+            config.FilenamePattern.Should().Be("resized9/{counter:auto}");
+        }
+
+        [Test]
         public void ResizeFilesInFolderInPlaceWithoutForce()
         {
             // Without force the source isn't overwritten
