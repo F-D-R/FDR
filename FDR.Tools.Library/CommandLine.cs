@@ -193,17 +193,33 @@ namespace FDR.Tools.Library
             return false;
         }
 
-        // The whole command line of a command, for its own help: its value, its mandatory options, then in brackets every option
-        // it may use, in the Options list's order, e.g. "-rename <folder> -config <config> [-configfile <file>] [-verbose]"
+        // The options a command takes, in the order its help shows them: its mandatory ones, its optional ones (both as the command
+        // names them), then the shared ones valid for it (in the Options list's order)
+        public static IReadOnlyList<CommandLineOption> OptionsOf(Operation command)
+        {
+            var own = MandatoryOptionsOf(command).Concat(OptionalOptionsOf(command)).ToList();
+            return own.Concat(Enum.GetValues<CommandLineOption>().Where(option => !own.Contains(option) && IsUsedBy(option, command))).ToList();
+        }
+
+        // The whole command line of a command, for its own help: its value, its mandatory options, then in brackets the others it
+        // takes, in that order (see OptionsOf), e.g. "-resize <folder> -config <config> [-force] [-configfile <file>] [-verbose]"
         public static string UsageOf(Operation command)
         {
-            var required = MandatoryOptionsOf(command);
-            var optional = Enum.GetValues<CommandLineOption>().Where(option => IsUsedBy(option, command) && !required.Contains(option));
+            var mandatory = MandatoryOptionsOf(command);
             return NameOf(command) + (ValueOf(command) is string value ? " " + value : "")
-                + string.Concat(required.Select(option => " " + WithValue(option)))
-                + string.Concat(optional.Select(option => " [" + WithValue(option) + "]"));
+                + string.Concat(OptionsOf(command).Select(option => mandatory.Contains(option) ? " " + HelpKeyOf(option) : " [" + HelpKeyOf(option) + "]"));
+        }
 
-            static string WithValue(CommandLineOption option) => NameOf(option) + (ValueOf(option) is string value ? " " + value : "");
+        // The options a command takes, for its own help, in the usage line's order, with the main help's texts
+        public static Dictionary<string, string> GetOptionHelpList(Operation command)
+        {
+            return OptionsOf(command).ToDictionary(option => HelpKeyOf(option), option => DescriptionOf(option));
+        }
+
+        // A command's or an option's names with its value, as the help's lists show it, e.g. "-hash <folder>" or "-web, -ui"
+        private static string HelpKeyOf<T>(T member) where T : struct, Enum
+        {
+            return string.Join(", ", NamesOf(member)) + (ValueOf(member) is string value ? " " + value : "");
         }
 
         // The help's list of the commands or of the options: the names with the value, e.g. "-hash <folder>", and the text. A
@@ -211,7 +227,7 @@ namespace FDR.Tools.Library
         public static Dictionary<string, string> GetHelpList<T>() where T : struct, Enum
         {
             return Enum.GetValues<T>().ToDictionary(
-                member => string.Join(", ", NamesOf(member)) + (ValueOf(member) is string value ? " " + value : ""),
+                member => HelpKeyOf(member),
                 member => DescriptionOf(member));
         }
 

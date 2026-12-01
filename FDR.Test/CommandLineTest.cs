@@ -37,6 +37,9 @@ namespace FDR.Test
 
             help.ExitCode.Should().Be(0);
             help.Lines.Should().Contain("Usage: FDR.exe " + CommandLine.UsageOf(Operation.Rename), "the whole command line comes first");
+            // Then its options with their texts, as the main help lists them, and only its
+            help.Lines.SkipWhile(line => line != "Options:").Skip(1).TakeWhile(line => line.Length > 0).Where(line => !line.StartsWith("     ")).Select(line => line.Trim().Split(' ')[0])
+                .Should().Equal("-config", "-configfile", "-verbose");
             help.Lines.Should().Contain(line => line.Contains(nameof(RenameConfig.FilenamePattern)));
         }
 

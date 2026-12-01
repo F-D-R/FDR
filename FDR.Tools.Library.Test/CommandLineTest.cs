@@ -105,11 +105,22 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ACommandsOptionsAreListedWithTheirTexts()
+        {
+            // The options it takes in the usage line's order (mandatory, optional, shared), with the main help's keys and texts
+            var options = CommandLine.GetOptionHelpList(Operation.Resize);
+            options.Keys.Should().Equal("-config <config>", "-force", "-configfile <file>", "-verbose");
+            options["-force"].Should().Be(CommandLine.DescriptionOf(CommandLineOption.Force));
+            CommandLine.GetOptionHelpList(Operation.Hash).Keys.Should().Equal("-verbose");
+        }
+
+        [Test]
         public void ACommandsUsageHasEveryOptionItTakes()
         {
-            // Its value, the options it requires, then in brackets every option it may use, in the Options list's order
+            // Its value, its mandatory options, then in brackets its optional ones, then the shared ones
             CommandLine.UsageOf(Operation.Rename).Should().Be("-rename <folder> -config <config> [-configfile <file>] [-verbose]");
-            CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-configfile <file>] [-auto] [-noactions] [-force] [-verbose]");
+            CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-auto] [-noactions] [-force] [-configfile <file>] [-verbose]");
+            CommandLine.UsageOf(Operation.Resize).Should().Be("-resize <folder> -config <config> [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Diff).Should().Be("-diff <folder> -reference <folder> [-verbose]");
             CommandLine.UsageOf(Operation.Web).Should().Be("-web [-verbose]");
         }

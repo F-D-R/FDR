@@ -379,6 +379,9 @@ namespace FDR
                 // The whole command line first, from the attributes the parser goes by, so it's always right; then what it does
                 reporter.Info("");
                 reporter.Info($"Usage: {ProgramName} {CommandLine.UsageOf(command)}");
+                reporter.Info("");
+                reporter.Info("Options:");
+                Common.ShowAttributeHelp(reporter, CommandLine.GetOptionHelpList(command), false);
                 if (command == Operation.Import)
                     Import.ShowImportHelp(reporter);
                 else if (command == Operation.Hash)
