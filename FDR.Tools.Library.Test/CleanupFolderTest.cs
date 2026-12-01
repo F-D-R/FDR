@@ -280,8 +280,9 @@ namespace FDR.Tools.Library.Test
         {
             // What the commands would find, from the listing; with -verbose each file is named. A hashed JPG and video, a JPG
             // without a hash, a new JPG marked invalid with its error file, a hash and an error file whose files are gone; in
-            // RAW a hashed RAW with its JPG, a culled one and one marked invalid; and an import into "sub" that didn't finish.
-            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.jpg", "c_invalid.jpg", "c_invalid.jpg.error", "clip.MOV", ".clip.MOV.md5", ".gone.jpg.md5", "gone2.jpg.error", ".sub.importing" })
+            // RAW a hashed RAW with its JPG, a culled one and one marked invalid; an import into "sub" that didn't finish, and a
+            // rename of the folder that didn't.
+            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.jpg", "c_invalid.jpg", "c_invalid.jpg.error", "clip.MOV", ".clip.MOV.md5", ".gone.jpg.md5", "gone2.jpg.error", ".sub.importing", RenamePlanFile.FileName })
                 File.WriteAllText(Path.Combine(folderPath, name), "x");
             foreach (var name in new[] { "a.cr3", ".a.cr3.md5", "x.cr3", "y_invalid.cr3" })
                 File.WriteAllText(Path.Combine(rawFolderPath, name), "x");
@@ -295,11 +296,13 @@ namespace FDR.Tools.Library.Test
                 "    Error files: 2",
                 "    RAW files whose JPG is gone: 1 (Cleanup would delete them)",
                 "    Hash and error files whose files are gone: 2 (Cleanup would delete them)",
-                "    Unfinished imports: 1");
+                "    Unfinished imports: 1",
+                "    Unfinished renames: 1 (the next rename of the folder finishes it)");
             var details = reporter.Of(MessageType.Verbose);
             details.Should().Contain($"{Path.Combine(rawFolderPath, "x.cr3")} - RAW files whose JPG is gone");
             details.Should().Contain($"{Path.Combine(folderPath, "b.jpg")} - Without a hash file");
             details.Should().Contain($"{Path.Combine(folderPath, "sub")} - The import into it didn't finish");
+            details.Should().Contain($"{folderPath} - The rename of it didn't finish");
 
             // What the status says Cleanup would delete is what it deletes
             new Raw(reporter).CleanupFolder(folder, token);

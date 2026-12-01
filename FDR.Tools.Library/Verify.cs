@@ -49,7 +49,8 @@ namespace FDR.Tools.Library
         internal static bool IsHelperFile(string fileName)
         {
             return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase)))
-                || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase);
+                || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase);
         }
 
         // The files of a listing by their full path, so a photo's hash file can be looked up without a request to the disk

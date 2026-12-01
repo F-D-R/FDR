@@ -1068,5 +1068,112 @@ namespace FDR.Tools.Library.Test
             files.Validate();
             reporter.Of(MessageType.Detail).Should().Contain($"1 files were caught mid-rename by an earlier run (their names start with {Rename.MovingMarker}): they get their names now.");
         }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AGroupMovedApartGetsTogetherOnTheNextRun(bool stopOnError)
+        {
+            // The JPG of a pair can't move (a folder has its new name, as a lost connection would make it fail), while its RAW may
+            // have moved already: the run leaves its plan behind, and once the way is clear, the next run gives the JPG the name
+            // the plan gave it, next to its RAW. A fresh plan couldn't: a.jpg and x1.cr3 no longer share a name.
+            foreach (var (name, day) in new[] { ("a.cr3", 1), ("a.jpg", 1), ("b.cr3", 2), ("b.jpg", 2) })
+            {
+                File.WriteAllText(Path.Combine(tempFolderPath, name), name);
+                File.SetLastWriteTime(Path.Combine(tempFolderPath, name), new DateTime(2000, 1, day));
+            }
+            var blocker = Directory.CreateDirectory(Path.Combine(tempFolderPath, "x1.jpg"));
+            var config = new RenameConfig() { FilenamePattern = "x{counter:1}", StopOnError = stopOnError };
+
+            try
+            {
+                new Rename(reporter).RenameFilesInFolder(tempFolder, config);
+            }
+            catch (Exception) when (stopOnError)
+            {
+                // The moves run in parallel, so the error comes wrapped in an AggregateException
+            }
+            var planLeft = File.Exists(Path.Combine(tempFolderPath, RenamePlanFile.FileName));
+            blocker.Delete();
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("x1.cr3", "x1.jpg", "x2.cr3", "x2.jpg");
+            File.ReadAllText(Path.Combine(tempFolderPath, "x1.jpg")).Should().Be("a.jpg");
+            File.ReadAllText(Path.Combine(tempFolderPath, "x2.jpg")).Should().Be("b.jpg");
+            planLeft.Should().BeTrue("the first run couldn't move every file, so it left its plan");
+        }
+
+        [TestCase("nothing moved")]
+        [TestCase("both out of the way")]
+        [TestCase("one moved")]
+        [TestCase("both moved")]
+        public void AnUnfinishedSwapIsFinished(string state)
+        {
+            // x1 and x2 swap names, each in the way of the other. The plan was written, then the run stopped: before anything moved,
+            // after both moved out of the way, after one of them got its new name, or after both did, before the plan file was
+            // deleted. The next run finishes it, telling each file by its size and date where the names alone can't (x1.pri,
+            // x2.pri or both may hold the other file).
+            var one = Path.Combine(tempFolderPath, "x1.pri");
+            var two = Path.Combine(tempFolderPath, "x2.pri");
+            File.WriteAllText(one, "one");
+            File.WriteAllText(two, "second");
+            File.SetLastWriteTimeUtc(one, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            File.SetLastWriteTimeUtc(two, new DateTime(2000, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+            RenamePlanFile.Write(tempFolder, new[] {
+                new RenamePlanFile.PlannedMove("x1.pri", Rename.MovingMarker + "x1.pri", "x2.pri", 3, File.GetLastWriteTimeUtc(one)),
+                new RenamePlanFile.PlannedMove("x2.pri", Rename.MovingMarker + "x2.pri", "x1.pri", 6, File.GetLastWriteTimeUtc(two)) });
+            if (state != "nothing moved")
+            {
+                File.Move(one, Path.Combine(tempFolderPath, Rename.MovingMarker + "x1.pri"));
+                File.Move(two, Path.Combine(tempFolderPath, Rename.MovingMarker + "x2.pri"));
+            }
+            if (state == "one moved" || state == "both moved")
+                File.Move(Path.Combine(tempFolderPath, Rename.MovingMarker + "x1.pri"), two);
+            if (state == "both moved")
+                File.Move(Path.Combine(tempFolderPath, Rename.MovingMarker + "x2.pri"), one);
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}" });
+
+            File.ReadAllText(one).Should().Be("second");
+            File.ReadAllText(two).Should().Be("one");
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("x1.pri", "x2.pri");
+        }
+
+        [Test]
+        public void AnUnfinishedRenameThatCantBeFinishedStopsTheRun()
+        {
+            // The plan gives a.pri the name x1.pri, but a file that isn't in it has that name now: the run stops before it renames
+            // anything (a fresh plan would give a.pri another name than its group got), keeps the plan file, and tells how to go on
+            var a = Path.Combine(tempFolderPath, "a.pri");
+            File.WriteAllText(a, "a");
+            File.WriteAllText(Path.Combine(tempFolderPath, "x1.pri"), "other");
+            File.WriteAllText(Path.Combine(tempFolderPath, "b.pri"), "b");
+            RenamePlanFile.Write(tempFolder, new[] { new RenamePlanFile.PlannedMove("a.pri", null, "x1.pri", 1, File.GetLastWriteTimeUtc(a)) });
+
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_y", StopOnError = false });
+
+            rename.Should().Throw<IOException>().WithMessage($"The rename an earlier run left unfinished can't be finished: Failed to rename a.pri to x1.pri: a file that isn't renamed has that name.*delete {RenamePlanFile.FileName}*");
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.pri", "b.pri", "x1.pri", RenamePlanFile.FileName);
+        }
+
+        [Test]
+        public void APlanFileCutShortIsDeleted()
+        {
+            // A plan file that can't be read was cut short while it was written, before anything moved: it's deleted with a
+            // warning, and the rename goes on
+            File.WriteAllText(Path.Combine(tempFolderPath, RenamePlanFile.FileName), "[ { \"From\": \"a.p");
+            File.WriteAllText(Path.Combine(tempFolderPath, "a.pri"), "a");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_y" });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().Equal("a_y.pri");
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The plan file {RenamePlanFile.FileName} of an earlier rename can't be read");
+        }
+
+        [Test]
+        public void ThePlanFileIsAHelperFile()
+        {
+            // Like the hash files: no command takes it for a photo (Hash doesn't hash it, Rename doesn't rename it)
+            Verify.IsHelperFile(RenamePlanFile.FileName).Should().BeTrue();
+        }
     }
 }

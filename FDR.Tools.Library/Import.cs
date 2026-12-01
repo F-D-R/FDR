@@ -36,6 +36,7 @@ namespace FDR.Tools.Library
         {
             reporter.Info("");
             reporter.Info("Moves the files matching a filter in the folder given after the -move option based on a MoveConfig.");
+            Rename.ShowUnfinishedRenameHelp(reporter);
             reporter.Info("");
             reporter.Info("The move function can have the following attributes in a MoveConfigs object:");
             Common.ShowAttributeHelp(reporter, MoveConfig.GetMoveConfigAttributeList());

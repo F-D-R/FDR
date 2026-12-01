@@ -253,7 +253,7 @@ namespace FDR.Tools.Library
 
         // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the
         // ones without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules),
-        // and the imports that didn't finish. With -verbose, each file is named.
+        // the imports and the renames that didn't finish. With -verbose, each file is named.
         private void PrintStatus(DirectoryInfo folder, List<ExifFile> files)
         {
             var listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
@@ -266,6 +266,7 @@ namespace FDR.Tools.Library
             var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             var importMarkers = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase)).ToList();
+            var renamePlans = files.Where(f => f.Name.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase)).ToList();
 
             reporter.Info("Status:");
             var photoTypes = string.Join(", ", ByType(photos).Select(type => $"{type.Count()} {type.Key}"));
@@ -278,6 +279,9 @@ namespace FDR.Tools.Library
             reporter.Info($"    Unfinished imports: {importMarkers.Count}");
             foreach (var marker in importMarkers)
                 reporter.Verbose($"{Path.Combine(marker.DirectoryName ?? "", marker.Name[1..^ImportMarkerEnd.Length])} - The import into it didn't finish");
+            reporter.Info($"    Unfinished renames: {renamePlans.Count}" + (renamePlans.Count > 0 ? " (the next rename of the folder finishes it)" : ""));
+            foreach (var plan in renamePlans)
+                reporter.Verbose($"{plan.DirectoryName} - The rename of it didn't finish");
 
             void Line(string what, List<ExifFile> found, string? consequence = null)
             {

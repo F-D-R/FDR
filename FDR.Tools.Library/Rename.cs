@@ -44,10 +44,18 @@ namespace FDR.Tools.Library
         {
             reporter.Info("");
             reporter.Info("Renames the files matching a filter in the folder given after the -rename option based on a RenameConfig.");
+            ShowUnfinishedRenameHelp(reporter);
             reporter.Info("");
             reporter.Info("The rename function can have the following attributes in a RenameConfigs object:");
             Common.ShowAttributeHelp(reporter, RenameConfig.GetRenameConfigAttributeList());
             Rename.ShowFilenamePatternHelp(reporter);
+        }
+
+        // For the moves too, as they're renames
+        internal static void ShowUnfinishedRenameHelp(IReporter reporter)
+        {
+            reporter.Info("");
+            reporter.Info($"Before anything moves, the plan goes into the folder, in the hidden file {RenamePlanFile.FileName}, which is deleted once every file has moved. If a run doesn't get that far (a file that can't be moved, a lost connection, Ctrl+C), the next rename of the folder finishes that plan first, as it was planned, so the files of a group (e.g. a RAW and its JPG) get together again. If that can't be done, the run stops before it renames anything and says why: clear the way and run it again, or delete {RenamePlanFile.FileName} to give the rest of that rename up.");
         }
 
         public static void ShowFilenamePatternHelp(IReporter reporter)
@@ -372,6 +380,8 @@ namespace FDR.Tools.Library
             else
                 allFiles.Merge(dirFiles);
 
+            FinishUnfinishedRename();
+
             // FDR's own hash, error and marker files aren't renamed by the pattern (the selection leaves them out): a photo's own ones
             // move with it (below)
             var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, config.Recursive);
@@ -474,63 +484,7 @@ namespace FDR.Tools.Library
             using (reporter.Step($"Checking {plan.Count} new names...", () => $"Checked the new names: {plan.Count} files to rename."))
                 failed += CheckPlan(plan, groups, config.StopOnError, RelativePath);
 
-            //Folder creation
-            using (reporter.Step("Creating destination folder(s)...", () => "Created destination folder(s)."))
-            {
-                plan.Values.Select(t => Path.GetDirectoryName(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList().ForEach(d =>
-                {
-                    if (!Directory.Exists(d))
-                    {
-                        reporter.Verbose($"Creating folder {d}");
-                        Directory.CreateDirectory(d!);
-                    }
-                });
-            }
-
-            // The moves, in two phases, each fully in parallel (8 at a time) with a wait between them, as moves can't be assumed
-            // to happen in order. Phase 1, the user's two-pass trick built in: each file in the way of another (its location is
-            // another file's target) first gets the mark in front of its name, in place, so in phase 2 every target is free and
-            // each file moves to it. Only the files in the way are renamed twice (about 13 ms more each on the NAS). A target that
-            // is its file's own location in another letter case is a case-only rename, in nobody's way. When it's stopped, the
-            // step doesn't end with a "Renamed" message.
-            var targets = new HashSet<string>(plan.Values, StringComparer.OrdinalIgnoreCase);
-            var inTheWay = plan.Keys.Where(f => targets.Contains(f.FullName) && !string.Equals(plan[f], f.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
-            var moveCount = inTheWay.Count + plan.Count;
-            var renameStep = reporter.Step($"Renaming {plan.Count} files...", () => $"Renamed {renamed} files.", MessageType.Status);
-            i = 0;
-            reporter.Progress(0, moveCount);
-
-            // Each moved file's own hash and error files follow it. They're looked up in the listing, so a file without them
-            // costs no request to the disk, and they're moved in the list too, so the next action of an import finds them.
-            var listed = ByPath(allFiles);
-            Common.ParallelForEach(inTheWay, 8, token, _ => Cancelled(), file =>
-            {
-                var oldLocation = file.FullName;
-                var markedLocation = Path.Combine(file.DirectoryName ?? "", MovingMarker + file.Name);
-                while (File.Exists(markedLocation)) markedLocation = Path.Combine(file.DirectoryName ?? "", MovingMarker + Path.GetFileName(markedLocation));
-                if (Move(file, markedLocation, "out of the way to"))
-                {
-                    markedFilesLeft = true;
-                    MoveHelpers(oldLocation, markedLocation);
-                }
-                else
-                    lock (plan) plan.Remove(file);      // it stays, so the file that was to take its place fails in phase 2
-                reporter.Progress(Interlocked.Increment(ref i), moveCount);
-            });
-
-            listed = ByPath(allFiles);                  // the hash and error files moved in phase 1 have their marked names now
-            Common.ParallelForEach(plan.ToList(), 8, token, _ => Cancelled(), move =>
-            {
-                var oldLocation = move.Key.FullName;
-                if (Move(move.Key, move.Value, "to"))
-                {
-                    Interlocked.Increment(ref renamed);
-                    MoveHelpers(oldLocation, move.Value);
-                }
-                reporter.Progress(Interlocked.Increment(ref i), moveCount);
-            });
-            renameStep.Dispose();
-
+            Execute(plan, null, config.StopOnError);
 
             // A file left with its old name (or a hash or error file left behind) is an error, without StopOnError too, so the run
             // ends with its own exit code and a script learns that the folder isn't fully renamed
@@ -540,47 +494,217 @@ namespace FDR.Tools.Library
                 reporter.Success($"Renaming of {fileCount} files in {folder.FullName} folder succeeded: {renamed} files were renamed.", stopwatch.Elapsed);
             return;
 
-            // Moves a file: when it fails, an error, or with StopOnError the run stops with it
-            bool Move(ExifFile file, string location, string how)
+            // A rename of this folder that didn't finish left its plan file (see RenamePlanFile): it's finished first, as it was
+            // planned, whatever this run's configuration. Each file is looked for where the plan moves it out of the way to, where
+            // it was, and where it goes, and told apart from a file that may have taken one of those places since by its size and
+            // date: one found at its new location is done, one found nowhere (deleted or changed since) is left out with a warning.
+            // What can't be finished (a clash, a move that fails) stops the run before it renames anything, with or without
+            // StopOnError, as a fresh plan would give the files left behind other names than their groups got. The plan file
+            // stays then for the next run, unless it's deleted to give the rest of that rename up.
+            void FinishUnfinishedRename()
             {
-                var oldLocation = file.FullName;
+                var listed = ByPath(allFiles!);
+                if (!listed.ContainsKey(RenamePlanFile.PathIn(folder))) return;
+
+                List<RenamePlanFile.PlannedMove> moves;
                 try
                 {
-                    reporter.Verbose($"Moving file {oldLocation} {how} {location}");
-                    file.MoveTo(location);
-                    return true;
+                    moves = RenamePlanFile.Read(folder);
                 }
-                catch (Exception ex)
+                catch (InvalidDataException ex)
                 {
-                    var message = $"Failed to rename {RelativePath(oldLocation)} to {RelativePath(location)}: {ex.Message}";
-                    if (config.StopOnError) throw new IOException(message, ex);
-                    Interlocked.Increment(ref failed);
-                    reporter.Error(message);
-                    return false;
+                    reporter.Warning($"The plan file {RenamePlanFile.FileName} of an earlier rename can't be read, so it's deleted: it was cut short while it was written, before anything moved. ({ex.Message})");
+                    DeletePlanFile();
+                    return;
+                }
+
+                reporter.Info($"Finishing the rename an earlier run left unfinished, {moves.Count} files in its plan...");
+                var plan = new Dictionary<ExifFile, string>();
+                var marks = new Dictionary<ExifFile, string>();
+                foreach (var move in moves)
+                {
+                    var from = FullPath(move.From);
+                    var via = move.Via == null ? null : FullPath(move.Via);
+                    var to = FullPath(move.To);
+                    var file = new[] { via, from, to }.Where(place => place != null).Select(place => FileAt(place!))
+                        .FirstOrDefault(found => found != null && found.FileInfo.Length == move.Length && found.LastWriteTimeUtc == move.LastWriteTimeUtc);
+                    if (file == null)
+                        reporter.Warning($"{move.From} isn't where the unfinished rename left it (deleted or changed since?), so it's left out.");
+                    else if (!string.Equals(file.FullName, to, StringComparison.Ordinal))
+                    {
+                        plan[file] = to;
+                        if (via != null) marks[file] = via;
+                    }
+                }
+
+                var renamedBefore = renamed;
+                try
+                {
+                    CheckPlan(plan, new Dictionary<ExifFile, List<ExifFile>>(), true, RelativePath);
+                    var moveFailures = Execute(plan, marks, false);
+                    if (moveFailures > 0) throw new IOException($"{moveFailures} files couldn't be moved (see above)");
+                }
+                catch (IOException ex)
+                {
+                    throw new IOException($"The rename an earlier run left unfinished can't be finished: {ex.Message.TrimEnd('.', '!')}. Clear the way and run it again, or delete {RenamePlanFile.FileName} in the folder to give it up; until then nothing else is renamed there.", ex);
+                }
+                reporter.Info($"Finished the rename an earlier run left unfinished: {renamed - renamedBefore} files got the names it planned.");
+
+                string FullPath(string relativePath) => Path.GetFullPath(Path.Combine(folder.FullName, relativePath));
+
+                // From the listing, so it costs no request to the disk; a place out of the folder's listing (another folder) is
+                // looked up
+                ExifFile? FileAt(string path) => listed.TryGetValue(path, out var found) ? found : File.Exists(path) ? new ExifFile(new FileInfo(path)) : null;
+            }
+
+            void DeletePlanFile()
+            {
+                var path = RenamePlanFile.PathIn(folder);
+                try
+                {
+                    File.Delete(path);
+                    allFiles!.RemoveAll(f => string.Equals(f.FullName, path, StringComparison.OrdinalIgnoreCase));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    reporter.Warning($"The plan file {RenamePlanFile.FileName} couldn't be deleted ({ex.Message}): the next rename of the folder deletes it.");
                 }
             }
 
-            // A moved file's hash and error files follow it. Nothing is overwritten: one that can't follow (e.g. an old one
-            // already has the new name) stays where it is, with an error.
-            void MoveHelpers(string oldLocation, string newLocation)
+            // Moves the files of a plan that passed its check, in two phases, each fully in parallel (8 at a time) with a wait
+            // between them, as moves can't be assumed to happen in order. Phase 1, the user's two-pass trick built in: each file in
+            // the way of another (its location is another file's target) first gets the mark in front of its name, in place, so in
+            // phase 2 every target is free and each file moves to it. Only the files in the way are renamed twice (about 13 ms more
+            // each on the NAS). A target that is its file's own location in another letter case is a case-only rename, in nobody's
+            // way. A new plan goes into the plan file before anything moves, with the marked names; when finishing a plan file,
+            // its marked names come in marks. The plan file is deleted once every file has moved, so a run that doesn't get that
+            // far leaves it for the next run to finish. When it's stopped, the step doesn't end with a "Renamed" message. Returns
+            // how many files couldn't be moved.
+            int Execute(Dictionary<ExifFile, string> plan, Dictionary<ExifFile, string>? marks, bool stopOnError)
             {
-                MoveAlong(Verify.GetMd5FileName(new FileInfo(oldLocation)), Verify.GetMd5FileName(new FileInfo(newLocation)));
-                MoveAlong(Verify.GetErrorFileName(new FileInfo(oldLocation)), Verify.GetErrorFileName(new FileInfo(newLocation)));
-
-                void MoveAlong(string helperLocation, string newHelperLocation)
+                var finishing = marks != null;
+                if (finishing && plan.Count == 0)
                 {
-                    if (!listed.TryGetValue(helperLocation, out var helper)) return;
+                    DeletePlanFile();
+                    return 0;
+                }
+
+                // Each moved file's own hash and error files follow it. They're looked up in the listing, so a file without them
+                // costs no request to the disk, and they're moved in the list too, so the next action of an import finds them.
+                var listed = ByPath(allFiles!);
+                var targets = new HashSet<string>(plan.Values, StringComparer.OrdinalIgnoreCase);
+                var inTheWay = plan.Keys.Where(f => targets.Contains(f.FullName) && !string.Equals(plan[f], f.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
+                // Where each file in the way goes first: the plan file's place for it when finishing (free, as the file isn't
+                // there), else its name with the mark in front, with one more mark while the listing has that name
+                var marked = inTheWay.ToDictionary(file => file, file => marks != null && marks.TryGetValue(file, out var mark) ? mark : MarkedLocation(file));
+                if (!finishing && plan.Count > 0)
+                {
+                    reporter.Verbose($"Writing the plan to {RenamePlanFile.PathIn(folder)}");
+                    RenamePlanFile.Write(folder, plan.Select(move => new RenamePlanFile.PlannedMove(RelativePath(move.Key.FullName),
+                        marked.TryGetValue(move.Key, out var mark) ? RelativePath(mark) : null, RelativePath(move.Value), move.Key.FileInfo.Length, move.Key.LastWriteTimeUtc)));
+                }
+
+                //Folder creation
+                using (reporter.Step("Creating destination folder(s)...", () => "Created destination folder(s)."))
+                {
+                    plan.Values.Select(t => Path.GetDirectoryName(t)).Distinct(StringComparer.OrdinalIgnoreCase).ToList().ForEach(d =>
+                    {
+                        if (!Directory.Exists(d))
+                        {
+                            reporter.Verbose($"Creating folder {d}");
+                            Directory.CreateDirectory(d!);
+                        }
+                    });
+                }
+
+                var moveCount = inTheWay.Count + plan.Count;
+                var moved = 0;
+                var moveFailures = 0;
+                var progress = 0;
+                var renameStep = reporter.Step($"Renaming {plan.Count} files...", () => $"Renamed {moved} files.", MessageType.Status);
+                reporter.Progress(0, moveCount);
+
+                Common.ParallelForEach(inTheWay, 8, token, _ => Cancelled(), file =>
+                {
+                    var oldLocation = file.FullName;
+                    if (Move(file, marked[file], "out of the way to"))
+                    {
+                        markedFilesLeft = true;
+                        MoveHelpers(oldLocation, marked[file]);
+                    }
+                    else
+                        lock (plan) plan.Remove(file);      // it stays, so the file that was to take its place fails in phase 2
+                    reporter.Progress(Interlocked.Increment(ref progress), moveCount);
+                });
+
+                listed = ByPath(allFiles!);                 // the hash and error files moved in phase 1 have their marked names now
+                Common.ParallelForEach(plan.ToList(), 8, token, _ => Cancelled(), move =>
+                {
+                    var oldLocation = move.Key.FullName;
+                    if (Move(move.Key, move.Value, "to"))
+                    {
+                        Interlocked.Increment(ref moved);
+                        Interlocked.Increment(ref renamed);
+                        MoveHelpers(oldLocation, move.Value);
+                    }
+                    reporter.Progress(Interlocked.Increment(ref progress), moveCount);
+                });
+                renameStep.Dispose();
+
+                // A hash or error file left behind doesn't keep it: its photo has its new name
+                if (moveFailures == 0 && (finishing || plan.Count > 0)) DeletePlanFile();
+                return moveFailures;
+
+                string MarkedLocation(ExifFile file)
+                {
+                    var location = Path.Combine(file.DirectoryName ?? "", MovingMarker + file.Name);
+                    while (listed.ContainsKey(location)) location = Path.Combine(file.DirectoryName ?? "", MovingMarker + Path.GetFileName(location));
+                    return location;
+                }
+
+                // Moves a file: when it fails, an error, or with StopOnError the run stops with it
+                bool Move(ExifFile file, string location, string how)
+                {
+                    var oldLocation = file.FullName;
                     try
                     {
-                        reporter.Verbose($"Moving file {helperLocation} to {newHelperLocation}");
-                        helper.MoveTo(newHelperLocation);
+                        reporter.Verbose($"Moving file {oldLocation} {how} {location}");
+                        file.MoveTo(location);
+                        return true;
                     }
                     catch (Exception ex)
                     {
-                        var message = $"Failed to move {RelativePath(helperLocation)} along with {RelativePath(oldLocation)} to {RelativePath(newHelperLocation)}: {ex.Message}";
-                        if (config.StopOnError) throw new IOException(message, ex);
+                        var message = $"Failed to rename {RelativePath(oldLocation)} to {RelativePath(location)}: {ex.Message}";
+                        if (stopOnError) throw new IOException(message, ex);
                         Interlocked.Increment(ref failed);
+                        Interlocked.Increment(ref moveFailures);
                         reporter.Error(message);
+                        return false;
+                    }
+                }
+
+                // A moved file's hash and error files follow it. Nothing is overwritten: one that can't follow (e.g. an old one
+                // already has the new name) stays where it is, with an error.
+                void MoveHelpers(string oldLocation, string newLocation)
+                {
+                    MoveAlong(Verify.GetMd5FileName(new FileInfo(oldLocation)), Verify.GetMd5FileName(new FileInfo(newLocation)));
+                    MoveAlong(Verify.GetErrorFileName(new FileInfo(oldLocation)), Verify.GetErrorFileName(new FileInfo(newLocation)));
+
+                    void MoveAlong(string helperLocation, string newHelperLocation)
+                    {
+                        if (!listed.TryGetValue(helperLocation, out var helper)) return;
+                        try
+                        {
+                            reporter.Verbose($"Moving file {helperLocation} to {newHelperLocation}");
+                            helper.MoveTo(newHelperLocation);
+                        }
+                        catch (Exception ex)
+                        {
+                            var message = $"Failed to move {RelativePath(helperLocation)} along with {RelativePath(oldLocation)} to {RelativePath(newHelperLocation)}: {ex.Message}";
+                            if (stopOnError) throw new IOException(message, ex);
+                            Interlocked.Increment(ref failed);
+                            reporter.Error(message);
+                        }
                     }
                 }
             }
