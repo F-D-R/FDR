@@ -120,8 +120,8 @@ namespace FDR.Tools.Library
             var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, false);
             int fileCount = files.Count;
 
-            //TODO: configurable order
-
+            // In the order of the names, which only {counter} shows: a resize usually follows the rename, whose names are in
+            // its order already
             var orderedFiles = files.OrderBy(f => f.FullName).ToList();
             // {counter:auto} gets its number of digits from the files of this run, as in Rename. The rename configuration is a new
             // one, so the configuration given here doesn't change.
