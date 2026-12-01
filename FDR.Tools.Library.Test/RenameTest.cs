@@ -5,6 +5,9 @@ using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
 using NUnit.Framework.Internal;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tools.Library.Test
 {
@@ -706,6 +709,61 @@ namespace FDR.Tools.Library.Test
             // Which photo became which: each one's own fraction tells
             new[] { "x1.jpg", "x2.jpg", "x3.jpg" }.Select(name => new ExifFile(new FileInfo(Path.Combine(tempFolderPath, name))).ExifSubSecond.TotalMilliseconds)
                 .Should().Equal(50, 120, 190);
+        }
+
+        [Test]
+        public void ABurstOfPairsIsNumberedByTheFractionOneOfTheirFilesHas()
+        {
+            // Three shots of one second, each a JPG and a RAW, their names the other way round, and only the RAWs carry the
+            // fraction (as a camera may write it in one of them only): each JPG sorts with its RAW, so the pairs are numbered in
+            // shooting order, and each pair stays together. (The RAWs are JPEG data under .cr3, as EXIF is read by content; the
+            // width tells the shots apart.)
+            var second = new DateTime(2026, 1, 10, 14, 13, 33);
+            foreach (var (name, milliseconds, width) in new[] { ("a", 190, 103), ("b", 120, 102), ("c", 50, 101) })
+            {
+                SaveJpeg(Path.Combine(tempFolderPath, name + ".jpg"), second, width);
+                SaveJpeg(Path.Combine(tempFolderPath, name + ".cr3"), second.AddMilliseconds(milliseconds), width);
+            }
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:1}", AdditionalFiles = true });
+
+            new[] { "x1", "x2", "x3" }.Select(name => (Image.Identify(Path.Combine(tempFolderPath, name + ".jpg")).Width, Image.Identify(Path.Combine(tempFolderPath, name + ".cr3")).Width))
+                .Should().Equal((101, 101), (102, 102), (103, 103));
+        }
+
+        [Test]
+        public void AMissingFractionDoesntMakeAFileOfAGroupTheOldest()
+        {
+            // A RAW with the fraction and its JPG without one, written a year later: one shot, so the JPG doesn't count as the
+            // older because its fraction is missing, and the group is named after its oldest file by the shooting time, as
+            // before the fraction (the first of them listed when they're equal). A pattern with a file's own date shows which.
+            var second = new DateTime(2026, 1, 10, 14, 13, 33);
+            SaveJpeg(Path.Combine(tempFolderPath, "a.cr3"), second.AddMilliseconds(450), 100);
+            SaveJpeg(Path.Combine(tempFolderPath, "a.jpg"), second, 100);
+            File.SetLastWriteTime(Path.Combine(tempFolderPath, "a.cr3"), new DateTime(2025, 1, 1));
+            File.SetLastWriteTime(Path.Combine(tempFolderPath, "a.jpg"), new DateTime(2026, 1, 1));
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{mdate:yyyy}_{name}", AdditionalFiles = true });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("2025_a.cr3", "2025_a.jpg");
+        }
+
+        // A JPEG with the shooting time in its EXIF, and the fraction of the second if the time has one, as a Canon writes it;
+        // the file's own dates are the whole second
+        private static void SaveJpeg(string path, DateTime shot, int width)
+        {
+            using (var image = new Image<Rgb24>(width, 10))
+            {
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.DateTime, shot.ToString("yyyy:MM:dd HH:mm:ss"));
+                exif.SetValue(ExifTag.DateTimeOriginal, shot.ToString("yyyy:MM:dd HH:mm:ss"));
+                if (shot.Millisecond != 0) exif.SetValue(ExifTag.SubsecTimeOriginal, (shot.Millisecond / 10).ToString("00"));
+                image.Metadata.ExifProfile = exif;
+                image.SaveAsJpeg(path);
+            }
+            var whole = shot.AddMilliseconds(-shot.Millisecond);
+            File.SetCreationTime(path, whole);
+            File.SetLastWriteTime(path, whole);
         }
 
         [Test]

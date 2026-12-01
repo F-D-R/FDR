@@ -276,7 +276,9 @@ namespace FDR.Tools.Library
                 if (!group.Contains(file)) group.Add(file);
             }
 
-            var oldestFile = group.OrderBy(f => f.ExifTime).ThenBy(f => f.ExifSubSecond).First();
+            // The files of a group are one shot, so the fraction of the second plays no part here: a JPG without one would count
+            // as older than its RAW only because it's missing
+            var oldestFile = group.OrderBy(f => f.ExifTime).First();
             var newFullName = CalculateFileName(oldestFile, config, counter);
             var newName = Path.GetFileNameWithoutExtension(newFullName);
             var newDir = Path.GetDirectoryName(newFullName) ?? "";
@@ -404,8 +406,21 @@ namespace FDR.Tools.Library
                 {
                     //TODO: configurable ordering
                     //TODO: ordering by the rename pattern without counter??? (plus the original name as secondary)
-                    // Within a second by the fraction the camera wrote (a burst), then by the name
-                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => f.ExifSubSecond).ThenBy(f => WithoutMovingMarker(f.Name)).ToList();
+                    // Within a second by the fraction the camera wrote (a burst), then by the name. With the additional files, a file
+                    // takes the largest fraction of its group, as a camera that records both may write it in one of them only (a
+                    // JPG without one sorts with its RAW), so a burst of pairs is numbered in shooting order too.
+                    // (Only the groups of the files selected are looked at: their EXIF is loaded above.)
+                    var fractions = files.ToDictionary(f => f, f => f.ExifSubSecond);
+                    if (config.AdditionalFiles)
+                    {
+                        var byNameStart = allFiles.Where(f => !Verify.IsHelperFile(f.Name)).ToLookup(f => SameNameStart(f), StringComparer.OrdinalIgnoreCase);
+                        foreach (var file in files)
+                        {
+                            var groupFraction = byNameStart[SameNameStart(file)].Select(f => f.ExifSubSecond).DefaultIfEmpty(TimeSpan.Zero).Max();
+                            if (groupFraction > fractions[file]) fractions[file] = groupFraction;
+                        }
+                    }
+                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => fractions[f]).ThenBy(f => WithoutMovingMarker(f.Name)).ToList();
                 }
             }
 
