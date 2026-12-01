@@ -42,9 +42,10 @@ namespace FDR.Test
         [TestCase("hash")]
         [TestCase("verify")]
         [TestCase("cleanup")]
+        [TestCase("folderinfo")]
         public void HelpOfTheCommandsThatMarkInvalidFiles(string command)
         {
-            // Hash and Verify mark invalid files in their names, and Cleanup keeps a marked RAW: each help names the marker
+            // Hash and Verify mark invalid files in their names, Cleanup keeps a marked RAW, and FolderInfo counts the marked files: each help names the marker
             var help = Run("-help", command);
 
             help.ExitCode.Should().Be(0);

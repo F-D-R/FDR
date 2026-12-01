@@ -39,7 +39,7 @@ namespace FDR.Tools.Library
         Resize,
 
         [CommandLineValue("<folder>")]
-        [Display(Description = "Print folder info to the output")]
+        [Display(Description = "Count a folder's files by type, and show its status: hashes, marked files, what Cleanup would delete")]
         FolderInfo,
 
         [CommandLineAlias("ui")]

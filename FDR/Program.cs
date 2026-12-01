@@ -379,6 +379,15 @@ namespace FDR
                     reporter.Info("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
                 else if (func == "cleanup")
                     reporter.Info($"\nDeletes, in the folder given after the -cleanup option and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once that folder has JPGs at all; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone.");
+                else if (func == "folderinfo")
+                {
+                    reporter.Info("\nLists the folder given after the -folderinfo option and each of its subfolders with the number and size of their files, by file type (.JPG and .jpg are one), then the same for the whole folder, and at the end its status:");
+                    reporter.Info("- the photos and videos, and how many of them have no hash file yet;");
+                    reporter.Info($"- the ones marked {Verify.InvalidMarker}, and the error files;");
+                    reporter.Info("- the RAW files and the hash and error files that -cleanup would delete;");
+                    reporter.Info("- the imports that didn't finish.");
+                    reporter.Info("It changes nothing. With -verbose, the files of the status are named.");
+                }
                 else if (func == "rename")
                     Rename.ShowRenameHelp(reporter);
                 else if (func == "move")

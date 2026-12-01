@@ -253,6 +253,7 @@ namespace FDR.Tools.Library.Test
             // tree; the sizes are in B, kB or MB, with at most three decimals in the culture's format
             File.WriteAllBytes(Path.Combine(folderPath, "a.JPG"), new byte[1024]);
             File.WriteAllBytes(Path.Combine(folderPath, "b.JPG"), new byte[2048]);
+            File.WriteAllBytes(Path.Combine(folderPath, "e.jpg"), new byte[512]);
             File.WriteAllBytes(Path.Combine(folderPath, "c.CR3"), new byte[500]);
             File.WriteAllBytes(Path.Combine(folderPath, ".a.JPG.md5"), new byte[24]);
             File.WriteAllBytes(Path.Combine(rawFolderPath, "d.CR3"), new byte[1024 * 1024]);
@@ -261,17 +262,61 @@ namespace FDR.Tools.Library.Test
 
             var lines = reporter.Of(MessageType.Info);
             lines.Should().ContainInOrder($"Printing folder info for {folder}",
-                $"    {folderPath}", "        Sum: 4 files 3.512kB",
+                $"    {folderPath}", "        Sum: 5 files 4.012kB",
                 $"    {rawFolderPath}", "        Sum: 1 files 1MB",
-                $"{folder}", "    Sum: 5 files 1.003MB");
+                $"{folder}", "    Sum: 6 files 1.004MB");
             lines.Should().NotContain(m => m.Contains("panorama"));
 
-            // The types follow their sum, in the order the files were listed
-            TypesAfter("        Sum: 4 files 3.512kB", 3).Should().BeEquivalentTo("        .JPG: 2 files 3kB", "        .CR3: 1 files 500B", "        .md5: 1 files 24B");
-            TypesAfter("        Sum: 1 files 1MB", 1).Should().Equal("        .CR3: 1 files 1MB");
-            TypesAfter("    Sum: 5 files 1.003MB", 3).Should().BeEquivalentTo("    .JPG: 2 files 3kB", "    .CR3: 2 files 1MB", "    .md5: 1 files 24B");
+            // The types follow their sum: the letter case doesn't split them (.JPG and .jpg are one), they're in lowercase, in order
+            TypesAfter("        Sum: 5 files 4.012kB", 3).Should().Equal("        .cr3: 1 files 500B", "        .jpg: 3 files 3.5kB", "        .md5: 1 files 24B");
+            TypesAfter("        Sum: 1 files 1MB", 1).Should().Equal("        .cr3: 1 files 1MB");
+            TypesAfter("    Sum: 6 files 1.004MB", 3).Should().Equal("    .cr3: 2 files 1MB", "    .jpg: 3 files 3.5kB", "    .md5: 1 files 24B");
 
             IEnumerable<string> TypesAfter(string sumLine, int count) => lines.Skip(lines.IndexOf(sumLine) + 1).Take(count);
+        }
+
+        [Test]
+        public void FolderInfoEndsWithTheStatus()
+        {
+            // What the commands would find, from the listing; with -verbose each file is named. A hashed JPG and video, a JPG
+            // without a hash, a new JPG marked invalid with its error file, a hash and an error file whose files are gone; in
+            // RAW a hashed RAW with its JPG, a culled one and one marked invalid; and an import into "sub" that didn't finish.
+            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.jpg", "c_invalid.jpg", "c_invalid.jpg.error", "clip.MOV", ".clip.MOV.md5", ".gone.jpg.md5", "gone2.jpg.error", ".sub.importing" })
+                File.WriteAllText(Path.Combine(folderPath, name), "x");
+            foreach (var name in new[] { "a.cr3", ".a.cr3.md5", "x.cr3", "y_invalid.cr3" })
+                File.WriteAllText(Path.Combine(rawFolderPath, name), "x");
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+
+            reporter.Of(MessageType.Info).SkipWhile(line => line != "Status:").Should().Equal("Status:",
+                "    Photos and videos: 7 (3 .cr3, 3 .jpg, 1 .mov)",
+                "    Without a hash file: 4 (Hash or Verify would check and hash them)",
+                "    Marked _invalid: 2",
+                "    Error files: 2",
+                "    RAW files whose JPG is gone: 1 (Cleanup would delete them)",
+                "    Hash and error files whose files are gone: 2 (Cleanup would delete them)",
+                "    Unfinished imports: 1");
+            var details = reporter.Of(MessageType.Verbose);
+            details.Should().Contain($"{Path.Combine(rawFolderPath, "x.cr3")} - RAW files whose JPG is gone");
+            details.Should().Contain($"{Path.Combine(folderPath, "b.jpg")} - Without a hash file");
+            details.Should().Contain($"{Path.Combine(folderPath, "sub")} - The import into it didn't finish");
+
+            // What the status says Cleanup would delete is what it deletes
+            new Raw(reporter).CleanupFolder(folder, token);
+            File.Exists(Path.Combine(rawFolderPath, "x.cr3")).Should().BeFalse();
+            File.Exists(Path.Combine(folderPath, ".gone.jpg.md5")).Should().BeFalse();
+            File.Exists(Path.Combine(folderPath, "gone2.jpg.error")).Should().BeFalse();
+            Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.cr3", ".a.cr3.md5", "y_invalid.cr3");
+        }
+
+        [Test]
+        public void FolderInfoOfAFolderWithoutPhotos()
+        {
+            File.WriteAllText(Path.Combine(folderPath, "notes.txt"), "x");
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+
+            reporter.Of(MessageType.Info).Should().Contain("    Photos and videos: 0").And.Contain("    Without a hash file: 0").And.Contain("    .txt: 1 files 1B");
         }
 
         [Test]

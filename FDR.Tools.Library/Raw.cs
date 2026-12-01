@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -18,6 +17,45 @@ namespace FDR.Tools.Library
         {
             ArgumentNullException.ThrowIfNull(reporter);
             this.reporter = reporter;
+        }
+
+        // The RAW files Cleanup looks at, and the folder they're kept in next to their JPGs
+        internal const string RawFileFilter = "*.CR?|*.DNG";
+        private const string RawFolderName = "RAW";
+
+        internal static bool IsInRawFolder(ExifFile file)
+        {
+            return string.Compare(file.Directory?.Name, RawFolderName, true) == 0;
+        }
+
+        // The names of the JPG files right in each folder of a listing (not in its subfolders), by the folder's path: where
+        // Cleanup looks for the JPGs of the RAWs, built once, so a RAW's check doesn't go through the whole listing
+        internal static ILookup<string, string> JpgNamesByFolder(IEnumerable<ExifFile> files)
+        {
+            return files.Where(f => f.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).ToLookup(f => f.DirectoryName ?? "", f => f.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder; the folder above has JPGs, so the RAWs have
+        // been converted (until then the missing JPGs aren't culled ones); none of them is this RAW's: one with the same name, or
+        // an edit's with a mark after the name (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as
+        // xxx_100 isn't xxx_10). A RAW marked invalid stays, as its name is what leads to its intact copy on the backup (without
+        // its JPG it would look culled, as the JPG keeps the name without the marker).
+        internal static bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
+        {
+            if (!IsInRawFolder(raw) || Verify.IsMarkedInvalid(raw.Name)) return false;
+            var jpgFolder = raw.Directory?.Parent;
+            if (jpgFolder == null) return false;
+            var jpgNames = jpgNamesByFolder[jpgFolder.FullName].ToList();
+            if (jpgNames.Count == 0) return false;
+
+            var rawName = Path.GetFileNameWithoutExtension(raw.Name);
+            return !jpgNames.Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
+        }
+
+        // The JPG name starts with the RAW name (IsCulledRaw ensures that), and either it's the same or no digit follows
+        internal static bool IsJpgOf(string jpgName, string rawName)
+        {
+            return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
         }
 
         public void CleanupFolder(DirectoryInfo folder, CancellationToken token)
@@ -52,8 +90,6 @@ namespace FDR.Tools.Library
                 Files = files;
                 this.reporter = reporter;
             }
-
-            private const string DEFAULT_RAW_FOLDER = "RAW";
 
             private readonly IReporter reporter;
 
@@ -101,44 +137,20 @@ namespace FDR.Tools.Library
 
             public void CleanupRawFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, "*.CR?|*.DNG", true);
-                var folderContainsJpg = new ConcurrentDictionary<string, bool>();
+                var files = Common.GetFiles(Files, Folder, RawFileFilter, true);
+                var jpgNamesByFolder = JpgNamesByFolder(Files);
 
                 CheckFiles(files, "raw", () => RawCount, token, file =>
                 {
-                    // Handle only RAW folder files:
-                    if (string.Compare(file.Directory?.Name, DEFAULT_RAW_FOLDER, true) != 0) return;
-
-                    // A RAW found invalid stays, as its name is what leads to its intact copy on the backup. (Without its JPG it would
-                    // look culled: the JPG keeps the name without the marker.)
-                    if (Verify.IsMarkedInvalid(file.Name))
+                    // A RAW found invalid stays (see IsCulledRaw), said in the details
+                    if (IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
                     {
                         reporter.Verbose($"Keeping raw file marked invalid: {file.FullName}");
                         return;
                     }
 
+                    if (!IsCulledRaw(file, jpgNamesByFolder)) return;
                     var rawFolder = file.Directory;
-                    var jpgFolder = rawFolder?.Parent;
-                    if (jpgFolder == null) return;
-
-                    // Exit if JPG folder is empty, i.e. the RAW files are not jet converted:
-                    lock (this)
-                    {
-                        if (folderContainsJpg.ContainsKey(jpgFolder.FullName))
-                        {
-                            if (!folderContainsJpg[jpgFolder.FullName]) return;
-                        }
-                        else
-                        {
-                            folderContainsJpg[jpgFolder.FullName] = Common.GetFiles(Files, jpgFolder, "*.JPG", false).Any();
-                            if (!folderContainsJpg[jpgFolder.FullName]) return;
-                        }
-                    }
-
-                    // Exit if there is a JPG file: one with the same name, or an edit with a mark after the name (e.g. xxx_10m, xxx_10 crop).
-                    // A digit after the name means another picture (xxx_100 isn't xxx_10).
-                    var rawName = Path.GetFileNameWithoutExtension(file.Name);
-                    if (Common.GetFiles(Files, jpgFolder, rawName + "*.jpg", false).Any(jpg => IsJpgOf(Path.GetFileNameWithoutExtension(jpg.Name), rawName))) return;
 
                     reporter.Verbose($"Deleting raw file: {file.FullName}");
                     IncrementRawCount();
@@ -171,11 +183,6 @@ namespace FDR.Tools.Library
                 });
             }
 
-            // The JPG name starts with the RAW name (the file filter ensures that), and either it's the same or no digit follows
-            internal static bool IsJpgOf(string jpgName, string rawName)
-            {
-                return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
-            }
 
             public void CleanupHashFiles(CancellationToken token)
             {
@@ -208,6 +215,8 @@ namespace FDR.Tools.Library
             }
         }
 
+        // Each folder's files by type, then the whole tree's, then its status (see PrintStatus). It writes nothing, and everything
+        // comes from one listing, so it costs no more on the NAS than listing the folder.
         public void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
         {
             reporter.Info($"Printing folder info for {folder}");
@@ -215,48 +224,89 @@ namespace FDR.Tools.Library
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
             reporter.Info("");
 
-            var folderNames = files.Select(f => f.DirectoryName).Distinct().OrderBy(d => d).ToList();
-            foreach (var folderName in folderNames)
+            foreach (var folderFiles in files.GroupBy(f => f.DirectoryName).OrderBy(g => g.Key))
             {
-                reporter.Info($"    {folderName}");
-                var folderFiles = files.Where(f => f.DirectoryName == folderName);
-                var size = folderFiles.Select(f => f.FileInfo.Length).Sum();
-                reporter.Info($"        Sum: {folderFiles.Count()} files {FormatSize(size)}");
-                var filesByExt = files.Where(f => f.DirectoryName == folderName).GroupBy(f => f.FileInfo.Extension).Select(g => new { Ext = g.Key, Count = g.Count(), Size = g.Sum(gi => gi.FileInfo.Length) });
-                foreach (var extStats in filesByExt)
-                {
-                    reporter.Info($"        {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
-                }
+                reporter.Info($"    {folderFiles.Key}");
+                PrintSums(folderFiles.ToList(), "        ");
             }
             reporter.Info("");
 
             reporter.Info($"{folder}");
-            reporter.Info($"    Sum: {files.Count} files {FormatSize(files.Select(f => f.FileInfo.Length).Sum())}");
-            var allFilesByExt = files.GroupBy(f => f.FileInfo.Extension).Select(g => new { Ext = g.Key, Count = g.Count(), Size = g.Sum(gi => gi.FileInfo.Length) });
-            foreach (var extStats in allFilesByExt)
+            PrintSums(files, "    ");
+            reporter.Info("");
+
+            PrintStatus(folder, files);
+        }
+
+        // The sum, then each file type: the types ignore the letter case (.JPG and .jpg are one), shown in lowercase, in order
+        private void PrintSums(List<ExifFile> files, string indent)
+        {
+            reporter.Info($"{indent}Sum: {files.Count} files {FormatSize(files.Sum(f => f.FileInfo.Length))}");
+            foreach (var type in ByType(files))
+                reporter.Info($"{indent}{(type.Key.Length > 0 ? type.Key : "(no extension)")}: {type.Count()} files {FormatSize(type.Sum(f => f.FileInfo.Length))}");
+        }
+
+        private static IEnumerable<IGrouping<string, ExifFile>> ByType(IEnumerable<ExifFile> files)
+        {
+            return files.GroupBy(f => f.FileInfo.Extension.ToLowerInvariant()).OrderBy(g => g.Key, StringComparer.Ordinal);
+        }
+
+        // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the
+        // ones without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules),
+        // and the imports that didn't finish. With -verbose, each file is named.
+        private void PrintStatus(DirectoryInfo folder, List<ExifFile> files)
+        {
+            var listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+            var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true);
+            var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
+            var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
+            var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
+            var jpgNamesByFolder = JpgNamesByFolder(files);
+            var culledRaws = Common.GetFiles(files, folder, RawFileFilter, true).Where(f => IsCulledRaw(f, jpgNamesByFolder)).ToList();
+            var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
+                || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
+            var importMarkers = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            reporter.Info("Status:");
+            var photoTypes = string.Join(", ", ByType(photos).Select(type => $"{type.Count()} {type.Key}"));
+            reporter.Info($"    Photos and videos: {photos.Count}" + (photos.Count > 0 ? $" ({photoTypes})" : ""));
+            Line("Without a hash file", withoutHash, "Hash or Verify would check and hash them");
+            Line($"Marked {Verify.InvalidMarker}", markedInvalid);
+            Line("Error files", errorFiles);
+            Line("RAW files whose JPG is gone", culledRaws, "Cleanup would delete them");
+            Line("Hash and error files whose files are gone", orphans, "Cleanup would delete them");
+            reporter.Info($"    Unfinished imports: {importMarkers.Count}");
+            foreach (var marker in importMarkers)
+                reporter.Verbose($"{Path.Combine(marker.DirectoryName ?? "", marker.Name[1..^ImportMarkerEnd.Length])} - The import into it didn't finish");
+
+            void Line(string what, List<ExifFile> found, string? consequence = null)
             {
-                reporter.Info($"    {extStats.Ext}: {extStats.Count} files {FormatSize(extStats.Size)}");
+                reporter.Info($"    {what}: {found.Count}" + (found.Count > 0 && consequence != null ? $" ({consequence})" : ""));
+                foreach (var file in found)
+                    reporter.Verbose($"{file.FullName} - {what}");
             }
+        }
 
+        // The end of an unfinished import's marker (see Import.GetImportMarker)
+        private const string ImportMarkerEnd = ".importing";
 
-            string FormatSize(long size)
-            {
-                if (size < 1024L) return $"{size}B";
+        private static string FormatSize(long size)
+        {
+            if (size < 1024L) return $"{size}B";
 
-                var dblsize = size / 1024.0;
-                if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}kB";
+            var dblsize = size / 1024.0;
+            if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}kB";
 
-                dblsize /= 1024.0;
-                if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}MB";
+            dblsize /= 1024.0;
+            if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}MB";
 
-                dblsize /= 1024.0;
-                if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}GB";
+            dblsize /= 1024.0;
+            if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}GB";
 
-                dblsize /= 1024.0;
-                if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}TB";
+            dblsize /= 1024.0;
+            if (dblsize < 1024) return $"{Math.Round(dblsize, 3)}TB";
 
-                return $"{size}B";
-            }
+            return $"{size}B";
         }
     }
 }
