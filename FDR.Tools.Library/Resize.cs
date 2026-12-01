@@ -120,7 +120,6 @@ namespace FDR.Tools.Library
             var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, false);
             int fileCount = files.Count;
 
-            //TODO: parallel exif loading if necessary
             //TODO: configurable order
 
             var orderedFiles = files.OrderBy(f => f.FullName).ToList();
