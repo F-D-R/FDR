@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
@@ -355,6 +356,52 @@ namespace FDR.Tools.Library.Test
             var info = Image.Identify(Path.Combine(tempFolderPath, "resized7", "bbb.jpg"));
             info.Width.Should().Be(50);
             info.Height.Should().Be(50);
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized7")).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("aaa.jpg", "bbb.jpg");
+        }
+
+        [Test]
+        public void AnImageThatCantGetItsNameLeavesNothingBehind()
+        {
+            // A folder has the output's name, which only the end of the resize finds, when the image is written already under its
+            // temporary name: the resize fails, and the temporary file is deleted
+            files.Add(tempFolderPath, "aaa.jpg", tempFolderPath, "aaa.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            Directory.CreateDirectory(Path.Combine(tempFolderPath, "resized12", "aaa.jpg"));
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized12/{name}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 50, MaxHeight = 50, StopOnError = false });
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("Failed to resize aaa.jpg, skipping it: ");
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized12")).Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheLeftoverOfAResizeCutOffIsReplaced()
+        {
+            // A resize cut off while it wrote (a lost connection, a crash) left its temporary file, never the output's name: the
+            // next run writes over it, gives the output its name, and leaves nothing else
+            files.Add(tempFolderPath, "aaa.jpg", Path.Combine(tempFolderPath, "resized10"), "aaa.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            Directory.CreateDirectory(Path.Combine(tempFolderPath, "resized10"));
+            File.WriteAllText(Path.Combine(tempFolderPath, "resized10", ".aaa.jpg" + Resize.TemporaryEnd), "cut off");
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized10/{name}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 50, MaxHeight = 50 });
+
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized10")).Select(f => Path.GetFileName(f)).Should().Equal("aaa.jpg");
+            Image.Identify(Path.Combine(tempFolderPath, "resized10", "aaa.jpg")).Width.Should().Be(50);
+        }
+
+        [Test]
+        public void TheLeftoverOfAResizeCutOffIsntAPhoto()
+        {
+            // Not even for a resize that takes every file of the folder: a leftover in it isn't resized
+            files.Add(tempFolderPath, "aaa.jpg", Path.Combine(tempFolderPath, "resized11"), "aaa.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            File.WriteAllText(Path.Combine(tempFolderPath, ".bbb.jpg" + Resize.TemporaryEnd), "cut off");
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.*", FilenamePattern = "resized11/{name}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 50, MaxHeight = 50 });
+
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized11")).Select(f => Path.GetFileName(f)).Should().Equal("aaa.jpg");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
         }
 
         [Test]

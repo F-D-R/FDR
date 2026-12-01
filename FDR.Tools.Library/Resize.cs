@@ -14,6 +14,9 @@ namespace FDR.Tools.Library
     // Resizing a folder reports through the IReporter it gets; resizing one file and the help text are static
     public sealed class Resize
     {
+        // The end of the temporary name a resized image is written under, "." + its name + this, before it gets its name
+        internal const string TemporaryEnd = ".resizing";
+
         private readonly IReporter reporter;
 
         public Resize(IReporter reporter)
@@ -85,9 +88,36 @@ namespace FDR.Tools.Library
                 if (config.ClearMetadata) ClearMetadata(image);
 
                 var encoder = new JpegEncoder() { Quality = config.JpgQuality };
-                // Without force the file is only created if it doesn't exist yet, even if a resize running in parallel has just written it
-                using var output = new FileStream(destFullName, force ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                image.Save(output, encoder);
+                // Written under a temporary name next to it, and given its name once it's complete, so a resize cut off while it
+                // writes (a lost connection, a crash, a second Ctrl+C) leaves no broken image under that name, which the next run
+                // would take for its finished output. The temporary name is a helper file's (a dot in front, see
+                // Verify.IsHelperFile), so no command takes a leftover for a photo, and the next resize to the same name writes
+                // over it. One more rename per image: about 13 ms on the NAS, next to about 130 ms for the resize.
+                var temporaryFullName = Path.Combine(Path.GetDirectoryName(destFullName) ?? "", "." + Path.GetFileName(destFullName) + TemporaryEnd);
+                var written = false;
+                try
+                {
+                    using (var output = new FileStream(temporaryFullName, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        written = true;     // it's ours from here, to delete if it doesn't get its name
+                        image.Save(output, encoder);
+                    }
+                    // Without force the name is only taken if it's still free, even if a resize running in parallel has just
+                    // written it
+                    File.Move(temporaryFullName, destFullName, force);
+                }
+                catch when (written)
+                {
+                    try
+                    {
+                        File.Delete(temporaryFullName);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        // Left for the next resize to that name, which writes over it
+                    }
+                    throw;
+                }
             }
 
             static void ClearMetadata(Image image)
