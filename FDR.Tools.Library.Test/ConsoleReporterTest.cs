@@ -162,6 +162,21 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AStepsEndGoesOnItsStartLineOnlyWhenNothingCameBetween()
+        {
+            // The start took the row above the cursor (row 10 after it): the end goes there
+            ConsoleReporter.StartLineRow(5, 5, 10, 10, 0, 40, 120).Should().Be(9);
+            // At the bottom of the window the cursor's row stays the same however many lines come: the line count tells
+            ConsoleReporter.StartLineRow(5, 5, 29, 29, 0, 40, 120).Should().Be(28, "nothing came after the start at the bottom row");
+            ConsoleReporter.StartLineRow(5, 6, 29, 29, 0, 40, 120).Should().BeNull("a line came after the start, though the row is the same");
+            ConsoleReporter.StartLineRow(5, 5, 10, 11, 0, 40, 120).Should().BeNull("the cursor moved, by something else than the reporter");
+            // Only a start of one row is overwritten
+            ConsoleReporter.StartLineRow(5, 5, 10, 10, 0, 120, 120).Should().Be(9, "exactly the width is still one row");
+            ConsoleReporter.StartLineRow(5, 5, 10, 10, 0, 121, 120).Should().BeNull("it wrapped to a second row");
+            ConsoleReporter.StartLineRow(5, 5, 10, 10, 100, 30, 120).Should().BeNull("started late in a row, it wrapped");
+        }
+
+        [Test]
         public void ChooseDoesntWaitWithoutAKeyboard()
         {
             Assume.That(Console.IsInputRedirected, "the test runner gives no keyboard");

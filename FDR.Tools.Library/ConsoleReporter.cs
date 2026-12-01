@@ -114,6 +114,10 @@ namespace FDR.Tools.Library
             }
         }
 
+        // The lines written so far (the progress, which overwrites its own line, isn't one), so a step can tell whether anything
+        // came after its start
+        private static long linesWritten;
+
         // The one place that writes to the console
         private static void Write(string text, ConsoleColor color, bool newline)
         {
@@ -122,11 +126,25 @@ namespace FDR.Tools.Library
                 Console.BackgroundColor = ConsoleColor.Black;
                 Console.ForegroundColor = color;
                 if (newline)
+                {
                     Console.WriteLine(text);
+                    linesWritten++;
+                }
                 else
                     Console.Write(text);
                 Console.ResetColor();
             }
+        }
+
+        // The row of a step's start line to write its end over, or null to write the end on a new line. Only when no line came
+        // after the start (the progress may have), the cursor is still where the start left it, and the start took one row:
+        // then the start is the row right above the cursor. That also holds at the bottom of the window, where each line
+        // scrolls the window up and the cursor's row stays the same, so the row the start was written on tells nothing.
+        internal static int? StartLineRow(long linesAfterStart, long linesNow, int rowAfterStart, int rowNow, int startColumn, int startLength, int width)
+        {
+            if (linesNow != linesAfterStart || rowNow != rowAfterStart || rowAfterStart < 1) return null;
+            var rows = width > 0 ? 1 + (startColumn + Math.Max(startLength, 1) - 1) / width : 1;
+            return rows == 1 ? rowAfterStart - 1 : null;
         }
 
         // A timed step. If nothing else was written meanwhile, the end message goes on the line of the start message.
@@ -135,7 +153,10 @@ namespace FDR.Tools.Library
             private readonly Stopwatch stopwatch = Stopwatch.StartNew();
             private readonly Func<string> end;
             private readonly ConsoleColor color;
-            private readonly (int Left, int Top) position;
+            private readonly int startColumn;
+            private readonly int startLength;
+            private readonly int rowAfterStart;
+            private readonly long linesAfterStart;
 
             internal ConsoleStep(string start, Func<string> end, ConsoleColor color)
             {
@@ -143,8 +164,11 @@ namespace FDR.Tools.Library
                 this.color = color;
                 lock (consoleLock)
                 {
-                    if (!Console.IsOutputRedirected) position = Console.GetCursorPosition();
+                    if (!Console.IsOutputRedirected) startColumn = Console.CursorLeft;
                     Write(start, color, true);
+                    startLength = start.Length;
+                    linesAfterStart = linesWritten;
+                    if (!Console.IsOutputRedirected) rowAfterStart = Console.CursorTop;
                 }
             }
 
@@ -156,8 +180,8 @@ namespace FDR.Tools.Library
 
                 lock (consoleLock)
                 {
-                    if (!Console.IsOutputRedirected && Console.GetCursorPosition().Top == position.Top + 1)
-                        Console.SetCursorPosition(position.Left, position.Top);
+                    if (!Console.IsOutputRedirected && StartLineRow(linesAfterStart, linesWritten, rowAfterStart, Console.CursorTop, startColumn, startLength, Console.BufferWidth) is int row)
+                        Console.SetCursorPosition(startColumn, row);
                     Write(message + "                ", color, true);
                     Write("                                                        \r", color, false);
                 }
