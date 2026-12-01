@@ -19,9 +19,11 @@ namespace FDR.Tools.Library.Test
             // Resize resizes each photo on its own (no additional files) and only in the folder itself (not recursive), so its
             // help doesn't offer them, while Rename and Move use both
             SettingHelp.DescriptionsOf<ResizeConfig>().Keys.Should().NotContain(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) })
-                .And.Contain(new[] { nameof(ResizeConfig.FileFilter), nameof(ResizeConfig.FilenamePattern), nameof(ResizeConfig.RelativeFolder), nameof(ResizeConfig.StopOnError), nameof(ResizeConfig.JpgQuality) });
+                .And.Contain(new[] { nameof(ResizeConfig.FileFilter), nameof(ResizeConfig.FilenamePattern), nameof(ResizeConfig.StopOnError), nameof(ResizeConfig.JpgQuality) });
             SettingHelp.DescriptionsOf<RenameConfig>().Keys.Should().Contain(new[] { nameof(RenameConfig.AdditionalFiles), nameof(RenameConfig.Recursive) });
-            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Should().Contain(new[] { nameof(MoveConfig.AdditionalFiles), nameof(MoveConfig.Recursive), nameof(MoveConfig.RelativeFolder) });
+            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Should().Contain(new[] { nameof(MoveConfig.AdditionalFiles), nameof(MoveConfig.Recursive) });
+            // The folder goes in front of the name in the pattern: there is no RelativeFolder any more
+            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Concat(SettingHelp.DescriptionsOf<ResizeConfig>().Keys).Should().NotContain("RelativeFolder");
         }
 
         [Test]
@@ -37,7 +39,7 @@ namespace FDR.Tools.Library.Test
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DateFormat)].Should().EndWith(" Default is \"yyMMdd\".");
             // Nothing to say without a default: a setting that must be given, or a list that starts empty
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.MaxWidth)].Should().NotContain("Default is");
-            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.RelativeFolder)].Should().NotContain("Default is");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DestRoot)].Should().NotContain("Default is");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)].Should().NotContain("Default is");
         }
 

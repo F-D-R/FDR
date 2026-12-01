@@ -46,8 +46,8 @@ namespace FDR.Tools.Library
         [DisplayName("Filename pattern")]
         [Required(ErrorMessage = FILENAME_PATTERN_ERROR)]
         [SettingDescription("The name pattern to rename the files to. It can contain static text parts and placeholders described below. Example: \"{mdate:yyMMdd}_{counter:3}s\".")]
-        [SettingDescription("The name pattern of the moved files, within RelativeFolder. It can contain static text parts and placeholders described below. Example: \"{name}\".", typeof(MoveConfig))]
-        [SettingDescription("The name pattern of the resized files, within RelativeFolder; they're JPGs. It can contain static text parts and placeholders described below. Example: \"{name}_small\".", typeof(ResizeConfig))]
+        [SettingDescription("The name pattern of the moved files, with the folder to move them to in front of the name, relative to theirs (double dots go up). It can contain static text parts and placeholders described below. Example: \"RAW/{name}\".", typeof(MoveConfig))]
+        [SettingDescription("The name pattern of the resized files, which are JPGs, with the folder to put them in in front of the name, relative to the photos' folder (double dots go up). It can contain static text parts and placeholders described below. Example: \"small/{name}\".", typeof(ResizeConfig))]
         public string? FilenamePattern { get; set; } = "{name}";
 
         [DisplayName("Filename case")]

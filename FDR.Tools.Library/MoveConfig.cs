@@ -1,8 +1,10 @@
-﻿using System.Collections.Generic;
-using System.IO;
+﻿using System.IO;
+using Newtonsoft.Json;
 
 namespace FDR.Tools.Library
 {
+    // A move is a rename whose pattern puts the files in another folder (e.g. "RAW/{name}"), with other defaults: every file,
+    // without its additional files
     public class MoveConfig : RenameConfig
     {
         private const string DEFAULT_FILTER = "*.*";
@@ -13,10 +15,14 @@ namespace FDR.Tools.Library
             set { filter = value; }
         }
 
-        [SettingDescription("The folder of the new files, relative to the source folder. It can contain several folder names separated by slashes, and double dots to go up. Example: \"../some/other/folder\".")]
-        public string? RelativeFolder { get; set; }
-
         public override bool AdditionalFiles { get; set; } = false;
+
+        // RelativeFolder is gone (2026-12-01): it only put a folder in front of the pattern, which the pattern can hold itself,
+        // and it came from nowhere else but the configuration. It's still read from the settings file, so a configuration that
+        // has it doesn't run without it, putting its files somewhere else: Validate gives the pattern to write instead. Private, so
+        // nothing else sees it (the help, the web).
+        [JsonProperty]
+        private string? RelativeFolder { get; set; }
 
         public RenameConfig GetNewRenameConfig()
         {
@@ -24,7 +30,7 @@ namespace FDR.Tools.Library
             {
                 FileFilter = FileFilter,
                 AdditionalFiles = AdditionalFiles,
-                FilenamePattern = string.IsNullOrWhiteSpace(RelativeFolder) ? FilenamePattern : RelativeFolder + "/" + FilenamePattern,
+                FilenamePattern = FilenamePattern,
                 FilenameCase = FilenameCase,
                 ExtensionCase = ExtensionCase,
                 Recursive = Recursive,
@@ -43,6 +49,8 @@ namespace FDR.Tools.Library
             base.Validate();
 
             if (string.IsNullOrWhiteSpace(FileFilter)) throw new InvalidDataException("Filename filter cannot be empty!");
+            if (!string.IsNullOrWhiteSpace(RelativeFolder))
+                throw new InvalidDataException($"{nameof(RelativeFolder)} is gone: put the folder in front of the name in {nameof(FilenamePattern)}, as \"{RelativeFolder.TrimEnd('/', '\\')}/{FilenamePattern}\".");
         }
     }
 }

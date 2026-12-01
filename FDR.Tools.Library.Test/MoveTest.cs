@@ -32,7 +32,7 @@ namespace FDR.Tools.Library.Test
             var config = new MoveConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
-            config.RelativeFolder = "child";
+            config.FilenamePattern = "child/{name}";
 
             files.Add(sourceFolderPath, "aaa.cr3", childFolderPath, "aaa.cr3");
             files.Add(sourceFolderPath, "bbb.cr2", childFolderPath, "bbb.cr2");
@@ -50,7 +50,7 @@ namespace FDR.Tools.Library.Test
             var config = new MoveConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
-            config.RelativeFolder = "child/grandchild";
+            config.FilenamePattern = "child/grandchild/{name}";
 
             files.Add(sourceFolderPath, "aaa.cr3", grandChildFolderPath, "aaa.cr3");
             files.Add(sourceFolderPath, "bbb.cr2", grandChildFolderPath, "bbb.cr2");
@@ -68,7 +68,7 @@ namespace FDR.Tools.Library.Test
             var config = new MoveConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
-            config.RelativeFolder = "..";
+            config.FilenamePattern = "../{name}";
 
             files.Add(sourceFolderPath, "aaa.cr3", parentFolderPath, "aaa.cr3");
             files.Add(sourceFolderPath, "bbb.cr2", parentFolderPath, "bbb.cr2");
@@ -86,7 +86,7 @@ namespace FDR.Tools.Library.Test
             var config = new MoveConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
-            config.RelativeFolder = "../parallel";
+            config.FilenamePattern = "../parallel/{name}";
 
             files.Add(sourceFolderPath, "aaa.cr3", parallelFolderPath, "aaa.cr3");
             files.Add(sourceFolderPath, "bbb.cr2", parallelFolderPath, "bbb.cr2");
@@ -104,27 +104,7 @@ namespace FDR.Tools.Library.Test
             var config = new MoveConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
-            config.FilenamePattern = "{name}_{name}";
-            config.RelativeFolder = "child/grandchild";
-
-            files.Add(sourceFolderPath, "aaa.cr3", grandChildFolderPath, "aaa_aaa.cr3");
-            files.Add(sourceFolderPath, "bbb.cr2", grandChildFolderPath, "bbb_bbb.cr2");
-            files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
-            files.CreateFiles();
-
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
-
-            files.Validate();
-        }
-
-        [Test]
-        public void RenameFilesToGrandChildFolder2()
-        {
-            var config = new MoveConfig();
-            config.Should().NotBeNull();
-            config.FileFilter = "*.CR3|*.CR2";
-            config.FilenamePattern = "grandchild/{name}_{name}";
-            config.RelativeFolder = "child";
+            config.FilenamePattern = "child/grandchild/{name}_{name}";
 
             files.Add(sourceFolderPath, "aaa.cr3", grandChildFolderPath, "aaa_aaa.cr3");
             files.Add(sourceFolderPath, "bbb.cr2", grandChildFolderPath, "bbb_bbb.cr2");

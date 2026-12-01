@@ -1,6 +1,8 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using NUnit.Framework;
 using AwesomeAssertions;
+using Newtonsoft.Json;
 
 namespace FDR.Tools.Library.Test
 {
@@ -10,9 +12,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void MoveConfigTests()
         {
-            var config = new MoveConfig();
-            config.Should().NotBeNull();
-            config.RelativeFolder = "RAW";
+            // The folder to move to is in front of the name in the pattern
+            var config = new MoveConfig() { FilenamePattern = "RAW/{name}" };
             System.Action validate = () => config.Validate();
 
             validate.Should().NotThrow();
@@ -23,12 +24,39 @@ namespace FDR.Tools.Library.Test
             config.FileFilter = "*.CR3";
             validate.Should().NotThrow();
 
-            // Without a relative folder the files are only renamed, which is allowed
-            config.RelativeFolder = null;
-            validate.Should().NotThrow();
-
-            config.RelativeFolder = "RAW";
+            // Without a folder the files are only renamed, which is allowed
+            config.FilenamePattern = "{name}";
             validate.Should().NotThrow();
         }
-   }
+
+        [TestCase(typeof(MoveConfig))]
+        [TestCase(typeof(ResizeConfig))]
+        public void ARelativeFolderSaysHowToWriteItInThePattern(Type configType)
+        {
+            // RelativeFolder is gone: a configuration that still has it would put its files somewhere else, so it doesn't run,
+            // and the error gives the pattern to write instead
+            var config = (MoveConfig)JsonConvert.DeserializeObject("""{ "RelativeFolder": "RAW", "FilenamePattern": "{name}_x", "MaxWidth": 10, "MaxHeight": 10 }""", configType)!;
+
+            System.Action validate = () => config.Validate();
+
+            validate.Should().Throw<InvalidDataException>().WithMessage("RelativeFolder is gone: put the folder in front of the name in FilenamePattern, as \"RAW/{name}_x\".");
+        }
+
+        [Test]
+        public void TheSettingsFileNamesTheConfigurationWithARelativeFolder()
+        {
+            var settings = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+            File.WriteAllText(settings, """{ "MoveConfigs": { "raw": { "FileFilter": "*.CR3", "RelativeFolder": "RAW" } } }""");
+            try
+            {
+                System.Action load = () => AppConfig.Load(settings);
+
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {settings} has an error in MoveConfigs \"raw\": RelativeFolder is gone: put the folder in front of the name in FilenamePattern, as \"RAW/{{name}}\".");
+            }
+            finally
+            {
+                File.Delete(settings);
+            }
+        }
+    }
 }

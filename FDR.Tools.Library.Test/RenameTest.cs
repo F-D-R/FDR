@@ -877,7 +877,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
             HideFiles(".a.cr3.md5", ".a.jpg.md5");
 
-            new Rename(reporter).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.CR?", RelativeFolder = "RAW" });
+            new Rename(reporter).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.CR?", FilenamePattern = "RAW/{name}" });
 
             files.Validate();
             Directory.GetFiles(tempFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("a.jpg", ".a.jpg.md5");
@@ -954,7 +954,7 @@ namespace FDR.Tools.Library.Test
 
             new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "same", StopOnError = false }, allFiles);
             var moving = new RecordingReporter();
-            new Rename(moving).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.cr3", RelativeFolder = "RAW" }, allFiles);
+            new Rename(moving).MoveFilesInFolder(tempFolder, new MoveConfig() { FileFilter = "*.cr3", FilenamePattern = "RAW/{name}" }, allFiles);
 
             files.Validate();
             moving.Of(MessageType.Warning).Should().BeEmpty("the rename's failures stay with the rename");

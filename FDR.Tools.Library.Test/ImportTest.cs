@@ -37,7 +37,7 @@ namespace FDR.Tools.Library.Test
   "RenameConfigs": {
     "yymmdd_ccc": { "FileFilter": "*.*", "FileNamePattern": "{cdate:yyMMdd}_{counter:3}", "Recursive": false, "StopOnError": true } },
   "MoveConfigs": {
-    "raw": { "FileFilter": "*.CR3|*.CR2|*.CRW|*.DNG", "RelativeFolder": "RAW" } },
+    "raw": { "FileFilter": "*.CR3|*.CR2|*.CRW|*.DNG", "FilenamePattern": "RAW/{name}" } },
   "ImportConfigs": {
     "import1": {
       "Name": "import1",
@@ -110,7 +110,7 @@ namespace FDR.Tools.Library.Test
 
             appConfig = new AppConfig();
             renameConfig = new RenameConfig() { FilenamePattern = "{cdate:yyMMdd}_{counter:auto}" };
-            moveConfig = new MoveConfig() { FileFilter = "*.CR?|*.DNG", RelativeFolder = "RAW" };
+            moveConfig = new MoveConfig() { FileFilter = "*.CR?|*.DNG", FilenamePattern = "RAW/{name}" };
             importConfig = new ImportConfig() { DestRoot = destinationRoot, DestStructure = FolderStructure.year_date };
             appConfig.RenameConfigs.Add("rc", renameConfig);
             appConfig.MoveConfigs.Add("mc", moveConfig);
@@ -463,7 +463,7 @@ namespace FDR.Tools.Library.Test
 
             var config = new MoveConfig();
             config.FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG";
-            config.RelativeFolder = "RAW";
+            config.FilenamePattern = "RAW/{name}";
 
             new Rename(reporter).MoveFilesInFolder(new DirectoryInfo(dest1), config);
 

@@ -21,7 +21,7 @@ namespace FDR.Tools.Library
         stretch = 3
     }
 
-    // A resize names its files as a move does (FilenamePattern, RelativeFolder), but each photo on its own and only in the folder
+    // A resize names its files as a move does (FilenamePattern, with the folder in it), but each photo on its own and only in the folder
     // itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
     public class ResizeConfig : MoveConfig
     {

@@ -338,7 +338,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
 
-            reporter.Info($"Moving {config.FileFilter} files in {folder.FullName} to {config.RelativeFolder}");
+            reporter.Info($"Moving {config.FileFilter} files in {folder.FullName} to {config.FilenamePattern}");
 
             _RenameFilesInFolder(folder, config.GetNewRenameConfig(), allFiles, token);
         }

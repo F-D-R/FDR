@@ -129,8 +129,7 @@ namespace FDR.Tools.Library.Test
             config.Should().NotBeNull();
             System.Action validate = () => config.Validate();
             config.FileFilter = "*.jpg";
-            config.FilenamePattern = "{name}";
-            config.RelativeFolder = "resized2";
+            config.FilenamePattern = "resized2/{name}";
             config.ResizeMethod = ResizeMethod.stretch;
             config.MaxWidth = 50;
             config.MaxHeight = 50;
