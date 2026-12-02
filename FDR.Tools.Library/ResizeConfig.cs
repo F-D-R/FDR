@@ -21,6 +21,35 @@ namespace FDR.Tools.Library
         stretch = 3
     }
 
+    // The color model of a resized JPG, and for YCbCr how much of the color resolution it keeps (see JpgColorType in
+    // ResizeConfig). "default" sets none, so the encoder keeps what the source JPG has.
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum JpgColorType
+    {
+        // 0, so a setting left out is this one; the encoder gets no color type for it (null, see Resize.EncoderColorTypeOf), not
+        // its own 0 (4:2:0)
+        [Display(Name = "Default (as the source)")]
+        @default = 0,
+        [Display(Name = "YCbCr 4:4:4 (full color)")]
+        ycbcr_444,
+        [Display(Name = "YCbCr 4:2:2")]
+        ycbcr_422,
+        [Display(Name = "YCbCr 4:2:0")]
+        ycbcr_420,
+        [Display(Name = "YCbCr 4:1:1")]
+        ycbcr_411,
+        [Display(Name = "YCbCr 4:1:0")]
+        ycbcr_410,
+        [Display(Name = "Grayscale")]
+        luminance,
+        [Display(Name = "RGB")]
+        rgb,
+        [Display(Name = "CMYK")]
+        cmyk,
+        [Display(Name = "YCCK")]
+        ycck
+    }
+
     // A resize names its files as a move does (FilenamePattern, with the folder in it), but each photo on its own and only in the folder
     // itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
     public class ResizeConfig : MoveConfig
@@ -55,6 +84,10 @@ namespace FDR.Tools.Library
             set { jpgQuality = Math.Max(0, Math.Min(100, value)); }
         }
 
+        [DisplayName("JPG color type")]
+        [SettingDescription("The color model of the resized JPG image and, for YCbCr, how much of the color resolution it keeps: ycbcr_444 all of it, which keeps the colors sharp at the edges (e.g. around the subject) in a file about a third larger, ycbcr_422 half across, ycbcr_420 half across and down, as in camera JPGs; luminance makes a grayscale image. With default the encoder keeps what the source JPG has (ycbcr_420 for a source that isn't a JPG).")]
+        public JpgColorType JpgColorType { get; set; } = JpgColorType.@default;
+
         [DisplayName("Clear metadata")]
         [SettingDescription("Defines if all the metadata should be erased from the resized image.")]
         public bool ClearMetadata { get; set; }
@@ -77,6 +110,7 @@ namespace FDR.Tools.Library
             if (MaxWidth <= 0) throw new InvalidDataException("Maximum width must be more than zero!");
             if (MaxHeight <= 0) throw new InvalidDataException("Maximum height must be more than zero!");
             if (JpgQuality < 0 || JpgQuality > 100) throw new InvalidDataException(JPG_QUALITY_ERROR);
+            if (!Enum.IsDefined(JpgColorType)) throw new InvalidDataException("Invalid JPG color type!");
             switch (ResizeMethod)
             {
                 case ResizeMethod.fit_in:

@@ -25,6 +25,25 @@ namespace FDR.Tools.Library
             this.reporter = reporter;
         }
 
+        // The encoder's color type for a configuration's JpgColorType; none for default, so the encoder keeps the source's
+        internal static JpegColorType? EncoderColorTypeOf(JpgColorType colorType)
+        {
+            return colorType switch
+            {
+                JpgColorType.@default => null,
+                JpgColorType.ycbcr_444 => JpegColorType.YCbCrRatio444,
+                JpgColorType.ycbcr_422 => JpegColorType.YCbCrRatio422,
+                JpgColorType.ycbcr_420 => JpegColorType.YCbCrRatio420,
+                JpgColorType.ycbcr_411 => JpegColorType.YCbCrRatio411,
+                JpgColorType.ycbcr_410 => JpegColorType.YCbCrRatio410,
+                JpgColorType.luminance => JpegColorType.Luminance,
+                JpgColorType.rgb => JpegColorType.Rgb,
+                JpgColorType.cmyk => JpegColorType.Cmyk,
+                JpgColorType.ycck => JpegColorType.Ycck,
+                _ => throw new InvalidDataException($"Invalid JPG color type: {colorType}")
+            };
+        }
+
         public static void ShowResizeHelp(IReporter reporter)
         {
             reporter.Info("");
@@ -87,7 +106,7 @@ namespace FDR.Tools.Library
 
                 if (config.ClearMetadata) ClearMetadata(image);
 
-                var encoder = new JpegEncoder() { Quality = config.JpgQuality };
+                var encoder = new JpegEncoder() { Quality = config.JpgQuality, ColorType = EncoderColorTypeOf(config.JpgColorType) };
                 // Written under a temporary name next to it, and given its name once it's complete, so a resize cut off while it
                 // writes (a lost connection, a crash, a second Ctrl+C) leaves no broken image under that name, which the next run
                 // would take for its finished output. The temporary name is a helper file's (a dot in front, see

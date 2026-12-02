@@ -56,6 +56,12 @@
             </div>
         </div>
         <div class="row mb-3">
+            <label asp-for="ResizeConfig.JpgColorType" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <select asp-for="ResizeConfig.JpgColorType" asp-items="Html.GetEnumSelectList<JpgColorType>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgColorType)))"></select>
+            </div>
+        </div>
+        <div class="row mb-3">
             <label asp-for="ResizeConfig.ClearMetadata" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <input asp-for="ResizeConfig.ClearMetadata" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ClearMetadata)))">

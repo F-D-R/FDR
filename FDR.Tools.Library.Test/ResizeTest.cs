@@ -7,6 +7,7 @@ using NUnit.Framework;
 using AwesomeAssertions;
 using NUnit.Framework.Internal;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 
@@ -264,6 +265,31 @@ namespace FDR.Tools.Library.Test
 
             for (int n = 0; n < names.Length; n++)
                 Image.Identify(Path.Combine(tempFolderPath, "resized8", $"{n + 1}.jpg")).Width.Should().Be(100 + 50 * n, names[n]);
+        }
+
+        // default keeps what the source JPG has; any other value is what the resized JPG gets
+        [TestCase(JpegColorType.YCbCrRatio420, JpgColorType.@default, JpegColorType.YCbCrRatio420)]
+        [TestCase(JpegColorType.YCbCrRatio444, JpgColorType.@default, JpegColorType.YCbCrRatio444)]
+        [TestCase(JpegColorType.YCbCrRatio420, JpgColorType.ycbcr_444, JpegColorType.YCbCrRatio444)]
+        [TestCase(JpegColorType.YCbCrRatio444, JpgColorType.ycbcr_420, JpegColorType.YCbCrRatio420)]
+        [TestCase(JpegColorType.YCbCrRatio420, JpgColorType.luminance, JpegColorType.Luminance)]
+        public void TheResizedJpgHasTheColorTypeOfTheConfig(JpegColorType source, JpgColorType setting, JpegColorType expected)
+        {
+            using (var image = new Image<Rgb24>(200, 100, new Rgb24(200, 120, 40)))
+                image.SaveAsJpeg(Path.Combine(tempFolderPath, "aaa.jpg"), new JpegEncoder() { ColorType = source });
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized13/{name}", MaxWidth = 50, MaxHeight = 50, JpgColorType = setting });
+
+            Image.Identify(Path.Combine(tempFolderPath, "resized13", "aaa.jpg")).Metadata.GetJpegMetadata().ColorType.Should().Be(expected);
+        }
+
+        [Test]
+        public void EveryJpgColorTypeIsOneOfTheEncoder()
+        {
+            // Each value but default is a different one of the encoder's, and every one of the encoder's can be chosen
+            Enum.GetValues<JpgColorType>().Where(type => type != JpgColorType.@default).Select(type => Resize.EncoderColorTypeOf(type))
+                .Should().BeEquivalentTo(Enum.GetValues<JpegColorType>().Select(type => (JpegColorType?)type));
+            Resize.EncoderColorTypeOf(JpgColorType.@default).Should().BeNull();
         }
 
         [Test]

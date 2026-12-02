@@ -48,6 +48,7 @@ namespace FDR.Tools.Library.Test
         {
             // In the enum's order, so a new value is in the help too
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeMethod)].Should().Contain("Possible values: \"fit_in\", \"max_width\", \"max_height\", \"stretch\".");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.JpgColorType)].Should().Contain("Possible values: \"default\", \"ycbcr_444\",").And.EndWith(" Default is \"default\".");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DestStructure)].Should().Contain("Possible values: " + string.Join(", ", Enum.GetNames<FolderStructure>().Select(name => $"\"{name}\"")) + ".");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Rules)].Should().Contain(string.Join(", ", Enum.GetNames<ImportRuleType>().Select(name => $"\"{name}\"")));
         }
