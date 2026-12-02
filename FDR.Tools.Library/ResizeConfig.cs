@@ -21,6 +21,44 @@ namespace FDR.Tools.Library
         stretch = 3
     }
 
+    // The filter that works out the resized image's pixels (see ResizeSampler in ResizeConfig): the resize's own filters, of the
+    // same names
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum ResizeSampler
+    {
+        // 0, so a setting left out is this one, as the resize's own default
+        [Display(Name = "Bicubic")]
+        bicubic = 0,
+        [Display(Name = "Box")]
+        box,
+        [Display(Name = "Catmull-Rom")]
+        catmull_rom,
+        [Display(Name = "Hermite")]
+        hermite,
+        [Display(Name = "Lanczos 2")]
+        lanczos2,
+        [Display(Name = "Lanczos 3")]
+        lanczos3,
+        [Display(Name = "Lanczos 5")]
+        lanczos5,
+        [Display(Name = "Lanczos 8")]
+        lanczos8,
+        [Display(Name = "Mitchell-Netravali")]
+        mitchell_netravali,
+        [Display(Name = "Nearest neighbor")]
+        nearest_neighbor,
+        [Display(Name = "Robidoux")]
+        robidoux,
+        [Display(Name = "Robidoux sharp")]
+        robidoux_sharp,
+        [Display(Name = "Spline")]
+        spline,
+        [Display(Name = "Triangle")]
+        triangle,
+        [Display(Name = "Welch")]
+        welch
+    }
+
     // The color model of a resized JPG, and for YCbCr how much of the color resolution it keeps (see JpgColorType in
     // ResizeConfig). "default" sets none, so the encoder keeps what the source JPG has.
     [JsonConverter(typeof(StringEnumConverter))]
@@ -79,6 +117,10 @@ namespace FDR.Tools.Library
         [SettingDescription("The method of resizing.")]
         public ResizeMethod ResizeMethod { get; set; } = ResizeMethod.fit_in;
 
+        [DisplayName("Resize sampler")]
+        [SettingDescription("The filter that works out the resized image's pixels from the photo's: bicubic is smooth, a little soft; lanczos3 and robidoux_sharp are sharper, lanczos5 and lanczos8 even more, with a risk of halos at hard edges; mitchell_netravali and robidoux are softer; box averages; nearest_neighbor doesn't blend at all (for pixel art).")]
+        public ResizeSampler ResizeSampler { get; set; } = ResizeSampler.bicubic;
+
         [DisplayName("Max width")]
         [SettingDescription("The maximum width to which the image will be resized.")]
         public int MaxWidth { get; set; }
@@ -128,6 +170,7 @@ namespace FDR.Tools.Library
             if (MaxWidth <= 0) throw new InvalidDataException("Maximum width must be more than zero!");
             if (MaxHeight <= 0) throw new InvalidDataException("Maximum height must be more than zero!");
             if (JpgQuality < 0 || JpgQuality > 100) throw new InvalidDataException(JPG_QUALITY_ERROR);
+            if (!Enum.IsDefined(ResizeSampler)) throw new InvalidDataException("Invalid resize sampler!");
             if (!Enum.IsDefined(JpgColorType)) throw new InvalidDataException("Invalid JPG color type!");
             if (!Enum.IsDefined(ColorProfileHandling)) throw new InvalidDataException("Invalid color profile handling!");
             switch (ResizeMethod)

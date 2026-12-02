@@ -38,6 +38,12 @@
             </div>
         </div>
         <div class="row mb-3">
+            <label asp-for="ResizeConfig.ResizeSampler" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <select asp-for="ResizeConfig.ResizeSampler" asp-items="Html.GetEnumSelectList<ResizeSampler>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeSampler)))"></select>
+            </div>
+        </div>
+        <div class="row mb-3">
             <label asp-for="ResizeConfig.MaxWidth" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <input asp-for="ResizeConfig.MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxWidth)))">

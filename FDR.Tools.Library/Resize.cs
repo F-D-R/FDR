@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
+using SixLabors.ImageSharp.Processing.Processors.Transforms;
 using SixLabors.ImageSharp.Formats.Jpeg;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,6 +42,30 @@ namespace FDR.Tools.Library
                 JpgColorType.cmyk => JpegColorType.Cmyk,
                 JpgColorType.ycck => JpegColorType.Ycck,
                 _ => throw new InvalidDataException($"Invalid JPG color type: {colorType}")
+            };
+        }
+
+        // The resize's filter for a configuration's ResizeSampler: the known resampler of the same name
+        internal static IResampler SamplerOf(ResizeSampler sampler)
+        {
+            return sampler switch
+            {
+                ResizeSampler.bicubic => KnownResamplers.Bicubic,
+                ResizeSampler.box => KnownResamplers.Box,
+                ResizeSampler.catmull_rom => KnownResamplers.CatmullRom,
+                ResizeSampler.hermite => KnownResamplers.Hermite,
+                ResizeSampler.lanczos2 => KnownResamplers.Lanczos2,
+                ResizeSampler.lanczos3 => KnownResamplers.Lanczos3,
+                ResizeSampler.lanczos5 => KnownResamplers.Lanczos5,
+                ResizeSampler.lanczos8 => KnownResamplers.Lanczos8,
+                ResizeSampler.mitchell_netravali => KnownResamplers.MitchellNetravali,
+                ResizeSampler.nearest_neighbor => KnownResamplers.NearestNeighbor,
+                ResizeSampler.robidoux => KnownResamplers.Robidoux,
+                ResizeSampler.robidoux_sharp => KnownResamplers.RobidouxSharp,
+                ResizeSampler.spline => KnownResamplers.Spline,
+                ResizeSampler.triangle => KnownResamplers.Triangle,
+                ResizeSampler.welch => KnownResamplers.Welch,
+                _ => throw new InvalidDataException($"Invalid resize sampler: {sampler}")
             };
         }
 
@@ -117,7 +142,7 @@ namespace FDR.Tools.Library
                 }
 
                 if (resize)
-                    image.Mutate(x => x.Resize(new ResizeOptions() { Size = new Size(maxWidth, maxHeight), Mode = resizeMode }));
+                    image.Mutate(x => x.Resize(new ResizeOptions() { Size = new Size(maxWidth, maxHeight), Mode = resizeMode, Sampler = SamplerOf(config.ResizeSampler) }));
 
                 if (config.ClearMetadata) ClearMetadata(image);
 

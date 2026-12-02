@@ -8,6 +8,7 @@ using AwesomeAssertions;
 using NUnit.Framework.Internal;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Jpeg;
+using SixLabors.ImageSharp.Processing;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
 using SixLabors.ImageSharp.PixelFormats;
 
@@ -326,6 +327,41 @@ namespace FDR.Tools.Library.Test
             Enum.GetNames<SixLabors.ImageSharp.Formats.ColorProfileHandling>().Select(name => name.ToLowerInvariant()).Should().BeEquivalentTo(Enum.GetNames<ColorProfileHandling>());
             Enum.GetValues<ColorProfileHandling>().Select(handling => Resize.DecoderColorProfileHandlingOf(new ResizeConfig() { ColorProfileHandling = handling, ClearMetadata = true }))
                 .Should().OnlyContain(handling => handling == SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert);
+        }
+
+        // Black and white stripes, one pixel wide, made 3 times smaller: nearest neighbor takes single pixels, so the result stays
+        // black and white, while bicubic blends each with its neighbors into gray
+        [TestCase(ResizeSampler.nearest_neighbor, false)]
+        [TestCase(ResizeSampler.bicubic, true)]
+        public void TheResizeUsesTheSamplerOfTheConfig(ResizeSampler sampler, bool gray)
+        {
+            using (var image = new Image<Rgb24>(90, 90))
+            {
+                for (int y = 0; y < 90; y++)
+                    for (int x = 0; x < 90; x++)
+                        image[x, y] = x % 2 == 0 ? new Rgb24(0, 0, 0) : new Rgb24(255, 255, 255);
+                image.SaveAsPng(Path.Combine(tempFolderPath, "aaa.png"));
+            }
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.png", FilenamePattern = "resized15/{name}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 30, MaxHeight = 30, ResizeSampler = sampler, JpgQuality = 100, JpgColorType = JpgColorType.ycbcr_444 });
+
+            using var output = Image.Load<Rgb24>(Path.Combine(tempFolderPath, "resized15", "aaa.jpg"));
+            var grayPixels = 0;
+            for (int y = 0; y < 30; y++)
+                for (int x = 0; x < 30; x++)
+                    if (output[x, y].R is > 64 and < 192) grayPixels++;
+            (grayPixels > 450).Should().Be(gray, $"{grayPixels} of the 900 pixels are gray");
+        }
+
+        [Test]
+        public void EveryResizeSamplerIsTheResizesOfTheSameName()
+        {
+            // Each value is the known resampler of its name (without the underscores), and every known one can be chosen
+            var known = typeof(KnownResamplers).GetProperties().ToDictionary(property => property.Name.ToLowerInvariant(), property => property.GetValue(null));
+            Enum.GetNames<ResizeSampler>().Select(name => name.Replace("_", "")).Should().BeEquivalentTo(known.Keys);
+            foreach (var sampler in Enum.GetValues<ResizeSampler>())
+                Resize.SamplerOf(sampler).Should().BeSameAs(known[sampler.ToString().Replace("_", "")], sampler.ToString());
+            Resize.SamplerOf(ResizeSampler.bicubic).Should().BeSameAs(new ResizeOptions().Sampler, "the resize's own default");
         }
 
         [Test]
