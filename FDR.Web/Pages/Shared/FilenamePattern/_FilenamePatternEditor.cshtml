@@ -86,7 +86,7 @@
                 <h5 class="modal-title fs-5">Filename pattern editor</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div id="@Html.Raw(Model)FilenamePatternPopupBody" class="modal-body mb-3">
+            <div id="@Html.Raw(Model)FilenamePatternPopupBody" class="modal-body">
                 <div class="row mb-2">
                     <label for="@Html.Raw(Model)CurrentFilenamePattern" class="col-sm-2 col-form-label">Pattern</label>
                     <div class="col-sm-10">
@@ -167,11 +167,15 @@
                         </select>
                     </div>
                 </div>
+                @* Add after the placeholder's own fields it takes, right above Save across the line, of the same size: in the
+                   footer, next to Save, it was easy to forget *@
+                <div class="d-flex justify-content-end">
+                    <button id="@Html.Raw(Model)AddFilenamePattern" type="button" class="btn btn-primary dialog-button" onclick="@Html.Raw(Model)AddFilenamePatternClick();"><span class="fa fa-plus"></span> Add</button>
+                </div>
             </div>
-            <div class="modal-footer" style="display: block;">
-                <button id="@Html.Raw(Model)AddFilenamePattern" type="button" class="btn btn-primary" style="float: left;" onclick="@Html.Raw(Model)AddFilenamePatternClick();"><span class="fa fa-plus"></span> Add</button>
-                <button id="@Html.Raw(Model)SaveFilenamePattern" type="button" class="btn btn-primary" style="float: right;" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFilenamePatternClick();">Save</button>
-                <button id="@Html.Raw(Model)CancelFilenamePattern" type="button" class="btn btn-secondary" style="float: right;" data-bs-dismiss="modal">Cancel</button>
+            <div class="modal-footer">
+                <button id="@Html.Raw(Model)CancelFilenamePattern" type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button id="@Html.Raw(Model)SaveFilenamePattern" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFilenamePatternClick();">Save</button>
             </div>
         </div>
     </div>
