@@ -60,10 +60,14 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
+        // The pattern editor's example file, its name and its dates, which the example's tooltip tells too
+        public static readonly string ExampleFilePath = Path.Combine(Path.GetTempPath(), "rename_example.jpg");
+        public static readonly DateTime ExampleDate = new DateTime(2001, 2, 3, 4, 5, 6);
+
         private FileInfo CreateTmpJpgFile()
         {
-            var path = Path.Combine(Path.GetTempPath(), "rename_example.jpg");
-            var date = new DateTime(2001, 2, 3, 4, 5, 6);
+            var path = ExampleFilePath;
+            var date = ExampleDate;
             using (var image = new Image<Argb32>(8, 8))
             {
                 const string EXIF_DATE_FORMAT = "yyyy:MM:dd HH:mm:ss";
