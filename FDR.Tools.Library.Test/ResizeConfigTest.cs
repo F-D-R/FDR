@@ -47,5 +47,21 @@ namespace FDR.Tools.Library.Test
             config.FileFilter = "*.JPG";
             config.FileFilter.Should().Be("*.JPG");
         }
+
+        [TestCase(0f, false)]
+        [TestCase(-1f, false)]
+        [TestCase(float.NaN, false)]
+        [TestCase(0.3f, true)]
+        public void TheSharpeningSigmaIsMoreThanZero(float sigma, bool valid)
+        {
+            var config = new ResizeConfig() { MaxWidth = 100, MaxHeight = 100, SharpeningSigma = sigma };
+
+            System.Action validate = () => config.Validate();
+
+            if (valid)
+                validate.Should().NotThrow();
+            else
+                validate.Should().Throw<InvalidDataException>().WithMessage("Sharpening sigma must be more than 0!");
+        }
     }
 }

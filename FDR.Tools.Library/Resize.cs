@@ -144,6 +144,10 @@ namespace FDR.Tools.Library
                 if (resize)
                     image.Mutate(x => x.Resize(new ResizeOptions() { Size = new Size(maxWidth, maxHeight), Mode = resizeMode, Sampler = SamplerOf(config.ResizeSampler) }));
 
+                // The output is sharpened, resized or not (a photo already of the size)
+                if (config.Sharpening == Sharpening.gaussian)
+                    image.Mutate(x => x.GaussianSharpen(config.SharpeningSigma));
+
                 if (config.ClearMetadata) ClearMetadata(image);
 
                 var encoder = new JpegEncoder() { Quality = config.JpgQuality, ColorType = EncoderColorTypeOf(config.JpgColorType) };

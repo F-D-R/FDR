@@ -44,6 +44,18 @@
             </div>
         </div>
         <div class="row mb-3">
+            <label asp-for="ResizeConfig.Sharpening" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <select asp-for="ResizeConfig.Sharpening" asp-items="Html.GetEnumSelectList<Sharpening>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.Sharpening)))"></select>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <label asp-for="ResizeConfig.SharpeningSigma" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <input asp-for="ResizeConfig.SharpeningSigma" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.SharpeningSigma)))">
+            </div>
+        </div>
+        <div class="row mb-3">
             <label asp-for="ResizeConfig.MaxWidth" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <input asp-for="ResizeConfig.MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxWidth)))">

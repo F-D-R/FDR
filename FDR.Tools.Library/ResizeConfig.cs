@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations;
 using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
+using SixLabors.ImageSharp.Processing.Processors.Convolution;
 
 namespace FDR.Tools.Library
 {
@@ -59,6 +60,17 @@ namespace FDR.Tools.Library
         welch
     }
 
+    // Whether and how the resized image is sharpened (see Sharpening in ResizeConfig)
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum Sharpening
+    {
+        // 0, so a setting left out is this one: no sharpening, as before
+        [Display(Name = "None")]
+        none = 0,
+        [Display(Name = "Gaussian")]
+        gaussian
+    }
+
     // The color model of a resized JPG, and for YCbCr how much of the color resolution it keeps (see JpgColorType in
     // ResizeConfig). "default" sets none, so the encoder keeps what the source JPG has.
     [JsonConverter(typeof(StringEnumConverter))]
@@ -110,6 +122,7 @@ namespace FDR.Tools.Library
         private const int DEFAULT_QUALITY = 90;
         private const string INVALID_RESIZE_METHOD = "Invalid resize method!";
         private const string JPG_QUALITY_ERROR = "JPG quality must be between 0 and 100!";
+        private const string SHARPENING_SIGMA_ERROR = "Sharpening sigma must be more than 0!";
 
         [DisplayName("Resize method")]
         [Required]
@@ -120,6 +133,15 @@ namespace FDR.Tools.Library
         [DisplayName("Resize sampler")]
         [SettingDescription("The filter that works out the resized image's pixels from the photo's: bicubic is smooth, a little soft; lanczos3 and robidoux_sharp are sharper, lanczos5 and lanczos8 even more, with a risk of halos at hard edges; mitchell_netravali and robidoux are softer; box averages; nearest_neighbor doesn't blend at all (for pixel art).")]
         public ResizeSampler ResizeSampler { get; set; } = ResizeSampler.bicubic;
+
+        [DisplayName("Sharpening")]
+        [SettingDescription("Sharpens the resized image: none doesn't, gaussian with a Gaussian sharpening filter of SharpeningSigma.")]
+        public Sharpening Sharpening { get; set; } = Sharpening.none;
+
+        [DisplayName("Sharpening sigma")]
+        [Range(0.01, 100, ErrorMessage = SHARPENING_SIGMA_ERROR)]
+        [SettingDescription("The strength of gaussian sharpening: the sigma of its Gaussian, in pixels of the resized image, more than 0. A larger one sharpens coarser detail, and more of it.")]
+        public float SharpeningSigma { get; set; } = GaussianSharpenProcessor.DefaultSigma;
 
         [DisplayName("Max width")]
         [SettingDescription("The maximum width to which the image will be resized.")]
@@ -171,6 +193,8 @@ namespace FDR.Tools.Library
             if (MaxHeight <= 0) throw new InvalidDataException("Maximum height must be more than zero!");
             if (JpgQuality < 0 || JpgQuality > 100) throw new InvalidDataException(JPG_QUALITY_ERROR);
             if (!Enum.IsDefined(ResizeSampler)) throw new InvalidDataException("Invalid resize sampler!");
+            if (!Enum.IsDefined(Sharpening)) throw new InvalidDataException("Invalid sharpening!");
+            if (!(SharpeningSigma > 0)) throw new InvalidDataException(SHARPENING_SIGMA_ERROR);
             if (!Enum.IsDefined(JpgColorType)) throw new InvalidDataException("Invalid JPG color type!");
             if (!Enum.IsDefined(ColorProfileHandling)) throw new InvalidDataException("Invalid color profile handling!");
             switch (ResizeMethod)

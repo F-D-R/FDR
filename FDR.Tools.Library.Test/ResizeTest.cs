@@ -364,6 +364,35 @@ namespace FDR.Tools.Library.Test
             Resize.SamplerOf(ResizeSampler.bicubic).Should().BeSameAs(new ResizeOptions().Sampler, "the resize's own default");
         }
 
+        // A step from gray 100 to gray 150, made smaller with the triangle filter, which never overshoots: without
+        // sharpening every pixel stays between the two grays, while sharpening makes the step steeper, so its sides overshoot
+        [TestCase(Sharpening.none, false)]
+        [TestCase(Sharpening.gaussian, true)]
+        public void TheResizedImageIsSharpenedAsConfigured(Sharpening sharpening, bool overshoots)
+        {
+            using (var image = new Image<Rgb24>(64, 32))
+            {
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        var gray = (byte)(x < 32 ? 100 : 150);
+                        image[x, y] = new Rgb24(gray, gray, gray);
+                    }
+                image.SaveAsPng(Path.Combine(tempFolderPath, "aaa.png"));
+            }
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.png", FilenamePattern = "resized16/{name}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 32, MaxHeight = 16, ResizeSampler = ResizeSampler.triangle, Sharpening = sharpening, JpgQuality = 100, JpgColorType = JpgColorType.ycbcr_444 });
+
+            using var output = Image.Load<Rgb24>(Path.Combine(tempFolderPath, "resized16", "aaa.jpg"));
+            int lowest = 255, highest = 0;
+            for (int x = 0; x < 32; x++)
+            {
+                lowest = Math.Min(lowest, output[x, 8].R);
+                highest = Math.Max(highest, output[x, 8].R);
+            }
+            (lowest < 95 || highest > 155).Should().Be(overshoots, $"the row goes from {lowest} to {highest}");
+        }
+
         [Test]
         public void ResizeFilesInFolderWithAutoCounter()
         {

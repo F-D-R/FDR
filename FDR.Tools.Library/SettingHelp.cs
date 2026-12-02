@@ -84,7 +84,7 @@ namespace FDR.Tools.Library
                 string text when text.Length == 0 => null,
                 string => JsonConvert.SerializeObject(value),
                 IEnumerable => null,
-                int or long or double or decimal when Convert.ToDouble(value) == 0 => null,
+                int or long or float or double or decimal when Convert.ToDouble(value) == 0 => null,
                 _ => JsonConvert.SerializeObject(value)
             };
         }

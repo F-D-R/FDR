@@ -48,6 +48,8 @@ namespace FDR.Tools.Library.Test
         {
             // In the enum's order, so a new value is in the help too
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeMethod)].Should().Contain("Possible values: \"fit_in\", \"max_width\", \"max_height\", \"stretch\".");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.Sharpening)].Should().Contain("Possible values: \"none\", \"gaussian\".").And.EndWith(" Default is \"none\".");
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.SharpeningSigma)].Should().EndWith(" Default is 3.0.");
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeSampler)].Should().Contain("Possible values: \"bicubic\", \"box\",").And.EndWith(" Default is \"bicubic\".");
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ColorProfileHandling)].Should().Contain("Possible values: \"preserve\", \"compact\", \"convert\".").And.EndWith(" Default is \"preserve\".");
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.JpgColorType)].Should().Contain("Possible values: \"default\", \"ycbcr_444\",").And.EndWith(" Default is \"default\".");
