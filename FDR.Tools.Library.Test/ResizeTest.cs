@@ -292,6 +292,42 @@ namespace FDR.Tools.Library.Test
             Resize.EncoderColorTypeOf(JpgColorType.@default).Should().BeNull();
         }
 
+        // The source's profile calls its red pixels green (see TestColorProfile): kept, they stay red with the profile next to
+        // them; converted, they're green in sRGB and the profile is gone. With ClearMetadata the profile is always converted,
+        // or the cleared profile would leave the colors wrong.
+        [TestCase(ColorProfileHandling.preserve, false, false)]
+        [TestCase(ColorProfileHandling.compact, false, false)]
+        [TestCase(ColorProfileHandling.convert, false, true)]
+        [TestCase(ColorProfileHandling.preserve, true, true)]
+        [TestCase(ColorProfileHandling.compact, true, true)]
+        [TestCase(ColorProfileHandling.convert, true, true)]
+        public void TheColorProfileIsHandledAsConfigured(ColorProfileHandling handling, bool clearMetadata, bool converted)
+        {
+            using (var image = new Image<Rgb24>(64, 64, new Rgb24(220, 30, 30)))
+            {
+                image.Metadata.IccProfile = new SixLabors.ImageSharp.Metadata.Profiles.Icc.IccProfile(TestColorProfile.SwappedRedAndGreen());
+                image.SaveAsJpeg(Path.Combine(tempFolderPath, "aaa.jpg"), new JpegEncoder() { Quality = 95 });
+            }
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized14/{name}", MaxWidth = 32, MaxHeight = 32, ColorProfileHandling = handling, ClearMetadata = clearMetadata });
+
+            using var output = Image.Load<Rgb24>(Path.Combine(tempFolderPath, "resized14", "aaa.jpg"));
+            var pixel = output[16, 16];
+            (pixel.G > pixel.R).Should().Be(converted, $"the pixel is {pixel}");
+            (output.Metadata.IccProfile != null).Should().Be(!converted && !clearMetadata, "a kept profile goes with the image");
+        }
+
+        [Test]
+        public void EveryColorProfileHandlingIsTheDecodersOfTheSameName()
+        {
+            // As configured without ClearMetadata, every one of the decoder's can be chosen; with it, always convert
+            Enum.GetValues<ColorProfileHandling>().Select(handling => Resize.DecoderColorProfileHandlingOf(new ResizeConfig() { ColorProfileHandling = handling }).ToString().ToLowerInvariant())
+                .Should().Equal(Enum.GetNames<ColorProfileHandling>());
+            Enum.GetNames<SixLabors.ImageSharp.Formats.ColorProfileHandling>().Select(name => name.ToLowerInvariant()).Should().BeEquivalentTo(Enum.GetNames<ColorProfileHandling>());
+            Enum.GetValues<ColorProfileHandling>().Select(handling => Resize.DecoderColorProfileHandlingOf(new ResizeConfig() { ColorProfileHandling = handling, ClearMetadata = true }))
+                .Should().OnlyContain(handling => handling == SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert);
+        }
+
         [Test]
         public void ResizeFilesInFolderWithAutoCounter()
         {

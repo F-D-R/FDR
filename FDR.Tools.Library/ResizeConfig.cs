@@ -50,6 +50,20 @@ namespace FDR.Tools.Library
         ycck
     }
 
+    // What happens to a photo's color (ICC) profile when it's read for a resize (see ColorProfileHandling in ResizeConfig): the
+    // decoder's own handlings, of the same names
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum ColorProfileHandling
+    {
+        // 0, so a setting left out is this one, as the decoder's own default
+        [Display(Name = "Preserve")]
+        preserve = 0,
+        [Display(Name = "Compact (remove sRGB profiles)")]
+        compact,
+        [Display(Name = "Convert to sRGB")]
+        convert
+    }
+
     // A resize names its files as a move does (FilenamePattern, with the folder in it), but each photo on its own and only in the folder
     // itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
     public class ResizeConfig : MoveConfig
@@ -92,6 +106,10 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines if all the metadata should be erased from the resized image.")]
         public bool ClearMetadata { get; set; }
 
+        [DisplayName("Color profile handling")]
+        [SettingDescription("What happens to the photo's color (ICC) profile when it's read: preserve keeps the profile and the colors as they are, compact removes a standard sRGB profile (as sRGB is what's assumed without one), convert turns the colors into sRGB and drops the profile. With ClearMetadata the profile is always converted, as the profile is cleared, and a photo in another color space (e.g. Adobe RGB) would show wrong colors without it.")]
+        public ColorProfileHandling ColorProfileHandling { get; set; } = ColorProfileHandling.preserve;
+
         public override string FileFilter
         {
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }
@@ -111,6 +129,7 @@ namespace FDR.Tools.Library
             if (MaxHeight <= 0) throw new InvalidDataException("Maximum height must be more than zero!");
             if (JpgQuality < 0 || JpgQuality > 100) throw new InvalidDataException(JPG_QUALITY_ERROR);
             if (!Enum.IsDefined(JpgColorType)) throw new InvalidDataException("Invalid JPG color type!");
+            if (!Enum.IsDefined(ColorProfileHandling)) throw new InvalidDataException("Invalid color profile handling!");
             switch (ResizeMethod)
             {
                 case ResizeMethod.fit_in:

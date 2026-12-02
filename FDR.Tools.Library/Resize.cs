@@ -44,6 +44,20 @@ namespace FDR.Tools.Library
             };
         }
 
+        // How the decoder handles the photo's color profile: as configured, but with ClearMetadata always converted to sRGB, as
+        // the profile is cleared, and a photo in another color space (e.g. Adobe RGB) would show wrong colors without it
+        internal static SixLabors.ImageSharp.Formats.ColorProfileHandling DecoderColorProfileHandlingOf(ResizeConfig config)
+        {
+            if (config.ClearMetadata) return SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert;
+            return config.ColorProfileHandling switch
+            {
+                ColorProfileHandling.preserve => SixLabors.ImageSharp.Formats.ColorProfileHandling.Preserve,
+                ColorProfileHandling.compact => SixLabors.ImageSharp.Formats.ColorProfileHandling.Compact,
+                ColorProfileHandling.convert => SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert,
+                _ => throw new InvalidDataException($"Invalid color profile handling: {config.ColorProfileHandling}")
+            };
+        }
+
         public static void ShowResizeHelp(IReporter reporter)
         {
             reporter.Info("");
@@ -78,7 +92,8 @@ namespace FDR.Tools.Library
             int maxWidth = config.MaxWidth;
             int maxHeight = config.MaxHeight;
 
-            using (Image image = Image.Load(File.ReadAllBytes(file.FullName)))
+            var decoderOptions = new SixLabors.ImageSharp.Formats.DecoderOptions() { ColorProfileHandling = DecoderColorProfileHandlingOf(config) };
+            using (Image image = Image.Load(decoderOptions, File.ReadAllBytes(file.FullName)))
             {
                 ResizeMode resizeMode = ResizeMode.Max;
                 bool resize = true;
