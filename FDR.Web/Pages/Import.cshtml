@@ -30,7 +30,8 @@
         </div>
         <div class="row mb-3">
             <label asp-for="ImportConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
+            @* As wide as the paired fields, as on the Rename and Resize pages *@
+            <div class="col-sm-9 col-md-3">
                 <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter)))">
             </div>
         </div>
@@ -44,15 +45,14 @@
                 </div>
             </div>
         </div>
+        @* Two to a row, as on the Rename and Resize pages; on a narrow screen they break into two lines *@
         <div class="row mb-3">
             <label asp-for="ImportConfig.DestStructure" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
+            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
                 <select asp-for="ImportConfig.DestStructure" asp-items="Html.GetEnumSelectList<FolderStructure>()" onchange="SelectDestStructure()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestStructure)))"></select>
             </div>
-        </div>
-        <div class="row mb-3" id="DateFormatDiv">
-            <label asp-for="ImportConfig.DateFormat" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
+            <label asp-for="ImportConfig.DateFormat" class="col-sm-3 col-form-label date-format"></label>
+            <div class="col-sm-9 col-md-3 date-format">
                 <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DateFormat)))">
             </div>
         </div>
@@ -90,15 +90,16 @@
 @section Scripts{
     <partial name="_ValidationScriptsPartial" />
     <script>
+        // The year/month/day and year/month structures don't use the date format at all (see Import.GetRelativeDestFolder), so
+        // it's hidden with them, its label too, and disabled, so it isn't sent either. Also when the page loads, for a configuration
+        // with one of them.
         function SelectDestStructure() {
-            var select = document.getElementById("ImportConfig_DestStructure");
-            var index = select.selectedIndex;
-            var value = select.options[index].value;
-            if (value == '@((int)FolderStructure.year_month_day)' || value == '@((int)FolderStructure.year_month)') {
-                document.getElementById("DateFormatDiv").style.display = 'none';
-            } else {
-                document.getElementById("DateFormatDiv").style.display = 'flex';
-            }
+            var value = document.getElementById("ImportConfig_DestStructure").value;
+            var unused = value == '@((int)FolderStructure.year_month_day)' || value == '@((int)FolderStructure.year_month)';
+            document.querySelectorAll(".date-format").forEach(element => element.classList.toggle("d-none", unused));
+            document.getElementById("ImportConfig_DateFormat").disabled = unused;
         }
+
+        SelectDestStructure();
     </script>
 }
