@@ -103,3 +103,11 @@ h1+hr, h1+small+hr {
 .popover {
     min-width: 400px;
 }
+
+/* The pattern editor's date formatters: the list is as tall as fits in the window and scrolls on its own, so the wheel over it
+   scrolls the list, and at its ends doesn't go on to the dialog under it */
+.date-formatters .popover-body {
+    max-height: 60vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}

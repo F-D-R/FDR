@@ -22,20 +22,18 @@
         bootstrap.Popover.getInstance('#@Html.Raw(Model)DateFormattersInfo').hide();
     }
 
+    // Puts the text at the input's cursor, in place of what's selected there, and the cursor right after it, so the next insert
+    // follows it
+    function @Html.Raw(Model)InsertAtCursor(input, text) {
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+        input.value = input.value.substring(0, start) + text + input.value.substring(end);
+        input.focus();
+        input.setSelectionRange(start + text.length, start + text.length);
+    }
+
     function @Html.Raw(Model)InsertDateFormatClick(data) {
-        const input = $('#@Html.Raw(Model)FilenamePatternDateFormat')[0];
-        if (input.selectionStart || input.selectionStart == '0') {
-            var startPos = input.selectionStart;
-            var endPos = input.selectionEnd;
-            input.value = input.value.substring(0, startPos)
-                + data
-                + input.value.substring(endPos, input.value.length);
-            const length = input.value.length;
-            input.selectionStart = length;
-            input.selectionEnd = length;
-        } else {
-            input.value += data;
-        }
+    @Html.Raw(Model)InsertAtCursor($('#@Html.Raw(Model)FilenamePatternDateFormat')[0], data);
     }
 
     function @Html.Raw(Model)AddFilenamePatternClick() {
@@ -50,18 +48,7 @@
         else
             data = data.replace(':format', '');
 
-        if (input.selectionStart || input.selectionStart == '0') {
-            var startPos = input.selectionStart;
-            var endPos = input.selectionEnd;
-            input.value = input.value.substring(0, startPos)
-                + data
-                + input.value.substring(endPos, input.value.length);
-            const length = input.value.length;
-            input.selectionStart = length;
-            input.selectionEnd = length;
-        } else {
-            input.value += data;
-        }
+    @Html.Raw(Model)InsertAtCursor(input, data);
     @Html.Raw(Model)CurrentFilenamePatternChange();
     }
 
@@ -120,7 +107,7 @@
                     <div class="col-sm-10">
                         <div class="input-group">
                             <input id="@Html.Raw(Model)FilenamePatternDateFormat" type="text" class="form-control" />
-                            <button id="@Html.Raw(Model)DateFormattersInfo" type="button" class="btn btn-outline-primary" data-bs-toggle="popover" title="Date formatters" data-bs-placement="bottom" data-bs-html="true"><span class="fa fa-info"></span></button>
+                            <button id="@Html.Raw(Model)DateFormattersInfo" type="button" class="btn btn-outline-primary" data-bs-toggle="popover" title="Date formatters" data-bs-placement="bottom" data-bs-html="true" data-bs-custom-class="date-formatters"><span class="fa fa-info"></span></button>
                         </div>
                     </div>
                     <div style="display: none;">
@@ -178,7 +165,3 @@
         </div>
     </div>
 </div>
-
-@section Scripts{
-    <partial name="_Select2Script" />
-}
