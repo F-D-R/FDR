@@ -130,7 +130,8 @@ h1+hr, h1+small+hr {
 
 /* The command's description at its page's title (_PageTitle): the info icon shows while the mouse is over the title row, or
    while it has the keyboard's focus; see-through rather than hidden, so the keyboard can still reach it. Its popover is wide
-   enough for a few paragraphs. */
+   enough for a few paragraphs, and colored as the fields' tooltips: Bootstrap's emphasis color with the body's background as
+   the text, 90% opaque. */
 .page-help {
     font-size: 1.5rem;
     vertical-align: middle;
@@ -145,6 +146,13 @@ h1+hr, h1+small+hr {
 
 .page-help-popover {
     --bs-popover-max-width: min(40rem, calc(100vw - 2rem));
+    --bs-popover-bg: var(--bs-emphasis-color);
+    --bs-popover-body-color: var(--bs-body-bg);
+    --bs-popover-border-color: var(--bs-emphasis-color);
+}
+
+.page-help-popover.show {
+    opacity: 0.9;
 }
 
 .page-help-popover .popover-body > :last-child {
