@@ -92,6 +92,9 @@ namespace FDR.Tools.Library
             return list;
         }
 
+        // The date formatters the pattern editor offers. Not the separators: ":" can't be in a file name on Windows, and "/", the
+        // culture's date separator (a dot in Hungarian), is a folder separator in a pattern. The escape character stays, as it puts
+        // no backslash in the name, it lets a letter through as it is.
         public static Dictionary<string, string> GetDateFormatters()
         {
             var list = new Dictionary<string, string>()
@@ -121,8 +124,6 @@ namespace FDR.Tools.Library
                 { "z", "Hours offset from UTC, with no leading zeros" },
                 { "zz", "Hours offset from UTC, with a leading zero for a single-digit value" },
                 { "zzz", "Hours and minutes offset from UTC" },
-                { ":", "Time separator" },
-                { "/", "Date separator" },
                 { "\\", "Escape character" }
             };
             return list;
