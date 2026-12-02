@@ -52,8 +52,8 @@ namespace FDR.Test
             Directory.Delete(destinationFolderPath, true);
         }
 
-        // The configurations the tests name: two renames, a resize, and an import into the destination folder with the first
-        // rename as its action. There's no web URL, so -web stops with an error instead of starting the web.
+        // The configurations the tests name: two renames, a resize, a conversion, and an import into the destination folder with
+        // the first rename as its action. There's no web URL, so -web stops with an error instead of starting the web.
         private string TestSettings()
         {
             var destination = destinationFolderPath.Replace(@"\", @"\\");
@@ -65,6 +65,9 @@ namespace FDR.Test
               },
               "ResizeConfigs": {
                 "small": { "FileFilter": "*.jpg", "FilenamePattern": "small/{name}", "ResizeMethod": "max_height", "MaxWidth": 1000, "MaxHeight": 50 }
+              },
+              "ConvertConfigs": {
+                "jpg": { "ExtensionCase": "upper" }
               },
               "ImportConfigs": {
                 "import": { "Name": "import", "DestRoot": "{{destination}}", "DestStructure": "date", "DateFormat": "yyyyMMdd", "Actions": [ { "Type": "rename", "Config": "x" } ] }

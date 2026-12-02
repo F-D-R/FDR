@@ -19,9 +19,9 @@ namespace FDR.Tools.Library
         unchanged = 2
     }
 
-    // The settings of a rename, which Move and Resize build on. Their help comes from the SettingDescription attributes (see
-    // SettingHelp), in the order they're declared here: Move and Resize have texts of their own where a rename's wouldn't fit,
-    // and Resize has none for the two settings it doesn't use (AdditionalFiles, Recursive).
+    // The settings of a rename, which Move, Resize and Convert build on. Their help comes from the SettingDescription attributes (see
+    // SettingHelp), in the order they're declared here: Move, Resize and Convert have texts of their own where a rename's wouldn't
+    // fit, and Resize and Convert have none for the two settings they don't use (AdditionalFiles, Recursive).
     public class RenameConfig : ConfigPartBase
     {
         private const string DEFAULT_FILTER = "*.*";
@@ -48,6 +48,7 @@ namespace FDR.Tools.Library
         [SettingDescription("The name pattern to rename the files to. It can contain static text parts and placeholders described below. Example: \"{mdate:yyMMdd}_{counter:3}s\".")]
         [SettingDescription("The name pattern of the moved files, with the folder to move them to in front of the name, relative to theirs (double dots go up). It can contain static text parts and placeholders described below. Example: \"RAW/{name}\".", typeof(MoveConfig))]
         [SettingDescription("The name pattern of the resized files, which are JPGs, with the folder to put them in in front of the name, relative to the photos' folder (double dots go up). It can contain static text parts and placeholders described below. Example: \"small/{name}\".", typeof(ResizeConfig))]
+        [SettingDescription("The name pattern of the JPGs made from the RAWs, with the folder to put them in in front of the name, relative to the RAWs' folder (double dots go up). It can contain static text parts and placeholders described below. A RAW whose JPG already exists (e.g. one the camera saved with it), as .jpg or .jpeg in any letter case, is left alone. Example: \"{name}\", or \"../{name}\" for RAWs in a subfolder.", typeof(ConvertConfig))]
         public string? FilenamePattern { get; set; } = "{name}";
 
         [DisplayName("Filename case")]
@@ -60,6 +61,7 @@ namespace FDR.Tools.Library
         [Required]
         [Range(0, 2, ErrorMessage = INVALID_EXTENSION_CASE)]
         [SettingDescription("The character case of the new file's extension.")]
+        [SettingDescription("The character case of the JPG's extension: upper makes .JPG, lower .jpg, unchanged takes the case of the RAW's extension.", typeof(ConvertConfig))]
         public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
 
         [SettingDescription("Defines if only the files of the folder should be renamed (false) or the ones in its subfolders as well (true).", typeof(RenameConfig))]
@@ -70,6 +72,7 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines whether to stop at the first error when renaming several files (true) or to go on with the others (false).")]
         [SettingDescription("Defines whether to stop at the first error when moving several files (true) or to go on with the others (false).", typeof(MoveConfig))]
         [SettingDescription("Defines whether to stop at the first error when resizing several files (true) or to go on with the others (false).", typeof(ResizeConfig))]
+        [SettingDescription("Defines whether to stop at the first error when converting several files (true) or to go on with the others (false). A RAW whose JPG exists is no error.", typeof(ConvertConfig))]
         public bool StopOnError { get; set; } = true;
 
         public bool NeedsOrdering()

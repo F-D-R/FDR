@@ -1,9 +1,12 @@
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
 using AwesomeAssertions;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Test
 {
@@ -177,6 +180,45 @@ namespace FDR.Test
             CreateJpg(resized, 10, 10);
             Run("-resize", workFolderPath, "-config", "small", "-force").ExitCode.Should().Be(0);
             Image.Identify(resized).Height.Should().Be(50);
+        }
+
+        [Test]
+        public void ConvertWithItsConfig()
+        {
+            // The RAW gets its JPG, with the configuration's extension case; run again, the RAW has its JPG, which is no error
+            File.WriteAllBytes(Path.Combine(workFolderPath, "photo.CRW"), Crw(64, 48));
+
+            Run("-convert", workFolderPath, "-config", "jpg").ExitCode.Should().Be(0);
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo.CRW", "photo.JPG");
+            Image.Identify(Path.Combine(workFolderPath, "photo.JPG")).Width.Should().Be(64);
+
+            var again = Run("-convert", workFolderPath, "-config", "jpg");
+            again.ExitCode.Should().Be(0);
+            again.Lines.Should().Contain(line => line.Contains(" folder succeeded: 0 files were converted, 1 skipped as they have a JPG."));
+        }
+
+        // A CRW: its header, then one heap holding the JPEG from the raw data and its table, whose place the last 4 bytes give
+        private static byte[] Crw(int width, int height)
+        {
+            byte[] jpeg;
+            using (var image = new Image<Rgba32>(width, height))
+            using (var stream = new MemoryStream())
+            {
+                image.SaveAsJpeg(stream);
+                jpeg = stream.ToArray();
+            }
+            var header = new byte[26];
+            header[0] = (byte)'I';
+            header[1] = (byte)'I';
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(2, 4), 26);
+            Encoding.ASCII.GetBytes("HEAPCCDR").CopyTo(header, 6);
+            var table = new byte[2 + 10 + 4];
+            BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(0, 2), 1);
+            BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(2, 2), 0x2007);
+            BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(4, 4), (uint)jpeg.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(8, 4), 0);
+            BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(12, 4), (uint)jpeg.Length);
+            return header.Concat(jpeg).Concat(table).ToArray();
         }
 
         [Test]

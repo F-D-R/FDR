@@ -71,12 +71,14 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void EverySettingHasAText()
         {
-            // Each property the settings file can set, in the order of the classes from the base, except the two Resize doesn't use
+            // Each property the settings file can set, in the order of the classes from the base, except the two Resize and Convert
+            // don't use
             Settings<RenameConfig>().Should().Equal(SettingHelp.DescriptionsOf<RenameConfig>().Keys);
             Settings<MoveConfig>().Should().Equal(SettingHelp.DescriptionsOf<MoveConfig>().Keys);
             Settings<ResizeConfig>().Except(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) }).Should().Equal(SettingHelp.DescriptionsOf<ResizeConfig>().Keys);
+            Settings<ConvertConfig>().Except(new[] { nameof(ConvertConfig.AdditionalFiles), nameof(ConvertConfig.Recursive) }).Should().Equal(SettingHelp.DescriptionsOf<ConvertConfig>().Keys);
             Settings<ImportConfig>().Should().Equal(SettingHelp.DescriptionsOf<ImportConfig>().Keys);
-            foreach (var texts in new[] { SettingHelp.DescriptionsOf<RenameConfig>(), SettingHelp.DescriptionsOf<MoveConfig>(), SettingHelp.DescriptionsOf<ResizeConfig>(), SettingHelp.DescriptionsOf<ImportConfig>() })
+            foreach (var texts in new[] { SettingHelp.DescriptionsOf<RenameConfig>(), SettingHelp.DescriptionsOf<MoveConfig>(), SettingHelp.DescriptionsOf<ResizeConfig>(), SettingHelp.DescriptionsOf<ConvertConfig>(), SettingHelp.DescriptionsOf<ImportConfig>() })
                 texts.Values.Should().OnlyContain(text => text.Length > 0 && text.EndsWith('.'));
 
             // A setting is a public property with a setter, or a list (Rules, Actions); the base classes' come first
@@ -96,7 +98,7 @@ namespace FDR.Tools.Library.Test
             // Every type there is, and the ones that need no config value
             var help = SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)];
 
-            help.Should().Contain("Possible type values are: \"rename\", \"move\", \"resize\", \"hash\", \"cleanup\".");
+            help.Should().Contain("Possible type values are: \"rename\", \"move\", \"resize\", \"hash\", \"cleanup\", \"convert\".");
             help.Should().Contain(" The hash and cleanup actions don't need a config value.");
         }
 
@@ -110,6 +112,32 @@ namespace FDR.Tools.Library.Test
             var lines = reporter.Of(MessageType.Info);
             lines.Should().Contain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.JpgQuality)}\""));
             lines.Should().NotContain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.Recursive)}\""));
+        }
+
+        [Test]
+        public void ConvertsTextsSpeakOfItsJpgs()
+        {
+            // Convert names its JPGs as a move does, but each RAW on its own and only in the folder itself, so its help leaves out
+            // AdditionalFiles and Recursive; its texts speak of converting and of the JPGs
+            var convert = SettingHelp.DescriptionsOf<ConvertConfig>();
+            convert.Keys.Should().NotContain(new[] { nameof(ConvertConfig.AdditionalFiles), nameof(ConvertConfig.Recursive) }).And.Contain(nameof(ConvertConfig.CopyExif));
+            convert[nameof(ConvertConfig.StopOnError)].Should().Contain("convert").And.NotContain("renam");
+            convert[nameof(ConvertConfig.FilenamePattern)].Should().Contain("JPGs made from the RAWs").And.NotContain("rename");
+            convert[nameof(ConvertConfig.ExtensionCase)].Should().Contain(".JPG");
+            convert[nameof(ConvertConfig.FileFilter)].Should().EndWith(" Default is \"*.CR3|*.CR2|*.CRW|*.DNG|*.NEF\".");
+            convert[nameof(ConvertConfig.CopyExif)].Should().EndWith(" Default is true.");
+        }
+
+        [Test]
+        public void TheConvertHelpShowsTheConvertTexts()
+        {
+            var reporter = new RecordingReporter();
+
+            Conversion.ShowConvertHelp(reporter);
+
+            var lines = reporter.Of(MessageType.Info);
+            lines.Should().Contain(line => line.TrimStart().StartsWith($"\"{nameof(ConvertConfig.CopyExif)}\""));
+            lines.Should().NotContain(line => line.TrimStart().StartsWith($"\"{nameof(ConvertConfig.Recursive)}\""));
         }
     }
 }

@@ -258,16 +258,39 @@ namespace FDR.Tools.Library
 
         #region CR3 (ISO base media file)
 
-        private static readonly byte[] CanonBoxUuid = [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48];
-        private static readonly byte[] PreviewBoxUuid = [0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16];
-        private static readonly HashSet<string> ContainerBoxes = ["moov", "trak", "mdia", "minf", "stbl", "dinf", "edts"];
+        internal static readonly byte[] CanonBoxUuid = [0x85, 0xc0, 0xb6, 0x87, 0x82, 0x0f, 0x11, 0xe0, 0x81, 0x11, 0xf4, 0xce, 0x46, 0x2b, 0x6a, 0x48];
+        internal static readonly byte[] PreviewBoxUuid = [0xea, 0xf4, 0x2b, 0x5e, 0x1c, 0x98, 0x4b, 0x88, 0xb9, 0xfb, 0xb7, 0xdc, 0x40, 0x6e, 0x4d, 0x16];
+        internal static readonly HashSet<string> ContainerBoxes = ["moov", "trak", "mdia", "minf", "stbl", "dinf", "edts"];
 
         // What the boxes of a track's sample tables hold
-        private sealed class Track
+        internal sealed class Track
         {
             public List<long> Sizes { get; } = new();
             public List<long> ChunkOffsets { get; } = new();
             public List<(long FirstChunk, long SamplesPerChunk)> SamplesPerChunk { get; } = new();
+
+            // Where the samples lie: chunk by chunk, each chunk's samples one after the other. Null if the tables disagree (the
+            // chunks hold more samples than there are sizes).
+            public List<(long Offset, long Size)>? Samples()
+            {
+                var samples = new List<(long Offset, long Size)>();
+                int sample = 0;
+                for (int chunk = 0; chunk < ChunkOffsets.Count; chunk++)
+                {
+                    long samplesInChunk = 1;
+                    foreach (var entry in SamplesPerChunk)
+                        if (entry.FirstChunk <= chunk + 1) samplesInChunk = entry.SamplesPerChunk;
+                    long offset = ChunkOffsets[chunk];
+                    for (long s = 0; s < samplesInChunk; s++)
+                    {
+                        if (sample >= Sizes.Count) return null;
+                        long size = Sizes[sample++];
+                        samples.Add((offset, size));
+                        offset += size;
+                    }
+                }
+                return samples;
+            }
         }
 
         // A CR3: its boxes chain from the start to the end of the file, and so do the boxes inside the containers (Canon's own box
@@ -283,26 +306,16 @@ namespace FDR.Tools.Library
 
             for (int t = 0; t < tracks.Count; t++)
             {
-                var track = tracks[t];
-                int sample = 0;
-                for (int chunk = 0; chunk < track.ChunkOffsets.Count; chunk++)
+                var samples = tracks[t].Samples();
+                if (samples == null) return $"The sample tables of track {t + 1} disagree.";
+                foreach (var (offset, size) in samples)
                 {
-                    long samplesInChunk = 1;
-                    foreach (var entry in track.SamplesPerChunk)
-                        if (entry.FirstChunk <= chunk + 1) samplesInChunk = entry.SamplesPerChunk;
-                    long offset = track.ChunkOffsets[chunk];
-                    for (long s = 0; s < samplesInChunk; s++)
+                    if (offset + size > bytes.Length) return $"A sample of track {t + 1} lies outside the file.";
+                    var data = bytes.Slice((int)offset, (int)size);
+                    if (StartsLikeJpeg(data))
                     {
-                        if (sample >= track.Sizes.Count) return $"The sample tables of track {t + 1} disagree.";
-                        long size = track.Sizes[sample++];
-                        if (offset + size > bytes.Length) return $"A sample of track {t + 1} lies outside the file.";
-                        var data = bytes.Slice((int)offset, (int)size);
-                        if (StartsLikeJpeg(data))
-                        {
-                            var jpegProblem = FindEmbeddedJpegProblem(data, $"The JPEG of track {t + 1}");
-                            if (jpegProblem != null) return jpegProblem;
-                        }
-                        offset += size;
+                        var jpegProblem = FindEmbeddedJpegProblem(data, $"The JPEG of track {t + 1}");
+                        if (jpegProblem != null) return jpegProblem;
                     }
                 }
             }
@@ -377,7 +390,7 @@ namespace FDR.Tools.Library
         }
 
         // A sample table's entries, after its version and flags; their count has to fit the box
-        private static string? ReadSampleTable(ReadOnlySpan<byte> payload, string type, Track track)
+        internal static string? ReadSampleTable(ReadOnlySpan<byte> payload, string type, Track track)
         {
             if (payload.Length < 8) return $"The {type} box is too short.";
             static long U32(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadUInt32BigEndian(data.Slice(at, 4));

@@ -56,6 +56,14 @@ namespace FDR.Tools.Library.Test
             validateIn.Should().Throw<InvalidDataException>("Missing move config").WithMessage("*\"dummy\" isn't one of the MoveConfigs*");
             appConfig.MoveConfigs.Add("dummy", new MoveConfig());
             validateIn.Should().NotThrow();
+
+            config.Type = ActionType.convert;
+            config.Config = null;
+            validate.Should().Throw<InvalidDataException>("Missing convert config name").WithMessage("The convert action has no Config! Set it to the name of one of the ConvertConfigs.");
+            config.Config = "dummy";
+            validateIn.Should().Throw<InvalidDataException>("Missing convert config").WithMessage("*\"dummy\" isn't one of the ConvertConfigs*");
+            appConfig.ConvertConfigs.Add("dummy", new ConvertConfig());
+            validateIn.Should().NotThrow();
         }
 
         [Test]

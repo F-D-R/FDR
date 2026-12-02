@@ -18,7 +18,7 @@ namespace FDR.Tools.Library
         Reference,
 
         [CommandLineValue("<file>")]
-        [ValidForCommands(Operation.Import, Operation.Rename, Operation.Resize)]
+        [ValidForCommands(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert)]
         [Display(Description = "Path of the configuration file to use instead of appsettings.json")]
         ConfigFile,
 

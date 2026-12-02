@@ -100,6 +100,7 @@ namespace FDR.Test
         [TestCase(new[] { "-diff", "<work>" }, "-diff needs -reference <folder>!")]
         [TestCase(new[] { "-rename", "<work>" }, "-rename needs -config <config>!")]
         [TestCase(new[] { "-resize", "<work>", "-force" }, "-resize needs -config <config>!")]
+        [TestCase(new[] { "-convert", "<work>" }, "-convert needs -config <config>!")]
         [TestCase(new[] { "-hash", "<work>", "-configfile" }, "Missing <file> after -configfile!")]
         [TestCase(new[] { "-hash", "<work>", "-verify", "<work>" }, "Only one command can be given: -hash and -verify!")]
         [TestCase(new[] { "-ui", "-help" }, "Only one command can be given: -ui and -help!")]
@@ -184,6 +185,7 @@ namespace FDR.Test
         [TestCase(new[] { "-diff", "<work>", "-reference", "<nowhere>" }, "Folder doesn't exist!")]
         [TestCase(new[] { "-rename", "<work>", "-config", "nope" }, "Given rename configuration does not exist!")]
         [TestCase(new[] { "-resize", "<work>", "-config", "nope" }, "Given resize configuration does not exist!")]
+        [TestCase(new[] { "-convert", "<work>", "-config", "nope" }, "Given convert configuration does not exist!")]
         [TestCase(new[] { "-import", "<work>", "-auto" }, "Error: The given import folder is not a DCIM folder!")]
         [TestCase(new[] { "-web" }, "Missing URL configuration!")]
         public void AnErrorBeforeTheWorkEndsWithExitCode2(string[] arguments, string error)

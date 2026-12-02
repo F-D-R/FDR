@@ -202,6 +202,19 @@ namespace FDR
                         new Resize(reporter).ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force, token);
                         break;
 
+                    case Operation.Convert:
+                        ShowTitle("Convert");
+                        if (!IsFolderValid(folder)) return;
+                        appConfig = settings.Current;
+                        ConvertConfig? convertConfig;
+                        if (!appConfig.ConvertConfigs.TryGetValue(config, out convertConfig))
+                        {
+                            Error("Given convert configuration does not exist!");
+                            return;
+                        }
+                        new Conversion(reporter).ConvertFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), convertConfig, null, token);
+                        break;
+
                     case Operation.Web:
                         ShowTitle("Web");
                         if (string.IsNullOrEmpty(URL))
@@ -417,6 +430,8 @@ namespace FDR
                     Rename.ShowRenameHelp(reporter);
                 else if (command == Operation.Resize)
                     Resize.ShowResizeHelp(reporter);
+                else if (command == Operation.Convert)
+                    Conversion.ShowConvertHelp(reporter);
                 else
                     reporter.Info("\n" + CommandLine.DescriptionOf(command) + ".");     // -help, -web: their line of the list
             }

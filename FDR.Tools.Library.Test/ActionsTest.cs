@@ -103,5 +103,27 @@ namespace FDR.Tools.Library.Test
             allFiles.Should().HaveCount(2, "the folder's listing adds no second entry for a photo the list has");
             reporter.Of(MessageType.Error).Should().BeEmpty();
         }
+
+        [Test]
+        public void ConvertActionBeforeTheMoveOfTheRaws()
+        {
+            // As an import runs them: the conversion puts each JPG next to its RAW, leaving the camera's JPG of a RAW+JPG pair as it
+            // is, then the move takes only the RAWs into the RAW folder
+            var appConfig = new AppConfig();
+            appConfig.ConvertConfigs.Add("jpg", new ConvertConfig() { ExtensionCase = CharacterCasing.upper });
+            appConfig.MoveConfigs.Add("move", new MoveConfig() { FileFilter = "*.CR3", FilenamePattern = "RAW/{name}", ExtensionCase = CharacterCasing.upper });
+            File.WriteAllBytes(Path.Combine(tempFolderPath, "a.CR3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+            File.WriteAllBytes(Path.Combine(tempFolderPath, "b.CR3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+            File.WriteAllText(Path.Combine(tempFolderPath, "b.JPG"), "the camera's");
+            var runner = new ActionRunner(appConfig, reporter);
+
+            runner.Run(new Action() { Type = ActionType.convert, Config = "jpg" }, tempFolder, token, new List<ExifFile>());
+            runner.Run(new Action() { Type = ActionType.move, Config = "move" }, tempFolder, token, new List<ExifFile>());
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG", "b.JPG");
+            Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3");
+            File.ReadAllText(Path.Combine(tempFolderPath, "b.JPG")).Should().Be("the camera's");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
     }
 }

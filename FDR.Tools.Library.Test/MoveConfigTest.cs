@@ -31,6 +31,7 @@ namespace FDR.Tools.Library.Test
 
         [TestCase(typeof(MoveConfig))]
         [TestCase(typeof(ResizeConfig))]
+        [TestCase(typeof(ConvertConfig))]
         public void ARelativeFolderSaysHowToWriteItInThePattern(Type configType)
         {
             // RelativeFolder is gone: a configuration that still has it would put its files somewhere else, so it doesn't run,

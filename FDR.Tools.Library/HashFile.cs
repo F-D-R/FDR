@@ -85,7 +85,7 @@ namespace FDR.Tools.Library
         }
 
         private const int BufferLength = 1024 * 1024;
-        private const int TailLength = 1024 * 1024;     // where the recipe is looked for: far more than it takes (8 KB in the samples)
+        internal const int TailLength = 1024 * 1024;     // where the recipe is looked for: far more than it takes (8 KB in the samples)
 
         // Both hashes of a file already in memory, the same as Compute(FileInfo) gives
         public static HashFile Compute(ReadOnlySpan<byte> bytes)

@@ -1,0 +1,94 @@
+@page
+@model FDR.Web.Pages.ConvertModel
+@{
+    ViewData["Title"] = "Convert";
+}
+<h1>@ViewData["Title"]</h1>
+<hr>
+
+<form method="post">
+    <div>
+        <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
+        @if (Model.AppConfig?.ConvertConfigs != null)
+        {
+            <div class="row mb-3">
+                <label asp-for="ConfigKey" class="col-sm-3 col-form-label">Predefined convert config</label>
+                <div class="col-sm-9">
+                    <select asp-for="ConfigKey" class="form-select select2" onchange="location = '?config=' + this.value;">
+                        <option value="">Default config...|</option>
+                        @foreach (var kvp in Model.AppConfig!.ConvertConfigs!)
+                        {
+                            <option value="@kvp.Key">@kvp.Key|@kvp.Value.FilenamePattern</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <hr>
+        }
+        @* Which RAWs are taken, and what their JPGs get: then the JPGs' names *@
+        <div class="row mb-3">
+            <label asp-for="ConvertConfig.FileFilter" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+                <input asp-for="ConvertConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FileFilter)))">
+            </div>
+            <label asp-for="ConvertConfig.CopyExif" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3">
+                <input asp-for="ConvertConfig.CopyExif" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.CopyExif)))">
+            </div>
+        </div>
+        <div class="row mb-3">
+            <partial name="/Pages/Shared/FilenamePattern/_FilenamePatternEditor.cshtml" model='"ConvertConfig_FilenamePattern"' />
+            <label asp-for="ConvertConfig.FilenamePattern" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <div class="input-group">
+                    <input asp-for="ConvertConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenamePattern)))">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ConvertConfig_FilenamePatternFilenamePatternPopup" onclick="ConvertConfig_FilenamePatternSelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
+                </div>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <label asp-for="ConvertConfig.FilenameCase" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+                <select asp-for="ConvertConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenameCase)))"></select>
+            </div>
+            <label asp-for="ConvertConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3">
+                <select asp-for="ConvertConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.ExtensionCase)))"></select>
+            </div>
+        </div>
+        <hr>
+        <div class="row mb-3">
+            <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />
+            <label asp-for="Folder" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <div class="input-group">
+                    <input asp-for="Folder" class="form-control">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#FolderFolderPopup" onclick="FolderSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
+                </div>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <label asp-for="ConvertConfig.StopOnError" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <input asp-for="ConvertConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.StopOnError)))">
+            </div>
+        </div>
+        <div class="row mb-3">
+            <label asp-for="Verbose" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <input asp-for="Verbose" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Verbose)">
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-sm-9 offset-sm-3">
+                <button type="submit" class="btn btn-primary"><span class="fa fa-file-image"></span> @ViewData["Title"]</button><br>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts{
+    <partial name="_ValidationScriptsPartial" />
+    <partial name="_PopoverScriptsPartial" />
+    <partial name="_Select2Script" />
+}

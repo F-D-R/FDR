@@ -1,0 +1,338 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+
+namespace FDR.Tools.Library.Test
+{
+    // RAW files for the tests, small but of the real structures, with their JPEG images and the metadata a conversion copies:
+    // a CR2 (a little-endian TIFF), a NEF (a big-endian TIFF), a CR3 and a CRW. Each holds a larger image that isn't one to show
+    // (the lossless JPEG sensor data of a CR2, other sensor data elsewhere), which a conversion mustn't take.
+    internal static class TestRaws
+    {
+        public const string Make = "Canon";
+        public const string Model = "Canon EOS Test";
+        public const string DateTaken = "2024:05:17 06:12:34";
+        public const ushort Iso = 400;
+
+        public static byte[] Jpeg(int width, int height)
+        {
+            using var image = new Image<Rgb24>(width, height, new Rgb24(40, 120, 60));
+            using var stream = new MemoryStream();
+            image.SaveAsJpeg(stream);
+            return stream.ToArray();
+        }
+
+        // A lossless JPEG (SOF3) of the given size, as the sensor data of a CR2 or a DNG: its frame header and a little data
+        public static byte[] LosslessJpeg(int width, int height)
+        {
+            byte[] frame = [0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x0B, 0x0E, (byte)(height >> 8), (byte)height, (byte)(width >> 8), (byte)width, 0x01, 0x01, 0x11, 0x00];
+            byte[] scan = [0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x12, 0x34, 0x56, 0xFF, 0xD9];
+            return frame.Concat(scan).ToArray();
+        }
+
+        // The Exif entries every TIFF RAW here has: exposure 1/250 s, the ISO, the date taken, a maker note and the color filter
+        // pattern, which a JPG doesn't get, and the sensor's width, which the JPG's replaces
+        private static (ushort, ushort, object)[] ExifEntries(bool withInteroperability)
+        {
+            var entries = new List<(ushort, ushort, object)>
+            {
+                (0x829A, 5, new (uint, uint)[] { (1, 250) }),
+                (0x8827, 3, new ushort[] { Iso }),
+                (0x9000, 7, "0231"u8.ToArray()),
+                (0x9003, 2, DateTaken),
+                (0x927C, 7, Enumerable.Repeat((byte)0x5A, 300).ToArray()),
+                (0xA002, 4, new uint[] { 9999 }),
+                (0xA302, 7, new byte[] { 0, 2, 0, 2, 0, 1, 1, 2 })
+            };
+            if (withInteroperability) entries.Add((0xA005, 4, new TestTiff.Place("interoperability")));
+            return entries.ToArray();
+        }
+
+        // The GPS entries: version 2.3, latitude 47° 30' 15" N, longitude 19° 2' 0" E
+        private static readonly (ushort, ushort, object)[] GpsEntries =
+        [
+            (0x0000, 1, new byte[] { 2, 3, 0, 0 }),
+            (0x0001, 2, "N"),
+            (0x0002, 5, new (uint, uint)[] { (47, 1), (30, 1), (15, 1) }),
+            (0x0003, 2, "E"),
+            (0x0004, 5, new (uint, uint)[] { (19, 1), (2, 1), (0, 1) })
+        ];
+
+        // A CR2: the full-size JPEG in a strip of the first directory, a thumbnail after it, the lossless sensor data in the
+        // last directory. Orientation 6 (turned right).
+        public static byte[] Cr2(byte[] preview, byte[] thumbnail, byte[] sensorData)
+        {
+            return new TestTiff(true)
+                .Directory("ifd0", "ifd1",
+                    (0x0103, 3, new ushort[] { 6 }),
+                    (0x010F, 2, Make),
+                    (0x0110, 2, Model),
+                    (0x0111, 4, new TestTiff.Place("preview")),
+                    (0x0112, 3, new ushort[] { 6 }),
+                    (0x0117, 4, new TestTiff.LengthOf("preview")),
+                    (0x0132, 2, DateTaken),
+                    (0x8769, 4, new TestTiff.Place("exif")),
+                    (0x8825, 4, new TestTiff.Place("gps")))
+                .Directory("ifd1", "ifd3",
+                    (0x0201, 4, new TestTiff.Place("thumbnail")),
+                    (0x0202, 4, new TestTiff.LengthOf("thumbnail")))
+                .Directory("ifd3", null,
+                    (0x0103, 3, new ushort[] { 6 }),
+                    (0x0111, 4, new TestTiff.Place("sensor")),
+                    (0x0117, 4, new TestTiff.LengthOf("sensor")))
+                .Directory("exif", null, ExifEntries(true))
+                .Directory("interoperability", null, (0x0001, 2, "R98"))
+                .Directory("gps", null, GpsEntries)
+                .Block("preview", preview)
+                .Block("thumbnail", thumbnail)
+                .Block("sensor", sensorData)
+                .ToArray();
+        }
+
+        // A NEF: big-endian, an uncompressed thumbnail in the first directory, the JPEG preview and the sensor data (Nikon's own
+        // compression) in its subdirectories. Orientation 8 (turned left).
+        public static byte[] Nef(byte[] preview)
+        {
+            return new TestTiff(false)
+                .Directory("ifd0", null,
+                    (0x00FE, 4, new uint[] { 1 }),
+                    (0x0103, 3, new ushort[] { 1 }),
+                    (0x010F, 2, "NIKON CORPORATION"),
+                    (0x0110, 2, "NIKON TEST"),
+                    (0x0111, 4, new TestTiff.Place("thumbnail")),
+                    (0x0112, 3, new ushort[] { 8 }),
+                    (0x0117, 4, new TestTiff.LengthOf("thumbnail")),
+                    (0x014A, 4, new TestTiff.Places("preview directory", "sensor directory")),
+                    (0x0132, 2, DateTaken),
+                    (0x8769, 4, new TestTiff.Place("exif")),
+                    (0x8825, 4, new TestTiff.Place("gps")))
+                .Directory("preview directory", null,
+                    (0x0103, 3, new ushort[] { 6 }),
+                    (0x0201, 4, new TestTiff.Place("preview")),
+                    (0x0202, 4, new TestTiff.LengthOf("preview")))
+                .Directory("sensor directory", null,
+                    (0x0103, 3, new ushort[] { 34713 }),
+                    (0x0111, 4, new TestTiff.Place("sensor")),
+                    (0x0117, 4, new TestTiff.LengthOf("sensor")))
+                .Directory("exif", null, ExifEntries(false))
+                .Directory("gps", null, GpsEntries)
+                .Block("thumbnail", new byte[160 * 120 * 3])
+                .Block("preview", preview)
+                .Block("sensor", Enumerable.Repeat((byte)0xA5, 5000).ToArray())
+                .ToArray();
+        }
+
+        // A CR3: the full-size JPEG is the sample of the first track, the sensor data the second's; Canon's box holds the
+        // metadata, a TIFF of one directory each (CMT1 the image's, CMT2 the Exif one, CMT3 the maker note, CMT4 the GPS one)
+        // and the thumbnail; the preview has a box of its own. Orientation 3 (upside down).
+        public static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail)
+        {
+            var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, Model), (0x0112, 3, new ushort[] { 3 }), (0x0132, 2, DateTaken)).ToArray();
+            var cmt2 = new TestTiff(true).Directory("exif", null, ExifEntries(false)).ToArray();
+            var cmt4 = new TestTiff(true).Directory("gps", null, GpsEntries).ToArray();
+            var sensorData = Enumerable.Repeat((byte)0xC3, 7000).ToArray();
+
+            var ftyp = Box("ftyp", Encoding.ASCII.GetBytes("crx "), Numbers(1));
+            var canon = Box("uuid", FileStructure.CanonBoxUuid, Box("CMT1", cmt1), Box("CMT2", cmt2), Box("CMT3", new byte[100]), Box("CMT4", cmt4), Box("THMB", new byte[16], thumbnail));
+            byte[] Moov(uint fullOffset, uint sensorOffset) => Box("moov", canon, Track(full.Length, fullOffset), Track(sensorData.Length, sensorOffset));
+            var previewBox = Box("uuid", FileStructure.PreviewBoxUuid, new byte[8], Box("PRVW", new byte[16], preview));
+            var mdatStart = ftyp.Length + Moov(0, 0).Length + previewBox.Length;
+            var mdat = Box("mdat", full, sensorData);
+            var moov = Moov((uint)(mdatStart + 8), (uint)(mdatStart + 8 + full.Length));
+            return ftyp.Concat(moov).Concat(previewBox).Concat(mdat).ToArray();
+
+            static byte[] Track(int sampleLength, uint sampleOffset) => Box("trak", Box("mdia", Box("minf", Box("stbl",
+                Box("stsz", Numbers(0, 0, 1, (uint)sampleLength)),
+                Box("stsc", Numbers(0, 1, 1, 1, 1)),
+                Box("co64", Numbers(0, 1, 0, sampleOffset))))));
+        }
+
+        public static byte[] Box(string type, params byte[][] contents)
+        {
+            var payload = contents.SelectMany(c => c).ToArray();
+            var box = new byte[8 + payload.Length];
+            BinaryPrimitives.WriteUInt32BigEndian(box.AsSpan(0, 4), (uint)box.Length);
+            Encoding.ASCII.GetBytes(type).CopyTo(box, 4);
+            payload.CopyTo(box, 8);
+            return box;
+        }
+
+        private static byte[] Numbers(params uint[] values)
+        {
+            var bytes = new byte[values.Length * 4];
+            for (int n = 0; n < values.Length; n++) BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(n * 4, 4), values[n]);
+            return bytes;
+        }
+
+        // A CRW: its header, then the heap of the file: the sensor data, the JPEG from it, and the image properties' heap with
+        // the image info (the rotation in it), the time stamp and the heap holding the make and the model
+        public static byte[] Crw(byte[] jpeg, int rotation, DateTime taken)
+        {
+            var header = new byte[26];
+            header[0] = (byte)'I';
+            header[1] = (byte)'I';
+            BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(2, 4), 26);
+            Encoding.ASCII.GetBytes("HEAPCCDR").CopyTo(header, 6);
+
+            var imageInfo = new byte[28];
+            BinaryPrimitives.WriteUInt32LittleEndian(imageInfo.AsSpan(0, 4), 3072);
+            BinaryPrimitives.WriteUInt32LittleEndian(imageInfo.AsSpan(4, 4), 2048);
+            BinaryPrimitives.WriteInt32LittleEndian(imageInfo.AsSpan(12, 4), rotation);
+            var timeStamp = new byte[12];
+            BinaryPrimitives.WriteUInt32LittleEndian(timeStamp.AsSpan(0, 4), (uint)new DateTimeOffset(taken, TimeSpan.Zero).ToUnixTimeSeconds());
+
+            var makeModel = Heap((0x080A, Encoding.ASCII.GetBytes(Make + "\0" + Model + "\0")));
+            var properties = Heap((0x1810, imageInfo), (0x180E, timeStamp), (0x2807, makeModel));
+            var root = Heap((0x2005, Enumerable.Repeat((byte)0x77, 6000).ToArray()), (0x2007, jpeg), (0x300A, properties));
+            return header.Concat(root).ToArray();
+        }
+
+        // A heap: its entries' data one after the other, then its table (the number of entries, and each one's tag, length and
+        // place from the heap's start), whose place the last 4 bytes give
+        private static byte[] Heap(params (ushort Tag, byte[] Data)[] entries)
+        {
+            var data = entries.SelectMany(entry => entry.Data).ToArray();
+            var table = new byte[2 + entries.Length * 10 + 4];
+            BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(0, 2), (ushort)entries.Length);
+            int offset = 0;
+            for (int n = 0; n < entries.Length; n++)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(2 + n * 10, 2), entries[n].Tag);
+                BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(4 + n * 10, 4), (uint)entries[n].Data.Length);
+                BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(8 + n * 10, 4), (uint)offset);
+                offset += entries[n].Data.Length;
+            }
+            BinaryPrimitives.WriteUInt32LittleEndian(table.AsSpan(table.Length - 4, 4), (uint)data.Length);
+            return data.Concat(table).ToArray();
+        }
+    }
+
+    // A TIFF for the tests, in either byte order. Its directories come one after the other after the header, each followed by its
+    // values longer than 4 bytes, then the blocks of data (the images). An entry's value is numbers of its type (ushort[],
+    // uint[], (uint, uint)[] for rationals), a text, bytes as they are, or the place or the length of a directory or a block,
+    // filled in once the layout is known.
+    internal sealed class TestTiff
+    {
+        public sealed record Place(string Name);
+
+        public sealed record Places(params string[] Names);
+
+        public sealed record LengthOf(string Name);
+
+        private readonly bool littleEndian;
+        private readonly List<(string Name, (ushort Tag, ushort Type, object Value)[] Entries, string Next)> directories = new();
+        private readonly List<(string Name, byte[] Bytes)> blocks = new();
+
+        public TestTiff(bool littleEndian)
+        {
+            this.littleEndian = littleEndian;
+        }
+
+        public TestTiff Directory(string name, string next, params (ushort Tag, ushort Type, object Value)[] entries)
+        {
+            directories.Add((name, entries.OrderBy(entry => entry.Tag).ToArray(), next));
+            return this;
+        }
+
+        public TestTiff Block(string name, byte[] bytes)
+        {
+            blocks.Add((name, bytes));
+            return this;
+        }
+
+        public byte[] ToArray()
+        {
+            // The layout first, as the values that are places have the same length whatever they point to
+            var places = new Dictionary<string, long>();
+            var lengths = blocks.ToDictionary(block => block.Name, block => block.Bytes.Length);
+            long position = 8;
+            foreach (var (name, entries, _) in directories)
+            {
+                places[name] = position;
+                position += 2 + entries.Length * 12 + 4;
+                foreach (var entry in entries)
+                {
+                    int length = Encode(entry.Value, places, lengths, false).Length;
+                    if (length > 4) position += length + length % 2;
+                }
+            }
+            foreach (var (name, bytes) in blocks)
+            {
+                places[name] = position;
+                position += bytes.Length + bytes.Length % 2;
+            }
+
+            using var output = new MemoryStream();
+            output.Write(littleEndian ? "II"u8 : "MM"u8);
+            output.Write(U16(42));
+            output.Write(U32(8));
+            foreach (var (name, entries, next) in directories)
+            {
+                long valuePosition = places[name] + 2 + entries.Length * 12 + 4;
+                using var values = new MemoryStream();
+                output.Write(U16((ushort)entries.Length));
+                foreach (var (tag, type, value) in entries)
+                {
+                    var bytes = Encode(value, places, lengths, true);
+                    output.Write(U16(tag));
+                    output.Write(U16(type));
+                    output.Write(U32((uint)(bytes.Length / TiffEntry.TypeLength(type))));
+                    if (bytes.Length <= 4)
+                        output.Write(bytes.Concat(new byte[4 - bytes.Length]).ToArray());
+                    else
+                    {
+                        output.Write(U32((uint)(valuePosition + values.Length)));
+                        values.Write(bytes);
+                        if (bytes.Length % 2 == 1) values.WriteByte(0);
+                    }
+                }
+                output.Write(U32(next == null ? 0 : (uint)places[next]));
+                values.WriteTo(output);
+            }
+            foreach (var (_, bytes) in blocks)
+            {
+                output.Write(bytes);
+                if (bytes.Length % 2 == 1) output.WriteByte(0);
+            }
+            return output.ToArray();
+        }
+
+        // A value's bytes in the TIFF's byte order; a place not laid out yet is 0
+        private byte[] Encode(object value, Dictionary<string, long> places, Dictionary<string, int> lengths, bool final)
+        {
+            return value switch
+            {
+                string text => Encoding.ASCII.GetBytes(text + "\0"),
+                byte[] bytes => bytes,
+                ushort[] numbers => numbers.SelectMany(U16).ToArray(),
+                uint[] numbers => numbers.SelectMany(U32).ToArray(),
+                (uint, uint)[] rationals => rationals.SelectMany(rational => U32(rational.Item1).Concat(U32(rational.Item2))).ToArray(),
+                Place place => U32(final ? (uint)places[place.Name] : 0),
+                Places list => list.Names.SelectMany(name => U32(final ? (uint)places[name] : 0)).ToArray(),
+                LengthOf length => U32((uint)lengths[length.Name]),
+                _ => throw new ArgumentException($"A value of {value.GetType().Name} can't be written.")
+            };
+        }
+
+        private byte[] U16(ushort number)
+        {
+            var bytes = new byte[2];
+            if (littleEndian) BinaryPrimitives.WriteUInt16LittleEndian(bytes, number);
+            else BinaryPrimitives.WriteUInt16BigEndian(bytes, number);
+            return bytes;
+        }
+
+        private byte[] U32(uint number)
+        {
+            var bytes = new byte[4];
+            if (littleEndian) BinaryPrimitives.WriteUInt32LittleEndian(bytes, number);
+            else BinaryPrimitives.WriteUInt32BigEndian(bytes, number);
+            return bytes;
+        }
+    }
+}

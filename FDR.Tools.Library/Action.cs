@@ -20,10 +20,12 @@ namespace FDR.Tools.Library
         [Display(Name = "Hash")]
         hash,
         [Display(Name = "Cleanup")]
-        cleanup
+        cleanup,
+        [Display(Name = "Convert")]
+        convert
     }
 
-    // An action of an import: its type, and for rename, move and resize the name of a configuration of that kind.
+    // An action of an import: its type, and for rename, move, resize and convert the name of a configuration of that kind.
     // It's plain data; ActionRunner runs it with the AppConfig that holds the named configurations.
     public sealed class Action : ConfigPartBase
     {
@@ -37,6 +39,7 @@ namespace FDR.Tools.Library
             ActionType.rename => nameof(AppConfig.RenameConfigs),
             ActionType.move => nameof(AppConfig.MoveConfigs),
             ActionType.resize => nameof(AppConfig.ResizeConfigs),
+            ActionType.convert => nameof(AppConfig.ConvertConfigs),
             ActionType.hash or ActionType.cleanup => null,
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
@@ -61,6 +64,7 @@ namespace FDR.Tools.Library
                 ActionType.rename => appConfig.RenameConfigs.ContainsKey(Config!),
                 ActionType.move => appConfig.MoveConfigs.ContainsKey(Config!),
                 ActionType.resize => appConfig.ResizeConfigs.ContainsKey(Config!),
+                ActionType.convert => appConfig.ConvertConfigs.ContainsKey(Config!),
                 _ => true
             };
             if (!exists)
@@ -68,7 +72,8 @@ namespace FDR.Tools.Library
         }
     }
 
-    // Runs an import's actions. The rename, move and resize actions name a configuration, which it takes from the AppConfig it got.
+    // Runs an import's actions. The rename, move, resize and convert actions name a configuration, which it takes from the AppConfig
+    // it got.
     // The operations it runs report through its IReporter.
     public sealed class ActionRunner
     {
@@ -107,6 +112,10 @@ namespace FDR.Tools.Library
 
                 case ActionType.resize:
                     new Resize(reporter).ResizeFilesInFolder(folder, appConfig.ResizeConfigs[action.Config!], allFiles, false, token);
+                    break;
+
+                case ActionType.convert:
+                    new Conversion(reporter).ConvertFilesInFolder(folder, appConfig.ConvertConfigs[action.Config!], allFiles, token);
                     break;
 
                 case ActionType.hash:

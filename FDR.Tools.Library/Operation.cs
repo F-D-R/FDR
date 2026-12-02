@@ -45,6 +45,11 @@ namespace FDR.Tools.Library
         Resize,
 
         [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
+        [Display(Description = "Convert RAW files to JPGs (their embedded JPEG images with their EXIF data) based on a given configuration")]
+        Convert,
+
+        [CommandLineValue("<folder>")]
         [Display(Description = "Count a folder's files by type, and show its status: hashes, marked files, what Cleanup would delete")]
         FolderInfo,
 

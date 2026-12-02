@@ -45,11 +45,11 @@ namespace FDR.Tools.Library
 
         // FDR's own files next to the photos: the hidden hash files and the error files of Hash and Verify, the hidden markers
         // of unfinished imports (see Import.GetImportMarker), the plan of an unfinished rename (RenamePlanFile) and an image a
-        // resize was cut off while it wrote (Resize.TemporaryEnd). They aren't photos, so a rename leaves them out, and a photo's own
-        // hash and error files move with it.
+        // resize or a conversion was cut off while it wrote (Resize.TemporaryEnd, Conversion.TemporaryEnd). They aren't photos, so a
+        // rename leaves them out, and a photo's own hash and error files move with it.
         internal static bool IsHelperFile(string fileName)
         {
-            return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Resize.TemporaryEnd, StringComparison.OrdinalIgnoreCase)))
+            return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Resize.TemporaryEnd, StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Conversion.TemporaryEnd, StringComparison.OrdinalIgnoreCase)))
                 || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase)
                 || fileName.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase);
         }
