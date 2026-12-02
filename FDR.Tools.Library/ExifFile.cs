@@ -43,7 +43,8 @@ namespace FDR.Tools.Library
         public readonly DateTime LastWriteTime;
 
         DateTime _ExifTime;
-        // The shooting time, in whole seconds as EXIF keeps it; without one the file's older date
+        // The shooting time, in whole seconds as EXIF keeps it, and a phone's video its own clock time (see QuickTimeDate);
+        // without one the file's older date
         public DateTime ExifTime
         {
             get
@@ -79,7 +80,7 @@ namespace FDR.Tools.Library
             }
             catch { }
 
-            _ExifTime = Common.GetExifDate(directories) ?? (CreationTime < LastWriteTime ? CreationTime : LastWriteTime);
+            _ExifTime = Common.GetShootingTime(FullName, directories) ?? (CreationTime < LastWriteTime ? CreationTime : LastWriteTime);
             _ExifSubSecond = Common.GetExifSubSecond(directories);
             _IsExifLoaded = true;
         }

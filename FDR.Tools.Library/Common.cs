@@ -370,12 +370,21 @@ namespace FDR.Tools.Library
             return TimeSpan.Zero;
         }
 
+        // The shooting time of a file: a video's own clock time where its phone wrote one (see QuickTimeDate), as a video's
+        // movie header has only the moment in UTC; else the date of its EXIF or its movie header
+        internal static DateTime? GetShootingTime(string path, IEnumerable<MetadataExtractor.Directory>? directories)
+        {
+            if (directories != null && directories.Any(d => d.Name == "QuickTime Movie Header") && QuickTimeDate.Read(path) is { } own)
+                return own.ClockTime;
+            return GetExifDate(directories);
+        }
+
         public static DateTime? GetExifDateOnly(this FileInfo file)
         {
             try
             {
                 IEnumerable<MetadataExtractor.Directory> directories = ImageMetadataReader.ReadMetadata(file.FullName);
-                return GetExifDate(directories);
+                return GetShootingTime(file.FullName, directories);
             }
             catch { }
 
