@@ -246,12 +246,18 @@ namespace FDR.Tools.Library
         }
 
         // What the cards of one run have copied: the days' folders by date, which keep their markers until the actions have run
-        // on them after the last card, and the copies, which the actions get with their EXIF loaded already
+        // on them after the last card, and the copies, which the actions get with their EXIF loaded already. For the wizard also
+        // what a waiting import keeps (see WaitingImportFile): when it was started, which tells it from the others, the
+        // configuration's name, the number of cards, and the root it waits in, whose file it leaves once the actions have run.
         private sealed class ImportRun
         {
             public SortedDictionary<DateTime, string> Folders { get; } = [];
             public List<ExifFile> Copies { get; } = [];
             public int Unfinished { get; set; }
+            public DateTimeOffset Started { get; set; } = DateTimeOffset.Now;
+            public string? ConfigKey { get; set; }
+            public int Cards { get; set; }
+            public string? WaitingRoot { get; set; }
         }
 
         // One card, with the configuration's actions run on its days (the ActionRunner runs them with the configurations they name)
@@ -395,9 +401,10 @@ namespace FDR.Tools.Library
                     actionRunner.Run(a, new DirectoryInfo(fn), token, run.Copies);
                 }
 
-            // Everything is done, so the folders aren't unfinished any more
+            // Everything is done, so the folders aren't unfinished any more, and the import doesn't wait
             foreach (var folder in run.Folders.Values.Distinct())
                 File.Delete(GetImportMarker(folder));
+            if (run.WaitingRoot != null) WaitingImportFile.Remove(run.WaitingRoot, run.Started);
 
             // The other dates are imported, but the run didn't succeed
             if (run.Unfinished > 0)
@@ -411,15 +418,13 @@ namespace FDR.Tools.Library
 
         private List<DirectoryInfo> GetSourceFolders(DirectoryInfo? givenFolder)
         {
-            if (givenFolder != null)
-            {
-                reporter.Info($"Import ({givenFolder.FullName})");
-                if (givenFolder.Name != "DCIM") throw new ArgumentException("The given import folder is not a DCIM folder!");
-                return new List<DirectoryInfo>() { givenFolder };
-            }
+            return givenFolder != null ? [givenFolder] : SourceDetector();
+        }
 
-            reporter.Info("Import");
-            return SourceDetector();
+        private void ReportStart(DirectoryInfo? givenFolder)
+        {
+            reporter.Info(givenFolder == null ? "Import" : $"Import ({givenFolder.FullName})");
+            if (givenFolder != null && givenFolder.Name != "DCIM") throw new ArgumentException("The given import folder is not a DCIM folder!");
         }
 
         private static List<SourceInfo> GetSourceInfos(Dictionary<string, ImportConfig> configs, List<DirectoryInfo> sourceFolders)
@@ -514,70 +519,167 @@ namespace FDR.Tools.Library
             reporter.Verbose("");
         }
 
-        // The next card, or none when there are no more; aborting this question aborts the run. A card that isn't found (not
-        // inserted yet), or aborting the choice of the card, asks again.
-        private (DirectoryInfo? Next, bool Aborted) AskForAnotherCard(ImportConfig config, int copied)
+        private enum NextStep { Copy, Finish, ContinueLater, Abort, Independent }
+
+        private const string IndependentImport = "An independent import";
+
+        // What comes after a card, or first in a waiting import: another card (the cards on the drives are listed, the given
+        // folder too), no more cards (the actions run), continue later, or aborted (the import waits then too, so nothing of it
+        // is lost); first in the only waiting import also an independent import. A card that isn't found (not inserted yet), or
+        // aborting the choice of the card, asks again.
+        private (NextStep Step, DirectoryInfo? Card) AskForAnotherCard(ImportConfig config, string question, DirectoryInfo? givenFolder = null, bool offerIndependent = false)
         {
-            var options = new List<string>() { "Another card", config.Actions.Count > 0 ? "No more cards: run the actions" : "No more cards" };
+            var options = new List<string>() { "Another card", config.Actions.Count > 0 ? "No more cards: run the actions" : "No more cards", "Continue later" };
+            if (offerIndependent) options.Add(IndependentImport);
             while (true)
             {
-                var answer = reporter.Choose($"Card {copied} copied, it can be removed. Another card?", options);
-                if (answer == null) return (null, true);
-                if (answer == 1) return (null, false);
+                var answer = reporter.Choose(question, options);
+                if (answer == null) return (NextStep.Abort, null);
+                if (answer == 1) return (NextStep.Finish, null);
+                if (answer == 2) return (NextStep.ContinueLater, null);
+                if (answer == 3) return (NextStep.Independent, null);
 
                 var cards = SourceDetector();
+                if (givenFolder != null && !cards.Any(c => string.Equals(c.FullName, givenFolder.FullName, StringComparison.OrdinalIgnoreCase)))
+                    cards.Insert(0, givenFolder);
                 if (cards.Count == 0)
                 {
                     reporter.Warning("No card has been found!");
                     continue;
                 }
                 var choice = reporter.Choose("Select the next card:", cards.Select(c => $"{c.FullName}\t({Common.GetFiles(c, config).Count} files on drive {GetVolumeLabel(c.FullName)})").ToList());
-                if (choice != null) return (cards[choice.Value], false);
+                if (choice != null) return (NextStep.Copy, cards[choice.Value]);
             }
         }
 
-        // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted
-        public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        // The imports waiting in the configurations' destination roots, in the order they were started, with their configurations;
+        // one whose configuration is gone can't be continued, so it's left out, with a warning
+        private List<(string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config)> FindWaitingImports(Dictionary<string, ImportConfig> configs)
         {
-            ArgumentNullException.ThrowIfNull(configs);
-            if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
-            foreach (var c in configs) c.Value.Validate();
+            var waitings = new List<(string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config)>();
+            foreach (var root in configs.Values.Select(c => c.DestRoot).OfType<string>().Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var waiting in WaitingImportFile.Read(root))
+                {
+                    if (configs.TryGetValue(waiting.Config, out var config))
+                        waitings.Add((root, waiting, config));
+                    else
+                        reporter.Warning($"The import waiting in {root}, {Describe(waiting)}, can't be continued: {waiting.Config} isn't one of the import configurations any more! Add it back to continue the import, or remove the import from {WaitingImportFile.PathIn(root)} to give it up.");
+                }
+            return waitings.OrderBy(w => w.Waiting.Started).ToList();
+        }
 
-            var sourceFolders = GetSourceFolders(folder);
-            var sourceInfos = GetSourceInfos(configs, sourceFolders);
-            var selectedSourceInfo = SelectSourceInfo(sourceInfos, auto);
-            if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return false;
-            var config = SelectImportConfig(configs, selectedSourceInfo, auto);
-            if (config == null) return false;
-            // -noactions imports a copy without actions; the configuration itself keeps them
+        private static string Describe(WaitingImportFile.WaitingImport waiting)
+        {
+            var days = waiting.Days.Count switch
+            {
+                0 => "",
+                1 => $" ({waiting.Days[0]:yyyy-MM-dd})",
+                _ => $" ({waiting.Days.Min():yyyy-MM-dd} to {waiting.Days.Max():yyyy-MM-dd})"
+            };
+            return $"started {waiting.Started:yyyy-MM-dd HH:mm}: {waiting.Cards} card(s) copied into {waiting.Days.Count} day(s){days} with the configuration {waiting.Config}";
+        }
+
+        // The run continues the waiting import: its start, configuration, cards and days
+        private ImportConfig ContinueWaitingImport((string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config) selected, ImportRun run)
+        {
+            var (root, waiting, config) = selected;
+            reporter.Info($"Waiting import in {root}, {Describe(waiting)}");
+            run.Started = waiting.Started;
+            run.ConfigKey = waiting.Config;
+            run.Cards = waiting.Cards;
+            run.WaitingRoot = root;
+            foreach (var day in waiting.Days.Select(d => d.ToDateTime(TimeOnly.MinValue)))
+                run.Folders[day] = GetAbsoluteDestFolder(config.DestRoot!, config.DestStructure, day, config.DateFormat);
+            return config;
+        }
+
+        // -noactions imports a copy without actions; the configuration itself keeps them
+        private ImportConfig Prepare(ImportConfig config, bool noactions)
+        {
             if (noactions)
             {
                 config = config.Clone();
                 config.Actions.Clear();
             }
             PrintImportConfiguration(config);
+            return config;
+        }
 
-            // Without -auto (the web sends it) the wizard asks for another card after each one, e.g. a trip's in-camera backup;
-            // each is copied with the first card's configuration, and the actions run after the last one
+        // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted.
+        // Without -auto (the web sends it) the wizard asks for another card after each one, e.g. a trip's in-camera backup, or
+        // the phone's photos copied onto a disk; each is copied with the first card's configuration, and the actions run after
+        // the last one. The import can also wait for the next card, e.g. till the next day: the next run continues it, or an
+        // independent import, which can wait too.
+        public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        {
+            ArgumentNullException.ThrowIfNull(configs);
+            if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
+            foreach (var c in configs) c.Value.Validate();
+            ReportStart(folder);
+
             var run = new ImportRun();
-            var card = selectedSourceInfo.DirectoryInfo;
-            for (int copied = 1; card != null; copied++)
+            ImportConfig? config = null;
+            var (step, card) = (NextStep.Independent, (DirectoryInfo?)null);
+            var waitings = auto ? [] : FindWaitingImports(configs);
+            if (waitings.Count > 0)
             {
-                CopyCard(card, config, force, run, token);
-                if (auto) break;
-
-                var (next, aborted) = AskForAnotherCard(config, copied);
-                if (aborted)
+                // The only waiting import is offered in the first question, beside an independent import; of several, the user
+                // selects one first, or an independent import
+                var selected = 0;
+                if (waitings.Count > 1)
                 {
-                    reporter.Error("Import aborted after copying! Delete the imported folder(s) and import again.");
-                    return false;
+                    var choice = reporter.Choose("Select the waiting import:", [.. waitings.Select(w => $"{w.Root}\t{Describe(w.Waiting)}"), IndependentImport]);
+                    if (choice == null)
+                    {
+                        reporter.Error("Import aborted...");
+                        return false;
+                    }
+                    selected = choice.Value;
                 }
-                card = next;
+                if (selected < waitings.Count)
+                {
+                    config = Prepare(ContinueWaitingImport(waitings[selected], run), noactions);
+                    (step, card) = AskForAnotherCard(config, $"{run.Cards} card(s) copied, waiting for the actions. Another card?", folder, waitings.Count == 1);
+                    if (step == NextStep.Independent) run = new ImportRun();
+                }
             }
-            RunActions(config, run, token);
+            if (step == NextStep.Independent)
+            {
+                var sourceInfos = GetSourceInfos(configs, GetSourceFolders(folder));
+                var selectedSourceInfo = SelectSourceInfo(sourceInfos, auto);
+                if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return false;
+                var selectedConfig = SelectImportConfig(configs, selectedSourceInfo, auto);
+                if (selectedConfig == null) return false;
+                run.ConfigKey = configs.First(c => ReferenceEquals(c.Value, selectedConfig)).Key;
+                config = Prepare(selectedConfig, noactions);
+                (step, card) = (NextStep.Copy, selectedSourceInfo.DirectoryInfo);
+            }
 
-            reporter.Info("                        ");
-            reporter.Success("Successfully finished...");
+            while (step == NextStep.Copy)
+            {
+                CopyCard(card!, config!, force, run, token);
+                run.Cards++;
+                if (auto) break;
+                (step, card) = AskForAnotherCard(config!, $"Card {run.Cards} copied, it can be removed. Another card?");
+            }
+
+            if (step == NextStep.Copy || step == NextStep.Finish)
+            {
+                RunActions(config!, run, token);
+                reporter.Info("                        ");
+                reporter.Success("Successfully finished...");
+                return true;
+            }
+
+            // Continued later, or aborted: the import waits in the destination root for another card or its actions
+            run.WaitingRoot ??= config!.DestRoot!;
+            WaitingImportFile.Save(run.WaitingRoot, new WaitingImportFile.WaitingImport(run.Started, run.ConfigKey!, run.Cards, run.Folders.Keys.Select(DateOnly.FromDateTime).ToList()));
+            if (step == NextStep.Abort)
+            {
+                reporter.Error("Import aborted! It waits for another card or its actions: run the import again to continue it.");
+                return false;
+            }
+            reporter.Success("The import waits for another card or its actions: run the import again to continue it.");
             return true;
         }
     }

@@ -45,14 +45,16 @@ namespace FDR.Tools.Library
         }
 
         // FDR's own files next to the photos: the hidden hash files and the error files of Hash and Verify, the hidden markers
-        // of unfinished imports (see Import.GetImportMarker), the plan of an unfinished rename (RenamePlanFile) and an image a
+        // of unfinished imports (see Import.GetImportMarker) and the file of a waiting import in the destination root
+        // (WaitingImportFile), the plan of an unfinished rename (RenamePlanFile) and an image a
         // resize or a conversion was cut off while it wrote (Resize.TemporaryEnd, Conversion.TemporaryEnd). They aren't photos, so a
         // rename leaves them out, and a photo's own hash and error files move with it.
         internal static bool IsHelperFile(string fileName)
         {
             return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Resize.TemporaryEnd, StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Conversion.TemporaryEnd, StringComparison.OrdinalIgnoreCase)))
                 || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase)
-                || fileName.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase);
+                || fileName.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals(WaitingImportFile.FileName, StringComparison.OrdinalIgnoreCase);
         }
 
         // The files of a listing by their full path, so a photo's hash file can be looked up without a request to the disk

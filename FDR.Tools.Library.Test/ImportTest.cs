@@ -1163,21 +1163,200 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AbortingTheQuestionForAnotherCardLeavesTheCopiesUnfinished()
+        public void AbortingTheQuestionForAnotherCardLeavesTheImportWaiting()
         {
-            // ESC at "Another card?" stops the run after the copy: no actions, and the day keeps its marker
+            // ESC at "Another card?" stops the run after the copy, without the actions, and nothing of it is lost: the day keeps
+            // its marker and the import waits, as with "Continue later", so the next run can finish it
             var day = Path.Combine(destinationRoot, "20220414");
-            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 14, 10, 0, 0));
+            files.Add(source1, "IMG_0001.cr3", day, "220414_1.cr3", new DateTime(2022, 4, 14, 10, 0, 0));
             files.CreateFiles();
             var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
-            reporter.Answers.Enqueue(0);
-            reporter.Answers.Enqueue(0);
+            Answer(0, 0);       // the source, the configuration, then ESC
 
             WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeFalse();
 
-            files.Validate();
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3");
             File.Exists(Import.GetImportMarker(day)).Should().BeTrue();
-            reporter.Of(MessageType.Error).Should().Equal("Import aborted after copying! Delete the imported folder(s) and import again.");
+            reporter.Of(MessageType.Error).Should().Equal("Import aborted! It waits for another card or its actions: run the import again to continue it.");
+
+            Answer(1);          // no more cards: run the actions
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
+        }
+
+        private void Answer(params int?[] answers)
+        {
+            foreach (var answer in answers) reporter.Answers.Enqueue(answer);
+        }
+
+        private List<string> MessagesFrom(int first)
+        {
+            return reporter.Messages.Skip(first).Select(m => m.Message).ToList();
+        }
+
+        [Test]
+        public void ContinueLaterLeavesTheRunWaitingForTheNextCard()
+        {
+            // A card copied one evening, then "Continue later": its day waits, unrenamed and marked, and the destination root
+            // holds the waiting import. The next run, started with the next card's folder, continues it without asking for the
+            // source or the configuration: the card joins the waiting day as the run's second card, and the actions run on both
+            // cards' photos, so the counter goes by the shooting time over both
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220416");
+            var next = Path.Combine(destinationRoot, "20220417");
+            files.Add(source1, "IMG_0001.cr3", day, "220416_1.cr3", new DateTime(2022, 4, 16, 10, 0, 1));
+            files.Add(source1, "IMG_0002.cr3", day, "220416_3.cr3", new DateTime(2022, 4, 16, 10, 0, 3));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0002.cr3", day, "220416_2.cr3", new DateTime(2022, 4, 16, 10, 0, 2));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0003.cr3", next, "220417_1.cr3", new DateTime(2022, 4, 17, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3", "100CANON_IMG_0002.cr3");
+            File.Exists(Import.GetImportMarker(day)).Should().BeTrue();
+            File.Exists(WaitingImportFile.PathIn(destinationRoot)).Should().BeTrue();
+            Verify.IsHelperFile(WaitingImportFile.FileName).Should().BeTrue("it isn't a photo to hash or verify");
+            reporter.Of(MessageType.Success).Should().Equal("The import waits for another card or its actions: run the import again to continue it.");
+
+            var first = reporter.Messages.Count;
+            Answer(0, 0, 1);    // another card, the given folder, no more cards
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(card2), false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            var messages = MessagesFrom(first);
+            messages.Should().Contain(m => m.StartsWith($"Waiting import in {destinationRoot}, started ") && m.EndsWith(": 1 card(s) copied into 1 day(s) (2022-04-16) with the configuration trip"));
+            messages.Should().ContainInOrder("1 card(s) copied, waiting for the actions. Another card?", "Select the next card:", "Card 2 copied, it can be removed. Another card?");
+            messages.Should().NotContain("Select source:").And.NotContain("Select configuration:");
+            File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
+            File.Exists(Import.GetImportMarker(next)).Should().BeFalse();
+            File.Exists(WaitingImportFile.PathIn(destinationRoot)).Should().BeFalse();
+        }
+
+        [Test]
+        public void AWaitingImportsActionsRunWithoutACard()
+        {
+            // Back home, with no card in the reader: the waiting import's actions run on its days, and it's finished
+            var day = Path.Combine(destinationRoot, "20220418");
+            files.Add(source1, "IMG_0001.cr3", day, "220418_1.cr3", new DateTime(2022, 4, 18, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            Answer(1);          // no more cards: run the actions
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
+            File.Exists(WaitingImportFile.PathIn(destinationRoot)).Should().BeFalse();
+        }
+
+        [Test]
+        public void AnAutoImportLeavesAWaitingImportAlone()
+        {
+            // -auto, which the web sends, imports its card as before, without a question about the waiting import, which goes
+            // on waiting
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var waitingDay = Path.Combine(destinationRoot, "20220419");
+            var autoDay = Path.Combine(destinationRoot, "20220420");
+            files.Add(source1, "IMG_0001.cr3", waitingDay, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 19, 10, 0, 0));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0002.cr3", autoDay, "220420_1.cr3", new DateTime(2022, 4, 20, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(card2), true, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            File.Exists(Import.GetImportMarker(waitingDay)).Should().BeTrue();
+            File.Exists(Import.GetImportMarker(autoDay)).Should().BeFalse();
+            File.Exists(WaitingImportFile.PathIn(destinationRoot)).Should().BeTrue();
+        }
+
+        [Test]
+        public void AnIndependentImportCanWaitBesideTheWaitingOne()
+        {
+            // An import waits, and the next run is an independent import instead (e.g. a card of another trip): the usual questions
+            // for the source and the configuration, and a run of its own, which can wait too, in the same root, beside the first.
+            // The run after that asks which one to continue, in the order they were started, and finishes only that one.
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var firstDay = Path.Combine(destinationRoot, "20220424");
+            var otherDay = Path.Combine(destinationRoot, "20220425");
+            files.Add(source1, "IMG_0001.cr3", firstDay, "220424_1.cr3", new DateTime(2022, 4, 24, 10, 0, 0));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0002.cr3", otherDay, "100CANON_IMG_0002.cr3", new DateTime(2022, 4, 25, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            var second = reporter.Messages.Count;
+            Answer(3, 0, 0, 2); // an independent import, the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(card2), false, false, false, token).Should().BeTrue();
+
+            MessagesFrom(second).Should().ContainInOrder("1 card(s) copied, waiting for the actions. Another card?", "Select source:", "Select configuration:", "Card 1 copied, it can be removed. Another card?");
+            WaitingImportFile.Read(destinationRoot).Select(w => w.Days.Single()).Should().Equal(new DateOnly(2022, 4, 24), new DateOnly(2022, 4, 25));
+
+            var third = reporter.Messages.Count;
+            Answer(0, 1);       // the one started first, no more cards: run the actions
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            MessagesFrom(third).Should().ContainInOrder("Select the waiting import:", "1 card(s) copied, waiting for the actions. Another card?");
+            File.Exists(Import.GetImportMarker(firstDay)).Should().BeFalse();
+            File.Exists(Import.GetImportMarker(otherDay)).Should().BeTrue();
+            WaitingImportFile.Read(destinationRoot).Select(w => w.Days.Single()).Should().Equal(new DateOnly(2022, 4, 25));
+        }
+
+        [Test]
+        public void OfImportsWaitingInSeveralRootsTheUserSelectsOne()
+        {
+            // Imports wait in two destination roots (e.g. the camera's and the phone's): the wizard asks which one to continue, and
+            // finishes only that one
+            var otherRoot = Path.Combine(tempFolderPath, "ROOT2");
+            Directory.CreateDirectory(otherRoot);
+            var phone = NewImportConfig(null);
+            phone.DestRoot = otherRoot;
+            var configs = new Dictionary<string, ImportConfig>() { { "camera", NewImportConfig(null) }, { "phone", phone } };
+            WaitingImportFile.Save(destinationRoot, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 21, 20, 0, 0)), "camera", 1, [new DateOnly(2022, 4, 21)]));
+            WaitingImportFile.Save(otherRoot, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 22, 21, 0, 0)), "phone", 2, [new DateOnly(2022, 4, 22)]));
+            Answer(1, 1);       // the phone's, no more cards
+
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeTrue();
+
+            reporter.Messages.Select(m => m.Message).Should().ContainInOrder("Select the waiting import:", "2 card(s) copied, waiting for the actions. Another card?");
+            File.Exists(WaitingImportFile.PathIn(otherRoot)).Should().BeFalse();
+            WaitingImportFile.Read(destinationRoot).Select(w => w.Config).Should().Equal("camera");
+        }
+
+        [Test]
+        public void AWaitingImportWhoseConfigurationIsGoneIsReported()
+        {
+            // It can't be continued, so the wizard warns and goes on as without it
+            WaitingImportFile.Save(destinationRoot, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 23, 10, 0, 0)), "gone", 1, [new DateOnly(2022, 4, 23)]));
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", NewImportConfig(null) } };
+
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeFalse();
+
+            reporter.Of(MessageType.Warning).Should().Equal($"The import waiting in {destinationRoot}, started 2022-04-23 10:00: 1 card(s) copied into 1 day(s) (2022-04-23) with the configuration gone, can't be continued: gone isn't one of the import configurations any more! Add it back to continue the import, or remove the import from {WaitingImportFile.PathIn(destinationRoot)} to give it up.");
+            reporter.Of(MessageType.Error).Should().Equal("No source has been found!");
+            WaitingImportFile.Read(destinationRoot).Should().ContainSingle();
+        }
+
+        [Test]
+        public void AWaitingImportsFileThatCantBeReadStopsTheWizard()
+        {
+            var path = WaitingImportFile.PathIn(destinationRoot);
+            File.WriteAllText(path, "{ cut short");
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", NewImportConfig(null) } };
+
+            System.Action import = () => WizardFindingCards().ImportWizard(configs, null, false, false, false, token);
+
+            import.Should().Throw<InvalidDataException>().WithMessage($"The file of the waiting imports ({path}) can't be read! Delete it to give them up.*");
         }
 
         [Test]
