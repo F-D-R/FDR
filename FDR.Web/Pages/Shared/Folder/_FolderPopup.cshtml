@@ -81,9 +81,10 @@
                     <div id="@Html.Raw(Model)SelectedFolder" class="fw-bold text-break" aria-live="polite"></div>
                 </div>
             </div>
+            @* Cancel, then Save, as in the pattern editor *@
             <div class="modal-footer">
-                <button id="@Html.Raw(Model)SaveFolder" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFolderClick();">Save</button>
                 <button id="@Html.Raw(Model)CancelFolder" type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)CancelFolderClick();">Cancel</button>
+                <button id="@Html.Raw(Model)SaveFolder" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFolderClick();">Save</button>
             </div>
         </div>
     </div>
