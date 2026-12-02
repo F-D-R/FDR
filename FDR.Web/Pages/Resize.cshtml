@@ -59,8 +59,8 @@
             <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
                 <select asp-for="ResizeConfig.Sharpening" asp-items="Html.GetEnumSelectList<Sharpening>()" onchange="SharpeningChanged()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.Sharpening)))"></select>
             </div>
-            <label asp-for="ResizeConfig.SharpeningSigma" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
+            <label asp-for="ResizeConfig.SharpeningSigma" class="col-sm-3 col-form-label sharpening-sigma"></label>
+            <div class="col-sm-9 col-md-3 sharpening-sigma">
                 <input asp-for="ResizeConfig.SharpeningSigma" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.SharpeningSigma)))">
             </div>
         </div>
@@ -146,11 +146,12 @@
     <partial name="_PopoverScriptsPartial" />
     <partial name="_Select2Script" />
     <script>
-        // The sigma only counts for the Gaussian sharpening, so it's grayed out without it. A disabled field isn't sent, so the
-        // run gets the default sigma then, which it doesn't use.
+        // The sigma is used only by the Gaussian sharpening, so without it the field is hidden, its label too, and disabled, so it
+        // isn't sent (the run gets the default sigma then, which it doesn't use, and a leftover invalid one can't stop it)
         function SharpeningChanged() {
-            var sharpening = document.getElementById("ResizeConfig_Sharpening");
-            document.getElementById("ResizeConfig_SharpeningSigma").disabled = sharpening.value != '@((int)Sharpening.gaussian)';
+            var unused = document.getElementById("ResizeConfig_Sharpening").value != '@((int)Sharpening.gaussian)';
+            document.querySelectorAll(".sharpening-sigma").forEach(element => element.classList.toggle("d-none", unused));
+            document.getElementById("ResizeConfig_SharpeningSigma").disabled = unused;
         }
 
         // With the metadata cleared, the color profile is always converted (see ColorProfileHandling), so the field shows it and
