@@ -56,6 +56,9 @@ namespace FDR.Tools.Library
             public ImportConfig? ImportConfig { get; set; }
         }
 
+        // Finds the cards on the drives for the wizard (a test gives its own)
+        internal Func<List<DirectoryInfo>> SourceDetector { get; init; } = DetectSources;
+
         public static List<DirectoryInfo> DetectSources()
         {
             var result = new List<DirectoryInfo>();
@@ -242,8 +245,25 @@ namespace FDR.Tools.Library
             return destinations;
         }
 
-        // The ActionRunner runs the configuration's actions with the configurations they name
+        // What the cards of one run have copied: the days' folders by date, which keep their markers until the actions have run
+        // on them after the last card, and the copies, which the actions get with their EXIF loaded already
+        private sealed class ImportRun
+        {
+            public SortedDictionary<DateTime, string> Folders { get; } = [];
+            public List<ExifFile> Copies { get; } = [];
+            public int Unfinished { get; set; }
+        }
+
+        // One card, with the configuration's actions run on its days (the ActionRunner runs them with the configurations they name)
         public void ImportFiles(DirectoryInfo source, ImportConfig config, bool force, CancellationToken token)
+        {
+            var run = new ImportRun();
+            CopyCard(source, config, force, run, token);
+            RunActions(config, run, token);
+        }
+
+        // Copies a card into the run: a day the run has copied into already takes its photos without -force
+        private void CopyCard(DirectoryInfo source, ImportConfig config, bool force, ImportRun run, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(config);
             actionRunner.Validate(config);      // with the configurations the actions name, before anything is copied
@@ -253,7 +273,6 @@ namespace FDR.Tools.Library
             if (!Directory.Exists(config.DestRoot)) throw new DirectoryNotFoundException($"Destination root folder doesn't exist! ({config.DestRoot})");
 
             var folderNames = new List<string>();
-            var unfinished = 0;
 
             var files = Common.GetFilesWithOutput(reporter, source, config.FileFilter, true, token);
             var fileCount = files.Count;
@@ -293,7 +312,7 @@ namespace FDR.Tools.Library
                 var rootFolder = Path.GetDirectoryName(destFolder);
                 var folderName = Path.GetFileName(destFolder);
 
-                if (!force && Directory.Exists(rootFolder))
+                if (!force && !run.Folders.ContainsValue(destFolder) && Directory.Exists(rootFolder))
                 {
                     var childFolders = Directory.GetDirectories(rootFolder, folderName + "*");
                     if (childFolders.Length > 0)
@@ -301,7 +320,7 @@ namespace FDR.Tools.Library
                         if (File.Exists(GetImportMarker(destFolder)))
                         {
                             reporter.Error($"{date:yyyy-MM-dd}: The previous import into {destFolder} didn't finish! Delete the folder and import again. Ignoring {count} files.");
-                            unfinished++;
+                            run.Unfinished++;
                         }
                         else
                         {
@@ -319,7 +338,11 @@ namespace FDR.Tools.Library
                 var skipped = count - dayCopies.Count;
                 reporter.Info($"{date:yyyy-MM-dd}: Importing {dayCopies.Count} files to {destFolder}" + (skipped > 0 ? $", skipping {skipped} files imported already" : ""));
                 // A day whose photos are all there still gets the actions, e.g. after fixing a configuration they failed with
-                if (dayCopies.Count > 0 || Directory.Exists(destFolder)) folderNames.Add(destFolder);
+                if (dayCopies.Count > 0 || Directory.Exists(destFolder))
+                {
+                    folderNames.Add(destFolder);
+                    run.Folders[date] = destFolder;
+                }
             }
             var destinations = Destinations(source, config, copies, takenNames);
 
@@ -357,24 +380,28 @@ namespace FDR.Tools.Library
                     }
                 }
             }
+            run.Copies.AddRange(copies);
+        }
 
-            // Actions
-            foreach (var fn in folderNames)
+        // After the last card: the actions on every day of the run, in the order of the dates, and the markers removed
+        private void RunActions(ImportConfig config, ImportRun run, CancellationToken token)
+        {
+            foreach (var fn in run.Folders.Values)
                 foreach (var a in config.Actions)
                 {
                     if (token.IsCancellationRequested)
                         throw new OperationCanceledException("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
 
-                    actionRunner.Run(a, new DirectoryInfo(fn), token, copies);
+                    actionRunner.Run(a, new DirectoryInfo(fn), token, run.Copies);
                 }
 
             // Everything is done, so the folders aren't unfinished any more
-            foreach (var folder in folderNames.Distinct())
+            foreach (var folder in run.Folders.Values.Distinct())
                 File.Delete(GetImportMarker(folder));
 
             // The other dates are imported, but the run didn't succeed
-            if (unfinished > 0)
-                throw new IOException($"{unfinished} date(s) weren't imported, because an earlier import into their folder didn't finish! Delete the folder(s) and import again.");
+            if (run.Unfinished > 0)
+                throw new IOException($"{run.Unfinished} date(s) weren't imported, because an earlier import into their folder didn't finish! Delete the folder(s) and import again.");
         }
 
         internal static ImportConfig? FindConfig(DirectoryInfo sourceFolder, Dictionary<string, ImportConfig> configs)
@@ -392,7 +419,7 @@ namespace FDR.Tools.Library
             }
 
             reporter.Info("Import");
-            return DetectSources();
+            return SourceDetector();
         }
 
         private static List<SourceInfo> GetSourceInfos(Dictionary<string, ImportConfig> configs, List<DirectoryInfo> sourceFolders)
@@ -487,6 +514,28 @@ namespace FDR.Tools.Library
             reporter.Verbose("");
         }
 
+        // The next card, or none when there are no more; aborting this question aborts the run. A card that isn't found (not
+        // inserted yet), or aborting the choice of the card, asks again.
+        private (DirectoryInfo? Next, bool Aborted) AskForAnotherCard(ImportConfig config, int copied)
+        {
+            var options = new List<string>() { "Another card", config.Actions.Count > 0 ? "No more cards: run the actions" : "No more cards" };
+            while (true)
+            {
+                var answer = reporter.Choose($"Card {copied} copied, it can be removed. Another card?", options);
+                if (answer == null) return (null, true);
+                if (answer == 1) return (null, false);
+
+                var cards = SourceDetector();
+                if (cards.Count == 0)
+                {
+                    reporter.Warning("No card has been found!");
+                    continue;
+                }
+                var choice = reporter.Choose("Select the next card:", cards.Select(c => $"{c.FullName}\t({Common.GetFiles(c, config).Count} files on drive {GetVolumeLabel(c.FullName)})").ToList());
+                if (choice != null) return (cards[choice.Value], false);
+            }
+        }
+
         // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted
         public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
         {
@@ -508,7 +557,24 @@ namespace FDR.Tools.Library
             }
             PrintImportConfiguration(config);
 
-            ImportFiles(selectedSourceInfo.DirectoryInfo, config, force, token);
+            // Without -auto (the web sends it) the wizard asks for another card after each one, e.g. a trip's in-camera backup;
+            // each is copied with the first card's configuration, and the actions run after the last one
+            var run = new ImportRun();
+            var card = selectedSourceInfo.DirectoryInfo;
+            for (int copied = 1; card != null; copied++)
+            {
+                CopyCard(card, config, force, run, token);
+                if (auto) break;
+
+                var (next, aborted) = AskForAnotherCard(config, copied);
+                if (aborted)
+                {
+                    reporter.Error("Import aborted after copying! Delete the imported folder(s) and import again.");
+                    return false;
+                }
+                card = next;
+            }
+            RunActions(config, run, token);
 
             reporter.Info("                        ");
             reporter.Success("Successfully finished...");

@@ -263,6 +263,7 @@ namespace FDR.Tools.Library.Test
             configs["first"].DestStructure = FolderStructure.year_date;     // so the folder of the file shows which configuration was used
             reporter.Answers.Enqueue(0);
             reporter.Answers.Enqueue(1);
+            reporter.Answers.Enqueue(1);        // no more cards
 
             new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
 
@@ -1087,6 +1088,121 @@ namespace FDR.Tools.Library.Test
             import.Should().Throw<IOException>().WithMessage($"Several files from {Path.Combine(dcim, "a")} would get the same name (100CANON_IMG_0001.cr3)!*");
             Directory.Exists(day).Should().BeFalse();
             File.Exists(Path.Combine(destinationRoot, ".20220405.importing")).Should().BeFalse();
+        }
+
+        private Import WizardFindingCards(params string[] cards)
+        {
+            return new Import(reporter, new ActionRunner(appConfig, reporter)) { SourceDetector = () => cards.Select(c => new DirectoryInfo(c)).ToList() };
+        }
+
+        private ImportConfig ConfigWithRename()
+        {
+            var config = NewImportConfig(null);
+            config.Actions.Add(new Action() { Type = ActionType.rename, Config = "rc" });
+            return config;
+        }
+
+        [Test]
+        public void AWizardRunCopiesEveryCardBeforeItRunsTheActionsOnce()
+        {
+            // Two cards of a trip in one run: once the first is copied, the drives show it and a second DCIM folder (e.g. the
+            // phone's photos copied onto a disk), which is chosen. Its photos join the first card's days without -force (a day
+            // both hold gets them with "card2_", as their names are taken), and the actions run once, after the last card, on
+            // every day of the run, so the counter goes by the shooting time over both cards
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var first = Path.Combine(destinationRoot, "20220409");
+            var both = Path.Combine(destinationRoot, "20220410");
+            var second = Path.Combine(destinationRoot, "20220411");
+            files.Add(source1, "IMG_0001.cr3", first, "220409_1.cr3", new DateTime(2022, 4, 9, 10, 0, 0));
+            files.Add(source1, "IMG_0002.cr3", both, "220410_1.cr3", new DateTime(2022, 4, 10, 10, 0, 1));
+            files.Add(source1, "IMG_0003.cr3", both, "220410_3.cr3", new DateTime(2022, 4, 10, 10, 0, 3));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0002.cr3", both, "220410_2.cr3", new DateTime(2022, 4, 10, 10, 0, 2));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0003.cr3", both, "220410_4.cr3", new DateTime(2022, 4, 10, 10, 0, 4));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0004.cr3", second, "220411_1.cr3", new DateTime(2022, 4, 11, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            foreach (var answer in new[] { 0, 0, 0, 1, 1 })     // the source, the configuration, another card, the second one found, no more cards
+                reporter.Answers.Enqueue(answer);
+
+            WizardFindingCards(dcim1, card2).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            var messages = reporter.Messages.Select(m => m.Message).ToList();
+            messages.Should().ContainInOrder("Card 1 copied, it can be removed. Another card?", "Select the next card:", "Card 2 copied, it can be removed. Another card?");
+            var renames = messages.Select((m, i) => (Message: m, Index: i)).Where(m => m.Message.StartsWith("Renaming of ")).ToList();
+            renames.Select(m => m.Message.Split(" files in ")[1].Split(" folder succeeded")[0]).Should().Equal(first, both, second);
+            renames.Should().OnlyContain(m => m.Index > messages.LastIndexOf("Card 2 copied, it can be removed. Another card?"), "the actions run after the last card");
+            reporter.Of(MessageType.Warning).Should().Equal($"The names of the files from {card2} are already taken (e.g. 100CANON_IMG_0002.cr3): they get \"card2_\" in front of their names");
+            foreach (var day in new[] { first, both, second })
+                File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
+        }
+
+        [Test]
+        public void ALaterCardOfARunStillNeedsForceForADayImportedBefore()
+        {
+            // Only the run's own days take a later card's photos: a day imported before the run is skipped, as for the first card
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var before = Path.Combine(destinationRoot, "20220412 Trip");
+            var day = Path.Combine(destinationRoot, "20220413");
+            Directory.CreateDirectory(before);
+            File.WriteAllText(Path.Combine(before, "earlier.cr3"), "earlier");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 13, 10, 0, 0));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0002.cr3", Path.Combine(destinationRoot, "20220412"), "100CANON_IMG_0002.cr3", new DateTime(2022, 4, 12, 10, 0, 0));
+            files.Add(Path.Combine(card2, "100CANON"), "IMG_0003.cr3", day, "100CANON_IMG_0003.cr3", new DateTime(2022, 4, 13, 11, 0, 0));
+            files.CreateFiles();
+            files[1].Keep = false;
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", NewImportConfig(null) } };
+            foreach (var answer in new[] { 0, 0, 0, 0, 1 })
+                reporter.Answers.Enqueue(answer);
+
+            WizardFindingCards(card2).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Warning).Should().Equal($"2022-04-12: Destination exists (1 files in {before}), ignoring 1 files");
+            Directory.Exists(Path.Combine(destinationRoot, "20220412")).Should().BeFalse();
+        }
+
+        [Test]
+        public void AbortingTheQuestionForAnotherCardLeavesTheCopiesUnfinished()
+        {
+            // ESC at "Another card?" stops the run after the copy: no actions, and the day keeps its marker
+            var day = Path.Combine(destinationRoot, "20220414");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 14, 10, 0, 0));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            reporter.Answers.Enqueue(0);
+            reporter.Answers.Enqueue(0);
+
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeFalse();
+
+            files.Validate();
+            File.Exists(Import.GetImportMarker(day)).Should().BeTrue();
+            reporter.Of(MessageType.Error).Should().Equal("Import aborted after copying! Delete the imported folder(s) and import again.");
+        }
+
+        [Test]
+        public void WithoutAnotherCardOnTheDrivesTheWizardAsksAgain()
+        {
+            // "Another card", but none is found (not inserted yet): a warning, and the question again; aborting the choice of the
+            // card asks again too
+            var card2 = Path.Combine(tempFolderPath, "card2", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220415");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 15, 10, 0, 0));
+            files.CreateFiles();
+            Directory.CreateDirectory(card2);
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", NewImportConfig(null) } };
+            var found = new Queue<List<DirectoryInfo>>([[], [new DirectoryInfo(card2)]]);
+            foreach (int? answer in new int?[] { 0, 0, 0, 0, null, 1 })
+                reporter.Answers.Enqueue(answer);
+            var import = new Import(reporter, EmptyRunner) { SourceDetector = () => found.Dequeue() };
+
+            import.ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            reporter.Of(MessageType.Warning).Should().Equal("No card has been found!");
+            reporter.Messages.Select(m => m.Message).Where(m => m.EndsWith("Another card?") || m == "Select the next card:").Should().Equal(
+                "Card 1 copied, it can be removed. Another card?", "Card 1 copied, it can be removed. Another card?", "Select the next card:", "Card 1 copied, it can be removed. Another card?");
+            File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
         }
     }
 }
