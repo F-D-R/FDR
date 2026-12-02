@@ -945,5 +945,148 @@ namespace FDR.Tools.Library.Test
 
             files.Validate();
         }
+
+        // The names of a folder's files, in order, without the hidden markers next to it
+        private static string[] NamesIn(string folder) => Directory.GetFiles(folder).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToArray();
+
+        // A copy with the original's dates, as the import makes it
+        private static void CopyWithDates(string from, string to)
+        {
+            File.Copy(from, to);
+            File.SetCreationTime(to, File.GetCreationTime(from));
+            File.SetLastWriteTime(to, File.GetLastWriteTime(from));
+        }
+
+        [Test]
+        public void ImportSkipsThePhotosAlreadyInTheDaysFolders()
+        {
+            // An in-camera backup card holds photos the main card's import brought in already, which its actions renamed and
+            // moved since, in a folder renamed with a subject: they are told by their size and shooting time, whatever their names
+            var backup = Path.Combine(tempFolderPath, "backup", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220401");
+            var trip = Path.Combine(destinationRoot, "20220401 Trip");
+            files.Add(Path.Combine(backup, "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 1, 10, 0, 1));
+            files.Add(Path.Combine(backup, "100CANON"), "IMG_0002.jpg", day, "x", new DateTime(2022, 4, 1, 10, 0, 2));
+            files.Add(Path.Combine(backup, "100CANON"), "IMG_0003.cr3", day, "x", new DateTime(2022, 4, 1, 10, 0, 3));
+            files.CreateFiles();
+            Directory.CreateDirectory(Path.Combine(trip, "RAW"));
+            CopyWithDates(files[0].GetSourcePath(), Path.Combine(trip, "RAW", "220401_001.cr3"));
+            CopyWithDates(files[1].GetSourcePath(), Path.Combine(trip, "220401_002.jpg"));
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(backup), NewImportConfig(null), true, token);
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0003.cr3");
+            reporter.Of(MessageType.Info).Should().Contain($"2022-04-01: Importing 1 files to {day}, skipping 2 files imported already");
+        }
+
+        [Test]
+        public void ImportingACardAgainCopiesNothingAndRunsTheActions()
+        {
+            // The same card imported again with -force, e.g. after its rename failed and its configuration was fixed: every photo
+            // is there, so nothing is copied (the copy used to stop with "file exists"), and the actions run on the day
+            var card = Path.Combine(tempFolderPath, "again", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220402");
+            files.Add(Path.Combine(card, "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 2, 10, 0, 1));
+            files.Add(Path.Combine(card, "100CANON"), "IMG_0002.cr3", day, "x", new DateTime(2022, 4, 2, 10, 0, 2));
+            files.CreateFiles();
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(card), NewImportConfig(null), false, token);
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3", "100CANON_IMG_0002.cr3");
+
+            var withRename = NewImportConfig(null);
+            withRename.Actions.Add(new Action() { Type = ActionType.rename, Config = "rc" });
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(card), withRename, true, token);
+
+            NamesIn(day).Should().Equal("220402_1.cr3", "220402_2.cr3");
+            reporter.Of(MessageType.Info).Should().Contain($"2022-04-02: Importing 0 files to {day}, skipping 2 files imported already");
+            File.Exists(Path.Combine(destinationRoot, ".20220402.importing")).Should().BeFalse();
+        }
+
+        [Test]
+        public void ACardWhoseNamesAreTakenGetsTheNextFreeNumber()
+        {
+            // Three cards of one camera model, with the same folder and file names but other photos, imported into one day: the
+            // first card's names stay, the second's files get "card2_" in front, the third's "card3_", all of a card's files
+            // alike, also those whose names are free (the copy used to stop with "file exists")
+            var day = Path.Combine(destinationRoot, "20220403");
+            var cards = new[] { "first", "second", "third" }.Select(c => Path.Combine(tempFolderPath, c, "DCIM")).ToArray();
+            for (int c = 0; c < 3; c++)
+            {
+                files.Add(Path.Combine(cards[c], "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 3, 10 + c, 0, 1));
+                files.Add(Path.Combine(cards[c], "100CANON"), "IMG_0002.cr3", day, "x", new DateTime(2022, 4, 3, 10 + c, 0, 2));
+            }
+            files.Add(Path.Combine(cards[1], "100CANON"), "IMG_0005.cr3", day, "x", new DateTime(2022, 4, 3, 11, 0, 5));
+            files.Add(Path.Combine(cards[1], "101CANON"), "IMG_0006.cr3", day, "x", new DateTime(2022, 4, 3, 11, 0, 6));
+            files.CreateFiles();
+
+            for (int c = 0; c < 3; c++)
+                new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(cards[c]), NewImportConfig(null), c > 0, token);
+
+            NamesIn(day).Should().Equal(
+                "100CANON_IMG_0001.cr3", "100CANON_IMG_0002.cr3",
+                "card2_100CANON_IMG_0001.cr3", "card2_100CANON_IMG_0002.cr3", "card2_100CANON_IMG_0005.cr3", "card2_101CANON_IMG_0006.cr3",
+                "card3_100CANON_IMG_0001.cr3", "card3_100CANON_IMG_0002.cr3");
+            reporter.Of(MessageType.Warning).Should().Equal(
+                $"The names of the files from {cards[1]} are already taken (e.g. 100CANON_IMG_0001.cr3): they get \"card2_\" in front of their names",
+                $"The names of the files from {cards[2]} are already taken (e.g. 100CANON_IMG_0001.cr3): they get \"card3_\" in front of their names");
+        }
+
+        [Test]
+        public void CardsCopiedIntoOneFolderGetTheirNumbersToo()
+        {
+            // Two cards copied into the subfolders of one DCIM folder, with the same names but other photos: the second card's
+            // files get "card2_"; a photo both cards hold (an in-camera backup) is copied once
+            var dcim = Path.Combine(tempFolderPath, "merged", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220404");
+            files.Add(Path.Combine(dcim, "a", "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 4, 10, 0, 1));
+            files.Add(Path.Combine(dcim, "a", "100CANON"), "IMG_0002.cr3", day, "x", new DateTime(2022, 4, 4, 10, 0, 2));
+            files.Add(Path.Combine(dcim, "b", "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 4, 11, 0, 1));
+            files.CreateFiles();
+            CopyWithDates(files[1].GetSourcePath(), Path.Combine(dcim, "b", "100CANON", "IMG_0002.cr3"));
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim), NewImportConfig(null), false, token);
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3", "100CANON_IMG_0002.cr3", "card2_100CANON_IMG_0001.cr3");
+            reporter.Of(MessageType.Info).Should().Contain($"2022-04-04: Importing 3 files to {day}, skipping 1 files imported already");
+        }
+
+        [Test]
+        public void FilesOfTheSameSizeAndTimeWithOtherContentAreAllCopied()
+        {
+            // Files without a shooting time of their own have only their file dates, e.g. a camera's catalog files, which also
+            // have the same size: they're told apart by their content, from the day's file already there as from each other
+            var card = Path.Combine(tempFolderPath, "catalogs", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220406");
+            var time = new DateTime(2022, 4, 6, 10, 0, 0);
+            Directory.CreateDirectory(Path.Combine(card, "CANONMSC"));
+            Directory.CreateDirectory(day);
+            foreach (var (path, content) in new[] { (Path.Combine(card, "CANONMSC", "M0100.CTG"), "catalog 1"), (Path.Combine(card, "CANONMSC", "M0101.CTG"), "catalog 2"), (Path.Combine(day, "earlier.CTG"), "catalog 3") })
+            {
+                File.WriteAllText(path, content);
+                File.SetCreationTime(path, time);
+                File.SetLastWriteTime(path, time);
+            }
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(card), NewImportConfig(null), true, token);
+
+            NamesIn(day).Should().Equal("CANONMSC_M0100.CTG", "CANONMSC_M0101.CTG", "earlier.CTG");
+        }
+
+        [Test]
+        public void SameNamesWithinOneCardStopTheImportBeforeCopying()
+        {
+            // Two folders of the same name deeper in one card's folder can't be told apart by a card number: the import stops
+            // before it copies anything (it used to stop halfway, leaving its marker)
+            var dcim = Path.Combine(tempFolderPath, "nested", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220405");
+            files.Add(Path.Combine(dcim, "a", "x", "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 5, 10, 0, 1));
+            files.Add(Path.Combine(dcim, "a", "y", "100CANON"), "IMG_0001.cr3", day, "x", new DateTime(2022, 4, 5, 11, 0, 1));
+            files.CreateFiles();
+
+            System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim), NewImportConfig(null), false, token);
+
+            import.Should().Throw<IOException>().WithMessage($"Several files from {Path.Combine(dcim, "a")} would get the same name (100CANON_IMG_0001.cr3)!*");
+            Directory.Exists(day).Should().BeFalse();
+            File.Exists(Path.Combine(destinationRoot, ".20220405.importing")).Should().BeFalse();
+        }
     }
 }

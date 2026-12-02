@@ -1,10 +1,12 @@
 ﻿using System;
 using System.IO;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 
 namespace FDR.Tools.Library
 {
@@ -110,17 +112,134 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(destFolder) ?? "", "." + Path.GetFileName(destFolder) + ".importing");
         }
 
+        // A copy's name: the card folder's name in front of the file's (e.g. 100CANON_IMG_0001.CR3), which keeps several card
+        // folders' files apart and in order when a camera's counter wraps into a new folder; from the second card on, whose
+        // names are taken, the card's number in front of that (card2_100CANON_IMG_0001.CR3)
+        internal static string CopyName(ExifFile file, int card = 1)
+        {
+            return (card > 1 ? $"card{card}_" : "") + file.FileInfo?.Directory?.Name + "_" + file.Name;
+        }
+
         internal void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
-            var destfolder = GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat);
+            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)));
+        }
+
+        private void CopyFile(ExifFile file, string dest)
+        {
+            var destfolder = Path.GetDirectoryName(dest)!;
             if (!Directory.Exists(destfolder)) Directory.CreateDirectory(destfolder);
 
-            var dest = Path.Combine(destfolder, file.FileInfo?.Directory?.Name + "_" + file.Name);
             reporter.Verbose($"Copying {file.FullName} to {dest}");
             file.CopyAndSwitchTo(dest);
             File.SetCreationTimeUtc(dest, file.CreationTimeUtc);
             File.SetLastWriteTimeUtc(dest, file.LastWriteTimeUtc);
+        }
+
+        // The files of a day that aren't in its folders yet. A photo is there when a file in the day's folders (any folder
+        // whose name starts with the day's, as one renamed with a subject) or their subfolders has the same size and the same
+        // shooting time to the fraction of a second, whatever its name: the actions rename the photos and move the RAWs, and an
+        // in-camera backup card holds photos of the main card. Only the files whose size matches have their EXIF read, 8 at a
+        // time, and only those whose time matches too their start (see SameStart): in practice the photos already there. A
+        // photo two folders of the source hold is copied once. Also gives the names of the files in the day's own folder, which
+        // the copies mustn't take.
+        private static List<ExifFile> WithoutImported(string destFolder, List<ExifFile> dayFiles, HashSet<string> namesInFolder, CancellationToken token)
+        {
+            var there = new List<ExifFile>();
+            var rootFolder = Path.GetDirectoryName(destFolder);
+            if (rootFolder != null && Directory.Exists(rootFolder))
+            {
+                var sizes = dayFiles.Select(f => f.FileInfo.Length).ToHashSet();
+                foreach (var folder in Directory.GetDirectories(rootFolder, Path.GetFileName(destFolder) + "*"))
+                {
+                    bool ownFolder = string.Equals(folder, destFolder, StringComparison.OrdinalIgnoreCase);
+                    foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
+                    {
+                        if (ownFolder && file.DirectoryName == folder) namesInFolder.Add(file.Name);
+                        if (sizes.Contains(file.Length) && !Verify.IsHelperFile(file.Name)) there.Add(new ExifFile(file));
+                    }
+                }
+                Parallel.ForEach(there, new ParallelOptions() { MaxDegreeOfParallelism = 8, CancellationToken = token }, file => _ = file.ExifTime);
+            }
+
+            static (long, DateTime, TimeSpan) PhotoOf(ExifFile file) => (file.FileInfo.Length, file.ExifTime, file.ExifSubSecond);
+            var thereByPhoto = there.ToLookup(PhotoOf);
+            var alreadyThere = new ConcurrentDictionary<ExifFile, bool>();
+            Parallel.ForEach(dayFiles.Where(f => thereByPhoto.Contains(PhotoOf(f))), new ParallelOptions() { MaxDegreeOfParallelism = 8, CancellationToken = token }, file =>
+            {
+                if (thereByPhoto[PhotoOf(file)].Any(other => SameStart(file.FullName, other.FullName))) alreadyThere[file] = true;
+            });
+
+            var copies = new List<ExifFile>();
+            foreach (var file in dayFiles.OrderBy(f => f.ExifTime).ThenBy(f => f.ExifSubSecond).ThenBy(f => f.FullName, StringComparer.Ordinal))
+                if (!alreadyThere.ContainsKey(file) && !copies.Any(copy => PhotoOf(copy) == PhotoOf(file) && SameStart(copy.FullName, file.FullName)))
+                    copies.Add(file);
+            return copies;
+        }
+
+        // Whether two files of the same size start with the same bytes, the first 64 KB, which hold a photo's EXIF and the start
+        // of its preview. The size and the shooting time alone can't tell two files apart that have no shooting time of their
+        // own, only their file dates, e.g. a camera's catalog files, which have the same size.
+        private const int CompareLength = 64 * 1024;
+        private static bool SameStart(string path, string otherPath)
+        {
+            using var handle = File.OpenHandle(path);
+            using var otherHandle = File.OpenHandle(otherPath);
+            var length = (int)Math.Min(CompareLength, RandomAccess.GetLength(handle));
+            var start = new byte[length];
+            var otherStart = new byte[length];
+            return ReadStart(handle, start) == length && ReadStart(otherHandle, otherStart) == length && start.AsSpan().SequenceEqual(otherStart);
+
+            static int ReadStart(SafeFileHandle handle, byte[] buffer)
+            {
+                int done = 0, read;
+                while (done < buffer.Length && (read = RandomAccess.Read(handle, buffer.AsSpan(done), done)) > 0) done += read;
+                return done;
+            }
+        }
+
+        // Each copy's place: its day's folder and its name (see CopyName). Where names are taken in a day's folder, by earlier
+        // imports or by the source's other files, the card gets the next free number, all its files alike, so a RAW and its
+        // JPG keep one name. A source whose own files would get the same names is several cards copied into one folder, each
+        // into a subfolder of its own: each of its subfolders is a card then. Same names within one card stop the import here,
+        // before anything is copied.
+        private Dictionary<ExifFile, string> Destinations(DirectoryInfo source, ImportConfig config, List<ExifFile> copies, Dictionary<string, HashSet<string>> takenNames)
+        {
+            string FolderOf(ExifFile file) => GetAbsoluteDestFolder(config.DestRoot!, config.DestStructure, file.ExifTime, config.DateFormat);
+            string PlaceOf(ExifFile file, int card) => Path.Combine(FolderOf(file), CopyName(file, card));
+            bool IsTaken(ExifFile file, int card) => takenNames.TryGetValue(FolderOf(file), out var names) && names.Contains(CopyName(file, card));
+            string CardFolderOf(ExifFile file)
+            {
+                var first = Path.GetRelativePath(source.FullName, file.DirectoryName ?? source.FullName).Split(Path.DirectorySeparatorChar)[0];
+                return first == "." ? "" : first;
+            }
+
+            bool severalCards = copies.GroupBy(f => PlaceOf(f, 1), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1);
+            var cards = severalCards
+                ? copies.GroupBy(CardFolderOf).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => (Folder: Path.Combine(source.FullName, g.Key), Files: g.ToList())).ToList()
+                : [(Folder: source.FullName, Files: copies)];
+
+            var destinations = new Dictionary<ExifFile, string>();
+            foreach (var (folder, files) in cards)
+            {
+                var sameName = files.GroupBy(f => PlaceOf(f, 1), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+                if (sameName != null)
+                    throw new IOException($"Several files from {folder} would get the same name ({Path.GetFileName(sameName.Key)})! Nothing was copied: import the folders holding them one by one.");
+
+                int card = 1;
+                while (files.Any(f => IsTaken(f, card))) card++;
+                if (card > 1)
+                    reporter.Warning($"The names of the files from {folder} are already taken (e.g. {CopyName(files.First(f => IsTaken(f, 1)))}): they get \"card{card}_\" in front of their names");
+
+                foreach (var file in files)
+                {
+                    destinations[file] = PlaceOf(file, card);
+                    if (!takenNames.TryGetValue(FolderOf(file), out var names)) takenNames[FolderOf(file)] = names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    names.Add(CopyName(file, card));
+                }
+            }
+            return destinations;
         }
 
         // The ActionRunner runs the configuration's actions with the configurations they name
@@ -160,10 +279,15 @@ namespace FDR.Tools.Library
 
             //TODO: configurable file ordering
             //TODO: monthly breaking (actions are run daily, renaming the files multiple times and collide)
+            // What's copied where is worked out for every day before anything is copied: the photos already there are left out,
+            // and the copies' names checked (see WithoutImported and Destinations)
+            var copies = new List<ExifFile>();
+            var takenNames = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             var dates = files.Select(f => f.ExifTime.Date).Distinct().OrderBy(d => d).ToList();
             foreach (var date in dates)
             {
-                var count = files.Where(f => f.ExifTime.Date == date).Count();
+                var dayFiles = files.Where(f => f.ExifTime.Date == date).ToList();
+                var count = dayFiles.Count;
 
                 var destFolder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, date, config.DateFormat);
                 var rootFolder = Path.GetDirectoryName(destFolder);
@@ -184,14 +308,20 @@ namespace FDR.Tools.Library
                             var destFiles = Directory.GetFiles(childFolders[0], "*");
                             reporter.Warning($"{date:yyyy-MM-dd}: Destination exists ({destFiles.Length} files in {childFolders[0]}), ignoring {count} files");
                         }
-                        files = files.Where(f => f.ExifTime.Date != date).OrderBy(f => f.ExifTime).ToList();
                         continue;
                     }
                 }
 
-                reporter.Info($"{date:yyyy-MM-dd}: Importing {count} files to {destFolder}");
-                folderNames.Add(destFolder);
+                var namesInFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var dayCopies = WithoutImported(destFolder, dayFiles, namesInFolder, token);
+                takenNames[destFolder] = namesInFolder;
+                copies.AddRange(dayCopies);
+                var skipped = count - dayCopies.Count;
+                reporter.Info($"{date:yyyy-MM-dd}: Importing {dayCopies.Count} files to {destFolder}" + (skipped > 0 ? $", skipping {skipped} files imported already" : ""));
+                // A day whose photos are all there still gets the actions, e.g. after fixing a configuration they failed with
+                if (dayCopies.Count > 0 || Directory.Exists(destFolder)) folderNames.Add(destFolder);
             }
+            var destinations = Destinations(source, config, copies, takenNames);
 
             // Mark the destination folders as unfinished until the copy and the actions are done
             foreach (var folder in folderNames.Distinct())
@@ -203,26 +333,25 @@ namespace FDR.Tools.Library
                 File.SetAttributes(marker, File.GetAttributes(marker) | FileAttributes.Hidden);
             }
 
-            // Copy
-            dates = files.Select(f => f.ExifTime.Date).Distinct().OrderBy(d => d).ToList();
+            // Copy, in the order of the shooting times
             i = 0;
             reporter.Progress(0, fileCount);
-            foreach (var date in dates)
+            foreach (var day in copies.GroupBy(f => f.ExifTime.Date).OrderBy(g => g.Key))
             {
-                var count = files.Where(f => f.ExifTime.Date == date).Count();
-                var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, date, config.DateFormat);
+                var count = day.Count();
+                var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, day.Key, config.DateFormat);
                 var copied = 0;
 
                 using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
                 {
-                    foreach (var file in files.Where(f => f.ExifTime.Date == date).OrderBy(f => f.ExifTime))
+                    foreach (var file in day)
                     {
                         // Stop only between two files, so no half-copied photo is left behind
                         if (token.IsCancellationRequested)
-                            throw new OperationCanceledException($"Import cancelled after {i} of {files.Count} files! Delete the imported folder(s) and import again.");
+                            throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
 
                         reporter.Progress(i, fileCount);
-                        ImportFile(config.DestRoot, file, config.DestStructure, config.DateFormat);
+                        CopyFile(file, destinations[file]);
                         i++;
                         copied++;
                     }
@@ -236,7 +365,7 @@ namespace FDR.Tools.Library
                     if (token.IsCancellationRequested)
                         throw new OperationCanceledException("Import cancelled after copying, before all the actions were run! Delete the imported folder(s) and import again.");
 
-                    actionRunner.Run(a, new DirectoryInfo(fn), token, files);
+                    actionRunner.Run(a, new DirectoryInfo(fn), token, copies);
                 }
 
             // Everything is done, so the folders aren't unfinished any more
