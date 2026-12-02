@@ -188,14 +188,10 @@ namespace FDR.Tools.Library
                 reporter.Success($"Conversion of {fileCount} files in {folder.FullName} folder succeeded: {converted} files were converted, {skipped} skipped as they have a JPG.", stopwatch.Elapsed);
         }
 
-        // The full name of a RAW's JPG: the pattern's, with .jpg in the case ExtensionCase gives the RAW's extension (.JPG for
-        // .CR3, .jpg for .cr3)
+        // The full name of a RAW's JPG: the pattern's, with .JPG for ExtensionCase upper, .jpg otherwise, as a resized photo's
         internal static string JpgNameOf(ExifFile file, RenameConfig renameConfig, int counter)
         {
-            var name = Rename.CalculateFileName(file, renameConfig, counter);
-            var extension = Path.GetExtension(name);
-            bool upper = extension == extension.ToUpperInvariant() && extension != extension.ToLowerInvariant();
-            return Path.GetFullPath(Path.ChangeExtension(name, upper ? ".JPG" : ".jpg"));
+            return Path.GetFullPath(Rename.CalculateJpgFileName(file, renameConfig, counter));
         }
 
         // What makes two JPGs one: their folder and their name without the extension, in any letter case

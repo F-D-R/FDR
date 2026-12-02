@@ -231,9 +231,7 @@ namespace FDR.Tools.Library
                 try
                 {
                     // The counter is the file's place in the ordered list, so it doesn't depend on which resize finishes first
-                    var newFullName = Rename.CalculateFileName(file, renameConfig, index + 1);
-                    if (string.Compare(Path.GetExtension(newFullName), ".jpg", true) != 0)
-                        newFullName = Path.ChangeExtension(newFullName, ".jpg");
+                    var newFullName = Rename.CalculateJpgFileName(file, renameConfig, index + 1);
 
                     ResizeFile(file.FileInfo, newFullName, config, force);
                 }

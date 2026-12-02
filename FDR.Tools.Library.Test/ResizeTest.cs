@@ -245,6 +245,36 @@ namespace FDR.Tools.Library.Test
             File.Exists(Path.Combine(tempFolderPath, "aaatv.jpg")).Should().BeFalse();
         }
 
+        [TestCase("a.TIF", CharacterCasing.unchanged, "a.jpg")]
+        [TestCase("a.tif", CharacterCasing.upper, "a.JPG")]
+        [TestCase("a.TIF", CharacterCasing.lower, "a.jpg")]
+        [TestCase("a.JPEG", CharacterCasing.unchanged, "a.JPG")]
+        [TestCase("a.jpeg", CharacterCasing.unchanged, "a.jpg")]
+        [TestCase("a.jpeg", CharacterCasing.upper, "a.JPG")]
+        [TestCase("a.JPEG", CharacterCasing.lower, "a.jpg")]
+        [TestCase("a.JPG", CharacterCasing.unchanged, "a.JPG")]
+        [TestCase("a.jpg", CharacterCasing.unchanged, "a.jpg")]
+        [TestCase("a.JPG", CharacterCasing.lower, "a.jpg")]
+        [TestCase("a.jpg", CharacterCasing.upper, "a.JPG")]
+        public void TheResizedJpgsExtensionHasTheConfigurationsCase(string photo, CharacterCasing extensionCase, string resized)
+        {
+            // A resize makes a JPG of whatever photo it's given, so its extension is .JPG or .jpg: upper makes .JPG, lower .jpg,
+            // unchanged keeps a JPG's case and makes .jpg of any other photo, as that has no JPG extension of its own to keep
+            var folderPath = Path.Combine(tempFolderPath, Guid.NewGuid().ToString());
+            Directory.CreateDirectory(folderPath);
+            using (var image = new Image<Rgb24>(20, 10))
+            {
+                if (Path.GetExtension(photo).Equals(".tif", StringComparison.OrdinalIgnoreCase))
+                    image.SaveAsTiff(Path.Combine(folderPath, photo));
+                else
+                    image.SaveAsJpeg(Path.Combine(folderPath, photo));
+            }
+
+            new Resize(reporter).ResizeFilesInFolder(new DirectoryInfo(folderPath), new ResizeConfig() { FileFilter = "*.*", FilenamePattern = "resized/{name}", MaxWidth = 10, MaxHeight = 10, ExtensionCase = extensionCase });
+
+            Directory.GetFiles(Path.Combine(folderPath, "resized")).Select(f => Path.GetFileName(f)).Should().Equal(resized);
+        }
+
         [Test]
         public void ResizeFilesInFolderWithCounter()
         {

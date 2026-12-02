@@ -265,6 +265,17 @@ namespace FDR.Tools.Library
             return Path.Combine(file.DirectoryName??"", newName + extension);
         }
 
+        // The new name of a JPG made of the file (a resized photo, a RAW's JPG): the pattern's, with .JPG or .jpg, whatever the
+        // file was (a .TIF, a .jpeg, a .CR3). Upper makes .JPG, lower .jpg; unchanged keeps the case of a JPG's extension (.JPG
+        // and .JPEG make .JPG), while any other file gets .jpg, as the JPG is a new file with no extension of its own to keep.
+        internal static string CalculateJpgFileName(ExifFile file, RenameConfig config, int counter = 1)
+        {
+            var extension = Path.GetExtension(file.Name);
+            bool upper = config.ExtensionCase == CharacterCasing.upper
+                || (config.ExtensionCase == CharacterCasing.unchanged && Raw.IsJpg(file.Name) && extension == extension.ToUpperInvariant());
+            return Path.ChangeExtension(CalculateFileName(file, config, counter), upper ? ".JPG" : ".jpg");
+        }
+
         // How the names of a file and its additional files start: the files of the same name with any extension (e.g.
         // IMG_0001.JPG and IMG_0001.CR3), in the same folder
         private static string SameNameStart(ExifFile file)

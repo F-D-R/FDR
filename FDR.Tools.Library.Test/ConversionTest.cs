@@ -219,10 +219,11 @@ namespace FDR.Tools.Library.Test
 
         [TestCase(CharacterCasing.upper, "a.cr3", "a.JPG")]
         [TestCase(CharacterCasing.lower, "a.CR3", "a.jpg")]
-        [TestCase(CharacterCasing.unchanged, "a.CR3", "a.JPG")]
+        [TestCase(CharacterCasing.unchanged, "a.CR3", "a.jpg")]
         [TestCase(CharacterCasing.unchanged, "a.cr3", "a.jpg")]
         public void TheJpgsExtensionHasTheConfigurationsCase(CharacterCasing extensionCase, string rawName, string jpgName)
         {
+            // A RAW has no JPG extension of its own for unchanged to keep, so its JPG gets .jpg, as for lower
             WriteRaw(rawName, Cr3());
 
             new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { ExtensionCase = extensionCase });

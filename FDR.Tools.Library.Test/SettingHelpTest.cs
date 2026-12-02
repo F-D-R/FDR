@@ -112,6 +112,8 @@ namespace FDR.Tools.Library.Test
             var lines = reporter.Of(MessageType.Info);
             lines.Should().Contain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.JpgQuality)}\""));
             lines.Should().NotContain(line => line.TrimStart().StartsWith($"\"{nameof(ResizeConfig.Recursive)}\""));
+            // A resize makes a JPG of any photo, so its extension case speaks of .JPG and .jpg, not of the photo's extension
+            SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ExtensionCase)].Should().Contain("unchanged keeps a JPG's case");
         }
 
         [Test]

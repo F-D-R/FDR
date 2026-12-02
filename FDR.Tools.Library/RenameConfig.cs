@@ -61,7 +61,8 @@ namespace FDR.Tools.Library
         [Required]
         [Range(0, 2, ErrorMessage = INVALID_EXTENSION_CASE)]
         [SettingDescription("The character case of the new file's extension.")]
-        [SettingDescription("The character case of the JPG's extension: upper makes .JPG, lower .jpg, unchanged takes the case of the RAW's extension.", typeof(ConvertConfig))]
+        [SettingDescription("The character case of the resized JPG's extension, .JPG or .jpg whatever the photo's extension: upper makes .JPG, lower .jpg, unchanged keeps a JPG's case (.JPG and .JPEG make .JPG) and makes .jpg of any other photo (e.g. a .TIF).", typeof(ResizeConfig))]
+        [SettingDescription("The character case of the JPG's extension: upper makes .JPG, lower and unchanged .jpg, as the JPG is a new file, whatever the RAW's extension.", typeof(ConvertConfig))]
         public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
 
         [SettingDescription("Defines if only the files of the folder should be renamed (false) or the ones in its subfolders as well (true).", typeof(RenameConfig))]
