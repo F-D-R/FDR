@@ -123,6 +123,41 @@ namespace FDR.Tools.Library.Test
             again.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("0 new hash files were created for 3 files in ");
         }
 
+        [TestCase("jpeg", "2 .jpeg, 1 .mov")]
+        [TestCase("tiff", "1 .mov, 2 .tiff")]
+        public void TheLongExtensionsAreTakenAsTheShortOnes(string extension, string types)
+        {
+            // .jpeg and .tiff are a JPG's and a TIF's extensions as much as .jpg and .tif, in any letter case: FolderInfo counts
+            // them among the photos, Hash checks and hashes them, and Verify finds them damaged. (test.mov has its hash file
+            // already.)
+            var photoPath = Path.Combine(tempFolderPath, "photo." + extension);
+            File.WriteAllBytes(photoPath, ImageOf(extension, 100));
+            File.WriteAllText(Path.Combine(tempFolderPath, "broken." + extension.ToUpperInvariant()), "not an image");
+
+            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            reporter.Of(MessageType.Info).Should().Contain($"    Photos and videos: 3 ({types})").And.Contain("    Without a hash file: 2 (Hash or Verify would check and hash them)");
+
+            new Verify(reporter).HashFolder(tempFolder);
+            File.Exists(Verify.GetMd5FileName(new FileInfo(photoPath))).Should().BeTrue();
+            File.Exists(Path.Combine(tempFolderPath, "broken_invalid." + extension.ToUpperInvariant())).Should().BeTrue();
+
+            // Changed with its date kept
+            var date = File.GetLastWriteTimeUtc(photoPath);
+            File.WriteAllBytes(photoPath, ImageOf(extension, 101));
+            File.SetLastWriteTimeUtc(photoPath, date);
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(Path.Combine(tempFolderPath, $"photo_invalid.{extension}.error")).Should().Contain("\tInvalid hash! ");
+
+            static byte[] ImageOf(string extension, int size)
+            {
+                if (extension == "jpeg") return Jpeg(size);
+                using var image = new Image<Rgb24>(size, size);
+                using var stream = new MemoryStream();
+                image.SaveAsTiff(stream);
+                return stream.ToArray();
+            }
+        }
+
         [Test]
         public void VerifyChecksAFileWithoutAHashFileToo()
         {
