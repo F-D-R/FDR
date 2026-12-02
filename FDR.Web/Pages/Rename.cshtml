@@ -25,10 +25,15 @@
             </div>
             <hr>
         }
+        @* Which files are taken: the filter, and the ones with the same name with them; then the new names *@
         <div class="row mb-3">
             <label asp-for="RenameConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
+            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
                 <input asp-for="RenameConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.FileFilter)))">
+            </div>
+            <label asp-for="RenameConfig.AdditionalFiles" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3">
+                <input asp-for="RenameConfig.AdditionalFiles" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.AdditionalFiles)))">
             </div>
         </div>
         <div class="row mb-3">
@@ -50,12 +55,6 @@
             <label asp-for="RenameConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9 col-md-3">
                 <select asp-for="RenameConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.ExtensionCase)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="RenameConfig.AdditionalFiles" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
-                <input asp-for="RenameConfig.AdditionalFiles" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<RenameConfig>(nameof(RenameConfig.AdditionalFiles)))">
             </div>
         </div>
         <hr>

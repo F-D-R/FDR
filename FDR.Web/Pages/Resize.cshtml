@@ -27,7 +27,8 @@
         }
         <div class="row mb-3">
             <label asp-for="ResizeConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
+            @* As wide as the paired fields below, as on the Rename page *@
+            <div class="col-sm-9 col-md-3">
                 <input asp-for="ResizeConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FileFilter)))">
             </div>
         </div>
