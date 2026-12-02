@@ -6,9 +6,24 @@
 
     function @Html.Raw(Model)SelectFolderClick() {
         let folder = $('#@Html.Raw(Model)').val();
-        $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(folder)}`, type: 'GET', complete: function (res) { $('#@Html.Raw(Model)SelectedFolder').text(res.responseText); } });
         $('#@Html.Raw(Model)Drives').load(`/Folder/Drives?folder=${encodeURIComponent(folder)}`);
-        $('#@Html.Raw(Model)Subfolders').load(`/Folder/Subfolders?folder=${encodeURIComponent(folder)}`);
+        // The field's folder, or the default one when it doesn't exist
+        $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(folder)}`, type: 'GET', complete: function (res) { @Html.Raw(Model)OpenFolder(res.responseText); } });
+    }
+
+    // A folder becomes the selected one when its subfolders have come; one that can't be opened (e.g. no right to list it) leaves
+    // the selection and the list as they were, with the reason under the list
+    function @Html.Raw(Model)OpenFolder(folder) {
+        if (!folder) return;
+        $('#@Html.Raw(Model)FolderError').text("");
+        $.ajax({
+            url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}`, type: 'GET',
+            success: function (html) {
+                $('#@Html.Raw(Model)Subfolders').html(html);
+                $('#@Html.Raw(Model)SelectedFolder').text(folder);
+            },
+            error: function (res) { $('#@Html.Raw(Model)FolderError').text(res.responseText || `${folder} can't be opened.`); }
+        });
     }
 
     function @Html.Raw(Model)SaveFolderClick() {
@@ -22,6 +37,7 @@
 
     function @Html.Raw(Model)ClearFolderPopup() {
         $('#@Html.Raw(Model)SelectedFolder').text("");
+        $('#@Html.Raw(Model)FolderError').text("");
         $('#@Html.Raw(Model)Drives').val("");
         $('#@Html.Raw(Model)Subfolders').val("");
         $('#@Html.Raw(Model)Subfolders').empty();
@@ -29,13 +45,11 @@
 
 
     function @Html.Raw(Model)SelectDrive() {
-        $('#@Html.Raw(Model)SelectedFolder').text($('#@Html.Raw(Model)Drives').val());
-        $('#@Html.Raw(Model)Subfolders').load(`/Folder/Subfolders?folder=${encodeURIComponent($('#@Html.Raw(Model)SelectedFolder').text())}`);
+    @Html.Raw(Model)OpenFolder($('#@Html.Raw(Model)Drives').val());
     }
 
     function @Html.Raw(Model)SelectSubfolder() {
-        $('#@Html.Raw(Model)SelectedFolder').text($('#@Html.Raw(Model)Subfolders').val());
-        $('#@Html.Raw(Model)Subfolders').load(`/Folder/Subfolders?folder=${encodeURIComponent($('#@Html.Raw(Model)SelectedFolder').text())}`);
+    @Html.Raw(Model)OpenFolder($('#@Html.Raw(Model)Subfolders').val());
     }
 
 </script>
@@ -58,6 +72,7 @@
                 <div id="SubfoldersDiv">
                     <label for="@Html.Raw(Model)Subfolders" class="col-sm-3 col-form-label">Subfolders</label>
                     <select id="@Html.Raw(Model)Subfolders" class="form-control" size="5" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
+                    <div id="@Html.Raw(Model)FolderError" class="text-danger small mt-1 text-break" role="alert"></div>
                 </div>
                 @* What Save takes, after the choosing above: the path as text, not a box, as it can't be typed in; bold, and broken
                    anywhere when it's long. A screen reader says it when it changes. *@

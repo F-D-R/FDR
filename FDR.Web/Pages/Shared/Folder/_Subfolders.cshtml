@@ -1,10 +1,10 @@
-﻿@model DirectoryInfo
+﻿@model FDR.Web.Pages.SubfolderList
 
 @if (Model.Parent != null)
 {
-    <option value="@Model.Parent?.FullName">..</option>
+    <option value="@Model.Parent">..</option>
 }
-@foreach (var dir in Model.GetDirectories())
+@foreach (var dir in Model.Folders)
 {
     <option value="@dir.FullName">@dir.Name</option>
 }

@@ -40,6 +40,13 @@ namespace FDR.Web.Pages
             return Partial("/Pages/Shared/Folder/_Drives.cshtml", di);
         }
 
+        // The subfolders of a folder for the folder selector, only the ones that can be a source or a destination. The operating
+        // system's own folders, the hidden and system ones (by their attributes, as Explorer leaves out "protected operating system
+        // files", e.g. Config.Msi or the Documents and Settings link), are left out. So are the ones that can't be listed (e.g.
+        // another user's profile, or /root on Linux), but only on a local drive: each is tried, 8 at a time, which costs next to
+        // nothing on a local disk, but on the NAS it took up to seconds for a year's folders the first time, and none of 214 folders
+        // there was unlistable (measured on 2026-12-02), so a network drive's folders aren't tried. A folder that can't be listed
+        // when it's opened gets the reason, and an error status, so the selector keeps the folder it had.
         public IActionResult OnGetSubfolders(string? folder)
         {
             Console.WriteLine($"FolderModel.OnGetSubfolders... {folder}");
@@ -47,8 +54,62 @@ namespace FDR.Web.Pages
             var di = new DirectoryInfo(folder??DEFAULT_FOLDER);
             if (!di.Exists) { di = new DirectoryInfo(DEFAULT_FOLDER); }
 
-            return Partial("/Pages/Shared/Folder/_Subfolders.cshtml", di);
+            const FileAttributes operatingSystemOwn = FileAttributes.Hidden | FileAttributes.System;
+            try
+            {
+                var subfolders = di.GetDirectories().Where(d => (d.Attributes & operatingSystemOwn) != operatingSystemOwn).ToList();
+                if (!IsOnNetworkDrive(di))
+                    subfolders = subfolders.AsParallel().AsOrdered().WithDegreeOfParallelism(8).Where(d => CanBeListed(d)).ToList();
+                return Partial("/Pages/Shared/Folder/_Subfolders.cshtml", new SubfolderList(di.Parent?.FullName, subfolders));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new ContentResult() { Content = $"{di.FullName} can't be opened: access is denied.", ContentType = "text/plain", StatusCode = StatusCodes.Status403Forbidden };
+            }
+            catch (IOException ex)
+            {
+                return new ContentResult() { Content = $"{di.FullName} can't be opened: {ex.Message}", ContentType = "text/plain", StatusCode = StatusCodes.Status500InternalServerError };
+            }
+        }
+
+        // Whether a folder can be listed: its first entry can be read
+        private static bool CanBeListed(DirectoryInfo folder)
+        {
+            try
+            {
+                using var entries = Directory.EnumerateFileSystemEntries(folder.FullName).GetEnumerator();
+                entries.MoveNext();
+                return true;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+            {
+                return false;
+            }
+        }
+
+        // Whether a folder is on a network drive: a share's path (\\server\share\...), or a folder on the drive whose root is the
+        // longest start of its path, with the type Network, e.g. a NAS mapped to a letter. On Linux the drives are the mount points,
+        // and an NFS or Samba mount is a network one.
+        private static bool IsOnNetworkDrive(DirectoryInfo folder)
+        {
+            if (folder.FullName.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var path = WithSeparator(folder.FullName);
+            try
+            {
+                var drive = DriveInfo.GetDrives().Where(d => path.StartsWith(WithSeparator(d.RootDirectory.FullName), comparison)).MaxBy(d => d.RootDirectory.FullName.Length);
+                return drive?.DriveType == DriveType.Network;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return false;   // tried then, which is right on a local drive, only slower on a network one
+            }
+
+            static string WithSeparator(string path) => path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
         }
 
     }
+
+    // What the folder selector lists: the folder above (null for a drive's root) and the subfolders
+    public sealed record SubfolderList(string? Parent, IReadOnlyList<DirectoryInfo> Folders);
 }
