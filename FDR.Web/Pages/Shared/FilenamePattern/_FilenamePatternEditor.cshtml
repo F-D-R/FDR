@@ -1,8 +1,8 @@
 ﻿@model string
 
 <script>
-    function @Html.Raw(Model)FilenamePatternMacroChange() {
-        const value = $('#@Html.Raw(Model)FilenamePatternMacro').val();
+    function @Html.Raw(Model)FilenamePatternPlaceholderChange() {
+        const value = $('#@Html.Raw(Model)FilenamePatternPlaceholder').val();
         const date = value.indexOf(":format") >= 0;
         const string = value.indexOf(":start,length") >= 0;
         const counter = value.indexOf(":digits") >= 0;
@@ -38,7 +38,7 @@
 
     function @Html.Raw(Model)AddFilenamePatternClick() {
         const input = $('#@Html.Raw(Model)CurrentFilenamePattern')[0];
-        let data = $('#@Html.Raw(Model)FilenamePatternMacro').val();
+        let data = $('#@Html.Raw(Model)FilenamePatternPlaceholder').val();
         data = data.replace('start', $('#@Html.Raw(Model)FilenamePatternStringStart').val());
         data = data.replace('length', $('#@Html.Raw(Model)FilenamePatternStringLength').val());
         data = data.replace('digits', $('#@Html.Raw(Model)FilenamePatternCounterDigits').val());
@@ -90,10 +90,10 @@
                 </div>
                 <hr>
                 <div class="row mb-3">
-                    <label for="@Html.Raw(Model)FilenamePatternMacro" class="col-sm-2 col-form-label">Macros</label>
+                    <label for="@Html.Raw(Model)FilenamePatternPlaceholder" class="col-sm-2 col-form-label">Placeholders</label>
                     <div class="col-sm-10">
                         <div>
-                            <select id="@Html.Raw(Model)FilenamePatternMacro" class="form-control select2" onchange="@Html.Raw(Model)FilenamePatternMacroChange();" style="width:100%">
+                            <select id="@Html.Raw(Model)FilenamePatternPlaceholder" class="form-control select2" onchange="@Html.Raw(Model)FilenamePatternPlaceholderChange();" style="width:100%">
                                 @foreach (var d in Rename.GetRenamePlaceholderList())
                                 {
                                     <option value="@d.Key">@d.Key|@d.Value</option>
