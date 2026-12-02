@@ -15,7 +15,12 @@ namespace FDR.Tools.Library
     {
         internal const string FileName = ".import.waiting";
 
-        internal sealed record WaitingImport(DateTimeOffset Started, string Config, int Cards, List<DateOnly> Days);
+        // A photo the import copied: where it is, relative to the destination root, its size and date, which tell whether it's
+        // still as it was, and its shooting time with the fraction of a second, as a clock time without a zone, so the actions
+        // don't read its EXIF again
+        internal sealed record WaitingPhoto(string Path, long Length, DateTime LastWriteTimeUtc, DateTime ShootingTime, TimeSpan Fraction);
+
+        internal sealed record WaitingImport(DateTimeOffset Started, string Config, int Cards, List<DateOnly> Days, List<WaitingPhoto>? Photos = null);
 
         internal static string PathIn(string destRoot)
         {
@@ -31,6 +36,7 @@ namespace FDR.Tools.Library
             {
                 var waitings = JsonConvert.DeserializeObject<List<WaitingImport>>(File.ReadAllText(path)) ?? throw new InvalidDataException("It's empty.");
                 if (waitings.Any(w => w == null || w.Config == null || w.Days == null)) throw new InvalidDataException("An import has no configuration or no days.");
+                if (waitings.Any(w => w.Photos != null && w.Photos.Any(p => p == null || p.Path == null))) throw new InvalidDataException("A photo has no place.");
                 return waitings.OrderBy(w => w.Started).ToList();
             }
             catch (JsonException ex)

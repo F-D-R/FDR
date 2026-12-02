@@ -18,6 +18,15 @@ namespace FDR.Tools.Library
             LastWriteTime = file.LastWriteTime;
         }
 
+        // A file whose shooting time is known already, e.g. kept by a waiting import (see WaitingImportFile), so its EXIF isn't
+        // read again
+        internal ExifFile(FileInfo file, DateTime exifTime, TimeSpan exifSubSecond) : this(file)
+        {
+            _ExifTime = exifTime;
+            _ExifSubSecond = exifSubSecond;
+            _IsExifLoaded = true;
+        }
+
         public FileInfo FileInfo { get; private set; }
 
         public string FullName => FileInfo.FullName;

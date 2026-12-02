@@ -1383,5 +1383,72 @@ namespace FDR.Tools.Library.Test
                 "Card 1 copied, it can be removed. Another card?", "Card 1 copied, it can be removed. Another card?", "Select the next card:", "Card 1 copied, it can be removed. Another card?");
             File.Exists(Import.GetImportMarker(day)).Should().BeFalse();
         }
+
+        // The waiting import's kept photos with other shooting times than their own, so a test can tell the kept ones were used
+        private void ChangeKeptTimes(params (string Name, DateTime ShootingTime, TimeSpan Fraction)[] times)
+        {
+            var waiting = WaitingImportFile.Read(destinationRoot).Single();
+            var photos = (waiting.Photos ?? []).Select(p => times.Where(t => p.Path.EndsWith(t.Name)).Select(t => p with { ShootingTime = t.ShootingTime, Fraction = t.Fraction }).FirstOrDefault() ?? p).ToList();
+            WaitingImportFile.Save(destinationRoot, waiting with { Photos = photos });
+        }
+
+        [Test]
+        public void AWaitingImportKeepsItsPhotosShootingTimes()
+        {
+            // The waiting import keeps each photo's place, size, date and shooting time, so the actions after the last card don't
+            // read the earlier cards' EXIF again (about 50 ms a photo on the NAS); a photo whose size or date changed since is read
+            // again. Shown by kept times that differ from the photos' own: the first photo is kept in the second's second, half a
+            // second after it, and the third, kept as the earliest, was touched since, so its own time counts. The rename numbers
+            // them by those times.
+            var day = Path.Combine(destinationRoot, "20220426");
+            files.Add(source1, "IMG_0001.cr3", day, "220426_2.cr3", new DateTime(2022, 4, 26, 10, 0, 1));
+            files.Add(source1, "IMG_0002.cr3", day, "220426_1.cr3", new DateTime(2022, 4, 26, 10, 0, 3));
+            files.Add(source1, "IMG_0003.cr3", day, "220426_3.cr3", new DateTime(2022, 4, 26, 10, 0, 5));
+            files.CreateFiles();
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", ConfigWithRename() } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+
+            var kept = WaitingImportFile.Read(destinationRoot).Single().Photos;
+            kept.Should().HaveCount(3);
+            kept.Select(p => (p.Path, p.Length, p.ShootingTime)).Should().Equal(
+                (Path.Combine("20220426", "100CANON_IMG_0001.cr3"), new FileInfo(files[0].GetSourcePath()).Length, new DateTime(2022, 4, 26, 10, 0, 1)),
+                (Path.Combine("20220426", "100CANON_IMG_0002.cr3"), new FileInfo(files[1].GetSourcePath()).Length, new DateTime(2022, 4, 26, 10, 0, 3)),
+                (Path.Combine("20220426", "100CANON_IMG_0003.cr3"), new FileInfo(files[2].GetSourcePath()).Length, new DateTime(2022, 4, 26, 10, 0, 5)));
+            ChangeKeptTimes(("IMG_0001.cr3", new DateTime(2022, 4, 26, 10, 0, 3), TimeSpan.FromMilliseconds(500)), ("IMG_0003.cr3", new DateTime(2022, 4, 26, 10, 0, 0), TimeSpan.Zero));
+            File.SetLastWriteTime(Path.Combine(day, "100CANON_IMG_0003.cr3"), new DateTime(2022, 4, 26, 10, 0, 6));
+
+            Answer(1);          // no more cards: run the actions
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token).Should().BeTrue();
+
+            files.Validate();
+            reporter.Of(MessageType.Info).Should().Contain("2 of 3 photos of the earlier cards are as they were: their shooting times aren't read again");
+        }
+
+        [Test]
+        public void ALaterCardIsCheckedAgainstTheKeptShootingTimes()
+        {
+            // A later card holding the earlier card's photos (an in-camera backup) is checked against the kept shooting times,
+            // without reading the copies' EXIF again. Shown by a kept time that differs from the photo's own, which makes the
+            // backup's photo look like another one, so it's copied.
+            var backup = Path.Combine(tempFolderPath, "backup", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220427");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 27, 10, 0, 1));
+            files.Add(source1, "IMG_0002.cr3", day, "100CANON_IMG_0002.cr3", new DateTime(2022, 4, 27, 10, 0, 2));
+            files.CreateFiles();
+            Directory.CreateDirectory(Path.Combine(backup, "100CANON"));
+            CopyWithDates(files[0].GetSourcePath(), Path.Combine(backup, "100CANON", "IMG_0001.cr3"));
+            CopyWithDates(files[1].GetSourcePath(), Path.Combine(backup, "100CANON", "IMG_0002.cr3"));
+            var configs = new Dictionary<string, ImportConfig>() { { "trip", NewImportConfig(null) } };
+            Answer(0, 0, 2);    // the source, the configuration, continue later
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+            ChangeKeptTimes(("IMG_0002.cr3", new DateTime(2022, 4, 27, 11, 0, 0), TimeSpan.Zero));
+
+            Answer(0, 0, 1);    // another card, the backup, no more cards
+            WizardFindingCards().ImportWizard(configs, new DirectoryInfo(backup), false, false, false, token).Should().BeTrue();
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3", "100CANON_IMG_0002.cr3", "card2_100CANON_IMG_0002.cr3");
+            reporter.Of(MessageType.Info).Should().Contain($"2022-04-27: Importing 1 files to {day}, skipping 1 files imported already");
+        }
     }
 }

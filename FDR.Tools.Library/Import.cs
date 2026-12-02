@@ -144,10 +144,11 @@ namespace FDR.Tools.Library
         // whose name starts with the day's, as one renamed with a subject) or their subfolders has the same size and the same
         // shooting time to the fraction of a second, whatever its name: the actions rename the photos and move the RAWs, and an
         // in-camera backup card holds photos of the main card. Only the files whose size matches have their EXIF read, 8 at a
-        // time, and only those whose time matches too their start (see SameStart): in practice the photos already there. A
-        // photo two folders of the source hold is copied once. Also gives the names of the files in the day's own folder, which
-        // the copies mustn't take.
-        private static List<ExifFile> WithoutImported(string destFolder, List<ExifFile> dayFiles, HashSet<string> namesInFolder, CancellationToken token)
+        // time, and only those whose time matches too their start (see SameStart): in practice the photos already there. The
+        // files the run knows already (its copies, and those a waiting import kept) aren't read again. A photo two folders of
+        // the source hold is copied once. Also gives the names of the files in the day's own folder, which the copies mustn't
+        // take.
+        private static List<ExifFile> WithoutImported(string destFolder, List<ExifFile> dayFiles, HashSet<string> namesInFolder, IReadOnlyDictionary<string, ExifFile> known, CancellationToken token)
         {
             var there = new List<ExifFile>();
             var rootFolder = Path.GetDirectoryName(destFolder);
@@ -160,7 +161,7 @@ namespace FDR.Tools.Library
                     foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
                     {
                         if (ownFolder && file.DirectoryName == folder) namesInFolder.Add(file.Name);
-                        if (sizes.Contains(file.Length) && !Verify.IsHelperFile(file.Name)) there.Add(new ExifFile(file));
+                        if (sizes.Contains(file.Length) && !Verify.IsHelperFile(file.Name)) there.Add(known.TryGetValue(file.FullName, out var knownFile) ? knownFile : new ExifFile(file));
                     }
                 }
                 Parallel.ForEach(there, new ParallelOptions() { MaxDegreeOfParallelism = 8, CancellationToken = token }, file => _ = file.ExifTime);
@@ -306,6 +307,8 @@ namespace FDR.Tools.Library
             //TODO: monthly breaking (actions are run daily, renaming the files multiple times and collide)
             // What's copied where is worked out for every day before anything is copied: the photos already there are left out,
             // and the copies' names checked (see WithoutImported and Destinations)
+            var known = new Dictionary<string, ExifFile>(StringComparer.OrdinalIgnoreCase);
+            foreach (var copy in run.Copies) known[copy.FullName] = copy;
             var copies = new List<ExifFile>();
             var takenNames = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
             var dates = files.Select(f => f.ExifTime.Date).Distinct().OrderBy(d => d).ToList();
@@ -338,7 +341,7 @@ namespace FDR.Tools.Library
                 }
 
                 var namesInFolder = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var dayCopies = WithoutImported(destFolder, dayFiles, namesInFolder, token);
+                var dayCopies = WithoutImported(destFolder, dayFiles, namesInFolder, known, token);
                 takenNames[destFolder] = namesInFolder;
                 copies.AddRange(dayCopies);
                 var skipped = count - dayCopies.Count;
@@ -590,7 +593,40 @@ namespace FDR.Tools.Library
             run.WaitingRoot = root;
             foreach (var day in waiting.Days.Select(d => d.ToDateTime(TimeOnly.MinValue)))
                 run.Folders[day] = GetAbsoluteDestFolder(config.DestRoot!, config.DestStructure, day, config.DateFormat);
+
+            // The earlier cards' photos that are as they were (the same size and date in their folder's listing) keep their
+            // shooting times, so neither the actions nor the check of a later card read their EXIF again; one that changed or
+            // isn't there any more is left to be read again, if it's there
+            var photos = waiting.Photos ?? [];
+            var listed = ListFiles(photos.Select(p => Path.GetDirectoryName(Path.GetFullPath(Path.Combine(root, p.Path)))!));
+            foreach (var photo in photos)
+                if (listed.TryGetValue(Path.GetFullPath(Path.Combine(root, photo.Path)), out var file) && file.Length == photo.Length && file.LastWriteTimeUtc == photo.LastWriteTimeUtc)
+                    run.Copies.Add(new ExifFile(file, photo.ShootingTime, photo.Fraction));
+            if (photos.Count > 0)
+                reporter.Info($"{run.Copies.Count} of {photos.Count} photos of the earlier cards are as they were: their shooting times aren't read again");
             return config;
+        }
+
+        // The files directly in those of the folders that exist, by their full path
+        private static Dictionary<string, FileInfo> ListFiles(IEnumerable<string> folders)
+        {
+            var files = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists))
+                foreach (var file in new DirectoryInfo(folder).EnumerateFiles())
+                    files[file.FullName] = file;
+            return files;
+        }
+
+        // The run's copies as a waiting import keeps them, with their size and date as the listing of their day's folder gives
+        // them, which the next run checks them by, and their shooting time as a clock time without a zone
+        private static List<WaitingImportFile.WaitingPhoto> PhotosOf(ImportRun run, string root)
+        {
+            var listed = ListFiles(run.Folders.Values);
+            var photos = new List<WaitingImportFile.WaitingPhoto>();
+            foreach (var copy in run.Copies)
+                if (listed.TryGetValue(copy.FullName, out var file))
+                    photos.Add(new WaitingImportFile.WaitingPhoto(Path.GetRelativePath(root, file.FullName), file.Length, file.LastWriteTimeUtc, DateTime.SpecifyKind(copy.ExifTime, DateTimeKind.Unspecified), copy.ExifSubSecond));
+            return photos;
         }
 
         // -noactions imports a copy without actions; the configuration itself keeps them
@@ -673,7 +709,7 @@ namespace FDR.Tools.Library
 
             // Continued later, or aborted: the import waits in the destination root for another card or its actions
             run.WaitingRoot ??= config!.DestRoot!;
-            WaitingImportFile.Save(run.WaitingRoot, new WaitingImportFile.WaitingImport(run.Started, run.ConfigKey!, run.Cards, run.Folders.Keys.Select(DateOnly.FromDateTime).ToList()));
+            WaitingImportFile.Save(run.WaitingRoot, new WaitingImportFile.WaitingImport(run.Started, run.ConfigKey!, run.Cards, run.Folders.Keys.Select(DateOnly.FromDateTime).ToList(), PhotosOf(run, run.WaitingRoot)));
             if (step == NextStep.Abort)
             {
                 reporter.Error("Import aborted! It waits for another card or its actions: run the import again to continue it.");
