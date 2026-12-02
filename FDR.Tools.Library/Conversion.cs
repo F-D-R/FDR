@@ -204,12 +204,6 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(fullName) ?? "", Path.GetFileNameWithoutExtension(fullName));
         }
 
-        private static bool IsJpg(string fileName)
-        {
-            var extension = Path.GetExtension(fileName);
-            return extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
-        }
-
         // The JPGs of the folders the JPGs go to: the converted folder's from its listing, any other's listed once, when a JPG
         // goes there first
         private sealed class ExistingJpgs
@@ -234,11 +228,12 @@ namespace FDR.Tools.Library
                 return names.TryGetValue(Path.GetFileNameWithoutExtension(fullName), out var name) ? name : null;
             }
 
-            // The JPGs among the names, by their names without the extension in any letter case
+            // The JPGs among the names (as Cleanup takes them, so a JPG that saves its RAW a conversion keeps it), by their names
+            // without the extension in any letter case
             private static Dictionary<string, string> NamesOf(IEnumerable<string> fileNames)
             {
                 var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var fileName in fileNames.Where(IsJpg))
+                foreach (var fileName in fileNames.Where(Raw.IsJpg))
                     names.TryAdd(Path.GetFileNameWithoutExtension(fileName), fileName);
                 return names;
             }

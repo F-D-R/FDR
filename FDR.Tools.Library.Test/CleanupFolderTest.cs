@@ -217,6 +217,32 @@ namespace FDR.Tools.Library.Test
             files.ValidateExistance();
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AJpegKeepsItsRawAsAJpgDoes(bool withJpgs)
+        {
+            // A .jpeg is a JPG as much as a .jpg (Convert takes one for a RAW's JPG, and makes none then): it keeps its RAW, an
+            // edit's too, and it tells that the RAWs have been converted, with or without .jpg files next to it. FolderInfo's
+            // status says the same.
+            files.Add(folderPath, "photo.jpeg", true);
+            files.Add(folderPath, "edited crop.JPEG", true);
+            files.Add(rawFolderPath, "photo.cr3", true);
+            files.Add(rawFolderPath, "edited.cr3", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            if (withJpgs)
+            {
+                files.Add(folderPath, "other.jpg", true);
+                files.Add(rawFolderPath, "other.cr3", true);
+            }
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+
+            new Raw(reporter).CleanupFolder(folder, token);
+            files.ValidateExistance();
+        }
+
         [Test]
         public void CleanupKeepsARawFolderWithOtherFiles()
         {

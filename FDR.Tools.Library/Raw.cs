@@ -28,11 +28,19 @@ namespace FDR.Tools.Library
             return string.Compare(file.Directory?.Name, RawFolderName, true) == 0;
         }
 
+        // Whether a file is a JPG, as Cleanup and Convert take one for a RAW's: .jpg or .jpeg, in any letter case. One rule for
+        // both, as a JPG Convert takes for a RAW's (and makes none) has to keep that RAW in Cleanup.
+        internal static bool IsJpg(string fileName)
+        {
+            var extension = Path.GetExtension(fileName);
+            return extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+        }
+
         // The names of the JPG files right in each folder of a listing (not in its subfolders), by the folder's path: where
         // Cleanup looks for the JPGs of the RAWs, built once, so a RAW's check doesn't go through the whole listing
         internal static ILookup<string, string> JpgNamesByFolder(IEnumerable<ExifFile> files)
         {
-            return files.Where(f => f.Name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)).ToLookup(f => f.DirectoryName ?? "", f => f.Name, StringComparer.OrdinalIgnoreCase);
+            return files.Where(f => IsJpg(f.Name)).ToLookup(f => f.DirectoryName ?? "", f => f.Name, StringComparer.OrdinalIgnoreCase);
         }
 
         // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder; the folder above has JPGs, so the RAWs have
