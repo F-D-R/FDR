@@ -23,7 +23,13 @@
         else
             $('#@Html.Raw(Model)FilenamePatternCounterParamsDiv').hide();
 
-        bootstrap.Popover.getInstance('#@Html.Raw(Model)DateFormattersInfo').hide();
+    @Html.Raw(Model)HideDateFormatters();
+    }
+
+    // The date formatters' list stays open while a date format is put together from it, and closes when the placeholder changes
+    // or Add puts the placeholder in the pattern
+    function @Html.Raw(Model)HideDateFormatters() {
+        bootstrap.Popover.getInstance('#@Html.Raw(Model)DateFormattersInfo')?.hide();
     }
 
     // Puts the text at the input's cursor, in place of what's selected there, and the cursor right after it, so the next insert
@@ -52,6 +58,7 @@
         else
             data = data.replace(':format', '');
 
+    @Html.Raw(Model)HideDateFormatters();
     @Html.Raw(Model)InsertAtCursor(input, data);
     @Html.Raw(Model)CurrentFilenamePatternChange();
     }
