@@ -5,6 +5,9 @@ using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
 using System.Linq;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Metadata.Profiles.Exif;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tools.Library.Test
 {
@@ -97,6 +100,29 @@ namespace FDR.Tools.Library.Test
             txtCreated.GetExifDate().Should().Be(first);
             txtModified.GetExifDate().Should().Be(first);
             jpg.GetExifDate().Should().Be(exif);
+        }
+
+        // DateTimeOriginal is when the photo was shot, and IFD0 DateTime when the file was last saved: the same for a camera's
+        // original, later for a photo a phone saved again (an edit, a copy), by up to a month in the user's phone JPGs. The
+        // shooting time comes from DateTimeOriginal, then DateTimeDigitized, and only without both from DateTime.
+        [TestCase(true, true, "2024:05:01 10:00:00")]
+        [TestCase(false, true, "2024:05:01 10:00:01")]
+        [TestCase(false, false, "2024:05:03 22:00:00")]
+        public void TheShootingTimeComesFromDateTimeOriginalBeforeTheSavedDate(bool original, bool digitized, string shot)
+        {
+            var path = Path.Combine(tempFolderPath, "saved.jpg");
+            using (var image = new Image<Rgb24>(10, 10))
+            {
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.DateTime, "2024:05:03 22:00:00");
+                if (original) exif.SetValue(ExifTag.DateTimeOriginal, "2024:05:01 10:00:00");
+                if (digitized) exif.SetValue(ExifTag.DateTimeDigitized, "2024:05:01 10:00:01");
+                image.Metadata.ExifProfile = exif;
+                image.SaveAsJpeg(path);
+            }
+
+            new FileInfo(path).GetExifDateOnly().Should().Be(DateTime.ParseExact(shot, "yyyy:MM:dd HH:mm:ss", null));
+            new ExifFile(new FileInfo(path)).ExifTime.Should().Be(DateTime.ParseExact(shot, "yyyy:MM:dd HH:mm:ss", null));
         }
 
         [Test]

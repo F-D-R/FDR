@@ -265,14 +265,8 @@ namespace FDR.Tools.Library
             const string AVI = "AVI";
             const int AVI_DateTimeOriginal = 320;
 
-            try
-            {
-                foreach (var directory in exif)
-                    if (directory.Name == EIFD0 && directory.ContainsTag(EIFD0_DateTime))
-                        return DateTime.ParseExact(directory.GetString(EIFD0_DateTime)!, "yyyy:MM:dd HH:mm:ss", null);
-            }
-            catch { }
-
+            // When the photo was shot, then when it was digitized (the same for a digital camera), and only without both when the
+            // file was last saved (IFD0 DateTime), which is later for a photo saved again, e.g. a phone's edit
             try
             {
                 foreach (var directory in exif)
@@ -286,6 +280,14 @@ namespace FDR.Tools.Library
                 foreach (var directory in exif)
                     if (directory.Name == ESIFD && directory.ContainsTag(ESIFD_DateTimeDigitized))
                         return DateTime.ParseExact(directory.GetString(ESIFD_DateTimeDigitized)!, "yyyy:MM:dd HH:mm:ss", null);
+            }
+            catch { }
+
+            try
+            {
+                foreach (var directory in exif)
+                    if (directory.Name == EIFD0 && directory.ContainsTag(EIFD0_DateTime))
+                        return DateTime.ParseExact(directory.GetString(EIFD0_DateTime)!, "yyyy:MM:dd HH:mm:ss", null);
             }
             catch { }
 
