@@ -55,6 +55,19 @@ body {
     vertical-align: middle;
 }
 
+/* A field that doesn't count with the other settings (disabled, e.g. the sharpening sigma without sharpening) is quieter than
+   the others, and so is its label. Bootstrap fills it gray with the text as dark as ever, which made it stand out more than the
+   fields that count. */
+.form-control:disabled, .form-select:disabled {
+    background-color: transparent;
+    color: var(--bs-tertiary-color);
+    border-color: var(--bs-border-color-translucent);
+}
+
+.col-form-label:has(+ div > .form-control:disabled, + div > .form-select:disabled) {
+    color: var(--bs-tertiary-color);
+}
+
 hr {
     border-width: 1px;
     opacity: 0.5;
