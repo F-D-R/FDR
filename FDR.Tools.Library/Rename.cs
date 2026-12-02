@@ -42,9 +42,7 @@ namespace FDR.Tools.Library
 
         public static void ShowRenameHelp(IReporter reporter)
         {
-            reporter.Info("");
-            reporter.Info("Renames the files matching a filter in the folder given after the -rename option based on a RenameConfig.");
-            ShowUnfinishedRenameHelp(reporter);
+            CommandHelp.Show(reporter, Operation.Rename);
             reporter.Info("");
             reporter.Info("The rename function can have the following attributes in a RenameConfigs object:");
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<RenameConfig>());
@@ -52,11 +50,7 @@ namespace FDR.Tools.Library
         }
 
         // For the moves too, as they're renames
-        internal static void ShowUnfinishedRenameHelp(IReporter reporter)
-        {
-            reporter.Info("");
-            reporter.Info($"Before anything moves, the plan goes into the folder, in the hidden file {RenamePlanFile.FileName}, which is deleted once every file has moved. If a run doesn't get that far (a file that can't be moved, a lost connection, Ctrl+C), the next rename of the folder finishes that plan first, as it was planned, so the files of a group (e.g. a RAW and its JPG) get together again. If that can't be done, the run stops before it renames anything and says why: clear the way and run it again, or delete {RenamePlanFile.FileName} to give the rest of that rename up.");
-        }
+        internal static string UnfinishedRenameHelp => $"Before anything moves, the plan goes into the folder, in the hidden file {RenamePlanFile.FileName}, which is deleted once every file has moved. If a run doesn't get that far (a file that can't be moved, a lost connection, a stopped run), the next rename of the folder finishes that plan first, as it was planned, so the files of a group (e.g. a RAW and its JPG) get together again. If that can't be done, the run stops before it renames anything and says why: clear the way and run it again, or delete {RenamePlanFile.FileName} to give the rest of that rename up.";
 
         public static void ShowFilenamePatternHelp(IReporter reporter)
         {

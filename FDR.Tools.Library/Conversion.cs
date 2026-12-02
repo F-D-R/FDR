@@ -25,8 +25,7 @@ namespace FDR.Tools.Library
 
         public static void ShowConvertHelp(IReporter reporter)
         {
-            reporter.Info("");
-            reporter.Info("Converts the RAW files matching a filter in the folder given after the -convert option to JPGs based on a ConvertConfig. Each JPG is the largest JPEG image its RAW holds (the one the camera made), with the RAW's EXIF data. A RAW whose JPG exists already (e.g. one the camera saved with it) is left alone.");
+            CommandHelp.Show(reporter, Operation.Convert);
             reporter.Info("");
             reporter.Info("The convert function can have the following attributes in a ConvertConfigs object:");
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ConvertConfig>());

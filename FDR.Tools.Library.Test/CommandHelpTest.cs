@@ -1,0 +1,72 @@
+using System;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using AwesomeAssertions;
+
+namespace FDR.Tools.Library.Test
+{
+    // What each command does, which the command line's help shows after its usage and options, and the web in its page's title
+    [TestFixture]
+    public class CommandHelpTest
+    {
+        [Test]
+        public void EveryCommandSaysWhatItDoes()
+        {
+            // A text of its own, or its line of the list; the points of a list come after the paragraph that introduces them
+            foreach (var command in Enum.GetValues<Operation>())
+            {
+                var description = CommandHelp.DescriptionOf(command);
+                description.Should().NotBeEmpty(command.ToString());
+                description.Should().OnlyContain(paragraph => paragraph.Trim().Length > 0, command.ToString());
+                CommandHelp.IsPoint(description[0]).Should().BeFalse(command.ToString());
+            }
+            CommandHelp.DescriptionOf(Operation.Web).Should().Equal(CommandLine.DescriptionOf(Operation.Web) + ".");
+        }
+
+        [Test]
+        public void TheDescriptionsDontSpeakOfTheCommandLine()
+        {
+            // The web shows them too, where there are no commands and options to give: they say "the folder", and name the
+            // other commands as the web's pages are titled ("as Hash does")
+            var names = Enum.GetValues<Operation>().SelectMany(command => CommandLine.NamesOf(command))
+                .Concat(Enum.GetValues<CommandLineOption>().SelectMany(option => CommandLine.NamesOf(option))).ToList();
+            foreach (var command in Enum.GetValues<Operation>())
+                foreach (var paragraph in CommandHelp.DescriptionOf(command))
+                {
+                    names.Where(name => Regex.IsMatch(paragraph, $@"(?<![\w-]){Regex.Escape(name)}\b")).Should().BeEmpty($"{command}: {paragraph}");
+                    paragraph.Should().NotContain("given after", command.ToString());
+                }
+            CommandHelp.DescriptionOf(Operation.Verify).Should().Contain("- A file without a hash file is checked and hashed as Hash does.");
+        }
+
+        [Test]
+        public void TheCommandLineShowsAParagraphAfterABlankLineAndThePointsRightUnderIt()
+        {
+            var reporter = new RecordingReporter();
+
+            CommandHelp.Show(reporter, Operation.Hash);
+
+            var lines = reporter.Of(MessageType.Info);
+            lines.Should().HaveCount(6);
+            lines[0].Should().BeEmpty();
+            lines[1].Should().StartWith("Creates hidden hash files for the files in the folder, subfolders included,");
+            lines[2].Should().StartWith("- A whole file gets its hash file.");
+            lines[3].Should().StartWith("- A file that isn't whole gets no hash.");
+            lines[4].Should().BeEmpty();
+            lines[5].Should().StartWith("The files that have a hash file already are left to Verify.");
+        }
+
+        [Test]
+        public void TheRenameAndTheMoveTellWhatAnUnfinishedRenameDoes()
+        {
+            // Both move files by a plan kept in the folder
+            CommandHelp.DescriptionOf(Operation.Rename).Should().Contain(Rename.UnfinishedRenameHelp);
+            var reporter = new RecordingReporter();
+
+            Import.ShowMoveHelp(reporter);
+
+            reporter.Of(MessageType.Info).Should().Contain(Rename.UnfinishedRenameHelp);
+        }
+    }
+}

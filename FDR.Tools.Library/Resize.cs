@@ -85,8 +85,7 @@ namespace FDR.Tools.Library
 
         public static void ShowResizeHelp(IReporter reporter)
         {
-            reporter.Info("");
-            reporter.Info("Resizes the files matching a filter in the folder given after the -resize option based on a ResizeConfig and saves the resized files with a configurable new name.");
+            CommandHelp.Show(reporter, Operation.Resize);
             reporter.Info("");
             reporter.Info("The resize function can have the following attributes in a ResizeConfigs object:");
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ResizeConfig>());

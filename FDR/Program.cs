@@ -395,37 +395,9 @@ namespace FDR
                 reporter.Info("");
                 reporter.Info("Options:");
                 Common.ShowAttributeHelp(reporter, CommandLine.GetOptionHelpList(command), false);
+                // What it does (the web shows the same on the command's page), and the settings of the ones that have some
                 if (command == Operation.Import)
                     Import.ShowImportHelp(reporter);
-                else if (command == Operation.Hash)
-                {
-                    reporter.Info("\nCreates hidden hash files for the files in the folder given after the -hash option, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats; other files, like videos, aren't checked):");
-                    reporter.Info($"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.");
-                    reporter.Info($"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.");
-                    reporter.Info("The files that have a hash file already are left to -verify. To hash a file again, e.g. after a change -verify refused but you checked by hand, delete its hash file first.");
-                }
-                else if (command == Operation.Verify)
-                {
-                    reporter.Info("\nVerifies the files in the folder given after the -verify option, subfolders included, against their hidden hash files:");
-                    reporter.Info("- A file that matches its hash is intact. An old hash file is renewed to the current version.");
-                    reporter.Info("- A file changed with a newer date is accepted if its format's checks pass: a Canon RAW (CR3, CR2, CRW) whose only change is DPP's recipe, or a JPG or TIF that's whole. It gets the new hash, with a warning. Any other change is refused, with an error file that tells why.");
-                    reporter.Info($"- A damaged file is marked {Verify.InvalidMarker} in its name, with an error file: one changed with its date kept, one changed but not whole, or a Canon RAW whose content changed. Its hash file goes with it.");
-                    reporter.Info("- A file without a hash file is checked and hashed as with -hash.");
-                    reporter.Info($"A file found fine has its error file deleted, and if it was marked {Verify.InvalidMarker}, it gets its name back, e.g. once a damaged file is restored from the backup over the marked one. The run ends with exit code {(int)ExitCode.FinishedWithErrors} if it found errors.");
-                }
-                else if (command == Operation.Diff)
-                    reporter.Info("\nCompares the files of the folder given after the -diff option to a reference folder given after the -reference option.");
-                else if (command == Operation.Cleanup)
-                    reporter.Info($"\nDeletes, in the folder given after the -cleanup option and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once that folder has JPGs at all; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone.");
-                else if (command == Operation.FolderInfo)
-                {
-                    reporter.Info("\nLists the folder given after the -folderinfo option and each of its subfolders with the number and size of their files, by file type (.JPG and .jpg are one), then the same for the whole folder, and at the end its status:");
-                    reporter.Info("- the photos and videos, and how many of them have no hash file yet;");
-                    reporter.Info($"- the ones marked {Verify.InvalidMarker}, and the error files;");
-                    reporter.Info("- the RAW files and the hash and error files that -cleanup would delete;");
-                    reporter.Info("- the imports that didn't finish.");
-                    reporter.Info("It changes nothing. With -verbose, the files of the status are named.");
-                }
                 else if (command == Operation.Rename)
                     Rename.ShowRenameHelp(reporter);
                 else if (command == Operation.Resize)
@@ -433,7 +405,7 @@ namespace FDR
                 else if (command == Operation.Convert)
                     Conversion.ShowConvertHelp(reporter);
                 else
-                    reporter.Info("\n" + CommandLine.DescriptionOf(command) + ".");     // -help, -web: their line of the list
+                    CommandHelp.Show(reporter, command);
             }
         }
 

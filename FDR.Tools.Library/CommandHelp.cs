@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+
+namespace FDR.Tools.Library
+{
+    // What each command does, in a few paragraphs: the command line's help shows it after the command's usage and options, and
+    // the web on the command's page, at its title. So it's worded for both: "the folder" is the command's value on the command
+    // line and the folder field in the web, and other commands are named as the web's pages are titled ("as Hash does"). The
+    // settings and the options aren't repeated: the command line lists them, and the web's fields have their own help.
+    public static class CommandHelp
+    {
+        // The paragraphs, and the points of a list right after the paragraph that introduces them, each starting with "- "
+        public static IReadOnlyList<string> DescriptionOf(Operation command)
+        {
+            return command switch
+            {
+                Operation.Import =>
+                [
+                    "Imports memory card content based on the selected configuration."
+                ],
+                Operation.Hash =>
+                [
+                    "Creates hidden hash files for the files in the folder, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats; other files, like videos, aren't checked):",
+                    $"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.",
+                    $"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.",
+                    "The files that have a hash file already are left to Verify. To hash a file again, e.g. after a change Verify refused but you checked by hand, delete its hash file first."
+                ],
+                Operation.Verify =>
+                [
+                    "Verifies the files in the folder, subfolders included, against their hidden hash files:",
+                    "- A file that matches its hash is intact. An old hash file is renewed to the current version.",
+                    "- A file changed with a newer date is accepted if its format's checks pass: a Canon RAW (CR3, CR2, CRW) whose only change is DPP's recipe, or a JPG or TIF that's whole. It gets the new hash, with a warning. Any other change is refused, with an error file that tells why.",
+                    $"- A damaged file is marked {Verify.InvalidMarker} in its name, with an error file: one changed with its date kept, one changed but not whole, or a Canon RAW whose content changed. Its hash file goes with it.",
+                    "- A file without a hash file is checked and hashed as Hash does.",
+                    $"A file found fine has its error file deleted, and if it was marked {Verify.InvalidMarker}, it gets its name back, e.g. once a damaged file is restored from the backup over the marked one. On the command line, the run ends with exit code {(int)ExitCode.FinishedWithErrors} if it found errors."
+                ],
+                Operation.Diff =>
+                [
+                    "Compares the files of the folder to a reference folder."
+                ],
+                Operation.Cleanup =>
+                [
+                    $"Deletes, in the folder and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once that folder has JPGs at all; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone."
+                ],
+                Operation.Rename =>
+                [
+                    "Renames the files matching a filter in the folder based on the selected configuration.",
+                    Rename.UnfinishedRenameHelp
+                ],
+                Operation.Resize =>
+                [
+                    "Resizes the files matching a filter in the folder based on the selected configuration and saves the resized files with a configurable new name."
+                ],
+                Operation.Convert =>
+                [
+                    "Converts the RAW files matching a filter in the folder to JPGs based on the selected configuration. Each JPG is the largest JPEG image its RAW holds (the one the camera made), with the RAW's EXIF data. A RAW whose JPG exists already (e.g. one the camera saved with it) is left alone."
+                ],
+                Operation.FolderInfo =>
+                [
+                    "Lists the folder and each of its subfolders with the number and size of their files, by file type (.JPG and .jpg are one), then the same for the whole folder, and at the end its status:",
+                    "- the photos and videos, and how many of them have no hash file yet;",
+                    $"- the ones marked {Verify.InvalidMarker}, and the error files;",
+                    "- the RAW files and the hash and error files that Cleanup would delete;",
+                    "- the imports that didn't finish.",
+                    "It changes nothing. With verbose output, the files of the status are named."
+                ],
+                // Help and Web, the command line's own: their line of the list
+                _ => [CommandLine.DescriptionOf(command) + "."]
+            };
+        }
+
+        public static bool IsPoint(string paragraph)
+        {
+            return paragraph.StartsWith("- ", StringComparison.Ordinal);
+        }
+
+        // As the command line shows it: a blank line before each paragraph, and the points right under their paragraph
+        public static void Show(IReporter reporter, Operation command)
+        {
+            foreach (var paragraph in DescriptionOf(command))
+            {
+                if (!IsPoint(paragraph)) reporter.Info("");
+                reporter.Info(paragraph);
+            }
+        }
+    }
+}
