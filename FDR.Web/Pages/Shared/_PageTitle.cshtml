@@ -1,0 +1,20 @@
+@using System.Text
+@using System.Text.Encodings.Web
+@model Operation
+@{
+    // The page's title, and the command's description (CommandHelp) in a popover at the info icon (site.js), as HTML: its
+    // paragraphs, and its points as a list
+    var description = new StringBuilder();
+    var inList = false;
+    foreach (var paragraph in CommandHelp.DescriptionOf(Model))
+    {
+        var isPoint = CommandHelp.IsPoint(paragraph);
+        if (isPoint && !inList) description.Append("<ul>");
+        if (!isPoint && inList) description.Append("</ul>");
+        inList = isPoint;
+        var text = HtmlEncoder.Default.Encode(isPoint ? paragraph.Substring(2) : paragraph);
+        description.Append(isPoint ? $"<li>{text}</li>" : $"<p>{text}</p>");
+    }
+    if (inList) description.Append("</ul>");
+}
+<h1 class="page-title">@ViewData["Title"]<span class="page-help fa fa-circle-info text-primary" tabindex="0" role="button" aria-label="What @ViewData["Title"] does" data-bs-content="@description"></span></h1>

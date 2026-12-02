@@ -116,3 +116,26 @@ h1+hr, h1+small+hr {
     overflow-y: auto;
     overscroll-behavior: contain;
 }
+
+/* The command's description at its page's title (_PageTitle): the info icon shows while the mouse is over the title row, or
+   while it has the keyboard's focus; see-through rather than hidden, so the keyboard can still reach it. Its popover is wide
+   enough for a few paragraphs. */
+.page-help {
+    font-size: 1.5rem;
+    vertical-align: middle;
+    margin-left: 0.75rem;
+    cursor: help;
+    opacity: 0;
+}
+
+.page-title:hover .page-help, .page-help:focus-visible {
+    opacity: 1;
+}
+
+.page-help-popover {
+    --bs-popover-max-width: min(40rem, calc(100vw - 2rem));
+}
+
+.page-help-popover .popover-body > :last-child {
+    margin-bottom: 0;
+}
