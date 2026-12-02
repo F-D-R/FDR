@@ -106,7 +106,18 @@ h1+hr, h1+small+hr {
 }
 
 .popover {
-    min-width: 400px;
+    min-width: min(400px, calc(100vw - 2rem));
+}
+
+/* The fields' tooltips hold a setting's whole help, a few sentences and its possible values: wider than Bootstrap's 200px,
+   growing with the window up to a line that's still easy to read, and left-aligned, as the centered lines of a paragraph
+   are hard to follow */
+.tooltip {
+    --bs-tooltip-max-width: clamp(200px, 40vw, 36rem);
+}
+
+.tooltip-inner {
+    text-align: left;
 }
 
 /* The pattern editor's date formatters: the list is as tall as fits in the window and scrolls on its own, so the wheel over it
