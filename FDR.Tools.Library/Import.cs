@@ -47,6 +47,13 @@ namespace FDR.Tools.Library
         // Finds the cards on the drives for the wizard (a test gives its own)
         internal Func<List<DirectoryInfo>> SourceDetector { get; init; } = DetectSources;
 
+        // Reads a card's file whole (a test watches or fails it)
+        internal Func<string, byte[]> ReadCardFile { get; init; } = File.ReadAllBytes;
+
+        // How many bytes the card is read ahead of the copy at most, the file being written included (see ReadAhead; a test makes
+        // it small): about 8 CR3s
+        internal long ReadAheadLength { get; init; } = 512L * 1024 * 1024;
+
         public static List<DirectoryInfo> DetectSources()
         {
             var result = new List<DirectoryInfo>();
@@ -114,33 +121,34 @@ namespace FDR.Tools.Library
         internal void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
-            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)), false, false);
+            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)), false, false, null);
         }
 
         // Copies a file of the card, reading it once, with its dates and marks (see ExifFile.WriteAndSwitchTo), and gives the JPG
-        // it made of it with convert, or null. With hash, a file Hash takes gets its hash file next to the copy, which the actions'
-        // renames take along, and nothing is read back from the destination: one FDR checks is read whole (a CR3 is about 60 MB,
-        // and the import copies one file at a time), checked and hashed, and written from those bytes, so the hash is of the
-        // card's bytes, and a copy that came out different is found by Verify; a larger one, or one FDR can't check (a video), is
-        // hashed as it streams to the copy, unchecked, as Hash hashes one (see Verify.HashNewFile). A RAW to convert is read whole
-        // too, with or without hash, and its JPG made of those bytes (see ConvertCopy).
-        private ExifFile? CopyFile(ExifFile file, string dest, bool hash, bool convert)
+        // it made of it with convert, or null. Its bytes are the ones read ahead (see ReadAhead), or null for a file to stream.
+        // With hash, a file Hash takes gets its hash file next to the copy, which the actions' renames take along, and nothing is
+        // read back from the destination: one FDR checks is read whole (a CR3 is about 60 MB), checked and hashed, and written
+        // from those bytes, so the hash is of the card's bytes, and a copy that came out different is found by Verify; one FDR
+        // can't check (a video) is hashed unchecked, as Hash hashes one (see Verify.HashNewFile), from its bytes, or as it streams
+        // to the copy when it's larger than the read ahead. A RAW to convert is read whole too, with or without hash, and its JPG
+        // made of those bytes (see ConvertCopy).
+        private ExifFile? CopyFile(ExifFile file, string dest, bool hash, bool convert, byte[]? bytes)
         {
             var destfolder = Path.GetDirectoryName(dest)!;
             if (!Directory.Exists(destfolder)) Directory.CreateDirectory(destfolder);
 
             reporter.Verbose($"Copying {file.FullName} to {dest}");
             var hashed = hash && Verify.HashTakesFileNamed(file.Name);
-            if ((hashed || convert) && Verify.IsReadWholeToCheck(file.FileInfo))
+            var checkedWhole = Verify.IsReadWholeToCheck(file.FileInfo);
+            if (bytes == null && (hashed || convert) && checkedWhole) bytes = ReadCardFile(file.FullName);
+            if (bytes != null)
             {
-                var bytes = File.ReadAllBytes(file.FullName);
                 file.WriteAndSwitchTo(dest, bytes);
-                if (hashed) new Verify(reporter).WriteHashFileOfNewPhoto(dest, bytes, file.LastWriteTimeUtc);
-                return convert ? ConvertCopy(file, bytes, hash) : null;
+                if (hashed && checkedWhole) new Verify(reporter).WriteHashFileOfNewPhoto(dest, bytes, file.LastWriteTimeUtc);
+                else if (hashed) new Verify(reporter).WriteHashFileOfNewPhoto(dest, HashFile.Compute(bytes), file.LastWriteTimeUtc);
+                if (convert && checkedWhole) return ConvertCopy(file, bytes, hash);
             }
-
-            if (convert) reporter.Warning($"{file.Name} is too large to convert as it's copied, so it got no JPG: Convert can make it");
-            if (hashed)
+            else if (hashed)
             {
                 using var hasher = new HashFile.ChunkHasher();
                 file.CopyAndSwitchTo(dest, hasher);
@@ -148,6 +156,8 @@ namespace FDR.Tools.Library
             }
             else
                 file.CopyAndSwitchTo(dest);
+
+            if (convert) reporter.Warning($"{file.Name} is too large to convert as it's copied, so it got no JPG: Convert can make it");
             return null;
         }
 
@@ -402,32 +412,39 @@ namespace FDR.Tools.Library
                 File.SetAttributes(marker, File.GetAttributes(marker) | FileAttributes.Hidden);
             }
 
-            // Copy, in the order of the shooting times
+            // Copy, in the order of the shooting times, with the card read ahead, across the days (see ReadAhead): every file that
+            // fits in the read ahead, and a photo to check or to convert in any case, as CopyFile reads it whole
             i = 0;
             reporter.Progress(0, fileCount);
-            foreach (var day in copies.GroupBy(f => f.ExifTime.Date).OrderBy(g => g.Key))
+            var days = copies.GroupBy(f => f.ExifTime.Date).OrderBy(g => g.Key).ToList();
+            bool MustReadWhole(ExifFile file) => ((config.Hash && Verify.HashTakesFileNamed(file.Name)) || ToConvert(file)) && Verify.IsReadWholeToCheck(file.FileInfo);
+            using (var ahead = new ReadAhead(days.SelectMany(day => day).ToList(), MustReadWhole, ReadCardFile, ReadAheadLength))
             {
-                var count = day.Count();
-                var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, day.Key, config.DateFormat);
-                var copied = 0;
-                var converted = 0;
-
-                using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}" + (converted > 0 ? $" and made {converted} JPGs" : "")))
+                foreach (var day in days)
                 {
-                    foreach (var file in day)
-                    {
-                        // Stop only between two files, so no half-copied photo is left behind
-                        if (token.IsCancellationRequested)
-                            throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
+                    var count = day.Count();
+                    var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, day.Key, config.DateFormat);
+                    var copied = 0;
+                    var converted = 0;
 
-                        reporter.Progress(i, fileCount);
-                        if (CopyFile(file, destinations[file], config.Hash, ToConvert(file)) is ExifFile jpg)
+                    using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}" + (converted > 0 ? $" and made {converted} JPGs" : "")))
+                    {
+                        foreach (var file in day)
                         {
-                            jpgs.Add(jpg);
-                            converted++;
+                            // Stop only between two files, so no half-copied photo is left behind; the files read ahead are dropped
+                            if (token.IsCancellationRequested)
+                                throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
+
+                            reporter.Progress(i, fileCount);
+                            if (CopyFile(file, destinations[file], config.Hash, ToConvert(file), ahead.Take(file)) is ExifFile jpg)
+                            {
+                                jpgs.Add(jpg);
+                                converted++;
+                            }
+                            ahead.Written();
+                            i++;
+                            copied++;
                         }
-                        i++;
-                        copied++;
                     }
                 }
             }

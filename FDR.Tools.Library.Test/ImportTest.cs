@@ -8,6 +8,7 @@ using AwesomeAssertions;
 using System.Linq;
 using Newtonsoft.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using MetadataExtractor.Formats.Exif;
 using static MetadataExtractor.DirectoryExtensions;
 
@@ -319,6 +320,149 @@ namespace FDR.Tools.Library.Test
             import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
 
             AllNamesIn(dest).Should().Equal(".100CANON_01.cr3.md5", ".100CANON_02.cr3.md5", "100CANON_01.cr3", "100CANON_02.cr3");
+        }
+
+        [Test]
+        public void TheCardIsReadAheadOfTheCopy()
+        {
+            // The card and the destination are different devices, so the next file is read while one is written: the first file's
+            // copy waits here until the second file is read, which it would wait for in vain if the card were read between copies
+            var dest = Path.Combine(destinationRoot, "20220306");
+            for (int n = 1; n <= 3; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
+            files.CreateFiles();
+            var read = new ConcurrentQueue<string>();
+            using var secondRead = new ManualResetEventSlim();
+            var readAhead = false;
+            reporter.WhenReported(MessageType.Verbose, "Copying ", () => readAhead = secondRead.Wait(TimeSpan.FromSeconds(10)));
+            var import = new Import(reporter, EmptyRunner)
+            {
+                ReadCardFile = path =>
+                {
+                    read.Enqueue(Path.GetFileName(path));
+                    if (read.Count >= 2) secondRead.Set();
+                    return File.ReadAllBytes(path);
+                }
+            };
+
+            import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+
+            readAhead.Should().BeTrue("the second file was read while the first one's copy waited");
+            read.Should().Equal("01.cr3", "02.cr3", "03.cr3");
+            files.Validate();
+        }
+
+        [Test]
+        public void TheReadAheadHoldsNoMoreThanItsLimit()
+        {
+            // Here two files' worth: the one being written and the next one, so a card of thousands of photos doesn't fill the
+            // memory
+            var dest = Path.Combine(destinationRoot, "20220306");
+            for (int n = 1; n <= 5; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
+            files.CreateFiles();
+            var read = new ConcurrentQueue<string>();
+            var readWhileTheFirstIsCopied = -1;
+            reporter.WhenReported(MessageType.Verbose, "Copying ", () =>
+            {
+                Thread.Sleep(300);
+                readWhileTheFirstIsCopied = read.Count;
+            });
+            var import = new Import(reporter, EmptyRunner)
+            {
+                ReadAheadLength = new FileInfo(Path.Combine(source1, "01.cr3")).Length + new FileInfo(Path.Combine(source1, "02.cr3")).Length,
+                ReadCardFile = path =>
+                {
+                    read.Enqueue(Path.GetFileName(path));
+                    return File.ReadAllBytes(path);
+                }
+            };
+
+            var run = Task.Run(() => import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token));
+
+            run.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue("the written files make room");
+            readWhileTheFirstIsCopied.Should().Be(2);
+            read.Should().HaveCount(5);
+            files.Validate();
+        }
+
+        [Test]
+        public void ACancelledImportStopsReadingTheCard()
+        {
+            // The reading waits for room, which the files read ahead and dropped don't make, so it's stopped instead of waiting
+            // forever; the copy stops between two files as before
+            var dest = Path.Combine(destinationRoot, "20220306");
+            for (int n = 1; n <= 5; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
+            files.CreateFiles();
+            var reads = 0;
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Copying ", 2);
+            var import = new Import(reporter, EmptyRunner)
+            {
+                ReadAheadLength = new FileInfo(Path.Combine(source1, "01.cr3")).Length,
+                ReadCardFile = path =>
+                {
+                    Interlocked.Increment(ref reads);
+                    return File.ReadAllBytes(path);
+                }
+            };
+
+            var run = Task.Run(() => import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token));
+
+            // Wait throws the import's error once it ended, and returns false if it didn't end in time
+            System.Action wait = () => run.Wait(TimeSpan.FromSeconds(30));
+            wait.Should().Throw<AggregateException>().WithInnerException<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
+            AllNamesIn(dest).Should().Equal(".100CANON_01.cr3.md5", ".100CANON_02.cr3.md5", "100CANON_01.cr3", "100CANON_02.cr3");
+            reads.Should().BeInRange(2, 3, "the reading stopped with the copy");
+        }
+
+        [Test]
+        public void FilesLargerThanTheReadAheadAreCopiedToo()
+        {
+            // A photo to check is still read whole, alone, once nothing else is held, and a file Hash takes but doesn't check (a
+            // video) streams to its copy, hashed on the way; the reading never waits for room forever
+            var dest = Path.Combine(destinationRoot, "20220306");
+            files.Add(source1, "01.cr3", dest, "100CANON_01.cr3", new DateTime(2022, 03, 06, 10, 0, 1));
+            files.Add(source1, "02.mp4", dest, "100CANON_02.mp4", new DateTime(2022, 03, 06, 10, 0, 2));
+            files.Add(source1, "03.cr3", dest, "100CANON_03.cr3", new DateTime(2022, 03, 06, 10, 0, 3));
+            files.CreateFiles();
+            var read = new ConcurrentQueue<string>();
+            var import = new Import(reporter, EmptyRunner)
+            {
+                ReadAheadLength = 1,
+                ReadCardFile = path =>
+                {
+                    read.Enqueue(Path.GetFileName(path));
+                    return File.ReadAllBytes(path);
+                }
+            };
+
+            var run = Task.Run(() => import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token));
+
+            run.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue("the import doesn't wait for room forever");
+            read.Should().Equal(["01.cr3", "03.cr3"], "the video streams");
+            files.Validate();
+            AllNamesIn(dest).Should().Equal(".100CANON_01.cr3.md5", ".100CANON_02.mp4.md5", ".100CANON_03.cr3.md5", "100CANON_01.cr3", "100CANON_02.mp4", "100CANON_03.cr3");
+        }
+
+        [Test]
+        public void ACardFileThatCantBeReadStopsTheImportAfterTheFilesBefore()
+        {
+            // The files before it are copied, as they were read and written in order; it and the ones after it aren't, and the
+            // folder stays marked as unfinished
+            var dest = Path.Combine(destinationRoot, "20220306");
+            for (int n = 1; n <= 3; n++)
+                files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
+            files.CreateFiles();
+            var reads = 0;
+            var import = new Import(reporter, EmptyRunner) { ReadCardFile = path => Interlocked.Increment(ref reads) == 2 ? throw new IOException("The card can't be read") : File.ReadAllBytes(path) };
+
+            System.Action act = () => import.ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+
+            act.Should().Throw<IOException>().WithMessage("The card can't be read");
+            AllNamesIn(dest).Should().Equal(".100CANON_01.cr3.md5", "100CANON_01.cr3");
+            File.Exists(Import.GetImportMarker(dest)).Should().BeTrue();
         }
 
         [Test]

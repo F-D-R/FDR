@@ -18,6 +18,7 @@ namespace FDR.Tools.Library.Test
         private int cancelOccurrence;
         private MessageType cancelType;
         private int cancelCount;
+        private (MessageType Type, string Start, System.Action Action)? hook;
 
         // Cancels the token when a message of the given type starting with the given text is reported for the given time, so a
         // test can stop an operation in the middle. By default it's a verbose detail, e.g. the second "Copying " of an import,
@@ -29,6 +30,27 @@ namespace FDR.Tools.Library.Test
             cancelOccurrence = occurrence;
             cancelType = type;
             cancelCount = 0;
+        }
+
+        // Runs an action on the reporting thread the first time a message of the given type starting with the given text is
+        // reported, before the operation goes on, so a test can hold it up at that point, e.g. at the first "Copying " of an import
+        public void WhenReported(MessageType type, string start, System.Action action)
+        {
+            lock (sync) hook = (type, start, action);
+        }
+
+        private void RunHookIfAt(string message, MessageType type)
+        {
+            System.Action action = null;
+            lock (sync)
+            {
+                if (hook is var (hookType, start, hookAction) && type == hookType && message.StartsWith(start))
+                {
+                    action = hookAction;
+                    hook = null;
+                }
+            }
+            action?.Invoke();
         }
 
         // The answers Choose gives, in order; when there are none left, it answers "aborted"
@@ -52,6 +74,7 @@ namespace FDR.Tools.Library.Test
             lock (sync) messages.Add((type, message));
             console.Report(message, type, duration);
             CancelIfAt(message, type);
+            RunHookIfAt(message, type);
         }
 
         private void CancelIfAt(string message, MessageType type)
