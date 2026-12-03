@@ -348,7 +348,8 @@ namespace FDR.Tools.Library
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
-            reporter.Info($"Renaming {filter} files in {folder.FullName}");
+            // With the pattern, quoted as it may hold spaces, so the output tells which configuration ran (e.g. the RAW move)
+            reporter.Info($"Renaming {filter} files in {folder.FullName} to \"{config.FilenamePattern}\"");
 
             _RenameFilesInFolder(folder, config, allFiles, token);
         }

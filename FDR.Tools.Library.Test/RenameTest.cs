@@ -847,6 +847,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheStartLineTellsThePattern()
+        {
+            // The start line names the files, the folder and the pattern, quoted as it may hold spaces, so the output tells which
+            // configuration ran, e.g. the RAW move after the rename
+            files.Add(tempFolderPath, "a.CR3", Path.Combine(tempFolderPath, "RAW"), "a.cr3");     // a rename's extension is lower by default
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FileFilter = "*.CR3", FilenamePattern = "RAW/{name}", AdditionalFiles = false });
+
+            reporter.Of(MessageType.Info).Should().Contain($"Renaming *.CR3 files in {tempFolderPath} to \"RAW/{{name}}\"");
+            files.Validate();
+        }
+
+        [Test]
         public void TheHashFilesTakeNoCounterNumbers()
         {
             // Two photos with hash files: the counter has one digit and numbers the photos only
