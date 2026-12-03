@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -256,6 +257,54 @@ namespace FDR.Tools.Library.Test
 
             files.ValidateExistance();
             reporter.Of(MessageType.Verbose).Should().NotContain(m => m.StartsWith("Deleting raw folder: "));
+        }
+
+        [Test]
+        public void FolderInfoTellsTheDaysAnImportWaitsFor()
+        {
+            // An import waits in its destination root (here the folder) for another card or its actions: of the days whose import
+            // didn't finish, the one it waits for is told apart, as Import continues it. FolderInfo of a day folder alone says the
+            // same, from its marker next to it and the waiting file in the root above.
+            var waitingDay = Path.Combine(folderPath, "2022", "20220421");
+            var brokenDay = Path.Combine(folderPath, "2022", "20220422");
+            foreach (var day in new[] { waitingDay, brokenDay })
+            {
+                Directory.CreateDirectory(day);
+                File.WriteAllText(Path.Combine(day, "a.cr3"), "x");
+                File.WriteAllText(Import.GetImportMarker(day), "");
+            }
+            var photo = new WaitingImportFile.WaitingPhoto(Path.Combine("2022", "20220421", "a.cr3"), 1, DateTime.UtcNow, new DateTime(2022, 4, 21, 10, 0, 0), TimeSpan.Zero);
+            WaitingImportFile.Save(folderPath, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 21, 20, 0, 0)), "camera", 1, [new DateOnly(2022, 4, 21)], [photo]));
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+
+            reporter.Of(MessageType.Info).Should().Contain("    Unfinished imports: 2 (1 waiting, which Import continues)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"{waitingDay} - The import into it waits (started 2022-04-21 20:00: 1 card(s) copied into 1 day(s) (2022-04-21) with the configuration camera), which Import continues")
+                .And.Contain($"{brokenDay} - The import into it didn't finish");
+
+            var ofTheWaitingDay = new RecordingReporter();
+            new Raw(ofTheWaitingDay).PrintFolderInfo(new DirectoryInfo(waitingDay), token);
+            ofTheWaitingDay.Of(MessageType.Info).Should().Contain("    Unfinished imports: 1 (1 waiting, which Import continues)");
+
+            var ofTheBrokenDay = new RecordingReporter();
+            new Raw(ofTheBrokenDay).PrintFolderInfo(new DirectoryInfo(brokenDay), token);
+            ofTheBrokenDay.Of(MessageType.Info).Should().Contain("    Unfinished imports: 1");
+        }
+
+        [Test]
+        public void FolderInfoWarnsOfAWaitingFileItCantRead()
+        {
+            // FolderInfo only tells, so a broken file of the waiting imports is a warning, and its days are told as unfinished
+            var day = Path.Combine(folderPath, "2022", "20220421");
+            Directory.CreateDirectory(day);
+            File.WriteAllText(Import.GetImportMarker(day), "");
+            File.WriteAllText(WaitingImportFile.PathIn(folderPath), "{ broken");
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The file of the waiting imports ({WaitingImportFile.PathIn(folderPath)}) can't be read!");
+            reporter.Of(MessageType.Info).Should().Contain("    Unfinished imports: 1");
+            reporter.Of(MessageType.Verbose).Should().Contain($"{day} - The import into it didn't finish");
         }
 
         [Test]

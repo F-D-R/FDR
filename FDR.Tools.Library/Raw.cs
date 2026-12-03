@@ -224,7 +224,8 @@ namespace FDR.Tools.Library
         }
 
         // Each folder's files by type, then the whole tree's, then its status (see PrintStatus). It writes nothing, and everything
-        // comes from one listing, so it costs no more on the NAS than listing the folder.
+        // comes from one listing, besides a look for the folder's own import marker and for waiting imports in the folders above
+        // (one request each), so it costs little more on the NAS than listing the folder.
         public void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
         {
             reporter.Info($"Printing folder info for {folder}");
@@ -273,7 +274,12 @@ namespace FDR.Tools.Library
             var culledRaws = Common.GetFiles(files, folder, RawFileFilter, true).Where(f => IsCulledRaw(f, jpgNamesByFolder)).ToList();
             var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
-            var importMarkers = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase)).ToList();
+            // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
+            var unfinishedDays = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase))
+                .Select(marker => Path.Combine(marker.DirectoryName ?? "", marker.Name[1..^ImportMarkerEnd.Length])).ToList();
+            var folderPath = Path.TrimEndingDirectorySeparator(folder.FullName);
+            if (folder.Parent != null && File.Exists(Import.GetImportMarker(folderPath))) unfinishedDays.Insert(0, folderPath);
+            var waitingDays = WaitingDays(folder, files);
             var renamePlans = files.Where(f => f.Name.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase)).ToList();
 
             reporter.Info("Status:");
@@ -284,9 +290,10 @@ namespace FDR.Tools.Library
             Line("Error files", errorFiles);
             Line("RAW files whose JPG is gone", culledRaws, "Cleanup would delete them");
             Line("Hash and error files whose files are gone", orphans, "Cleanup would delete them");
-            reporter.Info($"    Unfinished imports: {importMarkers.Count}");
-            foreach (var marker in importMarkers)
-                reporter.Verbose($"{Path.Combine(marker.DirectoryName ?? "", marker.Name[1..^ImportMarkerEnd.Length])} - The import into it didn't finish");
+            var waiting = unfinishedDays.Count(day => waitingDays.ContainsKey(day));
+            reporter.Info($"    Unfinished imports: {unfinishedDays.Count}" + (waiting > 0 ? $" ({waiting} waiting, which Import continues)" : ""));
+            foreach (var day in unfinishedDays)
+                reporter.Verbose(waitingDays.TryGetValue(day, out var waitingImport) ? $"{day} - The import into it waits ({Import.Describe(waitingImport)}), which Import continues" : $"{day} - The import into it didn't finish");
             reporter.Info($"    Unfinished renames: {renamePlans.Count}" + (renamePlans.Count > 0 ? " (the next rename of the folder finishes it)" : ""));
             foreach (var plan in renamePlans)
                 reporter.Verbose($"{plan.DirectoryName} - The rename of it didn't finish");
@@ -301,6 +308,38 @@ namespace FDR.Tools.Library
 
         // The end of an unfinished import's marker (see Import.GetImportMarker)
         private const string ImportMarkerEnd = ".importing";
+
+        // The day folders imports wait for (see WaitingImportFile), with their imports, by the places of their photos: from the
+        // waiting files of the listing (a destination root in the tree) and of the folders above (the root the folder is in), each
+        // place found as Import finds it. A file that can't be read (broken or locked) is a warning, as FolderInfo only tells.
+        private Dictionary<string, WaitingImportFile.WaitingImport> WaitingDays(DirectoryInfo folder, List<ExifFile> files)
+        {
+            var roots = files.Where(f => f.Name.Equals(WaitingImportFile.FileName, StringComparison.OrdinalIgnoreCase)).Select(f => f.DirectoryName ?? "").ToList();
+            for (var above = folder.Parent; above != null; above = above.Parent)
+                if (File.Exists(WaitingImportFile.PathIn(above.FullName))) roots.Add(above.FullName);
+
+            var days = new Dictionary<string, WaitingImportFile.WaitingImport>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in roots)
+            {
+                List<WaitingImportFile.WaitingImport> waitings;
+                try
+                {
+                    waitings = WaitingImportFile.Read(root);
+                }
+                catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    reporter.Warning(ex.Message);
+                    continue;
+                }
+                foreach (var waiting in waitings)
+                    foreach (var photo in waiting.Photos ?? [])
+                    {
+                        var day = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(root, photo.Path)));
+                        if (day != null) days.TryAdd(day, waiting);
+                    }
+            }
+            return days;
+        }
 
         private static string FormatSize(long size)
         {

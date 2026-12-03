@@ -564,7 +564,8 @@ namespace FDR.Tools.Library
             return waitings.OrderBy(w => w.Waiting.Started).ToList();
         }
 
-        private static string Describe(WaitingImportFile.WaitingImport waiting)
+        // A waiting import for the wizard's questions and FolderInfo, e.g. "started 2022-04-21 20:00: 1 card(s) copied into ..."
+        internal static string Describe(WaitingImportFile.WaitingImport waiting)
         {
             var days = waiting.Days.Count switch
             {
