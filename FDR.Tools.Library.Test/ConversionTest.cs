@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
 using AwesomeAssertions;
 using MetadataExtractor.Formats.Exif;
@@ -233,6 +235,26 @@ namespace FDR.Tools.Library.Test
             convert.Should().Throw<IOException>().WithMessage($"Destination file already exists: {jpg}");
             File.ReadAllText(jpg).Should().Be("the camera's");
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "a.JPG");
+        }
+
+        [Test]
+        public void TheJpgIsWrittenUnderATemporaryNameFirst()
+        {
+            // So a conversion cut off while it writes leaves no broken JPG under its name, which the next run would take for
+            // finished; unlike the import's JPG, which is written under its name at once (see ImportTest)
+            var raw = WriteRaw("a.CR3", Cr3());
+            var names = new ConcurrentQueue<string>();
+            using var watcher = new FileSystemWatcher(tempFolderPath);
+            watcher.Created += (_, e) => names.Enqueue("created " + e.Name);
+            watcher.Renamed += (_, e) => names.Enqueue($"renamed {e.OldName} to {e.Name}");
+            watcher.EnableRaisingEvents = true;
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), Path.Combine(tempFolderPath, "a.JPG"), new ConvertConfig() { Hash = false });
+
+            // The events come in order, so once a file written after the conversion is seen, its files were seen too
+            File.WriteAllText(Path.Combine(tempFolderPath, "last"), "");
+            SpinWait.SpinUntil(() => names.Contains("created last"), TimeSpan.FromSeconds(10)).Should().BeTrue();
+            names.Should().Equal("created .a.JPG" + Conversion.TemporaryEnd, "renamed .a.JPG" + Conversion.TemporaryEnd + " to a.JPG", "created last");
         }
 
         [Test]

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -1273,6 +1274,51 @@ namespace FDR.Tools.Library.Test
 
             AllNamesIn(NewDayFolder()).Should().Equal("100CANON_IMG_0001.CR3", "100CANON_IMG_0001.JPG");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheImportWritesEachJpgUnderItsNameAtOnce()
+        {
+            // The JPG is new, as the import's copies are, so it needs no temporary name and rename (Convert's guard against a
+            // cut-off JPG that its next run would take for finished): a request less on the NAS for each of thousands of JPGs
+            WriteCardRaw(source1, "IMG_0001.CR3", new DateTime(2022, 4, 6, 10, 0, 1));
+            var day = Directory.CreateDirectory(Path.Combine(destinationRoot, "20220406")).FullName;
+            var config = NewImportConfig(null);
+            config.Convert = true;
+            var names = new ConcurrentQueue<string>();
+            using var watcher = new FileSystemWatcher(day);
+            watcher.Created += (_, e) => names.Enqueue(e.Name ?? "");
+            watcher.Renamed += (_, e) => names.Enqueue(e.Name ?? "");
+            watcher.EnableRaisingEvents = true;
+
+            // Into the day's folder made before, so the watcher sees every file written in it
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, true, token);
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.CR3", "100CANON_IMG_0001.JPG");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            // The events come in order, so once a file written after the import is seen, the import's files were seen too
+            File.WriteAllText(Path.Combine(day, "last"), "");
+            SpinWait.SpinUntil(() => names.Contains("last"), TimeSpan.FromSeconds(10)).Should().BeTrue();
+            names.Should().Contain("100CANON_IMG_0001.JPG").And.NotContain(name => name.EndsWith(Conversion.TemporaryEnd));
+        }
+
+        [Test]
+        public void AJpgNeverTakesThePlaceOfAFile()
+        {
+            // Written under its name at once, it still never writes over a file of that name: a forced import into a day's folder
+            // that has it keeps it, and the RAW gets no JPG, with a warning
+            WriteCardRaw(source1, "IMG_0001.CR3", new DateTime(2022, 4, 6, 10, 0, 1));
+            var day = Directory.CreateDirectory(Path.Combine(destinationRoot, "20220406")).FullName;
+            var other = Path.Combine(day, "100CANON_IMG_0001.JPG");
+            File.WriteAllBytes(other, TestRaws.Jpeg(80, 60));
+            var config = NewImportConfig(null);
+            config.Convert = true;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, true, token);
+
+            File.ReadAllBytes(other).Should().Equal(TestRaws.Jpeg(80, 60));
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.CR3", "100CANON_IMG_0001.JPG");
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("100CANON_IMG_0001.CR3 got no JPG: ");
         }
 
         [Test]

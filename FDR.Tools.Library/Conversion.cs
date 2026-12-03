@@ -59,17 +59,18 @@ namespace FDR.Tools.Library
             byte[] jpg;
             using (var handle = File.OpenHandle(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read))
                 jpg = JpgOf(new FileParts(handle), file.Name, config.CopyExif);
-            WriteJpg(jpg, destFullName, file.LastWriteTimeUtc, config.Hash);
+            WriteJpg(jpg, destFullName, file.LastWriteTimeUtc, config.Hash, true);
         }
 
         // The JPG of a RAW in memory, under the given name, which has to be free: the import's, made of the bytes it copies the
         // RAW from, so the RAW isn't read back. Always with the RAW's EXIF, as in the import the JPGs are for viewing and culling,
-        // which wants the orientation and the shooting time; with the RAW's date, and with hash its hash file.
+        // which wants the orientation and the shooting time; with the RAW's date, and with hash its hash file. Written under its
+        // name at once, without a temporary name (see WriteJpg).
         internal void ConvertRawInMemory(byte[] raw, string rawName, DateTime rawDateUtc, string destFullName, bool hash)
         {
             ArgumentNullException.ThrowIfNull(raw);
             reporter.Verbose($"Converting file {rawName} to {destFullName}");
-            WriteJpg(JpgOf(new FileParts(raw), rawName, true), destFullName, rawDateUtc, hash);
+            WriteJpg(JpgOf(new FileParts(raw), rawName, true), destFullName, rawDateUtc, hash, false);
         }
 
         // The largest JPEG image the RAW holds, with the RAW's EXIF if copyExif
@@ -81,34 +82,38 @@ namespace FDR.Tools.Library
         }
 
         // Writes a JPG under its name, which has to be free, with the RAW's date, and with hash its hash file
-        private void WriteJpg(byte[] jpg, string destFullName, DateTime rawDateUtc, bool hash)
+        private void WriteJpg(byte[] jpg, string destFullName, DateTime rawDateUtc, bool hash, bool underTemporaryName)
         {
-            // Written under a temporary name next to it, and given its name once it's complete, as in Resize: a conversion cut off
-            // while it writes leaves no broken JPG under that name, which the next run would take for its finished output (and leave
-            // the RAW without a JPG). The temporary name is a helper file's (see Verify.IsHelperFile).
-            var destFolder = Path.GetDirectoryName(destFullName);
-            var temporaryFullName = Path.Combine(destFolder ?? "", "." + Path.GetFileName(destFullName) + TemporaryEnd);
+            // Convert writes it under a temporary name next to it, and gives it its name once it's complete, as Resize does: a
+            // conversion cut off while it writes leaves no broken JPG under that name, which the next run would take for its finished
+            // output (and leave the RAW without a JPG). The temporary name is a helper file's (see Verify.IsHelperFile). The import
+            // writes it under its name at once, which saves a rename on the NAS for each of thousands of JPGs: its JPG is new, as
+            // its copies are, which it writes under their names too, a cancel stops it only between two files, and an import cut
+            // off leaves its folders marked as unfinished.
+            var writtenFullName = underTemporaryName ? Path.Combine(Path.GetDirectoryName(destFullName) ?? "", "." + Path.GetFileName(destFullName) + TemporaryEnd) : destFullName;
             var written = false;
             try
             {
-                using (var output = File.OpenHandle(temporaryFullName, FileMode.Create, FileAccess.Write, FileShare.None))
+                // Under its name, only if the name is free
+                using (var output = File.OpenHandle(writtenFullName, underTemporaryName ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    written = true;     // it's ours from here, to delete if it doesn't get its name
+                    written = true;     // it's ours from here, to delete if it isn't complete or doesn't get its name
                     RandomAccess.Write(output, jpg, 0);
                     File.SetLastWriteTimeUtc(output, rawDateUtc);
                 }
                 // The name is only taken if it's still free
-                File.Move(temporaryFullName, destFullName, false);
+                if (underTemporaryName) File.Move(writtenFullName, destFullName, false);
             }
             catch when (written)
             {
                 try
                 {
-                    File.Delete(temporaryFullName);
+                    File.Delete(writtenFullName);
                 }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
                 {
-                    // Left for the next conversion to that name, which writes over it
+                    // Left: a temporary file for the next conversion to that name, which writes over it; the import's JPG, without
+                    // a hash file, for Hash, which finds it broken
                 }
                 throw;
             }
