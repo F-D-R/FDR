@@ -80,5 +80,24 @@ namespace FDR.Tools.Library.Test
                 File.Delete(file);
             }
         }
+
+        // What the JSON reader can't take (a value of the wrong type, e.g. an action type that doesn't exist, or broken JSON)
+        // fails before the validation: its error is reported as one of the settings file, with the reader's place in it
+        [TestCase("{ \"ImportConfigs\": { \"camera\": { \"DestRoot\": \"dummy\", \"Actions\": [ { \"Type\": \"copy\" } ] } } }", "*has an error: Error converting value \"copy\" to type*Path 'ImportConfigs.camera.Actions[0].Type', line 1, position *")]
+        [TestCase("{ \"RenameConfigs\": { \"r\": { \"FilenamePattern\": \"{name}\" }", "*has an error: *line 1, position *")]
+        public void WhatTheJsonReaderCantTakeNamesTheFile(string json, string message)
+        {
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, json);
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} " + message.TrimStart('*'));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
     }
 }

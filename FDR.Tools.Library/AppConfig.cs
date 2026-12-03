@@ -23,7 +23,17 @@ namespace FDR.Tools.Library
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
             if (!File.Exists(configPath)) throw new FileNotFoundException($"Config file not found! ({configPath})", configPath);
-            var appConfig = JsonConvert.DeserializeObject<AppConfig>(File.ReadAllText(configPath, Encoding.UTF8));
+            AppConfig? appConfig;
+            try
+            {
+                appConfig = JsonConvert.DeserializeObject<AppConfig>(File.ReadAllText(configPath, Encoding.UTF8));
+            }
+            catch (JsonException ex)
+            {
+                // What the reader can't take, broken JSON or a value of the wrong type (e.g. an action type that doesn't exist), is
+                // an error of the file like the ones the validation finds; the reader's message says where it is
+                throw new InvalidDataException($"The settings file {configPath} has an error: {ex.Message}", ex);
+            }
             appConfig ??= new AppConfig();
             try
             {
