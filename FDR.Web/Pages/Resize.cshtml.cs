@@ -41,11 +41,7 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             Console.WriteLine("ResizeModel.OnGet...");
-            try
-            {
-                AppConfig = ConfigService.Current;
-            }
-            catch { }
+            AppConfig = this.LoadSettings(ConfigService);
 
             // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
             ConfigKey = Request.Query["config"];
