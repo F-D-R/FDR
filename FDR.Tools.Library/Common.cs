@@ -169,13 +169,13 @@ namespace FDR.Tools.Library
         // Selects the files of the filter from a listing already in memory, as the folder's listing selects them (see GetFiles of a
         // folder): a pattern matches a file's name, in any letter case, and the file is in the folder, or below it when recursive;
         // a file of several patterns is selected once. A pattern that's a whole path (Cleanup's lookup of a RAW's hash or error
-        // file) selects that file. The folder is compared in any letter case, as the paths are everywhere.
+        // file) selects that file. The folder is compared in any letter case, as the paths are everywhere. It answers from the
+        // listing alone, without asking the disk: a folder that isn't on the disk is selected from as any other.
         public static List<ExifFile> GetFiles(List<ExifFile> files, DirectoryInfo folder, string filter, bool recursive)
         {
             ArgumentNullException.ThrowIfNull(files);
             ArgumentException.ThrowIfNullOrWhiteSpace(filter);
             ArgumentNullException.ThrowIfNull(folder);
-            if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
             var patterns = filter.Split('|');
             var paths = patterns.Where(pattern => Path.IsPathRooted(pattern)).ToList();

@@ -644,6 +644,23 @@ namespace FDR.Tools.Library.Test
             Common.GetFiles(allFiles, tempFolder, Path.Combine(tempFolderPath, ".b.cr3.md5"), false).Should().BeEmpty();
         }
 
+        // The list version answers from the listing alone, without asking the disk: a folder deleted since the listing still has
+        // its listed files, and a folder that never was has none. Before, it checked the folder on the disk first and threw for
+        // a missing one, which cost a network round trip on the NAS for each of Cleanup's lookups of a RAW's hash file.
+        [Test]
+        public void TheListIsSelectedFromWithoutTheDisk()
+        {
+            files.Add(tempFolderPath, "1.aaa");
+            files.Add(tempFolderPath, Path.Combine("sub", "2.aaa"));
+            files.CreateFiles();
+            var allFiles = Common.GetFiles(tempFolder, "*.*", true);
+            var subfolderPath = Path.Combine(tempFolderPath, "sub");
+            Directory.Delete(subfolderPath, true);
+
+            Common.GetFiles(allFiles, new DirectoryInfo(subfolderPath), "*.aaa", false).Select(f => f.FullName).Should().Equal(Path.Combine(subfolderPath, "2.aaa"));
+            Common.GetFiles(allFiles, new DirectoryInfo(Path.Combine(tempFolderPath, "never")), "*.aaa", true).Should().BeEmpty();
+        }
+
         [Test]
         public void GetFilesOfAListFindSomeRecursive()
         {
