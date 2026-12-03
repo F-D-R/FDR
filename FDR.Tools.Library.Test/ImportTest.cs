@@ -271,6 +271,23 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ImportWizardTakesTheGivenConfiguration()
+        {
+            // -config names the configuration: the wizard doesn't ask for it, though the card's rules match another one, and asks
+            // the rest as without it (the source, another card)
+            var configs = new Dictionary<string, ImportConfig>() { { "first", NewImportConfig("100CANON") }, { "second", NewImportConfig("nothing") } };
+            configs["first"].DestStructure = FolderStructure.year_date;     // so the folder of the file shows which configuration was used
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220306"), "100CANON_01.cr3", new DateTime(2022, 03, 06));
+            files.CreateFiles();
+            Answer(0, 1);       // the source, no more cards
+
+            new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token, "second").Should().BeTrue();
+
+            files.Validate();
+            reporter.Messages.Select(m => m.Message).Should().Contain("Select source:").And.NotContain("Select configuration:");
+        }
+
+        [Test]
         public void ImportWizardStopsWhenTheUserAborts()
         {
             var configs = new Dictionary<string, ImportConfig>() { { "only", NewImportConfig("nothing") } };
@@ -1344,6 +1361,23 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Warning).Should().Equal($"The import waiting in {destinationRoot}, started 2022-04-23 10:00: 1 card(s) copied into 1 day(s) (2022-04-23) with the configuration gone, can't be continued: gone isn't one of the import configurations any more! Add it back to continue the import, or remove the import from {WaitingImportFile.PathIn(destinationRoot)} to give it up.");
             reporter.Of(MessageType.Error).Should().Equal("No source has been found!");
             WaitingImportFile.Read(destinationRoot).Should().ContainSingle();
+        }
+
+        [Test]
+        public void AGivenConfigurationOffersOnlyItsWaitingImports()
+        {
+            // With -config only the imports waiting with that configuration are offered; another one's in the same root waits on,
+            // without a warning, as its configuration is there
+            var configs = new Dictionary<string, ImportConfig>() { { "camera", NewImportConfig(null) }, { "phone", NewImportConfig(null) } };
+            WaitingImportFile.Save(destinationRoot, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 21, 20, 0, 0)), "camera", 1, [new DateOnly(2022, 4, 21)]));
+            WaitingImportFile.Save(destinationRoot, new WaitingImportFile.WaitingImport(new DateTimeOffset(new DateTime(2022, 4, 22, 21, 0, 0)), "phone", 2, [new DateOnly(2022, 4, 22)]));
+            Answer(1);          // the phone's, offered alone: no more cards
+
+            WizardFindingCards().ImportWizard(configs, null, false, false, false, token, "phone").Should().BeTrue();
+
+            reporter.Messages.Select(m => m.Message).Should().Contain("2 card(s) copied, waiting for the actions. Another card?").And.NotContain("Select the waiting import:");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            WaitingImportFile.Read(destinationRoot).Select(w => w.Config).Should().Equal("camera");
         }
 
         [Test]

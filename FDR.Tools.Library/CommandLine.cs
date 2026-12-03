@@ -23,7 +23,7 @@ namespace FDR.Tools.Library
         ConfigFile,
 
         [CommandLineValue("<config>")]
-        [Display(Description = "Named configuration for some commands like renaming and resizing")]
+        [Display(Description = "Named configuration of the command from the settings file (optional for the import, which otherwise asks, or with -auto takes the card's)")]
         Config,
 
         [Display(Description = "Start the import automatically")]

@@ -147,7 +147,12 @@ namespace FDR
                             Error("There are no import configurations!");
                             return;
                         }
-                        if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token))
+                        if (!string.IsNullOrWhiteSpace(config) && !appConfig.ImportConfigs.ContainsKey(config))
+                        {
+                            Error("Given import configuration does not exist!");
+                            return;
+                        }
+                        if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token, string.IsNullOrWhiteSpace(config) ? null : config))
                             Environment.ExitCode = (int)ExitCode.NotFinished;   // no source, no config, or aborted: the import didn't run
                         break;
 

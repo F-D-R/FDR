@@ -84,7 +84,7 @@ namespace FDR.Tools.Library.Test
             CommandLine.MandatoryOptionsOf(Operation.Rename).Should().Equal(CommandLineOption.Config);
             CommandLine.OptionalOptionsOf(Operation.Resize).Should().Equal(CommandLineOption.Force);
             CommandLine.MandatoryOptionsOf(Operation.Hash).Should().BeEmpty();
-            UsersOf(CommandLineOption.Config).Should().Equal(Operation.Rename, Operation.Resize, Operation.Convert);
+            UsersOf(CommandLineOption.Config).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert);
             UsersOf(CommandLineOption.Reference).Should().Equal(Operation.Diff);
             UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize);
             // A shared option (no command names it) is valid for the commands it names, or for every one
@@ -119,7 +119,7 @@ namespace FDR.Tools.Library.Test
         {
             // Its value, its mandatory options, then in brackets its optional ones, then the shared ones
             CommandLine.UsageOf(Operation.Rename).Should().Be("-rename <folder> -config <config> [-configfile <file>] [-verbose]");
-            CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-auto] [-noactions] [-force] [-configfile <file>] [-verbose]");
+            CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-config <config>] [-auto] [-noactions] [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Resize).Should().Be("-resize <folder> -config <config> [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Convert).Should().Be("-convert <folder> -config <config> [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Diff).Should().Be("-diff <folder> -reference <folder> [-verbose]");

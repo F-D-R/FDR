@@ -187,6 +187,7 @@ namespace FDR.Test
         [TestCase(new[] { "-resize", "<work>", "-config", "nope" }, "Given resize configuration does not exist!")]
         [TestCase(new[] { "-convert", "<work>", "-config", "nope" }, "Given convert configuration does not exist!")]
         [TestCase(new[] { "-import", "<work>", "-auto" }, "Error: The given import folder is not a DCIM folder!")]
+        [TestCase(new[] { "-import", "<work>", "-config", "nope" }, "Given import configuration does not exist!")]
         [TestCase(new[] { "-web" }, "Missing URL configuration!")]
         public void AnErrorBeforeTheWorkEndsWithExitCode2(string[] arguments, string error)
         {

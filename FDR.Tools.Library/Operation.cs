@@ -12,7 +12,7 @@ namespace FDR.Tools.Library
         Help,
 
         [CommandLineValue("[<folder>]")]
-        [OptionalOptions(CommandLineOption.Auto, CommandLineOption.NoActions, CommandLineOption.Force)]
+        [OptionalOptions(CommandLineOption.Config, CommandLineOption.Auto, CommandLineOption.NoActions, CommandLineOption.Force)]
         [Display(Description = "Import memory card content or optionally the content of a folder")]
         Import,
 

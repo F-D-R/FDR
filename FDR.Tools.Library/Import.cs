@@ -418,7 +418,8 @@ namespace FDR.Tools.Library
             if (givenFolder != null && givenFolder.Name != "DCIM") throw new ArgumentException("The given import folder is not a DCIM folder!");
         }
 
-        private static List<SourceInfo> GetSourceInfos(Dictionary<string, ImportConfig> configs, List<DirectoryInfo> sourceFolders)
+        // Each source with the configuration given, or else the one its rules find
+        private static List<SourceInfo> GetSourceInfos(Dictionary<string, ImportConfig> configs, List<DirectoryInfo> sourceFolders, string? configKey)
         {
             var sourceInfos = new List<SourceInfo>();
             foreach (var folder in sourceFolders)
@@ -427,7 +428,7 @@ namespace FDR.Tools.Library
                 {
                     DirectoryInfo = folder,
                     Path = folder.FullName,
-                    ImportConfig = FindConfig(folder, configs)
+                    ImportConfig = configKey != null ? configs[configKey] : FindConfig(folder, configs)
                 };
 
                 if (si.ImportConfig != null)
@@ -462,7 +463,8 @@ namespace FDR.Tools.Library
 
         private ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo, bool auto)
         {
-            // Automatically use the configuration found by the rules, or the only one there is (the web sends only the selected one)
+            // Without asking (-auto, or a configuration given): the one the source got (the given one, or the one its rules found),
+            // or the only one there is (the web sends only the selected one)
             if (auto)
             {
                 var autoConfig = sourceInfo.ImportConfig ?? (configs.Count == 1 ? configs.Values.First() : null);
@@ -544,13 +546,16 @@ namespace FDR.Tools.Library
         }
 
         // The imports waiting in the configurations' destination roots, in the order they were started, with their configurations;
-        // one whose configuration is gone can't be continued, so it's left out, with a warning
-        private List<(string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config)> FindWaitingImports(Dictionary<string, ImportConfig> configs)
+        // one whose configuration is gone can't be continued, so it's left out, with a warning. With a configuration given, only
+        // its root is read, and only its own imports are taken.
+        private List<(string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config)> FindWaitingImports(Dictionary<string, ImportConfig> configs, string? configKey)
         {
             var waitings = new List<(string Root, WaitingImportFile.WaitingImport Waiting, ImportConfig Config)>();
-            foreach (var root in configs.Values.Select(c => c.DestRoot).OfType<string>().Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+            var searched = configKey != null ? new[] { configs[configKey] } : configs.Values.ToArray();
+            foreach (var root in searched.Select(c => c.DestRoot).OfType<string>().Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
                 foreach (var waiting in WaitingImportFile.Read(root))
                 {
+                    if (configKey != null && !configs.Comparer.Equals(waiting.Config, configKey)) continue;
                     if (configs.TryGetValue(waiting.Config, out var config))
                         waitings.Add((root, waiting, config));
                     else
@@ -634,17 +639,20 @@ namespace FDR.Tools.Library
         // the phone's photos copied onto a disk; each is copied with the first card's configuration, and the actions run after
         // the last one. The import can also wait for the next card, e.g. till the next day: the next run continues it, or an
         // independent import, which can wait too.
-        public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new())
+        // With a configuration given (-config, by its name in the settings file), the wizard doesn't ask for it, and offers only the
+        // imports waiting with it
+        public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new(), string? configKey = null)
         {
             ArgumentNullException.ThrowIfNull(configs);
             if (configs.Count == 0) throw new ArgumentNullException("Import configurations cannot be empty!");
+            if (configKey != null && !configs.ContainsKey(configKey)) throw new ArgumentException($"{configKey} isn't one of the import configurations!", nameof(configKey));
             foreach (var c in configs) c.Value.Validate();
             ReportStart(folder);
 
             var run = new ImportRun();
             ImportConfig? config = null;
             var (step, card) = (NextStep.Independent, (DirectoryInfo?)null);
-            var waitings = auto ? [] : FindWaitingImports(configs);
+            var waitings = auto ? [] : FindWaitingImports(configs, configKey);
             if (waitings.Count > 0)
             {
                 // The only waiting import is offered in the first question, beside an independent import; of several, the user
@@ -669,10 +677,10 @@ namespace FDR.Tools.Library
             }
             if (step == NextStep.Independent)
             {
-                var sourceInfos = GetSourceInfos(configs, GetSourceFolders(folder));
+                var sourceInfos = GetSourceInfos(configs, GetSourceFolders(folder), configKey);
                 var selectedSourceInfo = SelectSourceInfo(sourceInfos, auto);
                 if (selectedSourceInfo == null || selectedSourceInfo.DirectoryInfo == null) return false;
-                var selectedConfig = SelectImportConfig(configs, selectedSourceInfo, auto);
+                var selectedConfig = SelectImportConfig(configs, selectedSourceInfo, auto || configKey != null);
                 if (selectedConfig == null) return false;
                 run.ConfigKey = configs.First(c => ReferenceEquals(c.Value, selectedConfig)).Key;
                 config = Prepare(selectedConfig, noactions);
