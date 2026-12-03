@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.ComponentModel.DataAnnotations;
 using MetadataExtractor;
 using System.Text.RegularExpressions;
+using System.Reflection;
 
 namespace FDR.Tools.Library
 {
@@ -75,6 +76,14 @@ namespace FDR.Tools.Library
         // own folder). The web's folder selector starts there. A path kept or typed elsewhere may have either separator: on
         // Windows both are separators anyway, while on Linux a backslash is a character of a name, so there the path is taken
         // as it is first, and then with its backslashes as separators.
+        // The Obsolete attribute of an enum's value, or null: a value that's gone (e.g. the move action, as a rename does it) is
+        // still read from the settings file, so the validation can say what to write instead (the attribute's message), but it isn't
+        // offered (the help's lists of values leave it out)
+        internal static ObsoleteAttribute? ObsoleteOf(Type enumType, string name)
+        {
+            return enumType.GetField(name, BindingFlags.Public | BindingFlags.Static)?.GetCustomAttribute<ObsoleteAttribute>();
+        }
+
         public static string? NearestExistingFolder(string? path)
         {
             if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;

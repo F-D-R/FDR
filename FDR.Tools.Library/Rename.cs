@@ -9,7 +9,8 @@ using System.Threading.Tasks;
 
 namespace FDR.Tools.Library
 {
-    // Rename and Move report through the IReporter they get; the pattern helpers and the help texts are static
+    // Renames, and moves with a folder in the pattern; it reports through the IReporter it gets, the pattern helpers and the help
+    // texts are static
     public sealed class Rename
     {
         private readonly IReporter reporter;
@@ -337,16 +338,6 @@ namespace FDR.Tools.Library
                 else
                     reporter.Verbose($"{file.FullName} matches the new name...");
             }
-        }
-
-        public void MoveFilesInFolder(DirectoryInfo folder, MoveConfig config, List<ExifFile>? allFiles = null, CancellationToken token = default)
-        {
-            ArgumentNullException.ThrowIfNull(config);
-            ArgumentNullException.ThrowIfNull(folder);
-
-            reporter.Info($"Moving {config.FileFilter} files in {folder.FullName} to {config.FilenamePattern}");
-
-            _RenameFilesInFolder(folder, config.GetNewRenameConfig(), allFiles, token);
         }
 
         public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null, CancellationToken token = default)

@@ -55,8 +55,6 @@ namespace FDR.Tools.Library
 
         public Dictionary<string, ConvertConfig> ConvertConfigs { get; } = new();
 
-        public Dictionary<string, MoveConfig> MoveConfigs { get; } = new();
-
         public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
 
         public void Validate()
@@ -64,7 +62,6 @@ namespace FDR.Tools.Library
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
             ValidateSection(ConvertConfigs, nameof(ConvertConfigs));
-            ValidateSection(MoveConfigs, nameof(MoveConfigs));
             ValidateSection(ImportConfigs, nameof(ImportConfigs));
         }
 

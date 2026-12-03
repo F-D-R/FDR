@@ -13,7 +13,9 @@ namespace FDR.Tools.Library
     {
         [Display(Name = "Rename")]
         rename,
-        [Display(Name = "Move")]
+        // Gone: a rename with a folder in front of the name does it. Still read, so the validation says what to write instead; keeps
+        // its place, so the other types keep their numbers.
+        [Obsolete("The move action is gone: move its configuration from MoveConfigs into RenameConfigs with \"AdditionalFiles\": false, as a move's default was, and make the action a rename.", true)]
         move,
         [Display(Name = "Resize")]
         resize,
@@ -25,7 +27,7 @@ namespace FDR.Tools.Library
         convert
     }
 
-    // An action of an import: its type, and for rename, move, resize and convert the name of a configuration of that kind.
+    // An action of an import: its type, and for rename, resize and convert the name of a configuration of that kind.
     // It's plain data; ActionRunner runs it with the AppConfig that holds the named configurations.
     public sealed class Action : ConfigPartBase
     {
@@ -37,18 +39,19 @@ namespace FDR.Tools.Library
         internal string? Section => Type switch
         {
             ActionType.rename => nameof(AppConfig.RenameConfigs),
-            ActionType.move => nameof(AppConfig.MoveConfigs),
             ActionType.resize => nameof(AppConfig.ResizeConfigs),
             ActionType.convert => nameof(AppConfig.ConvertConfigs),
             ActionType.hash or ActionType.cleanup => null,
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
-        // What can be checked without the AppConfig: a valid type, and a Config for the actions that need one
+        // What can be checked without the AppConfig: a valid type, not an obsolete one (its attribute says what to write instead), and
+        // a Config for the actions that need one
         public override void Validate()
         {
             base.Validate();
 
+            if (Common.ObsoleteOf(typeof(ActionType), Type.ToString()) is ObsoleteAttribute obsolete) throw new InvalidDataException(obsolete.Message);
             var section = Section;
             if (section != null && string.IsNullOrWhiteSpace(Config))
                 throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
@@ -62,7 +65,6 @@ namespace FDR.Tools.Library
             var exists = Type switch
             {
                 ActionType.rename => appConfig.RenameConfigs.ContainsKey(Config!),
-                ActionType.move => appConfig.MoveConfigs.ContainsKey(Config!),
                 ActionType.resize => appConfig.ResizeConfigs.ContainsKey(Config!),
                 ActionType.convert => appConfig.ConvertConfigs.ContainsKey(Config!),
                 _ => true
@@ -72,7 +74,7 @@ namespace FDR.Tools.Library
         }
     }
 
-    // Runs an import's actions. The rename, move, resize and convert actions name a configuration, which it takes from the AppConfig
+    // Runs an import's actions. The rename, resize and convert actions name a configuration, which it takes from the AppConfig
     // it got.
     // The operations it runs report through its IReporter.
     public sealed class ActionRunner
@@ -104,10 +106,6 @@ namespace FDR.Tools.Library
             {
                 case ActionType.rename:
                     new Rename(reporter).RenameFilesInFolder(folder, appConfig.RenameConfigs[action.Config!], allFiles, token);
-                    break;
-
-                case ActionType.move:
-                    new Rename(reporter).MoveFilesInFolder(folder, appConfig.MoveConfigs[action.Config!], allFiles, token);
                     break;
 
                 case ActionType.resize:

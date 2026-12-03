@@ -58,15 +58,10 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheRenameAndTheMoveTellWhatAnUnfinishedRenameDoes()
+        public void TheRenameTellsWhatAnUnfinishedRenameDoes()
         {
-            // Both move files by a plan kept in the folder
+            // It moves files by a plan kept in the folder
             CommandHelp.DescriptionOf(Operation.Rename).Should().Contain(Rename.UnfinishedRenameHelp);
-            var reporter = new RecordingReporter();
-
-            Import.ShowMoveHelp(reporter);
-
-            reporter.Of(MessageType.Info).Should().Contain(Rename.UnfinishedRenameHelp);
         }
     }
 }

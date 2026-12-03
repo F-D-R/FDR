@@ -11,8 +11,8 @@ namespace FDR.Tools.Library
     // A setting's help text, on its property. Without configurations it's the text for every configuration that has the
     // setting; with them, the text for those configuration classes only (not their subclasses), where it takes the place of the
     // general one. A configuration that has the property but no text for it (only other configurations' texts) doesn't use the
-    // setting, so its help leaves it out. In the text, {X} stands for the quoted values of the enum X, or for the text of the
-    // configuration's static property X (e.g. a list worked out from an enum).
+    // setting, so its help leaves it out. In the text, {X} stands for the quoted values of the enum X, but its obsolete ones, or for
+    // the text of the configuration's static property X (e.g. a list worked out from an enum).
     [AttributeUsage(AttributeTargets.Property, AllowMultiple = true, Inherited = true)]
     public sealed class SettingDescriptionAttribute : Attribute
     {
@@ -73,7 +73,7 @@ namespace FDR.Tools.Library
 
         private static string Quoted(Type enumType)
         {
-            return string.Join(", ", Enum.GetNames(enumType).Select(name => $"\"{name}\""));
+            return string.Join(", ", Enum.GetNames(enumType).Where(name => Common.ObsoleteOf(enumType, name) == null).Select(name => $"\"{name}\""));
         }
 
         private static string? DefaultOf(object? value)

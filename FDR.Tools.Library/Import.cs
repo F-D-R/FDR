@@ -33,18 +33,6 @@ namespace FDR.Tools.Library
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ImportConfig>());
         }
 
-        public static void ShowMoveHelp(IReporter reporter)
-        {
-            reporter.Info("");
-            reporter.Info("Moves the files matching a filter in the folder given after the -move option based on a MoveConfig.");
-            reporter.Info("");
-            reporter.Info(Rename.UnfinishedRenameHelp);
-            reporter.Info("");
-            reporter.Info("The move function can have the following attributes in a MoveConfigs object:");
-            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<MoveConfig>());
-            Rename.ShowFilenamePatternHelp(reporter);
-        }
-
         internal class SourceInfo
         {
             public DirectoryInfo? DirectoryInfo { get; set; }

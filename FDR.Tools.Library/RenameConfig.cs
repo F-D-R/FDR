@@ -19,9 +19,10 @@ namespace FDR.Tools.Library
         unchanged = 2
     }
 
-    // The settings of a rename, which Move, Resize and Convert build on. Their help comes from the SettingDescription attributes (see
-    // SettingHelp), in the order they're declared here: Move, Resize and Convert have texts of their own where a rename's wouldn't
-    // fit, and Resize and Convert have none for the two settings they don't use (AdditionalFiles, Recursive).
+    // The settings of a rename, which Resize and Convert build on. A rename moves files too, with a folder in front of the name in its
+    // pattern (e.g. the RAWs into a RAW folder). The help comes from the SettingDescription attributes (see SettingHelp), in the order
+    // they're declared here: Resize and Convert have texts of their own where a rename's wouldn't fit, and none for the two settings
+    // they don't use (AdditionalFiles, Recursive).
     public class RenameConfig : ConfigPartBase
     {
         private const string DEFAULT_FILTER = "*.*";
@@ -39,14 +40,12 @@ namespace FDR.Tools.Library
         }
 
         [DisplayName("Additional files")]
-        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be renamed too (true) or not (false).", typeof(RenameConfig))]
-        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be moved too (true) or not (false).", typeof(MoveConfig))]
+        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be renamed too (true) or not (false). To move only the files of the filter, e.g. the RAWs into a RAW folder while their JPGs stay, set it to false.", typeof(RenameConfig))]
         public virtual bool AdditionalFiles { get; set; } = true;
 
         [DisplayName("Filename pattern")]
         [Required(ErrorMessage = FILENAME_PATTERN_ERROR)]
-        [SettingDescription("The name pattern to rename the files to. It can contain static text parts and placeholders described below. Example: \"{mdate:yyMMdd}_{counter:3}s\".")]
-        [SettingDescription("The name pattern of the moved files, with the folder to move them to in front of the name, relative to theirs (double dots go up). It can contain static text parts and placeholders described below. Example: \"RAW/{name}\".", typeof(MoveConfig))]
+        [SettingDescription("The name pattern to rename the files to. With a folder in front of the name, relative to theirs (double dots go up), it moves them there. It can contain static text parts and placeholders described below. Examples: \"{mdate:yyMMdd}_{counter:3}s\", or \"RAW/{name}\" to move the files into a RAW folder.")]
         [SettingDescription("The name pattern of the resized files, which are JPGs, with the folder to put them in in front of the name, relative to the photos' folder (double dots go up). It can contain static text parts and placeholders described below. Example: \"small/{name}\".", typeof(ResizeConfig))]
         [SettingDescription("The name pattern of the JPGs made from the RAWs, with the folder to put them in in front of the name, relative to the RAWs' folder (double dots go up). It can contain static text parts and placeholders described below. A RAW whose JPG already exists (e.g. one the camera saved with it), as .jpg or .jpeg in any letter case, is left alone. Example: \"{name}\", or \"../{name}\" for RAWs in a subfolder.", typeof(ConvertConfig))]
         public string? FilenamePattern { get; set; } = "{name}";
@@ -66,15 +65,20 @@ namespace FDR.Tools.Library
         public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
 
         [SettingDescription("Defines if only the files of the folder should be renamed (false) or the ones in its subfolders as well (true).", typeof(RenameConfig))]
-        [SettingDescription("Defines if only the files of the folder should be moved (false) or the ones in its subfolders as well (true).", typeof(MoveConfig))]
         public bool Recursive { get; set; } = false;
 
         [DisplayName("Stop on errors")]
         [SettingDescription("Defines whether to stop at the first error when renaming several files (true) or to go on with the others (false).")]
-        [SettingDescription("Defines whether to stop at the first error when moving several files (true) or to go on with the others (false).", typeof(MoveConfig))]
         [SettingDescription("Defines whether to stop at the first error when resizing several files (true) or to go on with the others (false).", typeof(ResizeConfig))]
         [SettingDescription("Defines whether to stop at the first error when converting several files (true) or to go on with the others (false). A RAW whose JPG exists is no error.", typeof(ConvertConfig))]
         public bool StopOnError { get; set; } = true;
+
+        // RelativeFolder is gone (2026-12-01): it only put a folder in front of the pattern, which the pattern can hold itself,
+        // and it came from nowhere else but the configuration. It's still read from the settings file, so a configuration that
+        // has it doesn't run without it, putting its files somewhere else: Validate gives the pattern to write instead. Private, so
+        // nothing else sees it (the help, the web). A move configuration had it, so a rename configuration made of one may too.
+        [JsonProperty]
+        private string? RelativeFolder { get; set; }
 
         public bool NeedsOrdering()
         {
@@ -87,10 +91,26 @@ namespace FDR.Tools.Library
                 || FilenamePattern?.Contains("{SDATE", StringComparison.InvariantCultureIgnoreCase) == true;
         }
 
-        // A full copy: rename, move and resize configurations hold only text and simple values
+        // A full copy: rename, resize and convert configurations hold only text and simple values
         public RenameConfig Clone()
         {
             return (RenameConfig)MemberwiseClone();
+        }
+
+        // A plain rename configuration of the settings a rename takes, for Resize and Convert, which name their files as a rename does
+        public RenameConfig GetNewRenameConfig()
+        {
+            var config = new RenameConfig
+            {
+                FileFilter = FileFilter,
+                AdditionalFiles = AdditionalFiles,
+                FilenamePattern = FilenamePattern,
+                FilenameCase = FilenameCase,
+                ExtensionCase = ExtensionCase,
+                Recursive = Recursive,
+                StopOnError = StopOnError
+            };
+            return config;
         }
 
         public override void Validate()
@@ -98,6 +118,8 @@ namespace FDR.Tools.Library
             base.Validate();
 
             if (string.IsNullOrWhiteSpace(FilenamePattern)) throw new InvalidDataException(FILENAME_PATTERN_ERROR);
+            if (!string.IsNullOrWhiteSpace(RelativeFolder))
+                throw new InvalidDataException($"{nameof(RelativeFolder)} is gone: put the folder in front of the name in {nameof(FilenamePattern)}, as \"{RelativeFolder.TrimEnd('/', '\\')}/{FilenamePattern}\".");
 
             switch (FilenameCase)
             {

@@ -114,9 +114,9 @@ namespace FDR.Tools.Library
         convert
     }
 
-    // A resize names its files as a move does (FilenamePattern, with the folder in it), but each photo on its own and only in the folder
-    // itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
-    public class ResizeConfig : MoveConfig
+    // A resize names its files as a rename does (FilenamePattern, with the folder in it), but each photo on its own and only in the
+    // folder itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
+    public class ResizeConfig : RenameConfig
     {
         private const string DEFAULT_FILTER = "*.JPG";
         private const int DEFAULT_QUALITY = 90;
@@ -179,6 +179,9 @@ namespace FDR.Tools.Library
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }
             set { filter = value; }
         }
+
+        // Each photo on its own: its other files of the same name never go along
+        public override bool AdditionalFiles { get; set; } = false;
 
         public new ResizeConfig Clone()
         {

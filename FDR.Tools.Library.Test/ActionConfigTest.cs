@@ -49,13 +49,11 @@ namespace FDR.Tools.Library.Test
             appConfig.ResizeConfigs.Add("dummy", new ResizeConfig());
             validateIn.Should().NotThrow();
 
-            config.Type = ActionType.move;
-            config.Config = null;
-            validate.Should().Throw<InvalidDataException>("Missing move config name");
+            // The move action is gone, as a rename does it: it's still read from a settings file, for the message
+            config.Type = Enum.Parse<ActionType>("move");
             config.Config = "dummy";
-            validateIn.Should().Throw<InvalidDataException>("Missing move config").WithMessage("*\"dummy\" isn't one of the MoveConfigs*");
-            appConfig.MoveConfigs.Add("dummy", new MoveConfig());
-            validateIn.Should().NotThrow();
+            validate.Should().Throw<InvalidDataException>("Obsolete move action").WithMessage("The move action is gone: *");
+            validateIn.Should().Throw<InvalidDataException>("Obsolete move action").WithMessage("The move action is gone: *");
 
             config.Type = ActionType.convert;
             config.Config = null;

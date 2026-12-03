@@ -38,13 +38,13 @@ namespace FDR.Tools.Library.Test
             appConfig.Should().NotBeNull();
             appConfig.RenameConfigs.Add("rename", new RenameConfig() { FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG", FilenamePattern = "dest_{counter:3}" });
             appConfig.RenameConfigs.Should().HaveCount(1);
-            appConfig.MoveConfigs.Add("move", new MoveConfig() { FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG", FilenamePattern = "RAW/{name}" });
-            appConfig.MoveConfigs.Should().HaveCount(1);
+            appConfig.RenameConfigs.Add("raw", new RenameConfig() { FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG", FilenamePattern = "RAW/{name}", AdditionalFiles = false });
+            appConfig.RenameConfigs.Should().HaveCount(2);
 
             var actions = new List<Action>();
             actions.Add(new Action() { Type = ActionType.hash });
             actions.Add(new Action() { Type = ActionType.rename, Config = "rename" });
-            actions.Add(new Action() { Type = ActionType.move, Config = "move" });
+            actions.Add(new Action() { Type = ActionType.rename, Config = "raw" });
             actions.Add(new Action() { Type = ActionType.hash });
             actions.Add(new Action() { Type = ActionType.cleanup });
             actions.Should().HaveCount(5);
@@ -108,17 +108,18 @@ namespace FDR.Tools.Library.Test
         public void ConvertActionBeforeTheMoveOfTheRaws()
         {
             // As an import runs them: the conversion puts each JPG next to its RAW, leaving the camera's JPG of a RAW+JPG pair as it
-            // is, and gives the JPG it makes its hash file; then the move takes only the RAWs into the RAW folder
+            // is, and gives the JPG it makes its hash file; then a rename without the additional files takes only the RAWs into the
+            // RAW folder
             var appConfig = new AppConfig();
             appConfig.ConvertConfigs.Add("jpg", new ConvertConfig() { ExtensionCase = CharacterCasing.upper });
-            appConfig.MoveConfigs.Add("move", new MoveConfig() { FileFilter = "*.CR3", FilenamePattern = "RAW/{name}", ExtensionCase = CharacterCasing.upper });
+            appConfig.RenameConfigs.Add("raw", new RenameConfig() { FileFilter = "*.CR3", FilenamePattern = "RAW/{name}", ExtensionCase = CharacterCasing.upper, AdditionalFiles = false });
             File.WriteAllBytes(Path.Combine(tempFolderPath, "a.CR3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
             File.WriteAllBytes(Path.Combine(tempFolderPath, "b.CR3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
             File.WriteAllText(Path.Combine(tempFolderPath, "b.JPG"), "the camera's");
             var runner = new ActionRunner(appConfig, reporter);
 
             runner.Run(new Action() { Type = ActionType.convert, Config = "jpg" }, tempFolder, token, new List<ExifFile>());
-            runner.Run(new Action() { Type = ActionType.move, Config = "move" }, tempFolder, token, new List<ExifFile>());
+            runner.Run(new Action() { Type = ActionType.rename, Config = "raw" }, tempFolder, token, new List<ExifFile>());
 
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG", ".a.JPG.md5", "b.JPG");
             Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3");

@@ -17,13 +17,12 @@ namespace FDR.Tools.Library.Test
         public void ResizeLeavesOutTheSettingsItDoesntUse()
         {
             // Resize resizes each photo on its own (no additional files) and only in the folder itself (not recursive), so its
-            // help doesn't offer them, while Rename and Move use both
+            // help doesn't offer them, while Rename uses both
             SettingHelp.DescriptionsOf<ResizeConfig>().Keys.Should().NotContain(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) })
                 .And.Contain(new[] { nameof(ResizeConfig.FileFilter), nameof(ResizeConfig.FilenamePattern), nameof(ResizeConfig.StopOnError), nameof(ResizeConfig.JpgQuality) });
             SettingHelp.DescriptionsOf<RenameConfig>().Keys.Should().Contain(new[] { nameof(RenameConfig.AdditionalFiles), nameof(RenameConfig.Recursive) });
-            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Should().Contain(new[] { nameof(MoveConfig.AdditionalFiles), nameof(MoveConfig.Recursive) });
             // The folder goes in front of the name in the pattern: there is no RelativeFolder any more
-            SettingHelp.DescriptionsOf<MoveConfig>().Keys.Concat(SettingHelp.DescriptionsOf<ResizeConfig>().Keys).Should().NotContain("RelativeFolder");
+            SettingHelp.DescriptionsOf<RenameConfig>().Keys.Concat(SettingHelp.DescriptionsOf<ResizeConfig>().Keys).Concat(SettingHelp.DescriptionsOf<ConvertConfig>().Keys).Should().NotContain("RelativeFolder");
         }
 
         [Test]
@@ -31,7 +30,6 @@ namespace FDR.Tools.Library.Test
         {
             // As written in the settings file: a text and a value of an enum in quotes, a number and true or false without
             SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.AdditionalFiles)].Should().EndWith(" Default is true.");
-            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.AdditionalFiles)].Should().EndWith(" Default is false.");
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.FileFilter)].Should().EndWith(" Default is \"*.JPG\".");
             SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.FileFilter)].Should().EndWith(" Default is \"*.*\".");
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.JpgQuality)].Should().EndWith(" Default is 90.");
@@ -64,8 +62,17 @@ namespace FDR.Tools.Library.Test
             var resize = SettingHelp.DescriptionsOf<ResizeConfig>();
             resize[nameof(ResizeConfig.StopOnError)].Should().Contain("resiz").And.NotContain("renam");
             resize[nameof(ResizeConfig.FilenamePattern)].Should().Contain("resized").And.NotContain("rename");
-            SettingHelp.DescriptionsOf<MoveConfig>()[nameof(MoveConfig.AdditionalFiles)].Should().Contain("moved");
             SettingHelp.DescriptionsOf<RenameConfig>()[nameof(RenameConfig.AdditionalFiles)].Should().Contain("renamed");
+        }
+
+        [Test]
+        public void ARenamesTextsTellHowToMove()
+        {
+            // A move is a rename into another folder: the pattern says how, and the files of the same name going along (a RAW's
+            // JPG) can be turned off
+            var rename = SettingHelp.DescriptionsOf<RenameConfig>();
+            rename[nameof(RenameConfig.FilenamePattern)].Should().Contain("folder").And.Contain("\"RAW/{name}\"");
+            rename[nameof(RenameConfig.AdditionalFiles)].Should().Contain("RAW");
         }
 
         [Test]
@@ -74,11 +81,10 @@ namespace FDR.Tools.Library.Test
             // Each property the settings file can set, in the order of the classes from the base, except the two Resize and Convert
             // don't use
             Settings<RenameConfig>().Should().Equal(SettingHelp.DescriptionsOf<RenameConfig>().Keys);
-            Settings<MoveConfig>().Should().Equal(SettingHelp.DescriptionsOf<MoveConfig>().Keys);
             Settings<ResizeConfig>().Except(new[] { nameof(ResizeConfig.AdditionalFiles), nameof(ResizeConfig.Recursive) }).Should().Equal(SettingHelp.DescriptionsOf<ResizeConfig>().Keys);
             Settings<ConvertConfig>().Except(new[] { nameof(ConvertConfig.AdditionalFiles), nameof(ConvertConfig.Recursive) }).Should().Equal(SettingHelp.DescriptionsOf<ConvertConfig>().Keys);
             Settings<ImportConfig>().Should().Equal(SettingHelp.DescriptionsOf<ImportConfig>().Keys);
-            foreach (var texts in new[] { SettingHelp.DescriptionsOf<RenameConfig>(), SettingHelp.DescriptionsOf<MoveConfig>(), SettingHelp.DescriptionsOf<ResizeConfig>(), SettingHelp.DescriptionsOf<ConvertConfig>(), SettingHelp.DescriptionsOf<ImportConfig>() })
+            foreach (var texts in new[] { SettingHelp.DescriptionsOf<RenameConfig>(), SettingHelp.DescriptionsOf<ResizeConfig>(), SettingHelp.DescriptionsOf<ConvertConfig>(), SettingHelp.DescriptionsOf<ImportConfig>() })
                 texts.Values.Should().OnlyContain(text => text.Length > 0 && text.EndsWith('.'));
 
             // A setting is a public property with a setter, or a list (Rules, Actions); the base classes' come first
@@ -95,10 +101,11 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheActionsTextListsTheActionTypesOfTheEnum()
         {
-            // Every type there is, and the ones that need no config value
+            // Every type there is, and the ones that need no config value. An obsolete one (move, as a rename does it) is still read,
+            // for the validation's message, but not offered, not even in the example.
             var help = SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)];
 
-            help.Should().Contain("Possible type values are: \"rename\", \"move\", \"resize\", \"hash\", \"cleanup\", \"convert\".");
+            help.Should().Contain("Possible type values are: \"rename\", \"resize\", \"hash\", \"cleanup\", \"convert\".").And.NotContain("move");
             help.Should().Contain(" The hash and cleanup actions don't need a config value.");
         }
 

@@ -380,8 +380,6 @@ namespace FDR
 
             if (string.IsNullOrWhiteSpace(func))
                 DisplayUsage();
-            else if (func == "move")
-                Import.ShowMoveHelp(reporter);      // the import's move action, not a command
             else if (!CommandLine.TryFind("-" + func, out Operation command))
             {
                 reporter.Error("Invalid command: " + func);

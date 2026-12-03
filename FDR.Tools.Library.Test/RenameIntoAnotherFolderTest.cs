@@ -5,8 +5,9 @@ using NUnit.Framework.Internal;
 
 namespace FDR.Tools.Library.Test
 {
+    // A rename with a folder in front of the name moves the files there, relative to their folder
     [TestFixture]
-    public class MoveTest : TempFolderTestBase
+    public class RenameIntoAnotherFolderTest : TempFolderTestBase
     {
         private string parentFolderPath;
         private string sourceFolderPath;
@@ -29,7 +30,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void MoveFilesToChildFolder()
         {
-            var config = new MoveConfig();
+            var config = new RenameConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
             config.FilenamePattern = "child/{name}";
@@ -39,7 +40,7 @@ namespace FDR.Tools.Library.Test
             files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
             files.CreateFiles();
 
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
+            new Rename(reporter).RenameFilesInFolder(sourceFolder, config);
 
             files.Validate();
         }
@@ -47,7 +48,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void MoveFilesToGrandChildFolder()
         {
-            var config = new MoveConfig();
+            var config = new RenameConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
             config.FilenamePattern = "child/grandchild/{name}";
@@ -57,7 +58,7 @@ namespace FDR.Tools.Library.Test
             files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
             files.CreateFiles();
 
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
+            new Rename(reporter).RenameFilesInFolder(sourceFolder, config);
 
             files.Validate();
         }
@@ -65,7 +66,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void MoveFilesToParentFolder()
         {
-            var config = new MoveConfig();
+            var config = new RenameConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
             config.FilenamePattern = "../{name}";
@@ -75,7 +76,7 @@ namespace FDR.Tools.Library.Test
             files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
             files.CreateFiles();
 
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
+            new Rename(reporter).RenameFilesInFolder(sourceFolder, config);
 
             files.Validate();
         }
@@ -83,7 +84,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void MoveFilesToParallelFolder()
         {
-            var config = new MoveConfig();
+            var config = new RenameConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
             config.FilenamePattern = "../parallel/{name}";
@@ -93,7 +94,7 @@ namespace FDR.Tools.Library.Test
             files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
             files.CreateFiles();
 
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
+            new Rename(reporter).RenameFilesInFolder(sourceFolder, config);
 
             files.Validate();
         }
@@ -101,7 +102,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void RenameFilesToGrandChildFolder()
         {
-            var config = new MoveConfig();
+            var config = new RenameConfig();
             config.Should().NotBeNull();
             config.FileFilter = "*.CR3|*.CR2";
             config.FilenamePattern = "child/grandchild/{name}_{name}";
@@ -111,7 +112,7 @@ namespace FDR.Tools.Library.Test
             files.Add(sourceFolderPath, "ccc.jpg", sourceFolderPath, "ccc.jpg");
             files.CreateFiles();
 
-            new Rename(reporter).MoveFilesInFolder(sourceFolder, config);
+            new Rename(reporter).RenameFilesInFolder(sourceFolder, config);
 
             files.Validate();
         }

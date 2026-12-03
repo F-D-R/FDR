@@ -31,27 +31,26 @@ namespace FDR.Tools.Library.Test
         private ActionRunner EmptyRunner => new(new AppConfig(), reporter);     // for imports without actions
 
         private const int importConfigCount = 4;
-        private const int renameConfigCount = 1;
+        private const int renameConfigCount = 2;
         private const string appConfigJson = """
 {
   "RenameConfigs": {
-    "yymmdd_ccc": { "FileFilter": "*.*", "FileNamePattern": "{cdate:yyMMdd}_{counter:3}", "Recursive": false, "StopOnError": true } },
-  "MoveConfigs": {
-    "raw": { "FileFilter": "*.CR3|*.CR2|*.CRW|*.DNG", "FilenamePattern": "RAW/{name}" } },
+    "yymmdd_ccc": { "FileFilter": "*.*", "FileNamePattern": "{cdate:yyMMdd}_{counter:3}", "Recursive": false, "StopOnError": true },
+    "raw": { "FileFilter": "*.CR3|*.CR2|*.CRW|*.DNG", "FilenamePattern": "RAW/{name}", "AdditionalFiles": false } },
   "ImportConfigs": {
     "import1": {
       "Name": "import1",
       "DestStructure": "date",
       "DateFormat": "yyyyMMdd",
       "Rules": [ { "Type": "contains_folder", "Param": "???CANON" }, { "Type": "contains_folder", "Param": "CANONMSC" } ],
-      "Actions": [ { "Type": "rename", "Config": "yymmdd_ccc" }, { "Type": "move", "Config": "raw" } ]
+      "Actions": [ { "Type": "rename", "Config": "yymmdd_ccc" }, { "Type": "rename", "Config": "raw" } ]
     },
     "import2": {
       "Name": "import2",
       "DestStructure": "date",
       "DateFormat": "yyyyMMdd",
       "Rules": [ { "Type": "contains_folder", "Param": "pictures" } ],
-      "Actions": [ { "Type": "rename", "Config": "yymmdd_ccc" }, { "Type": "move", "Config": "raw" } ]
+      "Actions": [ { "Type": "rename", "Config": "yymmdd_ccc" }, { "Type": "rename", "Config": "raw" } ]
     },
     "import3": {
       "Name": "import3",
@@ -67,7 +66,7 @@ namespace FDR.Tools.Library.Test
 
         AppConfig appConfig;
         RenameConfig renameConfig;
-        MoveConfig moveConfig;
+        RenameConfig rawConfig;
         ImportConfig importConfig;
 
 
@@ -110,14 +109,14 @@ namespace FDR.Tools.Library.Test
 
             appConfig = new AppConfig();
             renameConfig = new RenameConfig() { FilenamePattern = "{cdate:yyMMdd}_{counter:auto}" };
-            moveConfig = new MoveConfig() { FileFilter = "*.CR?|*.DNG", FilenamePattern = "RAW/{name}" };
+            rawConfig = new RenameConfig() { FileFilter = "*.CR?|*.DNG", FilenamePattern = "RAW/{name}", AdditionalFiles = false };
             importConfig = new ImportConfig() { DestRoot = destinationRoot, DestStructure = FolderStructure.year_date };
             appConfig.RenameConfigs.Add("rc", renameConfig);
-            appConfig.MoveConfigs.Add("mc", moveConfig);
+            appConfig.RenameConfigs.Add("raw", rawConfig);
             var renameAction = new Action() { Type = ActionType.rename, Config = "rc" };
-            var moveAction = new Action() { Type = ActionType.move, Config = "mc" };
+            var rawAction = new Action() { Type = ActionType.rename, Config = "raw" };
             importConfig.Actions.Add(renameAction);
-            importConfig.Actions.Add(moveAction);
+            importConfig.Actions.Add(rawAction);
             appConfig.ImportConfigs.Add("ic", importConfig);
         }
 
@@ -378,7 +377,7 @@ namespace FDR.Tools.Library.Test
             files.Validate();
             Directory.Exists(Path.Combine(dest, "RAW")).Should().BeFalse("the move action didn't run");
             File.Exists(Path.Combine(destinationRoot, "2022", ".220311.importing")).Should().BeTrue();
-            reporter.Of(MessageType.Verbose).Should().ContainInOrder("Action: rename - rc", "Action: move - mc");
+            reporter.Of(MessageType.Verbose).Should().ContainInOrder("Action: rename - rc", "Action: rename - raw");
         }
 
         [Test]
@@ -453,20 +452,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void MoveFilesInFolderTests()
+        public void TheRawsMoveIntoTheRawFolderAndTheirJpgsStay()
         {
+            // A rename into a folder, without the additional files: a RAW's JPG of the same name stays
             files.Add(dest1, "01.crw", raw1, "01.crw");
             files.Add(dest1, "02.cr2", raw1, "02.cr2");
             files.Add(dest1, "03.cr3", raw1, "03.cr3");
             files.Add(dest1, "04.dng", raw1, "04.dng");
+            files.Add(dest1, "03.jpg", dest1, "03.jpg");
             files.Add(dest1, "05.jpg", dest1, "05.jpg");
             files.CreateFiles();
 
-            var config = new MoveConfig();
-            config.FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG";
-            config.FilenamePattern = "RAW/{name}";
+            var config = new RenameConfig() { FileFilter = "*.CR3|*.CR2|*.CRW|*.DNG", FilenamePattern = "RAW/{name}", AdditionalFiles = false };
 
-            new Rename(reporter).MoveFilesInFolder(new DirectoryInfo(dest1), config);
+            new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(dest1), config);
 
             files.Validate();
         }

@@ -81,6 +81,24 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        [Test]
+        public void AnImportsMoveActionSaysWhatToWriteInstead()
+        {
+            // A settings file from before: the move action is gone, as a rename does it (its MoveConfigs section is ignored), and the
+            // message says how to write it as a rename
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, """{ "MoveConfigs": { "raw": { "FileFilter": "*.CR3", "FilenamePattern": "RAW/{name}" } }, "ImportConfigs": { "camera": { "DestRoot": "dummy", "Actions": [ { "Type": "move", "Config": "raw" } ] } } }""");
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": The move action is gone: move its configuration from MoveConfigs into RenameConfigs with \"AdditionalFiles\": false, as a move's default was, and make the action a rename.");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
         // What the JSON reader can't take (a value of the wrong type, e.g. an action type that doesn't exist, or broken JSON)
         // fails before the validation: its error is reported as one of the settings file, with the reader's place in it
         [TestCase("{ \"ImportConfigs\": { \"camera\": { \"DestRoot\": \"dummy\", \"Actions\": [ { \"Type\": \"copy\" } ] } } }", "*has an error: Error converting value \"copy\" to type*Path 'ImportConfigs.camera.Actions[0].Type', line 1, position *")]

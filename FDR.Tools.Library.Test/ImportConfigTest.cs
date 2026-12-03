@@ -88,15 +88,10 @@ namespace FDR.Tools.Library.Test
             appConfig.ResizeConfigs.Add("resize", new ResizeConfig() { MaxWidth = 10, MaxHeight = 10 });
             appConfig.ResizeConfigs.Should().HaveCount(1);
             validateAll.Should().NotThrow();
-            a.Type = ActionType.move;
-            a.Config = null;
-            validate.Should().Throw<InvalidDataException>("Move action without ActionConfig");
-            a.Type = ActionType.move;
-            a.Config = "move";
-            validateAll.Should().Throw<InvalidDataException>("Move action with invalid ActionConfig");
-            appConfig.MoveConfigs.Add("move", new MoveConfig());
-            appConfig.MoveConfigs.Should().HaveCount(1);
-            validateAll.Should().NotThrow();
+            // The move action is gone, as a rename does it
+            a.Type = Enum.Parse<ActionType>("move");
+            a.Config = "resize";
+            validate.Should().Throw<InvalidDataException>("Obsolete move action").WithMessage("The move action is gone: *");
             config.Actions.Clear();
             config.Actions.Should().HaveCount(0);
             validate.Should().NotThrow();

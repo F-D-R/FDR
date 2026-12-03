@@ -3,9 +3,9 @@ using System.Linq;
 
 namespace FDR.Tools.Library
 {
-    // A conversion names its JPGs as a move does (FilenamePattern, with the folder in it), each RAW on its own and only in the
+    // A conversion names its JPGs as a rename does (FilenamePattern, with the folder in it), each RAW on its own and only in the
     // folder itself, so it has no text for AdditionalFiles and Recursive: its help leaves them out (see SettingHelp)
-    public class ConvertConfig : MoveConfig
+    public class ConvertConfig : RenameConfig
     {
         // The RAWs it can convert
         private static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Select(extension => "*" + extension));
@@ -23,6 +23,9 @@ namespace FDR.Tools.Library
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }
             set { filter = value; }
         }
+
+        // Each RAW on its own: its other files of the same name never go along
+        public override bool AdditionalFiles { get; set; } = false;
 
         public new ConvertConfig Clone()
         {

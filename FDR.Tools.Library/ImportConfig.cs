@@ -124,7 +124,7 @@ namespace FDR.Tools.Library
             set { filter = value; }
         }
 
-        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.move)}\", \"{nameof(Action.Config)}\":\"some_moveconfig_name\"}}].")]
+        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 
         // The action types that need no config value, for the Actions text, e.g. "hash and cleanup"
@@ -132,7 +132,7 @@ namespace FDR.Tools.Library
         {
             get
             {
-                var types = Enum.GetValues<ActionType>().Where(type => new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
+                var types = Enum.GetValues<ActionType>().Where(type => Common.ObsoleteOf(typeof(ActionType), type.ToString()) == null && new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
                 return types.Count > 1 ? string.Join(", ", types.SkipLast(1)) + " and " + types[^1] : string.Concat(types);
             }
         }
