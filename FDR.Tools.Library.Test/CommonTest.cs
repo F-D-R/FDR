@@ -93,15 +93,6 @@ namespace FDR.Tools.Library.Test
             lines.Should().OnlyContain(line => line.Length <= 80, "the text is wrapped to 80 characters");
         }
 
-        [TestCase("*.*",  @"[^\\]*\.[^\\]*")]
-        [TestCase("*.CR3", @"[^\\]*\.CR3")]
-        [TestCase("*.CR?", @"[^\\]*\.CR[^\\]")]
-        [TestCase("*.??3", @"[^\\]*\.[^\\][^\\]3")]
-        public void WildcardToRegexTests(string filter, string result)
-        {
-            Common.WildcardToRegex(filter).Should().Be(result);
-        }
-
         [Test]
         public void GetExifDateOnly()
         {
@@ -616,8 +607,45 @@ namespace FDR.Tools.Library.Test
             files.Where(f => f.Name.EndsWith(".AAA", StringComparison.InvariantCultureIgnoreCase) && !getFiles.Select(gf => gf.FullName).Contains(f.GetSourcePath())).Any().Should().BeFalse("'There are files missing from GetFiles result'");
         }
 
+        // The list version selects as the folder version lists (item 19): a pattern matches a file's name, in any letter case,
+        // the file in the folder or, when recursive, below it; a file that matches several patterns is selected once. Before, a
+        // recursive pattern that starts with a name took any text in front of it (xIMG_2.JPG for IMG*.JPG), and a file of two
+        // patterns was selected twice, so Resize or Hash would have worked on it twice at the same time.
+        [TestCase("IMG*.JPG", true, "IMG_1.JPG|sub/IMG_3.JPG")]
+        [TestCase("IMG*.JPG", false, "IMG_1.JPG")]
+        [TestCase("*.JPG|IMG*", true, "IMG_1.JPG|xIMG_2.JPG|sub/IMG_3.JPG|sub/xIMG_4.JPG")]
+        [TestCase("*.jpg", false, "IMG_1.JPG|xIMG_2.JPG")]
+        public void TheListIsSelectedFromAsTheFolderIsListed(string filter, bool recursive, string expected)
+        {
+            foreach (var name in new[] { "IMG_1.JPG", "xIMG_2.JPG", Path.Combine("sub", "IMG_3.JPG"), Path.Combine("sub", "xIMG_4.JPG"), "other.txt" })
+                files.Add(tempFolderPath, name);
+            files.CreateFiles();
+            var allFiles = Common.GetFiles(tempFolder, "*.*", true);
+            string Relative(ExifFile file) => Path.GetRelativePath(tempFolderPath, file.FullName).Replace(Path.DirectorySeparatorChar, '/');
+
+            var selected = Common.GetFiles(allFiles, tempFolder, filter, recursive);
+
+            selected.Select(Relative).Should().BeEquivalentTo(expected.Split('|'));
+            Common.GetFiles(tempFolder, filter, recursive).Select(Relative).Should().BeEquivalentTo(expected.Split('|'), "the folder version lists the same");
+        }
+
+        // A whole path, as Cleanup looks up a RAW's hash and error files, selects that file of the folder only
         [Test]
-        public void GetFilesRegexFindSomeRecursive()
+        public void AWholePathSelectsThatFile()
+        {
+            files.Add(tempFolderPath, "a.cr3");
+            files.Add(tempFolderPath, ".a.cr3.md5");
+            files.Add(tempFolderPath, Path.Combine("sub", ".a.cr3.md5"));
+            files.CreateFiles();
+            var allFiles = Common.GetFiles(tempFolder, "*.*", true);
+            var hashFile = Path.Combine(tempFolderPath, ".a.cr3.md5");
+
+            Common.GetFiles(allFiles, tempFolder, hashFile, false).Select(f => f.FullName).Should().Equal(hashFile);
+            Common.GetFiles(allFiles, tempFolder, Path.Combine(tempFolderPath, ".b.cr3.md5"), false).Should().BeEmpty();
+        }
+
+        [Test]
+        public void GetFilesOfAListFindSomeRecursive()
         {
             var sep = Path.DirectorySeparatorChar;
             files.Add(tempFolderPath, "1.aaa");
@@ -641,7 +669,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void GetFilesRegexFindSomeNonRecursive()
+        public void GetFilesOfAListFindSomeNonRecursive()
         {
             var sep = Path.DirectorySeparatorChar;
             files.Add(tempFolderPath, "1.aaa");
@@ -667,7 +695,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void GetFilesRegexFindSomeNonRecursiveInSubfolder()
+        public void GetFilesOfAListFindSomeNonRecursiveInSubfolder()
         {
             var sep = Path.DirectorySeparatorChar;
             files.Add(tempFolderPath, "1.aaa");
@@ -693,7 +721,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void GetFilesRegexFindSomeRecursiveInSubfolder()
+        public void GetFilesOfAListFindSomeRecursiveInSubfolder()
         {
             var sep = Path.DirectorySeparatorChar;
             files.Add(tempFolderPath, "1.aaa");

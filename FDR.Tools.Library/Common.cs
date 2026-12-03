@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using System.Diagnostics;
 using System.ComponentModel.DataAnnotations;
 using MetadataExtractor;
-using System.Text.RegularExpressions;
 using System.Reflection;
 
 namespace FDR.Tools.Library
@@ -100,13 +99,6 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static string WildcardToRegex(string value)
-        {
-            value = Regex.Escape(value);
-            var escSep = Regex.Escape(Path.DirectorySeparatorChar.ToString());
-            return value.Replace("\\?", $"[^{escSep}]").Replace("\\*", $"[^{escSep}]*");
-        }
-
         public static List<ExifFile> GetFiles(DirectoryInfo folder, ImportConfig config)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -174,6 +166,10 @@ namespace FDR.Tools.Library
             return selected;
         }
 
+        // Selects the files of the filter from a listing already in memory, as the folder's listing selects them (see GetFiles of a
+        // folder): a pattern matches a file's name, in any letter case, and the file is in the folder, or below it when recursive;
+        // a file of several patterns is selected once. A pattern that's a whole path (Cleanup's lookup of a RAW's hash or error
+        // file) selects that file. The folder is compared in any letter case, as the paths are everywhere.
         public static List<ExifFile> GetFiles(List<ExifFile> files, DirectoryInfo folder, string filter, bool recursive)
         {
             ArgumentNullException.ThrowIfNull(files);
@@ -181,30 +177,20 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
 
+            var patterns = filter.Split('|');
+            var paths = patterns.Where(pattern => Path.IsPathRooted(pattern)).ToList();
+            var names = patterns.Where(pattern => !Path.IsPathRooted(pattern)).ToList();
+            var folderPath = Path.TrimEndingDirectorySeparator(folder.FullName);
+            var below = Path.EndsInDirectorySeparator(folderPath) ? folderPath : folderPath + Path.DirectorySeparatorChar;     // a drive's root keeps its separator
 
-            var result = new List<ExifFile>();
-            foreach (var tmpfilter in filter.Split('|'))
+            return files.Where(file => InFolder(file) && (names.Any(name => FileSystemName.MatchesSimpleExpression(name, file.Name, true))
+                || paths.Any(path => string.Equals(file.FullName, path, StringComparison.OrdinalIgnoreCase)))).OrderBy(file => file.FullName).ToList();
+
+            bool InFolder(ExifFile file)
             {
-                if (recursive)
-                {
-                    var regex = new Regex("^" + Common.WildcardToRegex(folder.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar) + ".*" + Common.WildcardToRegex(tmpfilter) + "$", RegexOptions.IgnoreCase);
-                    result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
-                }
-                else
-                {
-                    if (Path.IsPathRooted(tmpfilter))
-                    {
-                        var regex = new Regex("^" + Common.WildcardToRegex(tmpfilter) + "$", RegexOptions.IgnoreCase);
-                        result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
-                    }
-                    else
-                    {
-                        var regex = new Regex("^" + Common.WildcardToRegex(folder.FullName.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + tmpfilter) + "$", RegexOptions.IgnoreCase);
-                        result.AddRange(files.Where(f => regex.IsMatch(f.FullName)));
-                    }
-                }
+                var directory = Path.GetDirectoryName(file.FullName) ?? "";
+                return string.Equals(directory, folderPath, StringComparison.OrdinalIgnoreCase) || (recursive && directory.StartsWith(below, StringComparison.OrdinalIgnoreCase));
             }
-            return result.OrderBy(f => f.FullName).ToList();
         }
 
         public static List<ExifFile> Merge(this List<ExifFile> files, List<ExifFile> filesToAdd)
