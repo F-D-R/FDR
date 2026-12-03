@@ -54,10 +54,16 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        // A .jpg in any letter case is made a JPG image, and checked as one (see ValidateContent); the other files hold a text
+        public static bool IsJpg(string path)
+        {
+            return string.Equals(Path.GetExtension(path), ".jpg", StringComparison.OrdinalIgnoreCase);
+        }
+
         public void CreateFile()
         {
             if (!Directory.Exists(Path.GetDirectoryName(GetSourcePath()))) Directory.CreateDirectory(Path.GetDirectoryName(GetSourcePath()));
-            if (Path.GetExtension(GetSourcePath())?.ToLower() == ".jpg")
+            if (IsJpg(GetSourcePath()))
                 CreateJpgFile();
             else
             {
@@ -162,7 +168,7 @@ namespace FDR.Tools.Library.Test
 
         public void ValidateContent()
         {
-            this.Where(f => string.Compare(Path.GetExtension(f.GetSourcePath()), ".jpg") != 0).ToList().ForEach(f => File.ReadAllText(f.GetDestPath()).Should().Contain(f.GetSourcePath(), f.Name));
+            this.Where(f => !TestFile.IsJpg(f.GetSourcePath())).ToList().ForEach(f => File.ReadAllText(f.GetDestPath()).Should().Contain(f.GetSourcePath(), f.Name));
         }
 
         public void ValidateImageSize(int width, int height)
