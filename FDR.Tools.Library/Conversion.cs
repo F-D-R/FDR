@@ -58,16 +58,35 @@ namespace FDR.Tools.Library
             // Only the RAW's structures and its JPEG image are read, not the whole file (see FileParts)
             byte[] jpg;
             using (var handle = File.OpenHandle(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                var parts = new FileParts(handle);
-                var content = RawContent.Read(parts, file.Name, config.CopyExif);
-                var jpeg = content.ReadLargestJpeg(parts, out int width, out int height);
-                jpg = config.CopyExif ? ExifBlock.WithExif(jpeg, width, height, content.Metadata) : jpeg;
-            }
+                jpg = JpgOf(new FileParts(handle), file.Name, config.CopyExif);
+            WriteJpg(jpg, destFullName, file.LastWriteTimeUtc, config.Hash);
+        }
 
+        // The JPG of a RAW in memory, under the given name, which has to be free: the import's, made of the bytes it copies the
+        // RAW from, so the RAW isn't read back. Always with the RAW's EXIF, as in the import the JPGs are for viewing and culling,
+        // which wants the orientation and the shooting time; with the RAW's date, and with hash its hash file.
+        internal void ConvertRawInMemory(byte[] raw, string rawName, DateTime rawDateUtc, string destFullName, bool hash)
+        {
+            ArgumentNullException.ThrowIfNull(raw);
+            reporter.Verbose($"Converting file {rawName} to {destFullName}");
+            WriteJpg(JpgOf(new FileParts(raw), rawName, true), destFullName, rawDateUtc, hash);
+        }
+
+        // The largest JPEG image the RAW holds, with the RAW's EXIF if copyExif
+        private static byte[] JpgOf(FileParts parts, string rawName, bool copyExif)
+        {
+            var content = RawContent.Read(parts, rawName, copyExif);
+            var jpeg = content.ReadLargestJpeg(parts, out int width, out int height);
+            return copyExif ? ExifBlock.WithExif(jpeg, width, height, content.Metadata) : jpeg;
+        }
+
+        // Writes a JPG under its name, which has to be free, with the RAW's date, and with hash its hash file
+        private void WriteJpg(byte[] jpg, string destFullName, DateTime rawDateUtc, bool hash)
+        {
             // Written under a temporary name next to it, and given its name once it's complete, as in Resize: a conversion cut off
             // while it writes leaves no broken JPG under that name, which the next run would take for its finished output (and leave
             // the RAW without a JPG). The temporary name is a helper file's (see Verify.IsHelperFile).
+            var destFolder = Path.GetDirectoryName(destFullName);
             var temporaryFullName = Path.Combine(destFolder ?? "", "." + Path.GetFileName(destFullName) + TemporaryEnd);
             var written = false;
             try
@@ -76,7 +95,7 @@ namespace FDR.Tools.Library
                 {
                     written = true;     // it's ours from here, to delete if it doesn't get its name
                     RandomAccess.Write(output, jpg, 0);
-                    File.SetLastWriteTimeUtc(output, file.LastWriteTimeUtc);
+                    File.SetLastWriteTimeUtc(output, rawDateUtc);
                 }
                 // The name is only taken if it's still free
                 File.Move(temporaryFullName, destFullName, false);
@@ -96,7 +115,7 @@ namespace FDR.Tools.Library
 
             // Its hash file, from the bytes it was written of (see Verify.WriteHashFileOfNewPhoto). The RAW's image is checked whole as
             // it's read (see RawContent.ReadLargestJpeg), so the check of the JPG guards against a broken EXIF insertion.
-            if (config.Hash) new Verify(reporter).WriteHashFileOfNewPhoto(destFullName, jpg, file.LastWriteTimeUtc);
+            if (hash) new Verify(reporter).WriteHashFileOfNewPhoto(destFullName, jpg, rawDateUtc);
         }
 
         // Converts the RAWs of a folder. A RAW whose JPG exists is skipped: a camera's JPG saved with it, or one made by an earlier

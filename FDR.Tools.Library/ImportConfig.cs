@@ -128,6 +128,10 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines if each copy should get its hash file as it's imported (true), from the card's bytes, as Hash would make it, so a later Hash doesn't read the copies back and a later Verify finds a copy that differs from the card, or not (false). The actions' renames and moves take the hash files along. Only the files Hash takes get one, and a file that isn't whole gets none, with a warning, and is left to Hash, which marks it.")]
         public bool Hash { get; set; } = true;
 
+        [DisplayName("Convert")]
+        [SettingDescription("Defines if each RAW should get its JPG as it's imported (true), made from the RAW's bytes as Convert makes it with CopyExif (the largest JPEG image the RAW holds, with the RAW's EXIF), so the RAWs aren't read back to convert them, or not (false). The JPG is next to the RAW's copy, with its name, as a camera writes a RAW and its JPG, so the actions' renames give both one name, and with Hash it gets its hash file too. A RAW imported with its JPG (a camera's RAW and JPG) isn't converted, and one that can't be converted is copied with a warning.")]
+        public bool Convert { get; set; }
+
         [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 

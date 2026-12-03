@@ -36,6 +36,7 @@ namespace FDR.Tools.Library.Test
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.ResizeMethod)].Should().EndWith(" Default is \"fit_in\".");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DateFormat)].Should().EndWith(" Default is \"yyMMdd\".");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Hash)].Should().Contain("hash file").And.EndWith(" Default is true.");
+            SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Convert)].Should().Contain("JPG").And.EndWith(" Default is false.");
             // Nothing to say without a default: a setting that must be given, or a list that starts empty
             SettingHelp.DescriptionsOf<ResizeConfig>()[nameof(ResizeConfig.MaxWidth)].Should().NotContain("Default is");
             SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.DestRoot)].Should().NotContain("Default is");

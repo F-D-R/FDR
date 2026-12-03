@@ -114,29 +114,33 @@ namespace FDR.Tools.Library
         internal void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
-            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)), false);
+            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)), false, false);
         }
 
-        // Copies a file of the card, reading it once, with its dates and marks (see ExifFile.WriteAndSwitchTo). With hash, a file
-        // Hash takes gets its hash file next to the copy, which the actions' renames take along, and nothing is read back from the
-        // destination: one FDR checks is read whole (a CR3 is about 60 MB, and the import copies one file at a time), checked and
-        // hashed, and written from those bytes, so the hash is of the card's bytes, and a copy that came out different is found
-        // by Verify; a larger one, or one FDR can't check (a video), is hashed as it streams to the copy, unchecked, as Hash
-        // hashes one (see Verify.HashNewFile).
-        private void CopyFile(ExifFile file, string dest, bool hash)
+        // Copies a file of the card, reading it once, with its dates and marks (see ExifFile.WriteAndSwitchTo), and gives the JPG
+        // it made of it with convert, or null. With hash, a file Hash takes gets its hash file next to the copy, which the actions'
+        // renames take along, and nothing is read back from the destination: one FDR checks is read whole (a CR3 is about 60 MB,
+        // and the import copies one file at a time), checked and hashed, and written from those bytes, so the hash is of the
+        // card's bytes, and a copy that came out different is found by Verify; a larger one, or one FDR can't check (a video), is
+        // hashed as it streams to the copy, unchecked, as Hash hashes one (see Verify.HashNewFile). A RAW to convert is read whole
+        // too, with or without hash, and its JPG made of those bytes (see ConvertCopy).
+        private ExifFile? CopyFile(ExifFile file, string dest, bool hash, bool convert)
         {
             var destfolder = Path.GetDirectoryName(dest)!;
             if (!Directory.Exists(destfolder)) Directory.CreateDirectory(destfolder);
 
             reporter.Verbose($"Copying {file.FullName} to {dest}");
             var hashed = hash && Verify.HashTakesFileNamed(file.Name);
-            if (hashed && Verify.IsReadWholeToCheck(file.FileInfo))
+            if ((hashed || convert) && Verify.IsReadWholeToCheck(file.FileInfo))
             {
                 var bytes = File.ReadAllBytes(file.FullName);
                 file.WriteAndSwitchTo(dest, bytes);
-                new Verify(reporter).WriteHashFileOfNewPhoto(dest, bytes, file.LastWriteTimeUtc);
+                if (hashed) new Verify(reporter).WriteHashFileOfNewPhoto(dest, bytes, file.LastWriteTimeUtc);
+                return convert ? ConvertCopy(file, bytes, hash) : null;
             }
-            else if (hashed)
+
+            if (convert) reporter.Warning($"{file.Name} is too large to convert as it's copied, so it got no JPG: Convert can make it");
+            if (hashed)
             {
                 using var hasher = new HashFile.ChunkHasher();
                 file.CopyAndSwitchTo(dest, hasher);
@@ -144,6 +148,27 @@ namespace FDR.Tools.Library
             }
             else
                 file.CopyAndSwitchTo(dest);
+            return null;
+        }
+
+        // The JPG of a RAW just copied, from its bytes in memory (see Conversion.ConvertRawInMemory): next to the copy, with its
+        // name and .JPG in the letter case of the RAW's extension, as a camera writes a RAW and its JPG, so the actions' renames
+        // give both one name and the RAW move leaves the JPG; with hash its hash file too. It keeps the RAW's shooting time, so
+        // the actions don't read its EXIF again. A RAW that can't be converted is a warning, as its copy is whole, and Convert
+        // can try it again.
+        private ExifFile? ConvertCopy(ExifFile copy, byte[] raw, bool hash)
+        {
+            var jpg = Path.ChangeExtension(copy.FullName, copy.Extension == copy.Extension.ToUpperInvariant() ? ".JPG" : ".jpg");
+            try
+            {
+                new Conversion(reporter).ConvertRawInMemory(raw, copy.Name, copy.LastWriteTimeUtc, jpg, hash);
+                return new ExifFile(new FileInfo(jpg), copy.ExifTime, copy.ExifSubSecond);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                reporter.Warning($"{copy.Name} got no JPG: {ex.Message}");
+                return null;
+            }
         }
 
         // The files of a day that aren't in its folders yet. A photo is there when a file in the day's folders (any folder
@@ -361,6 +386,12 @@ namespace FDR.Tools.Library
             }
             var destinations = Destinations(source, config, copies, takenNames);
 
+            // With Convert, the RAWs get their JPGs as they're copied, but not those that come with one (a camera's RAW and JPG,
+            // the drone's DNG and JPG): a JPG of the RAW's name in its card folder, in any letter case, among the imported files
+            var withJpg = files.Where(f => Raw.IsJpg(f.Name)).Select(f => Path.Combine(f.DirectoryName ?? "", Path.GetFileNameWithoutExtension(f.Name))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            bool ToConvert(ExifFile file) => config.Convert && RawContent.CanRead(file.Name) && !withJpg.Contains(Path.Combine(file.DirectoryName ?? "", Path.GetFileNameWithoutExtension(file.Name)));
+            var jpgs = new List<ExifFile>();
+
             // Mark the destination folders as unfinished until the copy and the actions are done
             foreach (var folder in folderNames.Distinct())
             {
@@ -379,8 +410,9 @@ namespace FDR.Tools.Library
                 var count = day.Count();
                 var folder = GetAbsoluteDestFolder(config.DestRoot, config.DestStructure, day.Key, config.DateFormat);
                 var copied = 0;
+                var converted = 0;
 
-                using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}"))
+                using (reporter.Step($"Copying {count} files to {folder}", () => $"Copied {copied} files to {folder}" + (converted > 0 ? $" and made {converted} JPGs" : "")))
                 {
                     foreach (var file in day)
                     {
@@ -389,13 +421,18 @@ namespace FDR.Tools.Library
                             throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
 
                         reporter.Progress(i, fileCount);
-                        CopyFile(file, destinations[file], config.Hash);
+                        if (CopyFile(file, destinations[file], config.Hash, ToConvert(file)) is ExifFile jpg)
+                        {
+                            jpgs.Add(jpg);
+                            converted++;
+                        }
                         i++;
                         copied++;
                     }
                 }
             }
             run.Copies.AddRange(copies);
+            run.Copies.AddRange(jpgs);
         }
 
         // After the last card: the actions on every day of the run, in the order of the dates, and the markers removed

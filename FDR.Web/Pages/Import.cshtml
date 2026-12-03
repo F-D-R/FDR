@@ -30,13 +30,9 @@
         </div>
         <div class="row mb-3">
             <label asp-for="ImportConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            @* Paired with Hash, as Convert's filter is with its checkboxes; on a narrow screen they break into two lines *@
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter)))">
-            </div>
-            <label asp-for="ImportConfig.Hash" class="col-sm-3 col-form-label"></label>
+            @* As wide as the paired fields, as on the Rename and Resize pages *@
             <div class="col-sm-9 col-md-3">
-                <input asp-for="ImportConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Hash)))">
+                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter)))">
             </div>
         </div>
         <div class="row mb-3">
@@ -58,6 +54,17 @@
             <label asp-for="ImportConfig.DateFormat" class="col-sm-3 col-form-label date-format"></label>
             <div class="col-sm-9 col-md-3 date-format">
                 <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DateFormat)))">
+            </div>
+        </div>
+        @* What the import makes of each file as it copies it, as the Convert page's CopyExif and Hash *@
+        <div class="row mb-3">
+            <label asp-for="ImportConfig.Convert" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+                <input asp-for="ImportConfig.Convert" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Convert)))">
+            </div>
+            <label asp-for="ImportConfig.Hash" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3">
+                <input asp-for="ImportConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Hash)))">
             </div>
         </div>
         <hr>

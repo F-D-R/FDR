@@ -7,6 +7,8 @@ using AwesomeAssertions;
 using System.Linq;
 using Newtonsoft.Json;
 using System.Threading;
+using MetadataExtractor.Formats.Exif;
+using static MetadataExtractor.DirectoryExtensions;
 
 namespace FDR.Tools.Library.Test
 {
@@ -1214,6 +1216,101 @@ namespace FDR.Tools.Library.Test
                 foreach (var path in files.SelectMany(f => new[] { f.GetSourcePath(), f.GetDestPath() }).Where(File.Exists))
                     File.SetAttributes(path, FileAttributes.Normal);
             }
+        }
+
+        // A RAW as a camera writes it, with its JPEG images and EXIF (see TestRaws), dated as a card's file
+        private static void WriteCardRaw(string folder, string name, DateTime date)
+        {
+            Directory.CreateDirectory(folder);
+            var path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+            File.SetCreationTime(path, date);
+            File.SetLastWriteTime(path, date);
+        }
+
+        // The day folder an import made, besides the ones the setup makes
+        private string NewDayFolder() => Directory.GetDirectories(destinationRoot).Except([dest1, dest2]).Single();
+
+        [Test]
+        public void ConvertMakesEachRawsJpgAsItsCopiedWhichTheActionsPairWithIt()
+        {
+            // The import holds each RAW in memory anyway, so it makes the JPG from those bytes instead of a conversion reading the
+            // RAW back from the NAS: next to the copy, with its name, as a camera writes a RAW and its JPG, so the renames give both
+            // one name and the RAW move leaves the JPG; with the RAW's EXIF (CopyExif, always on here) and date, and with Hash its
+            // hash file too
+            var date = new DateTime(2022, 4, 6, 10, 0, 1);
+            WriteCardRaw(source1, "IMG_0001.CR3", date);
+            var config = ConfigWithRename();
+            config.Actions.Add(new Action() { Type = ActionType.rename, Config = "raw" });
+            config.Convert = true;
+
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            var day = NewDayFolder();
+            var jpg = NamesIn(day).Should().ContainSingle().Which;
+            var raw = NamesIn(Path.Combine(day, "RAW")).Should().ContainSingle().Which;
+            Path.GetFileNameWithoutExtension(jpg).Should().Be(Path.GetFileNameWithoutExtension(raw)).And.NotStartWith("100CANON_");
+            Path.GetExtension(jpg).Should().BeEquivalentTo(".jpg");
+            var image = MetadataExtractor.ImageMetadataReader.ReadMetadata(Path.Combine(day, jpg)).OfType<ExifIfd0Directory>().Single();
+            image.GetInt32(ExifDirectoryBase.TagOrientation).Should().Be(3);
+            image.GetString(ExifDirectoryBase.TagMake).Should().Be(TestRaws.Make);
+            ShouldHaveItsHashFile(Path.Combine(day, jpg), date);
+            ShouldHaveItsHashFile(Path.Combine(day, "RAW", raw), date);
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            reporter.Of(MessageType.Detail).Should().Contain(line => line.StartsWith("Copied 1 files to ") && line.EndsWith(" and made 1 JPGs"));
+        }
+
+        [Test]
+        public void ConvertWithoutHashMakesTheJpgsWithoutHashFiles()
+        {
+            // The RAW is read into memory for the conversion alone
+            WriteCardRaw(source1, "IMG_0001.CR3", new DateTime(2022, 4, 6, 10, 0, 1));
+            var config = NewImportConfig(null);
+            config.Convert = true;
+            config.Hash = false;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            AllNamesIn(NewDayFolder()).Should().Equal("100CANON_IMG_0001.CR3", "100CANON_IMG_0001.JPG");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void ARawImportedWithItsJpgIsntConverted()
+        {
+            // A camera's RAW and JPG (or the drone's DNG and JPG): the camera's JPG stays as it is, also with its name in another
+            // letter case, as where the letter case doesn't count the two JPGs would take one name
+            var date = new DateTime(2022, 4, 6, 10, 0, 1);
+            WriteCardRaw(source1, "IMG_0001.CR3", date);
+            var cameraJpg = Path.Combine(source1, "img_0001.jpg");
+            File.WriteAllBytes(cameraJpg, TestRaws.Jpeg(80, 60));
+            File.SetLastWriteTime(cameraJpg, date);
+            var config = NewImportConfig(null);
+            config.Convert = true;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            var day = NewDayFolder();
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.CR3", "100CANON_img_0001.jpg");
+            File.ReadAllBytes(Path.Combine(day, "100CANON_img_0001.jpg")).Should().Equal(File.ReadAllBytes(cameraJpg));
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void ARawThatCantBeConvertedIsCopiedWithAWarning()
+        {
+            // Its copy is whole, so it's no failure of the import: Convert can try it again later
+            var day = Path.Combine(destinationRoot, "20220406");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 6, 10, 0, 1));
+            files.CreateFiles();
+            var config = NewImportConfig(null);
+            config.Convert = true;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            NamesIn(day).Should().Equal("100CANON_IMG_0001.cr3");
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("100CANON_IMG_0001.cr3 got no JPG: ");
+            files.Validate();
         }
 
         // A copy's hash file: as Hash would make it of the copy, hidden, with the photo's date, which the copy keeps
