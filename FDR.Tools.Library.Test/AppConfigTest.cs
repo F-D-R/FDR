@@ -120,6 +120,21 @@ namespace FDR.Tools.Library.Test
                 validate.Should().Throw<InvalidDataException>().WithMessage(message);
         }
 
+        // No configuration can skip the check of what's gone: Validate runs it before the configuration's own checks, and
+        // Validate(appConfig) runs Validate before the checks of the configurations it names, whatever the configuration's
+        // overrides do (the test configuration's call no base). Validate itself can't be overridden.
+        [TestCase("""{ "Old": "x", "FailOwnCheck": true, "FailNamedCheck": true }""", "Old is gone: use New.")]
+        [TestCase("""{ "FailOwnCheck": true, "FailNamedCheck": true }""", "Own check")]
+        [TestCase("""{ "FailNamedCheck": true }""", "Named check")]
+        public void NoConfigurationSkipsTheCheckOfWhatsGone(string json, string message)
+        {
+            var config = JsonConvert.DeserializeObject<ObsoleteTestConfig>(json)!;
+
+            System.Action validate = () => config.Validate(new AppConfig());
+
+            validate.Should().Throw<InvalidDataException>().WithMessage(message);
+        }
+
         public enum ObsoleteTestShape
         {
             round,
@@ -134,6 +149,20 @@ namespace FDR.Tools.Library.Test
             [Obsolete("Old is gone: use New.", true)]
             [JsonProperty]
             private string Old { get; set; }
+
+            public bool FailOwnCheck { get; set; }
+
+            public bool FailNamedCheck { get; set; }
+
+            protected override void ValidateOwnSettings()
+            {
+                if (FailOwnCheck) throw new InvalidDataException("Own check");
+            }
+
+            protected override void ValidateNamedConfigurations(AppConfig appConfig)
+            {
+                if (FailNamedCheck) throw new InvalidDataException("Named check");
+            }
         }
 
         // What the JSON reader can't take (a value of the wrong type, e.g. an action type that doesn't exist, or broken JSON)

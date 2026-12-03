@@ -188,9 +188,10 @@ namespace FDR.Tools.Library
             return (ResizeConfig)MemberwiseClone();
         }
 
-        public override void Validate()
+        // A rename configuration's checks too
+        protected override void ValidateOwnSettings()
         {
-            base.Validate();
+            base.ValidateOwnSettings();
 
             if (MaxWidth <= 0) throw new InvalidDataException("Maximum width must be more than zero!");
             if (MaxHeight <= 0) throw new InvalidDataException("Maximum height must be more than zero!");

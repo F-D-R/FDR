@@ -41,10 +41,8 @@ namespace FDR.Tools.Library
 
         public string? Param { get; set; }
 
-        public override void Validate()
+        protected override void ValidateOwnSettings()
         {
-            base.Validate();
-
             if (string.IsNullOrWhiteSpace(Param)) throw new InvalidDataException("Rule parameter cannot be empty!");
             switch (Type)
             {
@@ -146,14 +144,12 @@ namespace FDR.Tools.Library
             return JsonConvert.DeserializeObject<ImportConfig>(JsonConvert.SerializeObject(this))!;
         }
 
-        public override void Validate()
+        protected override void ValidateOwnSettings()
         {
-            base.Validate();
-
             if (string.IsNullOrWhiteSpace(DestRoot)) throw new InvalidDataException("Destination root cannot be empty!");
             if (string.IsNullOrWhiteSpace(DateFormat)) throw new InvalidDataException("Date format cannot be empty!");
             Rules.ForEach(r => r.Validate());
-            // Whether the configurations the actions name exist, Validate(appConfig) checks
+            // Whether the configurations the actions name exist, ValidateNamedConfigurations checks
             Actions.ForEach(a => a.Validate());
             switch (DestStructure)
             {
@@ -168,10 +164,9 @@ namespace FDR.Tools.Library
             }
         }
 
-        // Also checks that the configurations the actions name exist in the AppConfig the import runs with
-        public override void Validate(AppConfig appConfig)
+        // That the configurations the actions name exist in the AppConfig the import runs with
+        protected override void ValidateNamedConfigurations(AppConfig appConfig)
         {
-            base.Validate(appConfig);
             Actions.ForEach(a => a.Validate(appConfig));
         }
     }

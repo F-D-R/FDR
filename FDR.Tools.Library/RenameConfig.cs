@@ -111,10 +111,8 @@ namespace FDR.Tools.Library
             return config;
         }
 
-        public override void Validate()
+        protected override void ValidateOwnSettings()
         {
-            base.Validate();
-
             if (string.IsNullOrWhiteSpace(FilenamePattern)) throw new InvalidDataException(FILENAME_PATTERN_ERROR);
 
             switch (FilenameCase)

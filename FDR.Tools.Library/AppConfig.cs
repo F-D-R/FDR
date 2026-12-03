@@ -85,13 +85,18 @@ namespace FDR.Tools.Library
 
     public abstract class ConfigPartBase : IValidatable
     {
-        // What a configuration can check alone. Every configuration checks first what's gone from the program but still read
-        // from the settings file, marked [Obsolete] with a message that says what to write instead: a setting it has a value
-        // for, or the value of an enum setting. It stops with that message, rather than run without the setting or the value.
-        public virtual void Validate()
+        // What a configuration can check alone. First what's gone from the program but still read from the settings file,
+        // marked [Obsolete] with a message that says what to write instead: a setting it has a value for, or the value of an
+        // enum setting. It stops with that message, rather than run without the setting or the value. Not virtual, so no
+        // configuration can skip it: its own checks come after.
+        public void Validate()
         {
             if (ObsoleteSetting() is ObsoleteAttribute obsolete) throw new InvalidDataException(obsolete.Message);
+            ValidateOwnSettings();
         }
+
+        // The configuration's own checks of its settings
+        protected abstract void ValidateOwnSettings();
 
         // The Obsolete attribute of a setting gone that has a value (not null or blank text: one gone is kept nullable, and
         // private, so only the settings file's reader sees it, not the help or the web), or of an enum setting's value; null if
@@ -116,12 +121,15 @@ namespace FDR.Tools.Library
             return null;
         }
 
-        // Also checks what depends on the AppConfig the configuration is used in. Most configurations don't name others,
-        // so for them it's the same as Validate().
-        public virtual void Validate(AppConfig appConfig)
+        // Also checks what depends on the AppConfig the configuration is used in, after Validate(): not virtual either
+        public void Validate(AppConfig appConfig)
         {
             ArgumentNullException.ThrowIfNull(appConfig);
             Validate();
+            ValidateNamedConfigurations(appConfig);
         }
+
+        // That the configurations the configuration names exist in the AppConfig. Most configurations name none.
+        protected virtual void ValidateNamedConfigurations(AppConfig appConfig) { }
     }
 }

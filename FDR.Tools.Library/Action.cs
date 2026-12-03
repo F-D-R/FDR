@@ -44,22 +44,18 @@ namespace FDR.Tools.Library
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
-        // What can be checked without the AppConfig: a Config for the actions that need one (a type that's gone stops in the base's
-        // check already)
-        public override void Validate()
+        // What can be checked without the AppConfig: a Config for the actions that need one (a type that's gone stopped the
+        // validation already)
+        protected override void ValidateOwnSettings()
         {
-            base.Validate();
-
             var section = Section;
             if (section != null && string.IsNullOrWhiteSpace(Config))
                 throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
         }
 
-        // Also checks that the configuration the action names exists in the AppConfig it runs with. The message says what to correct.
-        public override void Validate(AppConfig appConfig)
+        // That the configuration the action names exists in the AppConfig it runs with. The message says what to correct.
+        protected override void ValidateNamedConfigurations(AppConfig appConfig)
         {
-            base.Validate(appConfig);
-
             var exists = Type switch
             {
                 ActionType.rename => appConfig.RenameConfigs.ContainsKey(Config!),
