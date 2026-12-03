@@ -1,4 +1,5 @@
-﻿<script>
+﻿@* Starts the popovers and the tooltips (the settings' help on the fields), so a page with tooltips alone needs it too *@
+<script>
     const potl = $('[data-bs-toggle="popover"]');
     const pol = [...potl].map(pote => {
         const div = $('#' + (pote.getAttribute('id') ?? 'Invalid') + 'Div');
