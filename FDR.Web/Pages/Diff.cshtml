@@ -24,7 +24,7 @@
             <label asp-for="ReferenceFolder" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="ReferenceFolder" class="form-control">
+                    <input asp-for="ReferenceFolder" class="form-control" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Reference)">
                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ReferenceFolderFolderPopup" onclick="ReferenceFolderSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
                 </div>
             </div>
@@ -32,7 +32,7 @@
         <div class="row mb-3">
             <label asp-for="Verbose" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="Verbose" class="form-check-input va-mid">
+                <input asp-for="Verbose" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Verbose)">
             </div>
         </div>
         <div class="row mb-3">
@@ -45,4 +45,5 @@
 
 @section Scripts{
     <partial name="_ValidationScriptsPartial" />
+    <partial name="_PopoverScriptsPartial" />
 }
