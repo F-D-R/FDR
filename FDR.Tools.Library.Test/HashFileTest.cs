@@ -123,6 +123,30 @@ namespace FDR.Tools.Library.Test
             return Convert.ToBase64String(MD5.HashData(bytes));
         }
 
+        [TestCase(100_000)]
+        [TestCase(1024 * 1024)]
+        [TestCase(1024 * 1024 + 7)]
+        public void TheHashesOfAFileFedInChunksAreItsHashes(int chunkLength)
+        {
+            // As a copy streams a file by, in chunks of any length: the same hashes as of the file in memory, with and without
+            // DPP's recipe, for sizes around the 1 MB held back at the end
+            foreach (var length in new[] { 0, 100, 1024 * 1024 - 5000, 1024 * 1024, 1024 * 1024 + 1, 3 * 1024 * 1024 + 12345 })
+            {
+                var photo = new byte[length];
+                new Random(length).NextBytes(photo);
+                foreach (var bytes in new[] { photo, photo.Concat(RecipeTrailer(8000)).ToArray() })
+                {
+                    using var hasher = new HashFile.ChunkHasher();
+                    for (int start = 0; start < bytes.Length; start += chunkLength)
+                    {
+                        var chunk = bytes[start..Math.Min(bytes.Length, start + chunkLength)];
+                        hasher.Append(chunk, chunk.Length);
+                    }
+                    hasher.Finish().ToText().Should().Be(HashFile.Compute(bytes).ToText(), $"{bytes.Length} bytes");
+                }
+            }
+        }
+
         [TestCase(0)]
         [TestCase(100)]
         [TestCase(1024 * 1024 - 5000)]

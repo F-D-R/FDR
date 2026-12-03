@@ -114,18 +114,36 @@ namespace FDR.Tools.Library
         internal void ImportFile(string destRoot, ExifFile file, FolderStructure destStruct, string dateFormat)
         {
             //TODO: configurable dest folder structure date source
-            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)));
+            CopyFile(file, Path.Combine(GetAbsoluteDestFolder(destRoot, destStruct, file.ExifTime, dateFormat), CopyName(file)), false);
         }
 
-        private void CopyFile(ExifFile file, string dest)
+        // Copies a file of the card, reading it once, with its dates and marks (see ExifFile.WriteAndSwitchTo). With hash, a file
+        // Hash takes gets its hash file next to the copy, which the actions' renames take along, and nothing is read back from the
+        // destination: one FDR checks is read whole (a CR3 is about 60 MB, and the import copies one file at a time), checked and
+        // hashed, and written from those bytes, so the hash is of the card's bytes, and a copy that came out different is found
+        // by Verify; a larger one, or one FDR can't check (a video), is hashed as it streams to the copy, unchecked, as Hash
+        // hashes one (see Verify.HashNewFile).
+        private void CopyFile(ExifFile file, string dest, bool hash)
         {
             var destfolder = Path.GetDirectoryName(dest)!;
             if (!Directory.Exists(destfolder)) Directory.CreateDirectory(destfolder);
 
             reporter.Verbose($"Copying {file.FullName} to {dest}");
-            file.CopyAndSwitchTo(dest);
-            File.SetCreationTimeUtc(dest, file.CreationTimeUtc);
-            File.SetLastWriteTimeUtc(dest, file.LastWriteTimeUtc);
+            var hashed = hash && Verify.HashTakesFileNamed(file.Name);
+            if (hashed && Verify.IsReadWholeToCheck(file.FileInfo))
+            {
+                var bytes = File.ReadAllBytes(file.FullName);
+                file.WriteAndSwitchTo(dest, bytes);
+                new Verify(reporter).WriteHashFileOfNewPhoto(dest, bytes, file.LastWriteTimeUtc);
+            }
+            else if (hashed)
+            {
+                using var hasher = new HashFile.ChunkHasher();
+                file.CopyAndSwitchTo(dest, hasher);
+                new Verify(reporter).WriteHashFileOfNewPhoto(dest, hasher.Finish(), file.LastWriteTimeUtc);
+            }
+            else
+                file.CopyAndSwitchTo(dest);
         }
 
         // The files of a day that aren't in its folders yet. A photo is there when a file in the day's folders (any folder
@@ -371,7 +389,7 @@ namespace FDR.Tools.Library
                             throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
 
                         reporter.Progress(i, fileCount);
-                        CopyFile(file, destinations[file]);
+                        CopyFile(file, destinations[file], config.Hash);
                         i++;
                         copied++;
                     }

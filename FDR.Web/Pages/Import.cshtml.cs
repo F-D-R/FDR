@@ -94,6 +94,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Selected config: {ConfigKey}");
             Console.WriteLine($"Name: {ImportConfig.Name}");
             Console.WriteLine($"File filter: {ImportConfig.FileFilter}");
+            Console.WriteLine($"Hash: {ImportConfig.Hash}");
             Console.WriteLine($"Dest root: {ImportConfig.DestRoot}");
             Console.WriteLine($"Dest structure: {ImportConfig.DestStructure}");
             Console.WriteLine($"Date format: {ImportConfig.DateFormat}");

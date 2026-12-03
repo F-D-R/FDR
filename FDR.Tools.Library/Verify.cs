@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Enumeration;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -91,12 +92,12 @@ namespace FDR.Tools.Library
 
         // A file without a hash file gets one, but only when it's whole: it's read once, and checked and hashed from those bytes
         // (see WriteHashFileIfWhole). An invalid file gets no hash; it's marked in its name instead. Returns whether the file was
-        // whole. Nothing else writes a hash file for a photo that has none, but Convert for the JPGs it makes, by the same
-        // function, and nothing rewrites one but an accepted change or the renewal in Verify: a change that can't be accepted is
+        // whole. Nothing else writes a hash file for a photo that has none, but Convert for the JPGs it makes and the import for
+        // its copies, by the same function, and nothing rewrites one but an accepted change or the renewal in Verify: a change that can't be accepted is
         // handled by hand, by deleting the hash file, so the photo is checked again as a new one.
         private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
-            if (FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength)
+            if (IsReadWholeToCheck(file.FileInfo))
             {
                 var problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
                 if (problem != null)
@@ -115,13 +116,81 @@ namespace FDR.Tools.Library
 
         // A new photo's hash file, from the photo's bytes in memory, only if they're a whole file of its format (see
         // FileStructure): both hashes and the check come from the same bytes, so what's hashed is what was checked. Hash uses it
-        // for a photo it reads whole, Convert for a JPG it has just written (see Conversion.WriteHashFile), so it isn't read back.
+        // for a photo it reads whole, Convert and the import for a photo they have just written (see WriteHashFileOfNewPhoto), so
+        // it isn't read back.
         // Returns why the file isn't whole, then without a hash file, or null. See HashFile.Write for exists.
         internal static string? WriteHashFileIfWhole(string fileName, ReadOnlySpan<byte> bytes, string md5File, DateTime photoDateUtc, bool exists)
         {
             var problem = FileStructure.FindProblem(fileName, bytes);
             if (problem == null) HashFile.Compute(bytes).Write(md5File, photoDateUtc, exists);
             return problem;
+        }
+
+        // Whether Hash takes a file of this name, as its listing selects it (see DEFAULT_FILTER): the import hashes only those, as
+        // Cleanup would take the hash file of another for one whose file is gone
+        internal static bool HashTakesFileNamed(string fileName)
+        {
+            return DEFAULT_FILTER.Split('|').Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fileName, true));
+        }
+
+        // Whether a file is read whole into memory to be checked and hashed (see CheckedFileMaxLength); another is hashed as it
+        // streams, without a check
+        internal static bool IsReadWholeToCheck(FileInfo file)
+        {
+            return FileStructure.IsChecked(file.Name) && file.Length <= CheckedFileMaxLength;
+        }
+
+        // The hash file of a photo just written from bytes in memory, so it isn't read back: a JPG Convert made, or the import's copy
+        // of a card's file (see WriteHashFileIfWhole). Only a whole photo gets one, hidden, with the photo's date; one that isn't
+        // whole gets none, with a warning, and Hash marks it.
+        internal void WriteHashFileOfNewPhoto(string fullName, byte[] bytes, DateTime photoDateUtc)
+        {
+            var name = Path.GetFileName(fullName);
+            WriteNewHashFile(fullName, (md5File, exists) => WriteHashFileIfWhole(name, bytes, md5File, photoDateUtc, exists));
+        }
+
+        // The hash file of a photo just written, whose hashes were taken as it streamed from its source: the import's copy of a
+        // card's file FDR doesn't check (a video, or one over CheckedFileMaxLength), hashed as Hash hashes one (see HashNewFile)
+        internal void WriteHashFileOfNewPhoto(string fullName, HashFile hashFile, DateTime photoDateUtc)
+        {
+            ArgumentNullException.ThrowIfNull(hashFile);
+            WriteNewHashFile(fullName, (md5File, exists) => { hashFile.Write(md5File, photoDateUtc, exists); return null; });
+        }
+
+        // What a new photo's hash file takes besides the writing. The photo's name was free, so a hash file of its name is a
+        // leftover of a photo that's gone, and it's replaced; it's rare, so it's only looked for when a new one can't be made,
+        // which saves a request per photo on the NAS. One that can't be written is no failure of the conversion or the copy, as
+        // the photo is complete: Hash makes it later, reading the photo back. What's left of it is deleted, as a broken hash file,
+        // or a leftover that isn't the photo's, would be an error in Verify.
+        private void WriteNewHashFile(string fullName, Func<string, bool, string?> write)
+        {
+            var name = Path.GetFileName(fullName);
+            var md5File = GetMd5FileName(new FileInfo(fullName));
+            try
+            {
+                string? problem;
+                try
+                {
+                    problem = write(md5File, false);
+                }
+                catch (IOException) when (File.Exists(md5File))
+                {
+                    problem = write(md5File, true);
+                }
+                if (problem != null) reporter.Warning($"{name} isn't whole, so it got no hash file: {problem}");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                reporter.Warning($"{name} got no hash file, Hash makes it: {ex.Message}");
+                try
+                {
+                    File.Delete(md5File);
+                }
+                catch (Exception deleteEx) when (deleteEx is IOException || deleteEx is UnauthorizedAccessException)
+                {
+                    // Verify reports it, and it's deleted by hand
+                }
+            }
         }
 
         // What a run of Hash or Verify counts of the markers and the error files, from its parallel threads, for its summary

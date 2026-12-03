@@ -98,6 +98,27 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ACopyNeverTakesThePlaceOfAFile()
+        {
+            // The import's copies, streamed or written from the bytes read already, never overwrite a file that's there: the copy
+            // stops instead, and the file is still the original
+            var fi = files.Add(tempFolderPath, "1.cr3", true);
+            files.CreateFiles();
+            fi.Refresh();
+            var there = Path.Combine(tempFolderPath, "2.cr3");
+            File.WriteAllText(there, "a photo that's there");
+            var ef = new ExifFile(fi);
+
+            System.Action streamed = () => ef.CopyAndSwitchTo(there);
+            System.Action fromBytes = () => ef.WriteAndSwitchTo(there, [1, 2, 3]);
+
+            streamed.Should().Throw<IOException>();
+            fromBytes.Should().Throw<IOException>();
+            File.ReadAllText(there).Should().Be("a photo that's there");
+            ef.FullName.Should().Be(fi.FullName);
+        }
+
+        [Test]
         public void MoveTo()
         {
             // The file follows its move, while the original name stays known

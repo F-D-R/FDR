@@ -124,6 +124,10 @@ namespace FDR.Tools.Library
             set { filter = value; }
         }
 
+        [DisplayName("Hash")]
+        [SettingDescription("Defines if each copy should get its hash file as it's imported (true), from the card's bytes, as Hash would make it, so a later Hash doesn't read the copies back and a later Verify finds a copy that differs from the card, or not (false). The actions' renames and moves take the hash files along. Only the files Hash takes get one, and a file that isn't whole gets none, with a warning, and is left to Hash, which marks it.")]
+        public bool Hash { get; set; } = true;
+
         [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 

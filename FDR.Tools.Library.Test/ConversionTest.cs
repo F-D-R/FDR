@@ -186,7 +186,7 @@ namespace FDR.Tools.Library.Test
             var bytes = TestRaws.Jpeg(64, 48)[..^20];
             File.WriteAllBytes(jpg, bytes);
 
-            new Conversion(reporter).WriteHashFile(jpg, bytes, RawDate);
+            new Verify(reporter).WriteHashFileOfNewPhoto(jpg, bytes, RawDate);
 
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG");
             reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("a.JPG isn't whole, so it got no hash file: ");

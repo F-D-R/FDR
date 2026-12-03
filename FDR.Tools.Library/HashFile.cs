@@ -95,28 +95,40 @@ namespace FDR.Tools.Library
             return new HashFile(Convert.ToBase64String(MD5.HashData(bytes)), Convert.ToBase64String(MD5.HashData(bytes[..contentLength])), CurrentVersion);
         }
 
-        // Both hashes of a file in one read: every byte goes to both, apart from the last bytes, which are held back until the end,
-        // as DPP's recipe sits there and only the file hash gets it
+        // Both hashes of a file in one read (see ChunkHasher)
         public static HashFile Compute(FileInfo file)
         {
             ArgumentNullException.ThrowIfNull(file);
 
-            using var fileMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
-            using var contentMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+            using var hasher = new ChunkHasher();
             using var stream = Common.OpenReadSequential(file);
             var buffer = new byte[BufferLength];
-            var tail = new byte[TailLength];
-            int tailLength = 0;
             int read;
             while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+                hasher.Append(buffer, read);
+            return hasher.Finish();
+        }
+
+        // Both hashes of a file fed in chunks as it's read, by Hash or by the import's copy, the same as Compute of its bytes gives:
+        // every byte goes to both, apart from the last bytes, which are held back until the end, as DPP's recipe sits there and
+        // only the file hash gets it. Each chunk moves the held-back bytes, so it's fed large chunks (1 MB).
+        internal sealed class ChunkHasher : IDisposable
+        {
+            private readonly IncrementalHash fileMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+            private readonly IncrementalHash contentMd5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+            private readonly byte[] tail = new byte[TailLength];
+            private int tailLength;
+
+            public void Append(byte[] buffer, int count)
             {
+                ArgumentNullException.ThrowIfNull(buffer);
                 // The new bytes push the oldest held-back ones out to both hashes, so the last TailLength bytes stay held back
-                int toFeed = tailLength + read - TailLength;
+                int toFeed = tailLength + count - TailLength;
                 if (toFeed <= 0)
                 {
-                    Buffer.BlockCopy(buffer, 0, tail, tailLength, read);
-                    tailLength += read;
-                    continue;
+                    Buffer.BlockCopy(buffer, 0, tail, tailLength, count);
+                    tailLength += count;
+                    return;
                 }
                 int fromTail = Math.Min(toFeed, tailLength);
                 int fromBuffer = toFeed - fromTail;
@@ -125,13 +137,23 @@ namespace FDR.Tools.Library
                 fileMd5.AppendData(buffer, 0, fromBuffer);
                 contentMd5.AppendData(buffer, 0, fromBuffer);
                 Buffer.BlockCopy(tail, fromTail, tail, 0, tailLength - fromTail);
-                Buffer.BlockCopy(buffer, fromBuffer, tail, tailLength - fromTail, read - fromBuffer);
+                Buffer.BlockCopy(buffer, fromBuffer, tail, tailLength - fromTail, count - fromBuffer);
                 tailLength = TailLength;
             }
 
-            contentMd5.AppendData(tail, 0, ContentLength(tail.AsSpan(0, tailLength)));
-            fileMd5.AppendData(tail, 0, tailLength);
-            return new HashFile(Convert.ToBase64String(fileMd5.GetHashAndReset()), Convert.ToBase64String(contentMd5.GetHashAndReset()), CurrentVersion);
+            // The hashes, once the whole file was fed
+            public HashFile Finish()
+            {
+                contentMd5.AppendData(tail, 0, ContentLength(tail.AsSpan(0, tailLength)));
+                fileMd5.AppendData(tail, 0, tailLength);
+                return new HashFile(Convert.ToBase64String(fileMd5.GetHashAndReset()), Convert.ToBase64String(contentMd5.GetHashAndReset()), CurrentVersion);
+            }
+
+            public void Dispose()
+            {
+                fileMd5.Dispose();
+                contentMd5.Dispose();
+            }
         }
 
         private static readonly byte[] RecipeMarker = Encoding.ASCII.GetBytes("CANON OPTIONAL DATA\0");

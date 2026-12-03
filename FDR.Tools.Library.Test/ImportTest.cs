@@ -304,7 +304,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ImportFilesStopsBetweenFilesWhenCancelled()
         {
-            // Cancelled while the second file is copied: that file is finished, the others aren't copied
+            // Cancelled while the second file is copied: that file is finished, with its hash file, the others aren't copied
             var dest = Path.Combine(destinationRoot, "20220306");
             for (int n = 1; n <= 5; n++)
                 files.Add(source1, $"0{n}.cr3", dest, $"100CANON_0{n}.cr3", new DateTime(2022, 03, 06, 10, 0, n));
@@ -315,7 +315,7 @@ namespace FDR.Tools.Library.Test
             System.Action import = () => new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, tokenSource.Token);
             import.Should().Throw<OperationCanceledException>().WithMessage("Import cancelled after 2 of 5 files!*");
 
-            Directory.GetFiles(dest).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("100CANON_01.cr3", "100CANON_02.cr3");
+            AllNamesIn(dest).Should().Equal(".100CANON_01.cr3.md5", ".100CANON_02.cr3.md5", "100CANON_01.cr3", "100CANON_02.cr3");
         }
 
         [Test]
@@ -447,7 +447,7 @@ namespace FDR.Tools.Library.Test
             }
 
             output.ToString().Should().Contain($"2022-03-08: The previous import into {dest} didn't finish!");
-            Directory.GetFiles(dest).Should().HaveCount(2);
+            NamesIn(dest).Should().HaveCount(2);
             File.Exists(marker).Should().BeTrue();
         }
 
@@ -963,8 +963,11 @@ namespace FDR.Tools.Library.Test
             files.Validate();
         }
 
-        // The names of a folder's files, in order, without the hidden markers next to it
-        private static string[] NamesIn(string folder) => Directory.GetFiles(folder).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToArray();
+        // The names of a folder's files, in order, without the copies' hash files (see EachCopyGetsItsHashFileWhichTheActionsTakeAlong)
+        private static string[] NamesIn(string folder) => AllNamesIn(folder).Where(name => !(name.StartsWith('.') && name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase))).ToArray();
+
+        // The names of all of a folder's files, in order, the hash files too
+        private static string[] AllNamesIn(string folder) => Directory.GetFiles(folder).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal).ToArray();
 
         // A copy with the original's dates, as the import makes it
         private static void CopyWithDates(string from, string to)
@@ -1104,6 +1107,123 @@ namespace FDR.Tools.Library.Test
             import.Should().Throw<IOException>().WithMessage($"Several files from {Path.Combine(dcim, "a")} would get the same name (100CANON_IMG_0001.cr3)!*");
             Directory.Exists(day).Should().BeFalse();
             File.Exists(Path.Combine(destinationRoot, ".20220405.importing")).Should().BeFalse();
+        }
+
+        [Test]
+        public void EachCopyGetsItsHashFileWhichTheActionsTakeAlong()
+        {
+            // Hashed from the card's bytes as they're copied, so a later Hash doesn't read the copies back from the NAS: as Hash
+            // would make it, hidden, with the photo's date, next to the copy, so the renames take it along (the CR3's into RAW)
+            var day = Path.Combine(destinationRoot, "20220406");
+            var date = new DateTime(2022, 4, 6, 10, 0, 1);
+            files.Add(source1, "IMG_0001.cr3", day, "x", date);
+            files.Add(source1, "IMG_0001.jpg", day, "x", date);
+            files.CreateFiles();
+            var config = ConfigWithRename();
+            config.Actions.Add(new Action() { Type = ActionType.rename, Config = "raw" });
+
+            new Import(reporter, new ActionRunner(appConfig, reporter)).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            var photos = Directory.GetFiles(day, "*", SearchOption.AllDirectories).Where(f => !Path.GetFileName(f).StartsWith('.')).ToList();
+            photos.Select(p => Path.GetFileName(Path.GetDirectoryName(p))).Should().BeEquivalentTo("RAW", "20220406");
+            photos.Should().NotContain(p => Path.GetFileName(p).StartsWith("100CANON_"));
+            foreach (var photo in photos) ShouldHaveItsHashFile(photo, date);
+            Directory.GetFiles(day, ".*.md5", SearchOption.AllDirectories).Should().HaveCount(2);
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void WithoutHashTheCopiesGetNoHashFiles()
+        {
+            var day = Path.Combine(destinationRoot, "20220406");
+            files.Add(source1, "IMG_0001.cr3", day, "100CANON_IMG_0001.cr3", new DateTime(2022, 4, 6, 10, 0, 1));
+            files.CreateFiles();
+            var config = NewImportConfig(null);
+            config.Hash = false;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), config, false, token);
+
+            AllNamesIn(day).Should().Equal("100CANON_IMG_0001.cr3");
+            files.Validate();
+        }
+
+        [Test]
+        public void ACardFileThatIsntWholeIsCopiedWithoutAHashFile()
+        {
+            // Verify doesn't check the structure of a photo that matches its hash file, so a broken file of the card mustn't get
+            // one: it's copied as it is, the warning names it before the card is formatted, and Hash marks it later
+            var day = Path.Combine(destinationRoot, "20220406");
+            files.Add(source1, "IMG_0001.jpg", day, "100CANON_IMG_0001.jpg", new DateTime(2022, 4, 6, 10, 0, 1));
+            files.CreateFiles();
+            var broken = File.ReadAllBytes(files[0].GetSourcePath())[..^20];
+            File.WriteAllBytes(files[0].GetSourcePath(), broken);
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), NewImportConfig(null), false, token);
+
+            AllNamesIn(day).Should().Equal("100CANON_IMG_0001.jpg");
+            File.ReadAllBytes(Path.Combine(day, "100CANON_IMG_0001.jpg")).Should().Equal(broken);
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("100CANON_IMG_0001.jpg isn't whole, so it got no hash file: ");
+        }
+
+        [Test]
+        public void OnlyTheFilesHashTakesGetHashFiles()
+        {
+            // A video, which FDR can't check, is hashed as it streams from the card; a file Hash leaves alone gets none, as Cleanup
+            // would take its hash file for one whose file is gone
+            var day = Path.Combine(destinationRoot, "20220406");
+            var date = new DateTime(2022, 4, 6, 10, 0, 1);
+            files.Add(source1, "MVI_0001.mov", day, "100CANON_MVI_0001.mov", date);
+            files.Add(source1, "MVI_0001.xmp", day, "100CANON_MVI_0001.xmp", date);
+            files.CreateFiles();
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), NewImportConfig(null), false, token);
+
+            AllNamesIn(day).Should().Equal(".100CANON_MVI_0001.mov.md5", "100CANON_MVI_0001.mov", "100CANON_MVI_0001.xmp");
+            ShouldHaveItsHashFile(Path.Combine(day, "100CANON_MVI_0001.mov"), date);
+            files.Validate();
+        }
+
+        [Test]
+        public void EveryCopyKeepsTheCardFilesDatesAndProtection()
+        {
+            // The import writes every copy itself: from the bytes it read (a photo it checks), as they stream with their hashes (a
+            // video), or as they stream without (a file Hash leaves alone). All three are made alike, with the card file's dates
+            // and its read-only mark (the camera's protection), as a copy takes them.
+            var day = Path.Combine(destinationRoot, "20220406");
+            var created = new DateTime(2022, 4, 6, 10, 0, 1);
+            var modified = new DateTime(2022, 4, 7, 9, 30, 0);
+            foreach (var name in new[] { "IMG_0001.jpg", "MVI_0002.mov", "IMG_0001.xmp" })
+                files.Add(source1, name, day, "100CANON_" + name, created, modified, created);
+            files.CreateFiles();
+            files.ForEach(f => File.SetAttributes(f.GetSourcePath(), FileAttributes.ReadOnly));
+            try
+            {
+                new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(dcim1), NewImportConfig(null), false, token);
+
+                foreach (var copy in files.Select(f => f.GetDestPath()))
+                {
+                    File.GetLastWriteTimeUtc(copy).Should().Be(modified.ToUniversalTime(), copy);
+                    // Linux keeps no creation time to set
+                    if (OperatingSystem.IsWindows()) File.GetCreationTimeUtc(copy).Should().Be(created.ToUniversalTime(), copy);
+                    File.GetAttributes(copy).HasFlag(FileAttributes.ReadOnly).Should().BeTrue(copy);
+                }
+                files.Validate();
+            }
+            finally
+            {
+                foreach (var path in files.SelectMany(f => new[] { f.GetSourcePath(), f.GetDestPath() }).Where(File.Exists))
+                    File.SetAttributes(path, FileAttributes.Normal);
+            }
+        }
+
+        // A copy's hash file: as Hash would make it of the copy, hidden, with the photo's date, which the copy keeps
+        private static void ShouldHaveItsHashFile(string photo, DateTime date)
+        {
+            var md5 = Verify.GetMd5FileName(new FileInfo(photo));
+            HashFile.Parse(File.ReadAllText(md5)).ToText().Should().Be(HashFile.Compute(new FileInfo(photo)).ToText(), photo);
+            File.GetAttributes(md5).HasFlag(FileAttributes.Hidden).Should().BeTrue(photo);
+            File.GetLastWriteTimeUtc(md5).Should().Be(date.ToUniversalTime(), photo);
+            File.GetLastWriteTimeUtc(photo).Should().Be(date.ToUniversalTime(), photo);
         }
 
         private Import WizardFindingCards(params string[] cards)
