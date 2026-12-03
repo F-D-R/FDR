@@ -329,18 +329,16 @@ namespace FDR.Tools.Library
             //TODO: configurable dest folder structure date source
             //TODO: exif loading only if necessary, i.e. date source is edate
 
-            //Parallel exif loading
+            // The EXIF dates, 8 files at a time, each counted once it's loaded, so the progress reaches every file
             using (reporter.Step($"Loading EXIF date of {fileCount} files...", () => $"Loaded EXIF date of {fileCount} files."))
             {
                 i = 0;
-                DateTime dummy;
                 reporter.Progress(0, fileCount);
                 ParallelOptions parallelOptions = new() { MaxDegreeOfParallelism = 8 };
                 Parallel.ForEach(files, parallelOptions, file =>
                 {
-                    i++;
-                    dummy = file.ExifTime;
-                    reporter.Progress(i, fileCount);
+                    _ = file.ExifTime;
+                    reporter.Progress(Interlocked.Increment(ref i), fileCount);
                 });
             }
 
