@@ -32,7 +32,7 @@ namespace FDR.Tools.Library
             Rename.ShowFilenamePatternHelp(reporter);
         }
 
-        // Makes the JPG of a RAW under the given name, which has to be free. The JPG gets the RAW's date.
+        // Makes the JPG of a RAW under the given name, which has to be free. The JPG gets the RAW's date, and with Hash its hash file.
         public void ConvertFile(FileInfo file, string destFullName, ConvertConfig config)
         {
             ArgumentNullException.ThrowIfNull(config);
@@ -92,6 +92,47 @@ namespace FDR.Tools.Library
                     // Left for the next conversion to that name, which writes over it
                 }
                 throw;
+            }
+
+            if (config.Hash) WriteHashFile(destFullName, jpg, file.LastWriteTimeUtc);
+        }
+
+        // The hash file of a JPG just made, by Hash's own function for a new photo (see Verify.WriteHashFileIfWhole), from the bytes
+        // the JPG was written of, so it isn't read back: only of a whole JPG, hidden, with the JPG's date. The RAW's image is checked
+        // whole as it's read (see RawContent.ReadLargestJpeg), so the check guards against a broken EXIF insertion: a JPG that isn't
+        // whole gets none, with a warning, and Hash marks it. What's Convert's own: a hash file of the JPG's name is a leftover of a
+        // photo that's gone, as the name was free, so it's replaced; it's rare, so it's only looked for when a new one can't be
+        // made, which saves a request per JPG on the NAS. And one that can't be written is no failure of the conversion, as the JPG
+        // is complete: Hash makes it later, reading the JPG back. What's left of it is deleted, as a broken hash file, or a leftover
+        // that isn't the JPG's, would be an error in Verify.
+        internal void WriteHashFile(string jpgFullName, byte[] jpg, DateTime photoDateUtc)
+        {
+            var name = Path.GetFileName(jpgFullName);
+            var md5File = Verify.GetMd5FileName(new FileInfo(jpgFullName));
+            try
+            {
+                string? problem;
+                try
+                {
+                    problem = Verify.WriteHashFileIfWhole(name, jpg, md5File, photoDateUtc, false);
+                }
+                catch (IOException) when (File.Exists(md5File))
+                {
+                    problem = Verify.WriteHashFileIfWhole(name, jpg, md5File, photoDateUtc, true);
+                }
+                if (problem != null) reporter.Warning($"{name} isn't whole, so it got no hash file: {problem}");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                reporter.Warning($"{name} got no hash file, Hash makes it: {ex.Message}");
+                try
+                {
+                    File.Delete(md5File);
+                }
+                catch (Exception deleteEx) when (deleteEx is IOException || deleteEx is UnauthorizedAccessException)
+                {
+                    // Verify reports it, and it's deleted by hand
+                }
             }
         }
 

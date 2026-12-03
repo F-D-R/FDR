@@ -185,11 +185,12 @@ namespace FDR.Test
         [Test]
         public void ConvertWithItsConfig()
         {
-            // The RAW gets its JPG, with the configuration's extension case; run again, the RAW has its JPG, which is no error
+            // The RAW gets its JPG, with the configuration's extension case, and the JPG its hash file; run again, the RAW has its
+            // JPG, which is no error
             File.WriteAllBytes(Path.Combine(workFolderPath, "photo.CRW"), Crw(64, 48));
 
             Run("-convert", workFolderPath, "-config", "jpg").ExitCode.Should().Be(0);
-            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo.CRW", "photo.JPG");
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("photo.CRW", "photo.JPG", ".photo.JPG.md5");
             Image.Identify(Path.Combine(workFolderPath, "photo.JPG")).Width.Should().Be(64);
 
             var again = Run("-convert", workFolderPath, "-config", "jpg");

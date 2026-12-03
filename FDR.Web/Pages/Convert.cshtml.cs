@@ -86,10 +86,11 @@ namespace FDR.Web.Pages
             Console.WriteLine("");
             Console.WriteLine($"Selected config: {ConfigKey}");
             Console.WriteLine($"File filter: {ConvertConfig.FileFilter}");
-            Console.WriteLine($"Copy EXIF: {ConvertConfig.CopyExif}");
             Console.WriteLine($"Filename pattern: {ConvertConfig.FilenamePattern}");
             Console.WriteLine($"Filename case: {ConvertConfig.FilenameCase}");
             Console.WriteLine($"Extension case: {ConvertConfig.ExtensionCase}");
+            Console.WriteLine($"Copy EXIF: {ConvertConfig.CopyExif}");
+            Console.WriteLine($"Hash: {ConvertConfig.Hash}");
             Console.WriteLine($"Stop on error: {ConvertConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Verbose output: {Verbose}");

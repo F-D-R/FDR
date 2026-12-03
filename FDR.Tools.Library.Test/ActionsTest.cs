@@ -108,7 +108,7 @@ namespace FDR.Tools.Library.Test
         public void ConvertActionBeforeTheMoveOfTheRaws()
         {
             // As an import runs them: the conversion puts each JPG next to its RAW, leaving the camera's JPG of a RAW+JPG pair as it
-            // is, then the move takes only the RAWs into the RAW folder
+            // is, and gives the JPG it makes its hash file; then the move takes only the RAWs into the RAW folder
             var appConfig = new AppConfig();
             appConfig.ConvertConfigs.Add("jpg", new ConvertConfig() { ExtensionCase = CharacterCasing.upper });
             appConfig.MoveConfigs.Add("move", new MoveConfig() { FileFilter = "*.CR3", FilenamePattern = "RAW/{name}", ExtensionCase = CharacterCasing.upper });
@@ -120,7 +120,7 @@ namespace FDR.Tools.Library.Test
             runner.Run(new Action() { Type = ActionType.convert, Config = "jpg" }, tempFolder, token, new List<ExifFile>());
             runner.Run(new Action() { Type = ActionType.move, Config = "move" }, tempFolder, token, new List<ExifFile>());
 
-            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG", "b.JPG");
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG", ".a.JPG.md5", "b.JPG");
             Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3");
             File.ReadAllText(Path.Combine(tempFolderPath, "b.JPG")).Should().Be("the camera's");
             reporter.Of(MessageType.Error).Should().BeEmpty();

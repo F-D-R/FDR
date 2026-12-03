@@ -128,6 +128,7 @@ namespace FDR.Tools.Library.Test
             convert[nameof(ConvertConfig.ExtensionCase)].Should().Contain(".JPG");
             convert[nameof(ConvertConfig.FileFilter)].Should().EndWith(" Default is \"*.CR3|*.CR2|*.CRW|*.DNG|*.NEF\".");
             convert[nameof(ConvertConfig.CopyExif)].Should().EndWith(" Default is true.");
+            convert[nameof(ConvertConfig.Hash)].Should().Contain("hash file").And.EndWith(" Default is true.");
         }
 
         [Test]

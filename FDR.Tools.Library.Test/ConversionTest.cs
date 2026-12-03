@@ -151,6 +151,77 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AConvertedJpgGetsItsHashFile()
+        {
+            // Made of the bytes the JPG was written of, as Hash would make it: hidden, with the JPG's date. So a later Hash, e.g.
+            // the import's hash action, leaves the JPG to Verify instead of reading it back.
+            var raw = WriteRaw("a.CR3", Cr3());
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            var md5 = Path.Combine(tempFolderPath, ".a.JPG.md5");
+            HashFile.Parse(File.ReadAllText(md5)).ToText().Should().Be(HashFile.Compute(new FileInfo(jpg)).ToText());
+            File.GetAttributes(md5).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.GetLastWriteTimeUtc(md5).Should().Be(RawDate);
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void WithoutHashTheJpgGetsNoHashFile()
+        {
+            var raw = WriteRaw("a.CR3", Cr3());
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), Path.Combine(tempFolderPath, "a.JPG"), new ConvertConfig() { Hash = false });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "a.JPG");
+        }
+
+        [Test]
+        public void AJpgThatIsntWholeGetsNoHashFile()
+        {
+            // Verify doesn't check the structure of a photo that matches its hash file, so only a whole JPG gets one. The RAW's
+            // image is checked as it's read, so this guards against a broken EXIF insertion: the JPG is left to Hash, which marks it.
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+            var bytes = TestRaws.Jpeg(64, 48)[..^20];
+            File.WriteAllBytes(jpg, bytes);
+
+            new Conversion(reporter).WriteHashFile(jpg, bytes, RawDate);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.JPG");
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("a.JPG isn't whole, so it got no hash file: ");
+        }
+
+        [Test]
+        public void AHashFileThatCantBeWrittenLeavesTheJpgWithAWarning()
+        {
+            // The JPG is complete, so it's no failure of the conversion: Hash makes its hash file later, reading it back
+            var raw = WriteRaw("a.CR3", Cr3());
+            Directory.CreateDirectory(Path.Combine(tempFolderPath, ".a.JPG.md5"));
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), Path.Combine(tempFolderPath, "a.JPG"), new ConvertConfig());
+
+            File.Exists(Path.Combine(tempFolderPath, "a.JPG")).Should().BeTrue();
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith("a.JPG got no hash file, Hash makes it: ");
+        }
+
+        [Test]
+        public void AnOldHashFileOfTheJpgsNameIsReplaced()
+        {
+            // Its photo is gone (the JPG's name was free), so it's a leftover, e.g. of a JPG deleted by hand
+            var raw = WriteRaw("a.CR3", Cr3());
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+            var md5 = Path.Combine(tempFolderPath, ".a.JPG.md5");
+            File.WriteAllText(md5, "an old one");
+            File.SetAttributes(md5, FileAttributes.Hidden);
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            HashFile.Parse(File.ReadAllText(md5)).ToText().Should().Be(HashFile.Compute(new FileInfo(jpg)).ToText());
+            File.GetLastWriteTimeUtc(md5).Should().Be(RawDate);
+        }
+
+        [Test]
         public void AJpgThatExistsIsntOverwritten()
         {
             var raw = WriteRaw("a.CR3", Cr3());
@@ -188,7 +259,7 @@ namespace FDR.Tools.Library.Test
             new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { ExtensionCase = CharacterCasing.upper });
 
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo(
-                "a.CR3", "a.JPG", "b.CR3", "b.JPG", "c.CR3", "c.jpeg", "d.CR3", "D.jpg", "e.CR2", "e.CR3", "e.JPG");
+                "a.CR3", "a.JPG", ".a.JPG.md5", "b.CR3", "b.JPG", "c.CR3", "c.jpeg", "d.CR3", "D.jpg", "e.CR2", "e.CR3", "e.JPG", ".e.JPG.md5");
             File.ReadAllText(Path.Combine(tempFolderPath, "b.JPG")).Should().Be("the camera's");
             File.ReadAllText(Path.Combine(tempFolderPath, "c.jpeg")).Should().Be("the camera's");
             File.ReadAllText(Path.Combine(tempFolderPath, "D.jpg")).Should().Be("the camera's");
@@ -228,7 +299,7 @@ namespace FDR.Tools.Library.Test
 
             new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { ExtensionCase = extensionCase });
 
-            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo(rawName, jpgName);
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo(rawName, jpgName, "." + jpgName + ".md5");
         }
 
         [Test]
@@ -242,7 +313,7 @@ namespace FDR.Tools.Library.Test
 
             new Conversion(reporter).ConvertFilesInFolder(new DirectoryInfo(rawFolderPath), new ConvertConfig() { FilenamePattern = "../{name}" });
 
-            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.jpg", "b.jpg");
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.jpg", ".a.jpg.md5", "b.jpg");
             Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3");
             File.ReadAllText(Path.Combine(tempFolderPath, "b.jpg")).Should().Be("the camera's");
         }
@@ -254,7 +325,7 @@ namespace FDR.Tools.Library.Test
 
             new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { FilenamePattern = "jpg/{name}_{counter:2}" });
 
-            Directory.GetFiles(Path.Combine(tempFolderPath, "jpg")).Select(f => Path.GetFileName(f)).Should().Equal("a_01.jpg");
+            Directory.GetFiles(Path.Combine(tempFolderPath, "jpg")).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a_01.jpg", ".a_01.jpg.md5");
             Directory.GetFiles(tempFolderPath, "*", SearchOption.AllDirectories).Should().NotContain(f => f.EndsWith(Conversion.TemporaryEnd));
         }
 
@@ -266,7 +337,7 @@ namespace FDR.Tools.Library.Test
 
             new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { StopOnError = false });
 
-            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3", "b.jpg");
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.CR3", "b.CR3", "b.jpg", ".b.jpg.md5");
             reporter.Of(MessageType.Error).Should().HaveCount(2);
             reporter.Of(MessageType.Error)[0].Should().StartWith("Failed to convert a.CR3, skipping it: ");
             reporter.Of(MessageType.Error)[1].Should().EndWith("folder resulted in 1 errors: 1 files were converted, 0 skipped as they have a JPG.");

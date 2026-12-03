@@ -89,18 +89,16 @@ namespace FDR.Tools.Library
         // hashed as it streams, without a check
         private const long CheckedFileMaxLength = 1024L * 1024 * 1024;
 
-        // A file without a hash file gets one, but only when it's whole: it's read once, and both hashes and the structural check
-        // come from the same bytes (see FileStructure). An invalid file gets no hash; it's marked in its name instead. Returns
-        // whether the file was whole. Nothing else writes a hash file for a photo that has none, and nothing rewrites one but
-        // an accepted change or the renewal in Verify: a change that can't be accepted is handled by hand, by deleting the
-        // hash file, so the photo is checked again as a new one.
+        // A file without a hash file gets one, but only when it's whole: it's read once, and checked and hashed from those bytes
+        // (see WriteHashFileIfWhole). An invalid file gets no hash; it's marked in its name instead. Returns whether the file was
+        // whole. Nothing else writes a hash file for a photo that has none, but Convert for the JPGs it makes, by the same
+        // function, and nothing rewrites one but an accepted change or the renewal in Verify: a change that can't be accepted is
+        // handled by hand, by deleting the hash file, so the photo is checked again as a new one.
         private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
-            HashFile hashes;
             if (FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength)
             {
-                var bytes = File.ReadAllBytes(file.FullName);
-                var problem = FileStructure.FindProblem(file.Name, bytes);
+                var problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
                 if (problem != null)
                 {
                     reporter.Verbose($"{file.FullName} - Invalid file, so it got no hash: {problem}");
@@ -108,13 +106,22 @@ namespace FDR.Tools.Library
                     File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
                     return false;
                 }
-                hashes = HashFile.Compute(bytes);
+                return true;
             }
-            else
-                hashes = HashFile.Compute(file.FileInfo);
 
-            hashes.Write(md5File, file.LastWriteTimeUtc, false);
+            HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
             return true;
+        }
+
+        // A new photo's hash file, from the photo's bytes in memory, only if they're a whole file of its format (see
+        // FileStructure): both hashes and the check come from the same bytes, so what's hashed is what was checked. Hash uses it
+        // for a photo it reads whole, Convert for a JPG it has just written (see Conversion.WriteHashFile), so it isn't read back.
+        // Returns why the file isn't whole, then without a hash file, or null. See HashFile.Write for exists.
+        internal static string? WriteHashFileIfWhole(string fileName, ReadOnlySpan<byte> bytes, string md5File, DateTime photoDateUtc, bool exists)
+        {
+            var problem = FileStructure.FindProblem(fileName, bytes);
+            if (problem == null) HashFile.Compute(bytes).Write(md5File, photoDateUtc, exists);
+            return problem;
         }
 
         // What a run of Hash or Verify counts of the markers and the error files, from its parallel threads, for its summary
