@@ -85,8 +85,36 @@ namespace FDR.Tools.Library
 
     public abstract class ConfigPartBase : IValidatable
     {
-        // What a configuration can check alone
-        public virtual void Validate() { }
+        // What a configuration can check alone. Every configuration checks first what's gone from the program but still read
+        // from the settings file, marked [Obsolete] with a message that says what to write instead: a setting it has a value
+        // for, or the value of an enum setting. It stops with that message, rather than run without the setting or the value.
+        public virtual void Validate()
+        {
+            if (ObsoleteSetting() is ObsoleteAttribute obsolete) throw new InvalidDataException(obsolete.Message);
+        }
+
+        // The Obsolete attribute of a setting gone that has a value (not null or blank text: one gone is kept nullable, and
+        // private, so only the settings file's reader sees it, not the help or the web), or of an enum setting's value; null if
+        // none. The getters of the other properties aren't called.
+        private ObsoleteAttribute? ObsoleteSetting()
+        {
+            for (var type = GetType(); type != null && type != typeof(ConfigPartBase); type = type.BaseType)
+            {
+                foreach (var property in type.GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (property.GetMethod == null || property.GetIndexParameters().Length > 0) continue;
+                    var enumType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+                    if (property.GetCustomAttribute<ObsoleteAttribute>() is ObsoleteAttribute obsolete)
+                    {
+                        var value = property.GetValue(this);
+                        if (value != null && !(value is string text && string.IsNullOrWhiteSpace(text))) return obsolete;
+                    }
+                    else if (enumType.IsEnum && property.GetValue(this) is object value && Common.ObsoleteOf(enumType, value.ToString()!) is ObsoleteAttribute valueObsolete)
+                        return valueObsolete;
+                }
+            }
+            return null;
+        }
 
         // Also checks what depends on the AppConfig the configuration is used in. Most configurations don't name others,
         // so for them it's the same as Validate().

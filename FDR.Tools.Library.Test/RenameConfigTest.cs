@@ -65,12 +65,12 @@ namespace FDR.Tools.Library.Test
         public void ARelativeFolderSaysHowToWriteItInThePattern(Type configType)
         {
             // RelativeFolder is gone: a configuration that still has it would put its files somewhere else, so it doesn't run,
-            // and the error gives the pattern to write instead. A move configuration with it becomes a rename configuration.
+            // and the error says how to write it in the pattern. A move configuration with it becomes a rename configuration.
             var config = (RenameConfig)JsonConvert.DeserializeObject("""{ "RelativeFolder": "RAW", "FilenamePattern": "{name}_x", "MaxWidth": 10, "MaxHeight": 10 }""", configType)!;
 
             System.Action validate = () => config.Validate();
 
-            validate.Should().Throw<InvalidDataException>().WithMessage("RelativeFolder is gone: put the folder in front of the name in FilenamePattern, as \"RAW/{name}_x\".");
+            validate.Should().Throw<InvalidDataException>().WithMessage("RelativeFolder is gone: put its folder in front of the name in FilenamePattern, e.g. FilenamePattern \"RAW/{name}\" instead of RelativeFolder \"RAW\" with \"{name}\".");
         }
 
         [Test]
@@ -82,7 +82,7 @@ namespace FDR.Tools.Library.Test
             {
                 System.Action load = () => AppConfig.Load(settings);
 
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {settings} has an error in RenameConfigs \"raw\": RelativeFolder is gone: put the folder in front of the name in FilenamePattern, as \"RAW/{{name}}\".");
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {settings} has an error in RenameConfigs \"raw\": RelativeFolder is gone: put its folder in front of the name in FilenamePattern, e.g. FilenamePattern \"RAW/{{name}}\" instead of RelativeFolder \"RAW\" with \"{{name}}\".");
             }
             finally
             {

@@ -2,6 +2,7 @@
 using System.IO;
 using NUnit.Framework;
 using AwesomeAssertions;
+using Newtonsoft.Json;
 
 namespace FDR.Tools.Library.Test
 {
@@ -97,6 +98,42 @@ namespace FDR.Tools.Library.Test
             {
                 File.Delete(file);
             }
+        }
+
+        // A setting gone from the program, or a value gone from an enum setting: still read from a settings file, so the validation
+        // stops with the attribute's message, which says what to write instead. Without them, or with a value that isn't gone, a
+        // configuration is valid; a blank text is no value.
+        [TestCase("""{ "Shape": "square" }""", "square is gone: use round.")]
+        [TestCase("""{ "Old": "x" }""", "Old is gone: use New.")]
+        [TestCase("""{ "Shape": "round" }""", null)]
+        [TestCase("""{ "Old": "  " }""", null)]
+        [TestCase("""{ }""", null)]
+        public void AnObsoleteSettingOrValueSaysWhatToWriteInstead(string json, string message)
+        {
+            var config = JsonConvert.DeserializeObject<ObsoleteTestConfig>(json)!;
+
+            System.Action validate = () => config.Validate();
+
+            if (message == null)
+                validate.Should().NotThrow();
+            else
+                validate.Should().Throw<InvalidDataException>().WithMessage(message);
+        }
+
+        public enum ObsoleteTestShape
+        {
+            round,
+            [Obsolete("square is gone: use round.", true)]
+            square
+        }
+
+        private sealed class ObsoleteTestConfig : ConfigPartBase
+        {
+            public ObsoleteTestShape Shape { get; set; }
+
+            [Obsolete("Old is gone: use New.", true)]
+            [JsonProperty]
+            private string Old { get; set; }
         }
 
         // What the JSON reader can't take (a value of the wrong type, e.g. an action type that doesn't exist, or broken JSON)

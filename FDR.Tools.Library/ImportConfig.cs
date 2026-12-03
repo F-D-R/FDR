@@ -35,14 +35,16 @@ namespace FDR.Tools.Library
         volume_label
     }
 
-    public sealed class ImportRule : IValidatable
+    public sealed class ImportRule : ConfigPartBase
     {
         public ImportRuleType Type { get; set; }
 
         public string? Param { get; set; }
 
-        public void Validate()
+        public override void Validate()
         {
+            base.Validate();
+
             if (string.IsNullOrWhiteSpace(Param)) throw new InvalidDataException("Rule parameter cannot be empty!");
             switch (Type)
             {
@@ -146,6 +148,8 @@ namespace FDR.Tools.Library
 
         public override void Validate()
         {
+            base.Validate();
+
             if (string.IsNullOrWhiteSpace(DestRoot)) throw new InvalidDataException("Destination root cannot be empty!");
             if (string.IsNullOrWhiteSpace(DateFormat)) throw new InvalidDataException("Date format cannot be empty!");
             Rules.ForEach(r => r.Validate());

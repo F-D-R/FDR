@@ -73,10 +73,8 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines whether to stop at the first error when converting several files (true) or to go on with the others (false). A RAW whose JPG exists is no error.", typeof(ConvertConfig))]
         public bool StopOnError { get; set; } = true;
 
-        // RelativeFolder is gone (2026-12-01): it only put a folder in front of the pattern, which the pattern can hold itself,
-        // and it came from nowhere else but the configuration. It's still read from the settings file, so a configuration that
-        // has it doesn't run without it, putting its files somewhere else: Validate gives the pattern to write instead. Private, so
-        // nothing else sees it (the help, the web). A move configuration had it, so a rename configuration made of one may too.
+        // Gone, as the pattern can hold the folder itself; a move configuration had it, so a rename configuration made of one may too
+        [Obsolete("RelativeFolder is gone: put its folder in front of the name in FilenamePattern, e.g. FilenamePattern \"RAW/{name}\" instead of RelativeFolder \"RAW\" with \"{name}\".", true)]
         [JsonProperty]
         private string? RelativeFolder { get; set; }
 
@@ -118,8 +116,6 @@ namespace FDR.Tools.Library
             base.Validate();
 
             if (string.IsNullOrWhiteSpace(FilenamePattern)) throw new InvalidDataException(FILENAME_PATTERN_ERROR);
-            if (!string.IsNullOrWhiteSpace(RelativeFolder))
-                throw new InvalidDataException($"{nameof(RelativeFolder)} is gone: put the folder in front of the name in {nameof(FilenamePattern)}, as \"{RelativeFolder.TrimEnd('/', '\\')}/{FilenamePattern}\".");
 
             switch (FilenameCase)
             {

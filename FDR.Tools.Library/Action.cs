@@ -13,8 +13,7 @@ namespace FDR.Tools.Library
     {
         [Display(Name = "Rename")]
         rename,
-        // Gone: a rename with a folder in front of the name does it. Still read, so the validation says what to write instead; keeps
-        // its place, so the other types keep their numbers.
+        // Gone, as a rename with a folder in front of the name does it; keeps its place, so the other types keep their numbers
         [Obsolete("The move action is gone: move its configuration from MoveConfigs into RenameConfigs with \"AdditionalFiles\": false, as a move's default was, and make the action a rename.", true)]
         move,
         [Display(Name = "Resize")]
@@ -45,13 +44,12 @@ namespace FDR.Tools.Library
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
-        // What can be checked without the AppConfig: a valid type, not an obsolete one (its attribute says what to write instead), and
-        // a Config for the actions that need one
+        // What can be checked without the AppConfig: a Config for the actions that need one (a type that's gone stops in the base's
+        // check already)
         public override void Validate()
         {
             base.Validate();
 
-            if (Common.ObsoleteOf(typeof(ActionType), Type.ToString()) is ObsoleteAttribute obsolete) throw new InvalidDataException(obsolete.Message);
             var section = Section;
             if (section != null && string.IsNullOrWhiteSpace(Config))
                 throw new InvalidDataException($"The {Type} action has no Config! Set it to the name of one of the {section}.");
