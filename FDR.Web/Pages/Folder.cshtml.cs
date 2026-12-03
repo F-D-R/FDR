@@ -1,3 +1,4 @@
+using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -6,6 +7,22 @@ namespace FDR.Web.Pages
     public class FolderModel : PageModel
     {
         private const string DEFAULT_FOLDER = "/";
+
+        private readonly SelectedFolder selectedFolder;
+
+        public FolderModel(SelectedFolder selectedFolder)
+        {
+            this.selectedFolder = selectedFolder;
+        }
+
+        // Where a folder selector starts: at the field's folder, or from an empty field at the folder selected last in the web;
+        // where that isn't there any more (renamed, or on a card taken out), at the nearest folder above it that is, at worst its
+        // drive; else at the default
+        private DirectoryInfo StartFolder(string? folder)
+        {
+            var start = string.IsNullOrWhiteSpace(folder) ? selectedFolder.Folder : folder;
+            return new DirectoryInfo(Common.NearestExistingFolder(start) ?? DEFAULT_FOLDER);
+        }
 
         public void OnGet()
         {
@@ -24,20 +41,25 @@ namespace FDR.Web.Pages
         {
             Console.WriteLine($"FolderModel.OnGetFolder... {folder}");
 
-            var di = new DirectoryInfo(folder??DEFAULT_FOLDER);
-            if (!di.Exists) { di = new DirectoryInfo(DEFAULT_FOLDER); }
-
-            return Content(di.FullName);
+            return Content(StartFolder(folder).FullName);
         }
 
         public IActionResult OnGetDrives(string? folder)
         {
             Console.WriteLine($"FolderModel.OnGetDrives... {folder}");
 
-            var di = new DirectoryInfo(folder??DEFAULT_FOLDER);
-            if (!di.Exists) { di = new DirectoryInfo(DEFAULT_FOLDER); }
+            return Partial("/Pages/Shared/Folder/_Drives.cshtml", StartFolder(folder));
+        }
 
-            return Partial("/Pages/Shared/Folder/_Drives.cshtml", di);
+        // The folder a selector's Save took, kept for the selectors opened from an empty field; only a folder that's there, as the
+        // selector shows no other
+        public IActionResult OnPostSelected(string? folder)
+        {
+            Console.WriteLine($"FolderModel.OnPostSelected... {folder}");
+
+            if (!string.IsNullOrWhiteSpace(folder) && Path.IsPathFullyQualified(folder) && Directory.Exists(folder))
+                selectedFolder.Folder = new DirectoryInfo(folder).FullName;
+            return new NoContentResult();
         }
 
         // The subfolders of a folder for the folder selector, only the ones that can be a source or a destination. The operating

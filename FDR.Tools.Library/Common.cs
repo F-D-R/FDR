@@ -70,6 +70,27 @@ namespace FDR.Tools.Library
             return true;
         }
 
+        // The folder, or where it isn't (e.g. renamed, or on a card taken out), the nearest folder above it that exists, at worst
+        // its drive; none when not even that is there, or the text isn't a full path (a relative one would go by the program's
+        // own folder). The web's folder selector starts there. A path kept or typed elsewhere may have either separator: on
+        // Windows both are separators anyway, while on Linux a backslash is a character of a name, so there the path is taken
+        // as it is first, and then with its backslashes as separators.
+        public static string? NearestExistingFolder(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return null;
+            try
+            {
+                if (System.IO.Directory.Exists(path)) return Path.TrimEndingDirectorySeparator(new DirectoryInfo(path).FullName);
+                var folder = new DirectoryInfo(path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
+                while (folder != null && !folder.Exists) folder = folder.Parent;
+                return folder == null ? null : Path.TrimEndingDirectorySeparator(folder.FullName);     // a drive's root keeps its separator
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            {
+                return null;    // not a path this system can have, e.g. one with a character it doesn't allow
+            }
+        }
+
         public static string WildcardToRegex(string value)
         {
             value = Regex.Escape(value);

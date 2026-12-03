@@ -26,8 +26,17 @@
         });
     }
 
+    // The selected folder goes into the field, and the web keeps it: a selector opened from an empty field, on any page, starts
+    // there (see FolderModel.OnPostSelected)
     function @Html.Raw(Model)SaveFolderClick() {
-        $('#@Html.Raw(Model)').val($('#@Html.Raw(Model)SelectedFolder').text());
+        const folder = $('#@Html.Raw(Model)SelectedFolder').text();
+        $('#@Html.Raw(Model)').val(folder);
+        if (folder) {
+            $.ajax({
+                url: '/Folder/Selected', type: 'POST', data: { folder: folder },
+                headers: { RequestVerificationToken: $('input[name="__RequestVerificationToken"]').first().val() }
+            });
+        }
     @Html.Raw(Model)ClearFolderPopup();
     }
 

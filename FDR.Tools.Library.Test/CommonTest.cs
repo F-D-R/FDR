@@ -27,6 +27,60 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheNearestExistingFolderOfAFolderThatExistsIsTheFolder()
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(tempFolderPath, "nearest", "day")).FullName;
+
+            Common.NearestExistingFolder(folder).Should().Be(folder);
+        }
+
+        [Test]
+        public void AFolderThatIsGoneGivesTheFirstFolderAboveItThatExists()
+        {
+            // A day folder renamed with a subject, a level or more down: the folder the web's folder selector starts at
+            var year = Directory.CreateDirectory(Path.Combine(tempFolderPath, "gone", "2026")).FullName;
+            File.WriteAllText(Path.Combine(year, "file.txt"), "");
+
+            Common.NearestExistingFolder(Path.Combine(year, "260401")).Should().Be(year);
+            Common.NearestExistingFolder(Path.Combine(year, "260401", "RAW", "deeper")).Should().Be(year);
+            Common.NearestExistingFolder(Path.Combine(year, "file.txt", "sub")).Should().Be(year, "a file isn't a folder");
+            // Either separator, as a path kept or typed elsewhere may have the other one: on Windows both are separators, on Linux
+            // the backslashes are taken for separators once the path as it is isn't there
+            var other = Path.DirectorySeparatorChar == '/' ? '\\' : '/';
+            Common.NearestExistingFolder(year + other + "260401" + other + "RAW").Should().Be(year);
+            Common.NearestExistingFolder(year + other).Should().Be(year);
+            // At worst the drive, which keeps its separator
+            var root = Path.GetPathRoot(year);
+            Common.NearestExistingFolder(Path.Combine(root, Guid.NewGuid().ToString(), "2026")).Should().Be(root);
+        }
+
+        [Test]
+        public void AFolderOnADriveThatIsGoneGivesNone()
+        {
+            // A card taken out: not even its drive is there. (On Linux every full path is on /, which is always there.)
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Windows drive letters only");
+            var used = DriveInfo.GetDrives().Select(drive => char.ToUpperInvariant(drive.Name[0])).ToHashSet();
+            var free = Enumerable.Range('D', 'Z' - 'D' + 1).Select(letter => (char)letter).First(letter => !used.Contains(letter));
+
+            Common.NearestExistingFolder($@"{free}:\DCIM\100CANON").Should().BeNull();
+        }
+
+        [Test]
+        public void APathWithACharacterNoFolderCanHaveGivesNone()
+        {
+            Common.NearestExistingFolder(Path.Combine(tempFolderPath, "a\0b")).Should().BeNull();
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("   ")]
+        [TestCase("2026")]              // relative: it would go by the program's own folder
+        public void ATextThatIsntAFullPathGivesNone(string text)
+        {
+            Common.NearestExistingFolder(text).Should().BeNull();
+        }
+
+        [Test]
         public void ShowAttributeHelpWithRedirectedOutput()
         {
             // The test runner redirects the output, like "FDR.exe -help > help.txt", so there's no console window to ask for its width

@@ -15,6 +15,9 @@ builder.Services.AddHostedService<RunsShutdown>();
 // It reads the file again only when it has changed.
 builder.Services.AddSingleton(new FDR.Tools.Library.ConfigService());
 
+// The folder selected last in a folder selector, one for the whole web (see SelectedFolder)
+builder.Services.AddSingleton(new SelectedFolder());
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
