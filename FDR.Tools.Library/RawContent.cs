@@ -22,9 +22,15 @@ namespace FDR.Tools.Library
     // images' headers, not the sensor data, so a RAW on the NAS takes a few reads.
     internal sealed class RawContent
     {
-        // The RAW formats it reads, as the extensions of their files. It's the one list of the RAW formats: Hash, Verify and the
-        // structure check take these too, and FormatOf tells each one's structure.
+        // The RAW formats it reads, as the extensions of their files. It's the one list of the RAW formats: Hash, Verify, Cleanup
+        // and the structure check take these too, and FormatOf tells each one's structure.
         internal static readonly string[] Extensions = [".CR3", ".CR2", ".CRW", ".DNG", ".NEF", ".ARW"];
+
+        // The list as a file filter: Convert's default, and the RAWs Cleanup looks at
+        internal static readonly string FileFilter = string.Join("|", Extensions.Select(extension => "*" + extension));
+
+        // The list as the texts name the formats: "CR3, CR2, CRW, …"
+        internal static readonly string Names = string.Join(", ", Extensions.Select(extension => extension.TrimStart('.')));
 
         private const ushort CompressionTag = 0x0103;
         private const ushort StripOffsetsTag = 0x0111;
@@ -91,7 +97,7 @@ namespace FDR.Tools.Library
                     content.ReadCrw(file, withMetadata);
                     break;
                 default:
-                    throw new InvalidDataException($"It isn't a RAW that can be converted, only {string.Join(", ", Extensions.Select(extension => extension.TrimStart('.')))} files are.");
+                    throw new InvalidDataException($"It isn't a RAW that can be converted, only {Names} files are.");
             }
             return content;
         }

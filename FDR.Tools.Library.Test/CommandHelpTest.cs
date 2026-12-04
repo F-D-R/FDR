@@ -63,5 +63,12 @@ namespace FDR.Tools.Library.Test
             // It moves files by a plan kept in the folder
             CommandHelp.DescriptionOf(Operation.Rename).Should().Contain(Rename.UnfinishedRenameHelp);
         }
+
+        [Test]
+        public void CleanupNamesTheRawTypesItTakes()
+        {
+            // Convert's, from the one list of the RAW formats (RawContentTest checks how the list is named)
+            CommandHelp.DescriptionOf(Operation.Cleanup).Single().Should().Contain($"the RAW files ({RawContent.Names}) of a RAW folder");
+        }
     }
 }

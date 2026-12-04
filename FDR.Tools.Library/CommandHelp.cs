@@ -40,7 +40,7 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Cleanup =>
                 [
-                    $"Deletes, in the folder and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once a RAW of the same type in that RAW folder has its JPG, as until then the type hasn't been converted, and those RAWs stay with a warning; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone."
+                    $"Deletes, in the folder and its subfolders, the RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the folder above (once a RAW of the same type in that RAW folder has its JPG, as until then the type hasn't been converted, and those RAWs stay with a warning; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone."
                 ],
                 Operation.Rename =>
                 [

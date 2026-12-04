@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Linq;
 
 namespace FDR.Tools.Library
 {
@@ -8,7 +7,7 @@ namespace FDR.Tools.Library
     public class ConvertConfig : RenameConfig
     {
         // The RAWs it can convert
-        private static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Select(extension => "*" + extension));
+        private static readonly string DEFAULT_FILTER = RawContent.FileFilter;
 
         [DisplayName("Copy EXIF")]
         [SettingDescription("Defines if the RAW's EXIF data (the camera, its settings, the date, the orientation, the GPS position) should be written into the JPG (true), as the JPEG image in the RAW has none, or the JPG should be that image byte for byte (false).")]

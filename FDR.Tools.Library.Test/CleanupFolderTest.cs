@@ -319,6 +319,31 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupTakesTheRawTypesConvertTakes()
+        {
+            // The RAWs whose JPGs Convert makes (RawContent.Extensions): of each type a RAW with its JPG stays and a culled one goes.
+            // A Canon RAW movie (CRM) isn't a RAW Convert takes, so Cleanup leaves it alone, without a warning. FolderInfo's status
+            // says the same.
+            var types = RawContent.Extensions;
+            for (int n = 0; n < types.Length; n++)
+            {
+                files.Add(folderPath, $"kept{n}.jpg", true);
+                files.Add(rawFolderPath, $"kept{n}{types[n]}", true);
+                files.Add(rawFolderPath, $"culled{n}{types[n]}", false);
+            }
+            files.Add(rawFolderPath, "clip.CRM", true);
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain($"    RAW files whose JPG is gone: {types.Length} (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 0");
+
+            new Raw(reporter).CleanupFolder(folder, token);
+            files.ValidateExistance();
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
         public void CleanupTakesOnlyTheHiddenHashFiles()
         {
             // Hash and Verify write only hidden hash files (.<photo>.md5), so an .md5 of another program isn't one, though no file

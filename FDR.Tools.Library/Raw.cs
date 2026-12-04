@@ -19,8 +19,8 @@ namespace FDR.Tools.Library
             this.reporter = reporter;
         }
 
-        // The RAW files Cleanup looks at, and the folder they're kept in next to their JPGs
-        internal const string RawFileFilter = "*.CR?|*.DNG";
+        // The folder the RAWs are kept in, next to their JPGs. Cleanup looks at the RAWs Convert takes (RawContent.FileFilter),
+        // as it deletes the ones whose JPG, made by Convert, was deleted.
         private const string RawFolderName = "RAW";
 
         internal static bool IsInRawFolder(ExifFile file)
@@ -191,7 +191,7 @@ namespace FDR.Tools.Library
 
             public void CleanupRawFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, RawFileFilter, true);
+                var files = Common.GetFiles(Files, Folder, RawContent.FileFilter, true);
                 var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, Files);
                 var culledRaws = culled.ToHashSet();
                 var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
@@ -319,7 +319,7 @@ namespace FDR.Tools.Library
             var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawFileFilter, true), files);
+            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true), files);
             var orphans = files.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
