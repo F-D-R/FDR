@@ -318,6 +318,47 @@ namespace FDR.Tools.Library.Test
             details.Where(line => line.StartsWith("Keeping raw file whose type has no JPG: ")).Should().BeEquivalentTo(kept.Select(path => $"Keeping raw file whose type has no JPG: {path}"));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CleanupWorksOnARawFolderItself(bool withTrailingSeparator)
+        {
+            // A RAW folder's JPGs are in the folder above, outside its listing: they're looked at too, so Cleanup of the RAW folder
+            // decides as Cleanup of the folder above, without a warning. A culling leaves files there too, so the hash and error
+            // files of the folder above whose photos are gone go as well; not those of its other subfolders, nor a photo's whose
+            // photo is there. FolderInfo's status says the same. Also given with a separator at the end.
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(folderPath, ".photo.jpg.md5", true);
+            files.Add(folderPath, ".gone.jpg.md5", false);
+            files.Add(folderPath, "gone.jpg.error", false);
+            files.Add(panoramaFolderPath, ".gone.jpg.md5", true);
+            files.Add(rawFolderPath, "photo.cr3", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            files.CreateFiles();
+            var rawFolder = new DirectoryInfo(withTrailingSeparator ? rawFolderPath + Path.DirectorySeparatorChar : rawFolderPath);
+
+            new Raw(reporter).PrintFolderInfo(rawFolder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 0");
+            reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 2 (Cleanup would delete them)");
+
+            new Raw(reporter).CleanupFolder(rawFolder, token);
+            files.ValidateExistance();
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void CleanupOfAnotherFolderLeavesTheFolderAboveAlone()
+        {
+            // Only a RAW folder takes the folder above with it: Cleanup of another folder cleans that folder alone
+            files.Add(folderPath, ".gone.jpg.md5", true);
+            files.Add(panoramaFolderPath, ".gone.jpg.md5", false);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(new DirectoryInfo(panoramaFolderPath), token);
+
+            files.ValidateExistance();
+        }
+
         [Test]
         public void CleanupTakesTheRawTypesConvertTakes()
         {

@@ -25,7 +25,23 @@ namespace FDR.Tools.Library
 
         internal static bool IsInRawFolder(ExifFile file)
         {
-            return string.Compare(file.Directory?.Name, RawFolderName, true) == 0;
+            return IsRawFolder(file.Directory);
+        }
+
+        // Whether a folder is a RAW folder, by its name in any letter case
+        private static bool IsRawFolder(DirectoryInfo? folder)
+        {
+            return string.Compare(folder?.Name, RawFolderName, true) == 0;
+        }
+
+        // The files right in the folder above, when the folder is a RAW folder itself: its RAWs' JPGs are there, outside its
+        // listing, and a culling leaves hash and error files there too. So Cleanup and FolderInfo's status decide as for the
+        // folder above, and take the hash and error files there whose files are gone too. One listing of that folder alone, not
+        // of its subfolders, and none for any other folder.
+        private static List<ExifFile> FilesAboveRawFolder(DirectoryInfo folder, CancellationToken token)
+        {
+            if (!IsRawFolder(folder) || folder.Parent == null) return [];
+            return Common.GetFiles(folder.Parent, "*.*", false, token);
         }
 
         // Whether a file is a JPG, as Cleanup and Convert take one for a RAW's: .jpg or .jpeg, in any letter case. One rule for
@@ -113,7 +129,7 @@ namespace FDR.Tools.Library
 
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
 
-            var worker = new CleanupWorker(folder, files, reporter);
+            var worker = new CleanupWorker(folder, files, FilesAboveRawFolder(folder, token), reporter);
             try
             {
                 worker.CleanupErrorFiles(token);
@@ -129,16 +145,17 @@ namespace FDR.Tools.Library
             reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted.", stopwatch.Elapsed);
         }
 
-        // Decides from the listing alone, as FolderInfo's status does, so the only disk calls after the listing are the deletes:
-        // whether a hash or error file's photo is there, and whether a deleted RAW has a hash or error file, is looked up in the
-        // listing's paths
+        // Decides from the listing alone (with the folder above's, for a RAW folder itself), as FolderInfo's status does, so the
+        // only disk calls after the listing are the deletes: whether a hash or error file's photo is there, and whether a deleted
+        // RAW has a hash or error file, is looked up in the listing's paths
         private sealed class CleanupWorker
         {
-            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, IReporter reporter)
+            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, List<ExifFile> filesAbove, IReporter reporter)
             {
                 Folder = folder;
                 Files = files;
-                Listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+                WithFilesAbove = files.Concat(filesAbove).ToList();
+                Listed = new HashSet<string>(WithFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
                 this.reporter = reporter;
             }
 
@@ -148,7 +165,11 @@ namespace FDR.Tools.Library
 
             private List<ExifFile> Files { get; }
 
-            // The paths of the listing, in any letter case, as the paths are compared everywhere
+            // The listing with the files of the folder above, for a RAW folder itself (see FilesAboveRawFolder): its JPGs for the
+            // RAWs' decision, and its hash and error files whose files are gone to delete; its RAWs aren't the RAW folder's
+            private List<ExifFile> WithFilesAbove { get; }
+
+            // The paths of the listing (with the folder above's), in any letter case, as the paths are compared everywhere
             private HashSet<string> Listed { get; }
 
             private int rawCount = 0;
@@ -192,7 +213,7 @@ namespace FDR.Tools.Library
             public void CleanupRawFiles(CancellationToken token)
             {
                 var files = Common.GetFiles(Files, Folder, RawContent.FileFilter, true);
-                var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, Files);
+                var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, WithFilesAbove);
                 var culledRaws = culled.ToHashSet();
                 var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
 
@@ -243,7 +264,7 @@ namespace FDR.Tools.Library
             public void CleanupHashFiles(CancellationToken token)
             {
                 // Only Hash and Verify's own hash files (see Verify.IsHashFileName), as FolderInfo's status counts them
-                var files = Files.Where(f => Verify.IsHashFileName(f.Name)).ToList();
+                var files = WithFilesAbove.Where(f => Verify.IsHashFileName(f.Name)).ToList();
 
                 CheckFiles(files, "hash", () => HashCount, token, file =>
                 {
@@ -258,7 +279,7 @@ namespace FDR.Tools.Library
 
             public void CleanupErrorFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, "*.error", true);
+                var files = WithFilesAbove.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
 
                 CheckFiles(files, "error", () => ErrCount, token, file =>
                 {
@@ -274,7 +295,8 @@ namespace FDR.Tools.Library
 
         // Each folder's files by type, then the whole tree's, then its status (see PrintStatus). It writes nothing, and everything
         // comes from one listing, besides a look for the folder's own import marker and for waiting imports in the folders above
-        // (one request each), so it costs little more on the NAS than listing the folder.
+        // (one request each), and for a RAW folder itself the listing of the folder above alone, so it costs little more on the
+        // NAS than listing the folder.
         public void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
         {
             reporter.Info($"Printing folder info for {folder}");
@@ -293,7 +315,7 @@ namespace FDR.Tools.Library
             PrintSums(files, "    ");
             reporter.Info("");
 
-            PrintStatus(folder, files);
+            PrintStatus(folder, files, token);
         }
 
         // The sum, then each file type: the types ignore the letter case (.JPG and .jpg are one), shown in lowercase, in order
@@ -309,18 +331,20 @@ namespace FDR.Tools.Library
             return files.GroupBy(f => f.FileInfo.Extension.ToLowerInvariant()).OrderBy(g => g.Key, StringComparer.Ordinal);
         }
 
-        // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the
-        // ones without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules) and
-        // the RAWs it would keep as their type has no JPG, the imports and the renames that didn't finish. With -verbose, each file is named.
-        private void PrintStatus(DirectoryInfo folder, List<ExifFile> files)
+        // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the ones
+        // without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules, so with
+        // the folder above's files for a RAW folder itself) and the RAWs it would keep as their type has no JPG, the imports and
+        // the renames that didn't finish. With -verbose, each file is named.
+        private void PrintStatus(DirectoryInfo folder, List<ExifFile> files, CancellationToken token)
         {
-            var listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+            var withFilesAbove = files.Concat(FilesAboveRawFolder(folder, token)).ToList();
+            var listed = new HashSet<string>(withFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
             var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true);
             var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true), files);
-            var orphans = files.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
+            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true), withFilesAbove);
+            var orphans = withFilesAbove.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
             var unfinishedDays = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase))
