@@ -149,5 +149,89 @@ namespace FDR.Tools.Library.Test
             memory.Should().BePositive();
             Common.MemoryForFilesAtATime.Should().Be(memory / 4);
         }
+
+        // The loop of a folder's files goes on after a file that can't be read or written: one unreadable photo mustn't throw away
+        // an hours-long run on the NAS or the backup drive
+        [Test]
+        public void AFileThatCantBeReadOrWrittenIsReportedAndTheLoopGoesOn()
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            try
+            {
+                var failed = new ConcurrentDictionary<int, Exception>();
+                var done = new ConcurrentBag<int>();
+
+                RunWithin(() => Common.ParallelForEachFileOfFolder(Enumerable.Range(0, 20).ToList(), folder, _ => 0, CancellationToken.None, _ => "", (item, error) => failed[item] = error, item =>
+                {
+                    if (item == 3) throw new IOException("The file can't be read.");
+                    if (item == 7) throw new UnauthorizedAccessException("Access to the path is denied.");
+                    done.Add(item);
+                }));
+
+                failed.Keys.Should().BeEquivalentTo([3, 7]);
+                failed[3].Should().BeOfType<IOException>();
+                failed[7].Should().BeOfType<UnauthorizedAccessException>();
+                done.Should().HaveCount(18);
+            }
+            finally
+            {
+                folder.Delete(true);
+            }
+        }
+
+        // A drive unplugged or a NAS gone in the middle of a run: every file left would fail, so the loop stops, with one error
+        // saying how far it got, instead of an error for each file
+        [Test]
+        public void TheLoopStopsWithOneErrorWhenTheFolderCantBeReachedAnymore()
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            var failed = 0;
+            Exception thrown = null;
+
+            RunWithin(() =>
+            {
+                try
+                {
+                    Common.ParallelForEachFileOfFolder(Enumerable.Range(0, 100).ToList(), folder, _ => 0, CancellationToken.None, _ => "", (_, _) => Interlocked.Increment(ref failed), item =>
+                    {
+                        if (item == 10) folder.Delete(true);
+                        if (!Directory.Exists(folder.FullName)) throw new IOException("The network name is no longer available.");
+                        Thread.Sleep(5);
+                    });
+                }
+                catch (Exception ex)
+                {
+                    thrown = ex;
+                }
+            });
+
+            thrown.Should().BeOfType<DirectoryNotFoundException>("one error, not one for each file running when the folder went")
+                .Which.Message.Should().StartWith($"The folder {folder.FullName} can't be reached anymore: stopped after ").And.EndWith(" of 100 files!");
+            int.Parse(thrown.Message.Split(' ')[^4]).Should().BeInRange(10, 99);
+            failed.Should().Be(0, "a file isn't the problem when its folder is gone");
+        }
+
+        // Only a file that can't be read or written is that file's problem; any other exception is a fault of the program, which
+        // mustn't be hidden as a file's error
+        [Test]
+        public void AnotherErrorStillEndsTheLoop()
+        {
+            var folder = Directory.CreateTempSubdirectory();
+            try
+            {
+                var failed = 0;
+                System.Action loop = () => Common.ParallelForEachFileOfFolder(new[] { 1, 2, 3 }, folder, _ => 0, CancellationToken.None, _ => "", (_, _) => Interlocked.Increment(ref failed), item =>
+                {
+                    if (item == 2) throw new InvalidOperationException("A fault of the program.");
+                });
+
+                loop.Should().Throw<InvalidOperationException>();
+                failed.Should().Be(0);
+            }
+            finally
+            {
+                folder.Delete(true);
+            }
+        }
     }
 }

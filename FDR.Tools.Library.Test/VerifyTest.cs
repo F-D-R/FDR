@@ -399,6 +399,104 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AFileThatCantBeReadIsAnErrorAndVerifyGoesOn()
+        {
+            // One file's error doesn't end Verify: it's reported with the file's name and the reason, the other files are checked,
+            // and the summary counts it. As far as anyone knows it isn't damaged, so it isn't marked, nor gets an error file: the
+            // next run checks it again. Here the file is deleted after the listing, as a file that can't be read.
+            var other = Path.Combine(tempFolderPath, "other.mov");
+            File.WriteAllText(other, fileContent);
+            File.WriteAllText(Path.Combine(tempFolderPath, ".other.mov.md5"), hash);
+            reporter.WhenReported(MessageType.Detail, "Selected ", () => File.Delete(other));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(2);
+            errors[0].Should().StartWith(other + " - Checking it failed: ");
+            errors[1].Should().StartWith("Verification of 2 files in ").And.EndWith(" folder resulted in 1 errors (checking failed for 1 files)!");
+            reporter.Of(MessageType.Detail).Should().Contain("1 hash files were renewed to version 2.", "test.mov was checked");
+            Directory.GetFiles(tempFolderPath, "*.error").Should().BeEmpty();
+            Directory.GetFiles(tempFolderPath, "*" + Verify.InvalidMarker + "*").Should().BeEmpty();
+        }
+
+        [Test]
+        public void VerifyStopsWhenTheFolderCantBeReachedAnymore()
+        {
+            // A drive unplugged in the middle of a run: one error saying how far it got, not one for each file left
+            var folder = Directory.CreateDirectory(Path.Combine(tempFolderPath, "drive"));
+            File.Copy(filePath, Path.Combine(folder.FullName, "test.mov"));
+            File.Copy(md5Path, Path.Combine(folder.FullName, ".test.mov.md5"));
+            reporter.WhenReported(MessageType.Detail, "Selected ", () => folder.Delete(true));
+
+            System.Action verify = () => new Verify(reporter).VerifyFolder(folder);
+
+            verify.Should().Throw<DirectoryNotFoundException>().Which.Message.Should().Be($"The folder {folder.FullName} can't be reached anymore: stopped after 0 of 1 files!");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
+
+        [Test]
+        public void AnIntactPhotoWhoseHashFileCantBeRenewedIsAWarning()
+        {
+            // On a backup without the right to write, Verify still checks: the photo is intact, so only a warning says that its old
+            // hash file couldn't be renewed, and the next run tries again
+            File.SetAttributes(md5Path, FileAttributes.ReadOnly);
+            try
+            {
+                new Verify(reporter).VerifyFolder(tempFolder);
+            }
+            finally
+            {
+                File.SetAttributes(md5Path, FileAttributes.Normal);
+            }
+
+            var warnings = reporter.Of(MessageType.Warning);
+            warnings.Should().HaveCount(2);
+            warnings[0].Should().StartWith(filePath + " is intact, but its hash file couldn't be renewed: ");
+            warnings[1].Should().StartWith("Verification of 1 files in ").And.EndWith(" folder succeeded with 1 warnings...");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" renewed "));
+            HashFile.Parse(File.ReadAllText(md5Path)).IsCurrent.Should().BeFalse();
+        }
+
+        [Test]
+        public void ADamagedPhotoThatCantBeNotedOnTheDiskIsStillReportedAsDamaged()
+        {
+            // The damage is the news: when the photo can't be marked or get its error file (here a folder is in the way of the error
+            // file), the damage is reported as an error with the reason, as nothing on the disk tells of it, and it's counted once
+            File.WriteAllText(md5Path, "AAAAAAAAAAAAAAAAAAAAAA==");
+            Directory.CreateDirectory(markedErrPath);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(2);
+            errors[0].Should().StartWith(filePath + " - Invalid hash! It has changed from AAAAAAAAAAAAAAAAAAAAAA== to " + hash + " (its marked name or error file couldn't be written: ").And.EndWith(")");
+            errors[1].Should().StartWith("Verification of 1 files in ").And.EndWith(" folder resulted in 1 errors!");
+        }
+
+        [Test]
+        public void AFileThatCantBeReadIsAnErrorAndHashGoesOn()
+        {
+            // As in Verify: the file that can't be read is reported and counted, apart from an invalid one, and the others get
+            // their hash files
+            File.Delete(md5Path);
+            var other = Path.Combine(tempFolderPath, "other.mov");
+            File.WriteAllText(other, fileContent);
+            File.WriteAllText(Path.Combine(tempFolderPath, "broken.jpg"), "not a JPEG");
+            reporter.WhenReported(MessageType.Detail, "Selected ", () => File.Delete(other));
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            var errors = reporter.Of(MessageType.Error);
+            errors.Should().HaveCount(2);
+            errors[0].Should().StartWith(other + " - Hashing it failed: ");
+            errors[1].Should().StartWith("1 new hash files were created for 3 files in ")
+                .And.EndWith($" folder, but 1 files are invalid: they got no hash, and their names are marked {Verify.InvalidMarker}, and hashing failed for 1 files.");
+            File.Exists(md5Path).Should().BeTrue();
+        }
+
+        [Test]
         public void DiffMatchesARenewedHashFileWithAnOldOne()
         {
             // The same photo in two folders, with a renewed hash file in one and a version 1 file in the other: Diff compares the

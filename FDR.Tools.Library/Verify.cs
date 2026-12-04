@@ -113,8 +113,7 @@ namespace FDR.Tools.Library
                 if (problem != null)
                 {
                     reporter.Verbose($"{file.FullName} - Invalid file, so it got no hash: {problem}");
-                    MarkInvalid(file, listed, counts);
-                    File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid file! {problem}");
+                    NoteProblem(file, $"Invalid file! {problem}", true, listed, counts);
                     return false;
                 }
                 return true;
@@ -236,6 +235,23 @@ namespace FDR.Tools.Library
             reporter.Verbose($"{oldLocation} - Marked as {file.Name}");
         }
 
+        // Notes a problem found of a photo on the disk, where a person finds it later: the photo is marked (when it's invalid) and
+        // its error file tells the problem. When they can't be written, e.g. in a folder without the right to write, the problem is
+        // still reported, as an error with the reason, as nothing on the disk tells of it then. The caller counts the problem.
+        private void NoteProblem(ExifFile file, string problem, bool mark, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
+        {
+            var name = file.FullName;
+            try
+            {
+                if (mark) MarkInvalid(file, listed, counts);
+                File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\t{problem}");
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                reporter.Error($"{name} - {problem} (its marked name or error file couldn't be written: {ex.Message})");
+            }
+        }
+
         // A photo found fine (its hash matches, its change is accepted, or it got its hash as a whole new file) has no problem
         // left to note, so its error file goes, and if it was marked invalid, it gets its name back: e.g. once a damaged photo is
         // restored from the backup over the marked file, or its hash file is deleted after a change checked by hand
@@ -327,9 +343,15 @@ namespace FDR.Tools.Library
 
             var i = 0;
             var hashCount = 0;
+            var failedCount = 0;
             reporter.Progress(0, fileCount);
 
-            Common.ParallelForEachWithinMemory(files, file => MemoryToCheck(file.FileInfo), token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
+            // A file that can't be read, or whose hash file can't be written, is reported, and the next run tries it again
+            Common.ParallelForEachFileOfFolder(files, folder, file => MemoryToCheck(file.FileInfo), token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", (file, ex) =>
+            {
+                Interlocked.Increment(ref failedCount);
+                reporter.Error($"{file.FullName} - Hashing it failed: {ex.Message}");
+            }, file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -353,8 +375,11 @@ namespace FDR.Tools.Library
             });
 
             ReportFoundFine(counts);
-            if (invalidCount > 0)
-                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but {invalidCount} files are invalid: they got no hash, and their names are marked {InvalidMarker}.", watch.Elapsed);
+            var problems = new List<string>();
+            if (invalidCount > 0) problems.Add($"{invalidCount} files are invalid: they got no hash, and their names are marked {InvalidMarker}");
+            if (failedCount > 0) problems.Add($"hashing failed for {failedCount} files");
+            if (problems.Count > 0)
+                reporter.Error($"{hashCount} new hash files were created for {fileCount} files in {folder} folder, but {string.Join(", and ", problems)}.", watch.Elapsed);
             else
                 reporter.Success($"{hashCount} new hash files were created for {fileCount} files in {folder} folder...", watch.Elapsed);
         }
@@ -410,6 +435,7 @@ namespace FDR.Tools.Library
             int errCount = 0;
             int warnCount = 0;
             int renewedCount = 0;
+            int failedCount = 0;
             var counts = new MarkerAndErrorFileCounts();
             // The listing tells which hash and error files exist, and the hash files' dates, so only the hash files' text is read
             var listed = ByPath(allFiles);
@@ -417,12 +443,18 @@ namespace FDR.Tools.Library
             var i = 0;
             reporter.Progress(0, fileCount);
 
-            Common.ParallelForEachWithinMemory(files, file => MemoryToCheck(file.FileInfo), token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
+            // A file that can't be read, or whose hash file can't, isn't damaged as far as anyone knows, so it isn't marked and gets
+            // no error file: it's reported, and the next run checks it again
+            Common.ParallelForEachFileOfFolder(files, folder, file => MemoryToCheck(file.FileInfo), token, done => $"Verification cancelled after {done} of {fileCount} files!", (file, ex) =>
+            {
+                Interlocked.Increment(ref failedCount);
+                Interlocked.Increment(ref errCount);
+                reporter.Error($"{file.FullName} - Checking it failed: {ex.Message}");
+            }, file =>
             {
                 Interlocked.Increment(ref i);
 
                 var md5File = GetMd5FileName(file.FileInfo);
-                var errFile = GetErrorFileName(file.FileInfo);
                 var fileDate = file.LastWriteTimeUtc;
 
                 if (listed.TryGetValue(md5File, out var md5))
@@ -444,7 +476,7 @@ namespace FDR.Tools.Library
                     {
                         Interlocked.Increment(ref errCount);
                         reporter.Verbose($"{md5File} - The hash file can't be read: {ex.Message}");
-                        File.WriteAllText(errFile, $"{DateTime.Now}\tThe hash file can't be read: {ex.Message}");
+                        NoteProblem(file, $"The hash file can't be read: {ex.Message}", false, listed, counts);
                     }
 
                     if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0 && fileDate > md5.LastWriteTimeUtc)
@@ -464,8 +496,7 @@ namespace FDR.Tools.Library
                             // Refused: a damaged one is marked, with its hash file, before its error file is written under its name
                             Interlocked.Increment(ref errCount);
                             reporter.Verbose($"{file.FullName} - Changed since it was hashed, but {reason}");
-                            if (result == ChangeCheckResult.Invalid) MarkInvalid(file, listed, counts);
-                            File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tChanged since it was hashed, but {reason} {IntendedChangeHint}");
+                            NoteProblem(file, $"Changed since it was hashed, but {reason} {IntendedChangeHint}", result == ChangeCheckResult.Invalid, listed, counts);
                         }
                     }
                     else if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0)
@@ -473,8 +504,7 @@ namespace FDR.Tools.Library
                         // Changed while its date stayed: damaged, so it's marked
                         Interlocked.Increment(ref errCount);
                         reporter.Verbose($"{file.FullName} - Invalid hash!");
-                        MarkInvalid(file, listed, counts);
-                        File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\tInvalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}");
+                        NoteProblem(file, $"Invalid hash! It has changed from {stored.FileHash} to {hashes.FileHash}", true, listed, counts);
                     }
                     else if (stored != null)
                     {
@@ -485,12 +515,24 @@ namespace FDR.Tools.Library
                             reporter.Verbose($"{file.FullName} - Date has changed from {md5Date:yyyy-MM-dd} to {fileDate:yyyy-MM-dd}");
                         }
 
-                        // A hash file of an older version is renewed, now that the photo is found intact; it keeps its date
+                        // A hash file of an older version is renewed, now that the photo is found intact; it keeps its date. If it
+                        // can't be written (a backup without the right to write), the photo is still intact, which is what Verify
+                        // is for, so it's a warning, and the next run tries again. Where only its date can't be set (as an
+                        // ordinary user on the backup drive, where only the owner or root may), its text is renewed already, and
+                        // the next run warns of the photo's date instead.
                         if (!stored.IsCurrent)
                         {
-                            hashes.Write(md5File, md5Date, true);
-                            Interlocked.Increment(ref renewedCount);
-                            reporter.Verbose($"{md5File} - Renewed to version {HashFile.CurrentVersion}");
+                            try
+                            {
+                                hashes.Write(md5File, md5Date, true);
+                                Interlocked.Increment(ref renewedCount);
+                                reporter.Verbose($"{md5File} - Renewed to version {HashFile.CurrentVersion}");
+                            }
+                            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                            {
+                                Interlocked.Increment(ref warnCount);
+                                reporter.Warning($"{file.FullName} is intact, but its hash file couldn't be renewed: {ex.Message}");
+                            }
                         }
 
                         FoundFine(file, listed, counts);
@@ -511,12 +553,13 @@ namespace FDR.Tools.Library
             if (counts.Marked > 0)
                 reporter.Detail($"{counts.Marked} files were marked {InvalidMarker} in their names.");
             ReportFoundFine(counts);
+            var failedNote = failedCount > 0 ? $" (checking failed for {failedCount} files)" : "";
             if (errCount > 0)
             {
                 if (warnCount > 0)
-                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings!", watch.Elapsed);
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors and {warnCount} warnings{failedNote}!", watch.Elapsed);
                 else
-                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors!", watch.Elapsed);
+                    reporter.Error($"Verification of {fileCount} files in {folder} folder resulted in {errCount} errors{failedNote}!", watch.Elapsed);
             }
             else if (warnCount > 0)
                 reporter.Warning($"Verification of {fileCount} files in {folder} folder succeeded with {warnCount} warnings...", watch.Elapsed);

@@ -287,6 +287,48 @@ namespace FDR.Tools.Library
             });
         }
 
+        // Runs the body for each file of a folder as ParallelForEachWithinMemory does, but a file the body can't read or write (an
+        // IOException or an UnauthorizedAccessException) doesn't end the loop: failed(file, error) reports it, and the loop goes
+        // on, so one unreadable photo doesn't throw away an hours-long run on the NAS or the backup drive. Unless the folder itself
+        // can't be reached anymore, e.g. a drive unplugged or a NAS gone: every file left would fail the same way, so the loop
+        // stops, with one error saying how many files it got through. The folder is asked only after a failure, so a run without
+        // one costs no request more. Any other exception is a fault of the program, and ends the loop as before.
+        public static void ParallelForEachFileOfFolder<T>(IReadOnlyCollection<T> files, DirectoryInfo folder, Func<T, long> memoryOf, CancellationToken token, Func<int, string> cancelledMessage, Action<T, Exception> failed, Action<T> body)
+        {
+            ArgumentNullException.ThrowIfNull(files);
+            ArgumentNullException.ThrowIfNull(folder);
+            ArgumentNullException.ThrowIfNull(failed);
+            ArgumentNullException.ThrowIfNull(body);
+            var done = 0;
+            string Stopped() => $"The folder {folder.FullName} can't be reached anymore: stopped after {Volatile.Read(ref done)} of {files.Count} files!";
+
+            try
+            {
+                ParallelForEachWithinMemory(files, memoryOf, token, cancelledMessage, file =>
+                {
+                    try
+                    {
+                        body(file);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        if (!System.IO.Directory.Exists(folder.FullName)) throw new FolderGoneException(Stopped());
+                        failed(file, ex);
+                    }
+                    Interlocked.Increment(ref done);
+                });
+            }
+            catch (AggregateException ex) when (ex.InnerExceptions.All(inner => inner is FolderGoneException))
+            {
+                // One error, not one for each file running when the folder went, and the files the loop got through counted
+                // once those have finished too
+                throw new DirectoryNotFoundException(Stopped());
+            }
+        }
+
+        // Ends the loop of ParallelForEachFileOfFolder when its folder can't be reached anymore
+        private sealed class FolderGoneException(string message) : Exception(message);
+
         // Opens a file to read it from start to end in large chunks (the size of the file, at most 1 MB). The default 4 KB reads
         // make a photo take a thousand reads, which is slow, and on a NAS each read is a network round trip.
         public static FileStream OpenReadSequential(FileInfo file)
