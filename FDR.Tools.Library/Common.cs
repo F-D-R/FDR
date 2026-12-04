@@ -107,6 +107,21 @@ namespace FDR.Tools.Library
             return GetFiles(folder, config.FileFilter, true);
         }
 
+        // The folders a system keeps for itself, which Windows hides but Linux lists: on the NAS, Synology Photos' thumbnails
+        // (about 5 for each photo, next to it), the recycle bin and the snapshots, which Windows doesn't see over the network; on
+        // an NTFS drive read on Linux (the backup drive on the NAS), Windows' recycle bin and System Volume Information, which
+        // Windows marks as system folders, so the listing skips them there anyway. Their files are never photos to hash, verify
+        // or back up.
+        private static readonly string[] SystemFolders = ["@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information"];
+
+        // Whether a folder is one of those, by its name in any letter case
+        private static bool IsSystemFolder(ReadOnlySpan<char> name)
+        {
+            foreach (var systemFolder in SystemFolders)
+                if (name.Equals(systemFolder, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         // A cancellation is checked for each file, because listing a large folder tree on a NAS takes a while
         public static List<ExifFile> GetFiles(DirectoryInfo folder, string filter, bool recursive, CancellationToken token = default)
         {
@@ -120,12 +135,18 @@ namespace FDR.Tools.Library
             }
 
             // One listing of the folder for all the patterns, and the names are matched here, not by the operating system:
-            // in a folder marked case-sensitive, .NET 10 lets Windows match the pattern case-sensitively for a single folder
+            // in a folder marked case-sensitive, .NET 10 lets Windows match the pattern case-sensitively for a single folder.
+            // The folders a system keeps for itself aren't gone into (see IsSystemFolder).
             var patterns = filter.Split('|');
             var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = FileAttributes.System };
+            var listing = new FileSystemEnumerable<FileInfo>(folder.FullName, (ref FileSystemEntry entry) => (FileInfo)entry.ToFileSystemInfo(), options)
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
+                ShouldRecursePredicate = (ref FileSystemEntry entry) => !IsSystemFolder(entry.FileName)
+            };
             var files = new List<ExifFile>();
             ThrowIfCancelled();
-            foreach (var fi in folder.EnumerateFiles("*", options))
+            foreach (var fi in listing)
             {
                 ThrowIfCancelled();
                 if (patterns.Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fi.Name, true))) files.Add(new ExifFile(fi));

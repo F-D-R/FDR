@@ -534,6 +534,37 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheListingLeavesOutTheFoldersASystemKeepsForItself()
+        {
+            // Run on the NAS, the listing sees the folders Synology keeps next to the photos, which Windows doesn't see over the
+            // network: Synology Photos' thumbnails (@eaDir, about 5 for each photo), the recycle bin and the snapshots; on an NTFS
+            // drive read on Linux (the backup drive on the NAS), also Windows' recycle bin and System Volume Information, which
+            // Windows marks as system folders. Their files aren't photos to hash, verify or back up, so they aren't even listed.
+            // The names are compared in any letter case; a folder whose name only contains such a name is the user's.
+            var photo = Path.Combine(tempFolderPath, "a.jpg");
+            var dayPhoto = Path.Combine(tempFolderPath, "day", "b.jpg");
+            var usersOwn = Path.Combine(tempFolderPath, "@eaDir notes", "c.jpg");
+            var paths = new[]
+            {
+                photo, dayPhoto, usersOwn,
+                Path.Combine(tempFolderPath, "@eaDir", "a.jpg", "SYNOPHOTO_THUMB_M.jpg"),
+                Path.Combine(tempFolderPath, "day", "@eaDir", "b.jpg", "SYNOPHOTO_THUMB_XL.jpg"),
+                Path.Combine(tempFolderPath, "#recycle", "deleted.jpg"),
+                Path.Combine(tempFolderPath, "day", "#Recycle", "deleted.jpg"),
+                Path.Combine(tempFolderPath, "#snapshot", "snapshot1", "a.jpg"),
+                Path.Combine(tempFolderPath, "$RECYCLE.BIN", "S-1-5-21", "$R1.jpg"),
+                Path.Combine(tempFolderPath, "System Volume Information", "x.jpg")
+            };
+            foreach (var path in paths)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "");
+            }
+
+            Common.GetFiles(tempFolder, "*.jpg", true).Select(f => f.FullName).Should().BeEquivalentTo(photo, dayPhoto, usersOwn);
+        }
+
+        [Test]
         public void GetFilesWithImportConfigFindAllRecursive()
         {
             var sep = Path.DirectorySeparatorChar;
