@@ -43,24 +43,48 @@ namespace FDR.Tools.Library
             return files.Where(f => IsJpg(f.Name)).ToLookup(f => f.DirectoryName ?? "", f => f.Name, StringComparer.OrdinalIgnoreCase);
         }
 
-        // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder; the folder above has JPGs, so the RAWs have
-        // been converted (until then the missing JPGs aren't culled ones); none of them is this RAW's: one with the same name, or
-        // an edit's with a mark after the name (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as
-        // xxx_100 isn't xxx_10). A RAW marked invalid stays, as its name is what leads to its intact copy on the backup (without
-        // its JPG it would look culled, as the JPG keeps the name without the marker).
-        internal static bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
+        // The culled ones of a listing's RAWs (see IsCulledRaw), decided from the listing alone: what Cleanup deletes, and what
+        // FolderInfo's status says it would
+        internal static List<ExifFile> CulledRaws(List<ExifFile> raws, List<ExifFile> files)
         {
-            if (!IsInRawFolder(raw) || Verify.IsMarkedInvalid(raw.Name)) return false;
-            var jpgFolder = raw.Directory?.Parent;
-            if (jpgFolder == null) return false;
-            var jpgNames = jpgNamesByFolder[jpgFolder.FullName].ToList();
-            if (jpgNames.Count == 0) return false;
-
-            var rawName = Path.GetFileNameWithoutExtension(raw.Name);
-            return !jpgNames.Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
+            var jpgNamesByFolder = JpgNamesByFolder(files);
+            var convertedRawTypes = ConvertedRawTypes(raws, jpgNamesByFolder);
+            return raws.Where(raw => IsCulledRaw(raw, jpgNamesByFolder, convertedRawTypes)).ToList();
         }
 
-        // The JPG name starts with the RAW name (IsCulledRaw ensures that), and either it's the same or no digit follows
+        // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder, its type has been converted there (see
+        // ConvertedRawTypes), and it has no JPG above (see HasJpg). A RAW marked invalid stays, as its name is what leads to its
+        // intact copy on the backup (without its JPG it would look culled, as the JPG keeps the name without the marker).
+        private static bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder, Dictionary<string, HashSet<string>> convertedRawTypes)
+        {
+            if (!IsInRawFolder(raw) || Verify.IsMarkedInvalid(raw.Name)) return false;
+            return convertedRawTypes.TryGetValue(raw.DirectoryName ?? "", out var types) && types.Contains(Path.GetExtension(raw.Name)) && !HasJpg(raw, jpgNamesByFolder);
+        }
+
+        // The RAW types converted in each RAW folder, by the folder's path: the extensions (in any letter case) of which at least
+        // one RAW there has its JPG above. Only these types' RAWs can be culled ones: until a type has a JPG, it hasn't been
+        // converted, and its missing JPGs aren't culled ones, though the folder above has other JPGs, e.g. a drone's or a phone's
+        // next to a camera's RAWs. So a RAW folder always keeps a RAW, and is never emptied. It's no proof: a camera that saved
+        // JPGs for some of its RAWs tells their type converted (Convert in the import, which makes a JPG for every RAW, leaves no
+        // such gap).
+        private static Dictionary<string, HashSet<string>> ConvertedRawTypes(List<ExifFile> raws, ILookup<string, string> jpgNamesByFolder)
+        {
+            return raws.Where(raw => IsInRawFolder(raw) && HasJpg(raw, jpgNamesByFolder))
+                .GroupBy(raw => raw.DirectoryName ?? "", StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(folder => folder.Key, folder => folder.Select(raw => Path.GetExtension(raw.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        }
+
+        // Whether one of the JPGs in the folder above the RAW's folder is the RAW's: one with the same name, or an edit's with a
+        // mark after the name (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as xxx_100 isn't xxx_10)
+        private static bool HasJpg(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
+        {
+            var jpgFolder = raw.Directory?.Parent;
+            if (jpgFolder == null) return false;
+            var rawName = Path.GetFileNameWithoutExtension(raw.Name);
+            return jpgNamesByFolder[jpgFolder.FullName].Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
+        }
+
+        // The JPG name starts with the RAW name (HasJpg ensures that), and either it's the same or no digit follows
         internal static bool IsJpgOf(string jpgName, string rawName)
         {
             return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
@@ -146,7 +170,7 @@ namespace FDR.Tools.Library
             public void CleanupRawFiles(CancellationToken token)
             {
                 var files = Common.GetFiles(Files, Folder, RawFileFilter, true);
-                var jpgNamesByFolder = JpgNamesByFolder(Files);
+                var culledRaws = CulledRaws(files, Files).ToHashSet();
 
                 CheckFiles(files, "raw", () => RawCount, token, file =>
                 {
@@ -157,7 +181,7 @@ namespace FDR.Tools.Library
                         return;
                     }
 
-                    if (!IsCulledRaw(file, jpgNamesByFolder)) return;
+                    if (!culledRaws.Contains(file)) return;
                     var rawFolder = file.Directory;
 
                     reporter.Verbose($"Deleting raw file: {file.FullName}");
@@ -178,15 +202,6 @@ namespace FDR.Tools.Library
                         reporter.Verbose($"Deleting raw error file: {errFile}");
                         IncrementErrCount();
                         File.Delete(errFile);
-                    }
-
-                    lock (this)
-                    {
-                        if (rawFolder != null && rawFolder.Exists && !rawFolder.EnumerateFiles().Any())
-                        {
-                            reporter.Verbose($"Deleting raw folder: {rawFolder}");
-                            rawFolder.Delete();
-                        }
                     }
                 });
             }
@@ -270,8 +285,7 @@ namespace FDR.Tools.Library
             var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var jpgNamesByFolder = JpgNamesByFolder(files);
-            var culledRaws = Common.GetFiles(files, folder, RawFileFilter, true).Where(f => IsCulledRaw(f, jpgNamesByFolder)).ToList();
+            var culledRaws = CulledRaws(Common.GetFiles(files, folder, RawFileFilter, true), files);
             var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)

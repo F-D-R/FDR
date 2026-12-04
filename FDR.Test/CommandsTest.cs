@@ -91,14 +91,17 @@ namespace FDR.Test
         [Test]
         public void Cleanup()
         {
-            // A RAW file whose JPG is gone goes, as the folder above has other JPGs
+            // A RAW file whose JPG is gone goes, as the other RAW's JPG tells their type converted
             var gone = Path.Combine(workFolderPath, "RAW", "gone.cr3");
+            var other = Path.Combine(workFolderPath, "RAW", "other.cr3");
             CreateFile(gone, new DateTime(2022, 3, 1));
+            CreateFile(other, new DateTime(2022, 3, 1));
             CreateFile(Path.Combine(workFolderPath, "other.jpg"), new DateTime(2022, 3, 1));
 
             Run("-cleanup", workFolderPath).ExitCode.Should().Be(0);
 
             File.Exists(gone).Should().BeFalse();
+            File.Exists(other).Should().BeTrue();
             File.Exists(Path.Combine(workFolderPath, "other.jpg")).Should().BeTrue();
         }
 

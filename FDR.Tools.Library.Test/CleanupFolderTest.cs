@@ -157,8 +157,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void CleanupReportsAStopInsteadOfSuccess()
         {
-            // The RAW file has no JPG, so a cleanup would delete it, but it's cancelled when it starts checking the files
+            // The RAW file has no JPG, while the other RAW's tells their type converted, so a cleanup would delete it, but it's
+            // cancelled when it starts checking the files
             files.Add(folderPath, "keep1m.jpg", true);
+            files.Add(rawFolderPath, "keep1.crw", true);
             files.Add(rawFolderPath, "delete1.crw", true);
             files.CreateFiles();
             using var tokenSource = new CancellationTokenSource();
@@ -173,30 +175,14 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void CleanupDeletesTheRawFolderItEmptied()
-        {
-            // When the last RAW file of a folder goes (its JPG is gone, while the folder above has other JPGs), with its hash
-            // and error files, the emptied RAW folder goes too
-            files.Add(folderPath, "other.jpg", true);
-            files.Add(rawFolderPath, "gone.cr3", false);
-            files.Add(rawFolderPath, ".gone.cr3.md5", false);
-            files.Add(rawFolderPath, "gone.cr3.error", false);
-            files.CreateFiles();
-
-            new Raw(reporter).CleanupFolder(folder, token);
-
-            files.ValidateExistance();
-            Directory.Exists(rawFolderPath).Should().BeFalse();
-            reporter.Of(MessageType.Verbose).Should().Contain($"Deleting raw folder: {rawFolderPath}");
-        }
-
-        [Test]
         public void CleanupKeepsARawMarkedInvalid()
         {
             // An invalid RAW stays, though without a JPG of its marked name it would look culled: its name is what leads to its
-            // intact copy on the backup. The culled RAW next to it goes.
+            // intact copy on the backup. The culled RAW next to it goes, as the other RAW's JPG tells their type converted.
             files.Add(folderPath, "photo.jpg", true);
+            files.Add(folderPath, "other.jpg", true);
             files.Add(rawFolderPath, "photo_invalid.cr3", true);
+            files.Add(rawFolderPath, "other.cr3", true);
             files.Add(rawFolderPath, "gone.cr3", false);
             files.CreateFiles();
 
@@ -245,18 +231,44 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void CleanupKeepsARawFolderWithOtherFiles()
+        public void ARawTypeWithoutJpgsHasntBeenConverted()
         {
-            // A file Cleanup doesn't handle, e.g. an editor's sidecar, keeps the RAW folder after its last RAW file has gone
-            files.Add(folderPath, "other.jpg", true);
+            // The JPGs above tell a RAW folder's RAWs converted by their type: a drone's DNGs with their JPGs and a phone's JPG
+            // don't make the camera's CR3s next to them culled ones, until a CR3 there has its JPG, and a day whose CR3s were
+            // converted doesn't make another day's so. The culled DNG goes, as does the converted day's culled CR3. FolderInfo's
+            // status says the same.
+            var firstDayPath = Path.Combine(folderPath, "day1");
+            var secondDayPath = Path.Combine(folderPath, "day2");
+            files.Add(firstDayPath, "dji_0001.jpg", true);
+            files.Add(firstDayPath, "phone.jpg", true);
+            files.Add(firstDayPath, Path.Combine("RAW", "dji_0001.dng"), true);
+            files.Add(firstDayPath, Path.Combine("RAW", "dji_0002.dng"), false);
+            files.Add(firstDayPath, Path.Combine("RAW", "img_0001.cr3"), true);
+            files.Add(firstDayPath, Path.Combine("RAW", "img_0002.cr3"), true);
+            files.Add(secondDayPath, "img_0003.jpg", true);
+            files.Add(secondDayPath, Path.Combine("RAW", "img_0003.cr3"), true);
+            files.Add(secondDayPath, Path.Combine("RAW", "img_0004.cr3"), false);
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 2 (Cleanup would delete them)");
+
+            new Raw(reporter).CleanupFolder(folder, token);
+            files.ValidateExistance();
+        }
+
+        [Test]
+        public void ARawTypeIsItsExtensionInAnyLetterCase()
+        {
+            // .CR3 and .cr3 are one type, so the JPG of one tells the other converted
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(rawFolderPath, "photo.CR3", true);
             files.Add(rawFolderPath, "gone.cr3", false);
-            files.Add(rawFolderPath, "gone.xmp", true);
             files.CreateFiles();
 
             new Raw(reporter).CleanupFolder(folder, token);
 
             files.ValidateExistance();
-            reporter.Of(MessageType.Verbose).Should().NotContain(m => m.StartsWith("Deleting raw folder: "));
         }
 
         [Test]
