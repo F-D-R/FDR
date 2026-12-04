@@ -98,6 +98,26 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void HashTakesEveryRawFormatConvertReads()
+        {
+            // One list of the RAW formats (RawContent.Extensions), so Hash and Verify take, check and hash every RAW that Convert
+            // reads: before, their filter left out the NEF, though Convert and the structure check took it. Each one has its
+            // structure (RawContent.FormatOf), or Hash would take it unchecked.
+            foreach (var extension in RawContent.Extensions)
+                files.Add(tempFolderPath, "photo" + extension.ToLowerInvariant());
+            files.CreateFiles();
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            foreach (var extension in RawContent.Extensions)
+            {
+                RawContent.FormatOf("photo" + extension).Should().NotBeNull(extension);
+                FileStructure.IsChecked("photo" + extension).Should().BeTrue(extension);
+                File.Exists(Path.Combine(tempFolderPath, ".photo" + extension.ToLowerInvariant() + ".md5")).Should().BeTrue(extension);
+            }
+        }
+
+        [Test]
         public void HashGivesAnInvalidFileNoHashButAMarkedName()
         {
             // A JPG whose structure isn't whole gets no hash file: its name is marked, keeping the extension, and an error file

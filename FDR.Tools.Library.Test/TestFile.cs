@@ -74,20 +74,18 @@ namespace FDR.Tools.Library.Test
         }
 
         // A file holding the text, which tells which file it is (see ValidateContent). A RAW format FDR checks gets the least of
-        // its structure around the text, so Hash and Verify take it for whole: an empty TIFF directory (CR2, DNG, NEF, TIF), an
-        // ftyp box and the text in a free box (CR3), or a heap with an empty table (CRW).
+        // its structure around the text, so Hash and Verify take it for whole: an empty TIFF directory (a TIF, or a RAW of the
+        // TIFF format, see RawContent.FormatOf), an ftyp box and the text in a free box (CR3), or a heap with an empty table (CRW).
         public static byte[] WholeFileWithText(string extension, string text)
         {
             var bytes = Encoding.UTF8.GetBytes(text);
+            if (extension.ToLowerInvariant() is ".tif" or ".tiff" || RawContent.FormatOf(extension) == RawFormat.Tiff)
+            {
+                byte[] tiff = [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                return tiff.Concat(bytes).ToArray();
+            }
             switch (extension.ToLowerInvariant())
             {
-                case ".cr2":
-                case ".dng":
-                case ".nef":
-                case ".tif":
-                case ".tiff":
-                    byte[] tiff = [(byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-                    return tiff.Concat(bytes).ToArray();
                 case ".cr3":
                     var ftyp = new byte[20];
                     BinaryPrimitives.WriteUInt32BigEndian(ftyp.AsSpan(0, 4), 20);

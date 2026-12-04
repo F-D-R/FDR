@@ -27,13 +27,16 @@ namespace FDR.Tools.Library
                     return FindJpegFileProblem(content);
                 case ".TIF":
                 case ".TIFF":
-                case ".CR2":
-                case ".DNG":
-                case ".NEF":
                     return FindTiffProblem(content);
-                case ".CR3":
+            }
+            // The RAW formats, as Convert reads them (see RawContent.FormatOf)
+            switch (RawContent.FormatOf(fileName))
+            {
+                case RawFormat.Tiff:
+                    return FindTiffProblem(content);
+                case RawFormat.Cr3:
                     return FindCr3Problem(content);
-                case ".CRW":
+                case RawFormat.Crw:
                     return FindCrwProblem(content);
                 default:
                     return null;
@@ -44,7 +47,7 @@ namespace FDR.Tools.Library
         public static bool IsChecked(string fileName)
         {
             ArgumentNullException.ThrowIfNull(fileName);
-            return Path.GetExtension(fileName).ToUpperInvariant() is ".JPG" or ".JPEG" or ".TIF" or ".TIFF" or ".CR2" or ".DNG" or ".NEF" or ".CR3" or ".CRW";
+            return Path.GetExtension(fileName).ToUpperInvariant() is ".JPG" or ".JPEG" or ".TIF" or ".TIFF" || RawContent.CanRead(fileName);
         }
 
         #region JPEG

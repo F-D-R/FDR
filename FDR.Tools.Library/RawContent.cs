@@ -8,13 +8,22 @@ using System.Text;
 
 namespace FDR.Tools.Library
 {
+    // The structure of a RAW format's files: a TIFF (CR2, DNG, NEF), Canon's ISO media file (CR3) or Canon's heap (CRW)
+    internal enum RawFormat
+    {
+        Tiff,
+        Cr3,
+        Crw,
+    }
+
     // What a RAW holds for a conversion: where its JPEG images lie, and its metadata. A camera stores a JPEG in its RAWs (a CR3,
     // a CR2, a CRW, a NEF; most DNGs too) for its own screen, of the full size or about half of it, without EXIF; the largest one
     // is the image of the conversion. Only the structures are read, from the file's start mostly, and the JPEG images' headers,
     // not the sensor data, so a RAW on the NAS takes a few reads.
     internal sealed class RawContent
     {
-        // The RAW formats it reads, as the extensions of their files
+        // The RAW formats it reads, as the extensions of their files. It's the one list of the RAW formats: Hash, Verify and the
+        // structure check take these too, and FormatOf tells each one's structure.
         internal static readonly string[] Extensions = [".CR3", ".CR2", ".CRW", ".DNG", ".NEF"];
 
         private const ushort CompressionTag = 0x0103;
@@ -41,6 +50,27 @@ namespace FDR.Tools.Library
             return Extensions.Contains(Path.GetExtension(fileName).ToUpperInvariant());
         }
 
+        // The structure of a RAW of this name, by its extension in any letter case, or null if it isn't one it reads: the one place
+        // that tells it, for Convert's reader and the structure check
+        internal static RawFormat? FormatOf(string fileName)
+        {
+            ArgumentNullException.ThrowIfNull(fileName);
+            if (!CanRead(fileName)) return null;
+            switch (Path.GetExtension(fileName).ToUpperInvariant())
+            {
+                case ".CR3":
+                    return RawFormat.Cr3;
+                case ".CR2":
+                case ".DNG":
+                case ".NEF":
+                    return RawFormat.Tiff;
+                case ".CRW":
+                    return RawFormat.Crw;
+                default:
+                    return null;
+            }
+        }
+
         // Reads the structures of a RAW, and with withMetadata its metadata too. A structure that doesn't chain or points outside
         // the file is an InvalidDataException.
         public static RawContent Read(FileParts file, string fileName, bool withMetadata)
@@ -48,17 +78,15 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(file);
             ArgumentNullException.ThrowIfNull(fileName);
             var content = new RawContent();
-            switch (Path.GetExtension(fileName).ToUpperInvariant())
+            switch (FormatOf(fileName))
             {
-                case ".CR3":
+                case RawFormat.Cr3:
                     content.ReadCr3(file, withMetadata);
                     break;
-                case ".CR2":
-                case ".DNG":
-                case ".NEF":
+                case RawFormat.Tiff:
                     content.ReadTiff(file, withMetadata);
                     break;
-                case ".CRW":
+                case RawFormat.Crw:
                     content.ReadCrw(file, withMetadata);
                     break;
                 default:

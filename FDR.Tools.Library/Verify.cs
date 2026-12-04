@@ -13,9 +13,10 @@ namespace FDR.Tools.Library
     // Hash, Verify and Diff report through the IReporter they get; the helpers for hash and error files are static
     public sealed class Verify
     {
-        // The photos and videos Hash, Verify and Diff take (FolderInfo counts them too); a JPG as .jpg or .jpeg (see Raw.IsJpg),
-        // a TIF as .tif or .tiff, as the structural check takes them
-        internal const string DEFAULT_FILTER = "*.CR3|*.CR2|*.CRW|*.DNG|*.JPG|*.JPEG|*.TIF|*.TIFF|*.MP4|*.AVI|*.MOV";
+        // The photos and videos Hash, Verify and Diff take (FolderInfo counts them too): the RAW formats Convert reads (see
+        // RawContent.Extensions), a JPG as .jpg or .jpeg (see Raw.IsJpg) and a TIF as .tif or .tiff, as the structural check takes
+        // them, and the videos
+        internal static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Concat([".JPG", ".JPEG", ".TIF", ".TIFF", ".MP4", ".AVI", ".MOV"]).Select(extension => "*" + extension));
 
         private readonly IReporter reporter;
 
