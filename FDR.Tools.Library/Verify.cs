@@ -150,6 +150,13 @@ namespace FDR.Tools.Library
             return FileStructure.IsChecked(file.Name) && file.Length <= CheckedFileMaxLength;
         }
 
+        // The memory a file holds while Hash or Verify checks it, for the number of files they check at once (see
+        // Common.ParallelForEachWithinMemory): one read whole holds its bytes, while one hashed as it streams holds next to nothing
+        internal static long MemoryToCheck(FileInfo file)
+        {
+            return IsReadWholeToCheck(file) ? file.Length : 0;
+        }
+
         // The hash file of a photo just written from bytes in memory, so it isn't read back: a JPG Convert made, or the import's copy
         // of a card's file (see WriteHashFileIfWhole). Only a whole photo gets one, hidden, with the photo's date; one that isn't
         // whole gets none, with a warning, and Hash marks it.
@@ -322,7 +329,7 @@ namespace FDR.Tools.Library
             var hashCount = 0;
             reporter.Progress(0, fileCount);
 
-            Common.ParallelForEach(files, 8, token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
+            Common.ParallelForEachWithinMemory(files, file => MemoryToCheck(file.FileInfo), token, done => $"Hashing cancelled after {done} of {fileCount} files! Run it again to hash the rest.", file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -410,7 +417,7 @@ namespace FDR.Tools.Library
             var i = 0;
             reporter.Progress(0, fileCount);
 
-            Common.ParallelForEach(files, 8, token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
+            Common.ParallelForEachWithinMemory(files, file => MemoryToCheck(file.FileInfo), token, done => $"Verification cancelled after {done} of {fileCount} files!", file =>
             {
                 Interlocked.Increment(ref i);
 
@@ -421,7 +428,7 @@ namespace FDR.Tools.Library
                 if (listed.TryGetValue(md5File, out var md5))
                 {
                     // A format FDR checks is read into memory once: the hashes, and the check if the photo has changed, come from it
-                    byte[]? bytes = FileStructure.IsChecked(file.Name) && file.FileInfo.Length <= CheckedFileMaxLength ? File.ReadAllBytes(file.FullName) : null;
+                    byte[]? bytes = IsReadWholeToCheck(file.FileInfo) ? File.ReadAllBytes(file.FullName) : null;
                     var hashes = bytes != null ? HashFile.Compute(bytes) : HashFile.Compute(file.FileInfo);
                     HashFile? stored = null;
                     try

@@ -253,6 +253,40 @@ namespace FDR.Tools.Library
             }
         }
 
+        // The memory the files of ParallelForEachWithinMemory may hold at once: a quarter of what .NET may use, the computer's
+        // memory. The rest is left to the system, its file cache, and the large buffers .NET frees only lazily: measured on
+        // Verify, a run's peak was about 5 times the files it held. On the NAS's 1.6 GB that's 400 MB, ten photos of 40 MB.
+        internal static long MemoryForFilesAtATime => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 4;
+
+        // Runs the body for each item as ParallelForEach does, as many at a time as there are processors, but only as many as
+        // the memory they hold fits (memoryOf, e.g. a file's bytes when it's read whole; see MemoryForFilesAtATime). Measured on
+        // Verify, the best number depends on the disk: a NAS's disks were kept busy by 2 at a time, and more only took memory,
+        // while on a PC's SSD the speed grew nearly with the processors (8 at a time 3 times as fast as 2). So the processors set
+        // the number, and a fast disk gets its speed, while the memory stops it where it would run short, as with large files on
+        // the NAS. There 4 processors gave 4 at a time, as fast as 2.
+        public static void ParallelForEachWithinMemory<T>(IEnumerable<T> items, Func<T, long> memoryOf, CancellationToken token, Func<int, string> cancelledMessage, Action<T> body)
+        {
+            ParallelForEachWithinMemory(items, Environment.ProcessorCount, MemoryForFilesAtATime, memoryOf, token, cancelledMessage, body);
+        }
+
+        internal static void ParallelForEachWithinMemory<T>(IEnumerable<T> items, int maxDegreeOfParallelism, long memory, Func<T, long> memoryOf, CancellationToken token, Func<int, string> cancelledMessage, Action<T> body)
+        {
+            var budget = new MemoryBudget(memory);
+            ParallelForEach(items, maxDegreeOfParallelism, token, cancelledMessage, item =>
+            {
+                var bytes = memoryOf(item);
+                budget.Take(bytes, token);
+                try
+                {
+                    body(item);
+                }
+                finally
+                {
+                    budget.Give(bytes);
+                }
+            });
+        }
+
         // Opens a file to read it from start to end in large chunks (the size of the file, at most 1 MB). The default 4 KB reads
         // make a photo take a thousand reads, which is slow, and on a NAS each read is a network round trip.
         public static FileStream OpenReadSequential(FileInfo file)

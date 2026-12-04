@@ -98,6 +98,18 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AFileReadWholeHoldsItsBytesInMemoryAndAStreamedOneNothing()
+        {
+            var jpg = Path.Combine(tempFolderPath, "memory.jpg");
+            File.WriteAllBytes(jpg, Jpeg(50));
+            var mov = Path.Combine(tempFolderPath, "memory.mov");
+            File.WriteAllText(mov, fileContent);
+
+            Verify.MemoryToCheck(new FileInfo(jpg)).Should().Be(new FileInfo(jpg).Length).And.BePositive();
+            Verify.MemoryToCheck(new FileInfo(mov)).Should().Be(0);
+        }
+
+        [Test]
         public void HashTakesEveryRawFormatConvertReads()
         {
             // One list of the RAW formats (RawContent.Extensions), so Hash and Verify take, check and hash every RAW that Convert
