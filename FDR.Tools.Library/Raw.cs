@@ -242,7 +242,8 @@ namespace FDR.Tools.Library
 
             public void CleanupHashFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, "*.md5", true);
+                // Only Hash and Verify's own hash files (see Verify.IsHashFileName), as FolderInfo's status counts them
+                var files = Files.Where(f => Verify.IsHashFileName(f.Name)).ToList();
 
                 CheckFiles(files, "hash", () => HashCount, token, file =>
                 {
@@ -319,7 +320,7 @@ namespace FDR.Tools.Library
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
             var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawFileFilter, true), files);
-            var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
+            var orphans = files.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
             var unfinishedDays = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase))

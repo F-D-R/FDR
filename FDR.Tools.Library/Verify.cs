@@ -31,6 +31,14 @@ namespace FDR.Tools.Library
             return Path.Combine(file.DirectoryName??"", "." + file.Name + ".md5");
         }
 
+        // Whether a file is a hash file of Hash and Verify, by its name: a dot first and .md5 at the end, as they write only such
+        // (see GetMd5FileName). Not by the Hidden attribute, which a hash file written on Linux doesn't have. Another .md5, e.g.
+        // another program's checksums.md5, isn't one, so Cleanup leaves it.
+        internal static bool IsHashFileName(string fileName)
+        {
+            return fileName.StartsWith('.') && fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase);
+        }
+
         internal static string GetFileNameFromMD5(FileInfo file)
         {
             return Path.Combine(file.DirectoryName??"", Path.GetFileNameWithoutExtension(file.Name.TrimStart('.')));
@@ -53,7 +61,8 @@ namespace FDR.Tools.Library
         // rename leaves them out, and a photo's own hash and error files move with it.
         internal static bool IsHelperFile(string fileName)
         {
-            return (fileName.StartsWith('.') && (fileName.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Resize.TemporaryEnd, StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Conversion.TemporaryEnd, StringComparison.OrdinalIgnoreCase)))
+            return IsHashFileName(fileName)
+                || (fileName.StartsWith('.') && (fileName.EndsWith(".importing", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Resize.TemporaryEnd, StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(Conversion.TemporaryEnd, StringComparison.OrdinalIgnoreCase)))
                 || fileName.EndsWith(".error", StringComparison.OrdinalIgnoreCase)
                 || fileName.Equals(RenamePlanFile.FileName, StringComparison.OrdinalIgnoreCase)
                 || fileName.Equals(WaitingImportFile.FileName, StringComparison.OrdinalIgnoreCase);

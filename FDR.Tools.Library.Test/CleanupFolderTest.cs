@@ -319,6 +319,26 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupTakesOnlyTheHiddenHashFiles()
+        {
+            // Hash and Verify write only hidden hash files (.<photo>.md5), so an .md5 of another program isn't one, though no file
+            // has its name: a checksums.md5 and a visible IMG_9.CR3.md5 stay, the hidden hash file of a deleted photo goes.
+            // FolderInfo's status says the same.
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(folderPath, ".photo.jpg.md5", true);
+            files.Add(folderPath, ".gone.jpg.md5", false);
+            files.Add(folderPath, "checksums.md5", true);
+            files.Add(folderPath, "IMG_9.CR3.md5", true);
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 1 (Cleanup would delete them)");
+
+            new Raw(reporter).CleanupFolder(folder, token);
+            files.ValidateExistance();
+        }
+
+        [Test]
         public void ARawTypeIsItsExtensionInAnyLetterCase()
         {
             // .CR3 and .cr3 are one type, so the JPG of one tells the other converted
