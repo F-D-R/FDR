@@ -84,6 +84,21 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ACleanupActionDeletes()
+        {
+            // A cleanup action (of the action sets, planned to run on their own, as an import refuses it) cleans up for real, it
+            // doesn't simulate: the culled RAW goes, as the other RAW's JPG tells their type converted
+            files.Add(tempFolderPath, "keep.jpg", true);
+            files.Add(rawFolderPath, "keep.cr3", true);
+            files.Add(rawFolderPath, "culled.cr3", false);
+            files.CreateFiles();
+
+            new ActionRunner(new AppConfig(), reporter).Run(new Action() { Type = ActionType.cleanup }, tempFolder, token);
+
+            files.ValidateExistance();
+        }
+
+        [Test]
         public void ResizeActionWithTheImportsList()
         {
             // An import runs its actions with its own list of the files; the resize merges the folder's listing into it (as Hash

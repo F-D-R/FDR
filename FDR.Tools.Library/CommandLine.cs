@@ -35,6 +35,9 @@ namespace FDR.Tools.Library
         [Display(Description = "Force importing existing folders, or overwriting existing files when resizing")]
         Force,
 
+        [Display(Description = "Show what would be deleted, and delete nothing")]
+        Simulate,
+
         [Display(Description = "More detailed output")]
         Verbose
     }

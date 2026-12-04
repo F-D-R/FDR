@@ -145,7 +145,7 @@ namespace FDR.Tools.Library.Test
                     File.SetAttributes(f.GetSourcePath(), File.GetAttributes(f.GetSourcePath()) | FileAttributes.Hidden);
             });
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
 
@@ -155,10 +155,58 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void CleanupReportsAStopInsteadOfSuccess()
+        public void ASimulationDeletesNothingAndSaysWhatCleanupWouldDelete()
+        {
+            // -simulate: the same decisions as a cleanup, from the same listing, but nothing is deleted, and every line says what
+            // Cleanup would do, so its log can't be taken for a run that deleted files. A cleanup then deletes exactly the files
+            // the simulation named: the culled RAW with its hash and error files, and the orphans.
+            files.Add(folderPath, "keep.jpg", true);
+            files.Add(folderPath, ".keep.jpg.md5", true);
+            files.Add(folderPath, ".gone.jpg.md5", false);
+            files.Add(folderPath, "gone.jpg.error", false);
+            files.Add(rawFolderPath, "keep.cr3", true);
+            files.Add(rawFolderPath, "culled.cr3", false);
+            files.Add(rawFolderPath, ".culled.cr3.md5", false);
+            files.Add(rawFolderPath, "culled.cr3.error", false);
+            files.Add(rawFolderPath, "photo_invalid.cr3", true);
+            files.Add(rawFolderPath, "unconverted.dng", true);
+            files.CreateFiles();
+            var before = Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories).Order().ToList();
+
+            new Raw(reporter).CleanupFolder(folder, true, token);
+
+            Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories).Order().Should().Equal(before, "a simulation deletes nothing");
+            reporter.Of(MessageType.Info).Should().Contain($"Simulating the cleanup of folder {folder} (nothing is deleted)");
+            reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 2 error files: 1 would be deleted.", "Checked 3 hash files: 1 would be deleted.", "Checked 4 raw files: 1 would be deleted." });
+            reporter.Of(MessageType.Warning).Should().Equal("Would keep 1 raw files whose type has no JPG.");
+            reporter.Of(MessageType.Success).Should().Equal($"Cleanup simulation of {folder} finished: 1 raw, 2 hash and 2 error files would be deleted.");
+            var wouldDelete = new[]
+            {
+                $"error file: {Path.Combine(folderPath, "gone.jpg.error")}",
+                $"hash file: {Path.Combine(folderPath, ".gone.jpg.md5")}",
+                $"raw file: {Path.Combine(rawFolderPath, "culled.cr3")}",
+                $"raw hash file: {Path.Combine(rawFolderPath, ".culled.cr3.md5")}",
+                $"raw error file: {Path.Combine(rawFolderPath, "culled.cr3.error")}"
+            };
+            var details = reporter.Of(MessageType.Verbose);
+            details.Where(line => line.StartsWith("Would delete ")).Should().BeEquivalentTo(wouldDelete.Select(file => "Would delete " + file));
+            details.Should().Contain(new[] { $"Would keep raw file marked invalid: {Path.Combine(rawFolderPath, "photo_invalid.cr3")}", $"Would keep raw file whose type has no JPG: {Path.Combine(rawFolderPath, "unconverted.dng")}" });
+            reporter.Messages.Select(m => m.Message).Should().NotContain(line => line.Contains("Cleaning up") || line.Contains("Deleting") || line.Contains("Keeping") || line.Contains("Kept") || line.Contains("were deleted") || (line.EndsWith(" deleted.") && !line.EndsWith(" would be deleted.")), "every line says what Cleanup would do");
+
+            var cleanup = new RecordingReporter();
+            new Raw(cleanup).CleanupFolder(folder, false, token);
+
+            files.ValidateExistance();
+            cleanup.Of(MessageType.Verbose).Where(line => line.StartsWith("Deleting ")).Should().BeEquivalentTo(wouldDelete.Select(file => "Deleting " + file), "the cleanup deletes what the simulation named");
+            cleanup.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 1 raw, 2 hash and 2 error files were deleted.");
+        }
+
+        [TestCase(false, "Cleanup cancelled! 0 raw, 0 hash and 0 error files were deleted so far.")]
+        [TestCase(true, "Cleanup simulation cancelled! 0 raw, 0 hash and 0 error files would have been deleted so far.")]
+        public void CleanupReportsAStopInsteadOfSuccess(bool simulate, string message)
         {
             // The RAW file has no JPG, while the other RAW's tells their type converted, so a cleanup would delete it, but it's
-            // cancelled when it starts checking the files
+            // cancelled when it starts checking the files; a simulation's stop says what it would have deleted
             files.Add(folderPath, "keep1m.jpg", true);
             files.Add(rawFolderPath, "keep1.crw", true);
             files.Add(rawFolderPath, "delete1.crw", true);
@@ -166,8 +214,8 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "Checking ", 1, MessageType.Status);
 
-            System.Action cleanup = () => new Raw(reporter).CleanupFolder(folder, tokenSource.Token);
-            cleanup.Should().Throw<System.OperationCanceledException>().WithMessage("Cleanup cancelled! 0 raw, 0 hash and 0 error files were deleted so far.");
+            System.Action cleanup = () => new Raw(reporter).CleanupFolder(folder, simulate, tokenSource.Token);
+            cleanup.Should().Throw<System.OperationCanceledException>().Which.Message.Should().Be(message);
 
             files.ValidateExistance();
             reporter.Of(MessageType.Success).Should().BeEmpty();
@@ -187,7 +235,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
             reporter.WhenReported(MessageType.Status, "Checking ", () => File.Delete(Path.Combine(folderPath, "photo.jpg")));
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -200,7 +248,7 @@ namespace FDR.Tools.Library.Test
             files.Add(folderPath, ".photo.JPG.md5", true);
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -217,7 +265,7 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, "gone.cr3", false);
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -230,7 +278,7 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, "photo.cr3", true);
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -257,7 +305,7 @@ namespace FDR.Tools.Library.Test
             new Raw(reporter).PrintFolderInfo(folder, token);
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             files.ValidateExistance();
         }
 
@@ -284,7 +332,7 @@ namespace FDR.Tools.Library.Test
             new Raw(reporter).PrintFolderInfo(folder, token);
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 2 (Cleanup would delete them)");
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             files.ValidateExistance();
         }
 
@@ -309,7 +357,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 3 (Cleanup would keep them)");
             reporter.Of(MessageType.Warning).Should().BeEmpty("FolderInfo only tells");
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             files.ValidateExistance();
             reporter.Of(MessageType.Warning).Should().Equal("Kept 3 raw files whose type has no JPG.");
             var kept = new[] { Path.Combine(firstDayPath, "RAW", "img_0001.cr3"), Path.Combine(firstDayPath, "RAW", "img_0002.cr3"), Path.Combine(secondDayPath, "RAW", "img_0004.cr2") };
@@ -341,7 +389,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 0");
             reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 2 (Cleanup would delete them)");
 
-            new Raw(reporter).CleanupFolder(rawFolder, token);
+            new Raw(reporter).CleanupFolder(rawFolder, false, token);
             files.ValidateExistance();
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
@@ -354,7 +402,7 @@ namespace FDR.Tools.Library.Test
             files.Add(panoramaFolderPath, ".gone.jpg.md5", false);
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(new DirectoryInfo(panoramaFolderPath), token);
+            new Raw(reporter).CleanupFolder(new DirectoryInfo(panoramaFolderPath), false, token);
 
             files.ValidateExistance();
         }
@@ -379,7 +427,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Contain($"    RAW files whose JPG is gone: {types.Length} (Cleanup would delete them)");
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 0");
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             files.ValidateExistance();
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
@@ -400,7 +448,7 @@ namespace FDR.Tools.Library.Test
             new Raw(reporter).PrintFolderInfo(folder, token);
             reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 1 (Cleanup would delete them)");
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             files.ValidateExistance();
         }
 
@@ -413,7 +461,7 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, "gone.cr3", false);
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -540,7 +588,7 @@ namespace FDR.Tools.Library.Test
             details.Should().Contain($"{folderPath} - The rename of it didn't finish");
 
             // What the status says Cleanup would delete is what it deletes
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
             File.Exists(Path.Combine(rawFolderPath, "x.cr3")).Should().BeFalse();
             File.Exists(Path.Combine(folderPath, ".gone.jpg.md5")).Should().BeFalse();
             File.Exists(Path.Combine(folderPath, "gone2.jpg.error")).Should().BeFalse();
@@ -628,7 +676,7 @@ namespace FDR.Tools.Library.Test
                     File.SetAttributes(f.GetSourcePath(), File.GetAttributes(f.GetSourcePath()) | FileAttributes.Hidden);
             });
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }
@@ -649,7 +697,7 @@ namespace FDR.Tools.Library.Test
 
             files.CreateFiles();
 
-            new Raw(reporter).CleanupFolder(folder, token);
+            new Raw(reporter).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
         }

@@ -30,6 +30,7 @@ namespace FDR.Tools.Library
         Diff,
 
         [CommandLineValue("<folder>")]
+        [OptionalOptions(CommandLineOption.Simulate)]
         [Display(Description = "Delete the RAW files whose JPG was deleted, and the hash and error files whose files are gone")]
         Cleanup,
 

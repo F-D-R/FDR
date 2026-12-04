@@ -21,6 +21,7 @@ namespace FDR
         private static bool verbose = false;
         private static bool auto = false;
         private static bool force = false;
+        private static bool simulate = false;
         private static bool noactions = false;
         private static string folder = "";
         private static string configfile = "";
@@ -98,6 +99,7 @@ namespace FDR
                         case CommandLineOption.Auto: auto = true; break;
                         case CommandLineOption.NoActions: noactions = true; break;
                         case CommandLineOption.Force: force = true; break;
+                        case CommandLineOption.Simulate: simulate = true; break;
                         case CommandLineOption.Verbose: verbose = true; break;
                     }
                 }
@@ -178,7 +180,7 @@ namespace FDR
                     case Operation.Cleanup:
                         ShowTitle("Cleanup");
                         if (!IsFolderValid(folder)) return;
-                        new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), simulate, token);
                         break;
 
                     case Operation.Rename:

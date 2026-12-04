@@ -106,6 +106,24 @@ namespace FDR.Test
         }
 
         [Test]
+        public void CleanupSimulation()
+        {
+            // -simulate: the same RAW file would go, but nothing is deleted, and the output says what a cleanup would delete
+            var gone = Path.Combine(workFolderPath, "RAW", "gone.cr3");
+            CreateFile(gone, new DateTime(2022, 3, 1));
+            CreateFile(Path.Combine(workFolderPath, "RAW", "other.cr3"), new DateTime(2022, 3, 1));
+            CreateFile(Path.Combine(workFolderPath, "other.jpg"), new DateTime(2022, 3, 1));
+
+            var run = Run("-cleanup", workFolderPath, "-simulate", "-verbose");
+
+            run.ExitCode.Should().Be(0);
+            File.Exists(gone).Should().BeTrue();
+            run.Lines.Should().Contain(line => line.Contains($"Would delete raw file: {gone}"));
+            run.Lines.Should().Contain(line => line.Contains(" finished: 1 raw, 0 hash and 0 error files would be deleted."));
+            run.Lines.Should().NotContain(line => line.Contains(" has no effect with "), "Cleanup takes -simulate");
+        }
+
+        [Test]
         public void FolderInfo()
         {
             File.WriteAllBytes(Path.Combine(workFolderPath, "a.cr3"), new byte[100]);

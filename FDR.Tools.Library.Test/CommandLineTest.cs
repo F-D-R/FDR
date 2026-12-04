@@ -87,6 +87,8 @@ namespace FDR.Tools.Library.Test
             UsersOf(CommandLineOption.Config).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert);
             UsersOf(CommandLineOption.Reference).Should().Equal(Operation.Diff);
             UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize);
+            CommandLine.OptionalOptionsOf(Operation.Cleanup).Should().Equal(CommandLineOption.Simulate);
+            UsersOf(CommandLineOption.Simulate).Should().Equal(Operation.Cleanup);
             // A shared option (no command names it) is valid for the commands it names, or for every one
             UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert);
             UsersOf(CommandLineOption.Verbose).Should().Equal(Enum.GetValues<Operation>());

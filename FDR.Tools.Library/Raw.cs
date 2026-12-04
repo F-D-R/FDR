@@ -121,15 +121,17 @@ namespace FDR.Tools.Library
             return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
         }
 
-        public void CleanupFolder(DirectoryInfo folder, CancellationToken token)
+        // With simulate, it decides as a cleanup but deletes nothing, and says from the first line to the last what it would do,
+        // so its log can't be taken for a cleanup's
+        public void CleanupFolder(DirectoryInfo folder, bool simulate, CancellationToken token)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
 
-            reporter.Info($"Cleaning up folder {folder}");
+            reporter.Info(simulate ? $"Simulating the cleanup of folder {folder} (nothing is deleted)" : $"Cleaning up folder {folder}");
 
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
 
-            var worker = new CleanupWorker(folder, files, FilesAboveRawFolder(folder, token), reporter);
+            var worker = new CleanupWorker(folder, files, FilesAboveRawFolder(folder, token), simulate, reporter);
             try
             {
                 worker.CleanupErrorFiles(token);
@@ -139,25 +141,30 @@ namespace FDR.Tools.Library
             catch (OperationCanceledException)
             {
                 // The files in progress were finished (each RAW file with its hash and error file); none are started after that
-                throw new OperationCanceledException($"Cleanup cancelled! {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted so far.");
+                throw new OperationCanceledException(simulate ? $"Cleanup simulation cancelled! {worker.Counts} would have been deleted so far." : $"Cleanup cancelled! {worker.Counts} were deleted so far.");
             }
 
-            reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted.", stopwatch.Elapsed);
+            reporter.Success(simulate ? $"Cleanup simulation of {folder} finished: {worker.Counts} would be deleted." : $"Cleanup of {folder} folder succeeded: {worker.Counts} were deleted.", stopwatch.Elapsed);
         }
 
         // Decides from the listing alone (with the folder above's, for a RAW folder itself), as FolderInfo's status does, so the
         // only disk calls after the listing are the deletes: whether a hash or error file's photo is there, and whether a deleted
-        // RAW has a hash or error file, is looked up in the listing's paths
+        // RAW has a hash or error file, is looked up in the listing's paths. So a simulation, which leaves out the deletes, decides
+        // exactly as a cleanup.
         private sealed class CleanupWorker
         {
-            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, List<ExifFile> filesAbove, IReporter reporter)
+            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, List<ExifFile> filesAbove, bool simulate, IReporter reporter)
             {
                 Folder = folder;
                 Files = files;
                 WithFilesAbove = files.Concat(filesAbove).ToList();
                 Listed = new HashSet<string>(WithFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+                Simulate = simulate;
                 this.reporter = reporter;
             }
+
+            // Deletes nothing, and says in every line what it would do (see Delete and Keep)
+            private bool Simulate { get; }
 
             private readonly IReporter reporter;
 
@@ -187,12 +194,28 @@ namespace FDR.Tools.Library
 
             public void IncrementErrCount() { lock (this) errCount++; }
 
+            // The counts for the end line: "3 raw, 2 hash and 1 error files"
+            public string Counts => $"{RawCount} raw, {HashCount} hash and {ErrCount} error files";
+
+            // Deletes a file, named in the details; a simulation only says it would
+            private void Delete(string fileType, string path)
+            {
+                reporter.Verbose($"{(Simulate ? "Would delete" : "Deleting")} {fileType}: {path}");
+                if (!Simulate) File.Delete(path);
+            }
+
+            // Names a RAW file that stays in the details, with why
+            private void Keep(string why, ExifFile raw)
+            {
+                reporter.Verbose($"{(Simulate ? "Would keep" : "Keeping")} raw file {why}: {raw.FullName}");
+            }
+
             // Checks the files of one type, several at a time, as a timed step: the progress is in percent of these files, and the
             // end message says how many were checked and deleted. The deleted count is read when the step ends. When it's cancelled,
             // the files in progress are finished and the step doesn't end with a "Checked" message.
             private void CheckFiles(List<ExifFile> files, string fileType, Func<int> deleted, CancellationToken token, Action<ExifFile> check)
             {
-                var step = reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} deleted.", MessageType.Status);
+                var step = reporter.Step($"Checking {files.Count} {fileType} files...", () => $"Checked {files.Count} {fileType} files: {deleted()} {(Simulate ? "would be deleted" : "deleted")}.", MessageType.Status);
                 var done = 0;
                 reporter.Progress(0, files.Count);
                 var parallelOptions = new ParallelOptions() { MaxDegreeOfParallelism = 4, CancellationToken = token };
@@ -222,42 +245,39 @@ namespace FDR.Tools.Library
                     // A RAW found invalid stays (see IsCulledRaw), said in the details
                     if (IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
                     {
-                        reporter.Verbose($"Keeping raw file marked invalid: {file.FullName}");
+                        Keep("marked invalid", file);
                         return;
                     }
 
                     // A RAW whose type has no JPG stays (see IsOfUnconvertedType), said in the details and in the warning below
                     if (rawsOfUnconvertedTypes.Contains(file))
                     {
-                        reporter.Verbose($"Keeping raw file whose type has no JPG: {file.FullName}");
+                        Keep("whose type has no JPG", file);
                         return;
                     }
 
                     if (!culledRaws.Contains(file)) return;
 
-                    reporter.Verbose($"Deleting raw file: {file.FullName}");
                     IncrementRawCount();
-                    file.Delete();
+                    Delete("raw file", file.FullName);
 
                     var hashFile = Verify.GetMd5FileName(file.FileInfo);
                     if (Listed.Contains(hashFile))
                     {
-                        reporter.Verbose($"Deleting raw hash file: {hashFile}");
                         IncrementHashCount();
-                        File.Delete(hashFile);
+                        Delete("raw hash file", hashFile);
                     }
 
                     var errFile = Verify.GetErrorFileName(file.FileInfo);
                     if (Listed.Contains(errFile))
                     {
-                        reporter.Verbose($"Deleting raw error file: {errFile}");
                         IncrementErrCount();
-                        File.Delete(errFile);
+                        Delete("raw error file", errFile);
                     }
                 });
 
                 // One line for the whole tree, however many RAW folders it has; the details name each file
-                if (ofUnconvertedTypes.Count > 0) reporter.Warning($"Kept {ofUnconvertedTypes.Count} raw files whose type has no JPG.");
+                if (ofUnconvertedTypes.Count > 0) reporter.Warning($"{(Simulate ? "Would keep" : "Kept")} {ofUnconvertedTypes.Count} raw files whose type has no JPG.");
             }
 
 
@@ -270,9 +290,8 @@ namespace FDR.Tools.Library
                 {
                     if (!Listed.Contains(Verify.GetFileNameFromMD5(file.FileInfo)))
                     {
-                        reporter.Verbose($"Deleting hash file: {file.FullName}");
                         IncrementHashCount();
-                        file.Delete();
+                        Delete("hash file", file.FullName);
                     }
                 });
             }
@@ -285,9 +304,8 @@ namespace FDR.Tools.Library
                 {
                     if (!Listed.Contains(Verify.GetFileNameFromError(file.FileInfo)))
                     {
-                        reporter.Verbose($"Deleting error file: {file.FullName}");
                         IncrementErrCount();
-                        file.Delete();
+                        Delete("error file", file.FullName);
                     }
                 });
             }
