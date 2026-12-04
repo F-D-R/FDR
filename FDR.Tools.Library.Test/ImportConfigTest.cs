@@ -67,8 +67,10 @@ namespace FDR.Tools.Library.Test
             config.Actions.Add(a);
             config.Actions.Should().HaveCount(1);
             validate.Should().NotThrow();
+            // Cleanup can't be an import's action: right after an import, a missing JPG doesn't mean a culled photo. The message
+            // exactly, as WithMessage ignores the letter case.
             a.Type = ActionType.cleanup;
-            validate.Should().NotThrow();
+            validate.Should().Throw<InvalidDataException>("Cleanup action in an import").Which.Message.Should().Be("Cleanup can't be an import's action.");
             a.Type = ActionType.rename;
             a.Config = null;
             validate.Should().Throw<InvalidDataException>("Rename action without ActionConfig");

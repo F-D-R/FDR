@@ -44,6 +44,14 @@ namespace FDR.Tools.Library
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
+        // Whether an import can run an action of this type. Cleanup can't: right after an import, a missing JPG doesn't mean a
+        // culled photo, so it would delete RAWs nobody has seen yet. The type stays, as the actions aren't the import's alone:
+        // the action sets, planned to run on their own, take it.
+        internal static bool ImportCanRun(ActionType type)
+        {
+            return type != ActionType.cleanup;
+        }
+
         // What can be checked without the AppConfig: a Config for the actions that need one (a type that's gone stopped the
         // validation already)
         protected override void ValidateOwnSettings()

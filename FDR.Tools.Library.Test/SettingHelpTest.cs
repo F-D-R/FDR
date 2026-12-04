@@ -101,14 +101,15 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheActionsTextListsTheActionTypesOfTheEnum()
+        public void TheActionsTextListsTheActionTypesAnImportRuns()
         {
-            // Every type there is, and the ones that need no config value. An obsolete one (move, as a rename does it) is still read,
-            // for the validation's message, but not offered, not even in the example.
+            // The types of the enum an import runs, not cleanup (see Action.ImportCanRun), and the ones of them that need no config
+            // value. An obsolete one (move, as a rename does it) is still read, for the validation's message, but not offered, not
+            // even in the example.
             var help = SettingHelp.DescriptionsOf<ImportConfig>()[nameof(ImportConfig.Actions)];
 
-            help.Should().Contain("Possible type values are: \"rename\", \"resize\", \"hash\", \"cleanup\", \"convert\".").And.NotContain("move");
-            help.Should().Contain(" The hash and cleanup actions don't need a config value.");
+            help.Should().Contain("Possible type values are: \"rename\", \"resize\", \"hash\", \"convert\".").And.NotContain("move").And.NotContain("cleanup");
+            help.Should().Contain(" The hash actions don't need a config value.");
         }
 
         [Test]

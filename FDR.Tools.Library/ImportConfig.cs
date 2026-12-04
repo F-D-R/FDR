@@ -90,8 +90,9 @@ namespace FDR.Tools.Library
         }
     }
 
-    // The help of the settings comes from the SettingDescription attributes (see SettingHelp): the rule and the action types
-    // from their enums ({ImportRuleType}, {ActionType}), and the actions that need no config value from ActionTypesWithoutConfig
+    // The help of the settings comes from the SettingDescription attributes (see SettingHelp): the rule types from their enum
+    // ({ImportRuleType}), the action types an import can run from ImportActionTypes, and the ones of them that need no config
+    // value from ActionTypesWithoutConfig
     public sealed class ImportConfig : ConfigPartBase
     {
         private const string DEFAULT_FILTER = "*.*";
@@ -132,15 +133,22 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines if each RAW should get its JPG as it's imported (true), made from the RAW's bytes as Convert makes it with CopyExif (the largest JPEG image the RAW holds, with the RAW's EXIF), so the RAWs aren't read back to convert them, or not (false). The JPG is next to the RAW's copy, with its name, as a camera writes a RAW and its JPG, so the actions' renames give both one name, and with Hash it gets its hash file too. A RAW imported with its JPG (a camera's RAW and JPG) isn't converted, and one that can't be converted is copied with a warning.")]
         public bool Convert { get; set; }
 
-        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ActionType)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
+        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ImportActionTypes)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 
-        // The action types that need no config value, for the Actions text, e.g. "hash and cleanup"
+        // The action types an import can run: not an obsolete one (still read, for the validation's message), nor cleanup (see
+        // Action.ImportCanRun)
+        private static IEnumerable<ActionType> ActionTypesOfImport => Enum.GetValues<ActionType>().Where(type => Common.ObsoleteOf(typeof(ActionType), type.ToString()) == null && Action.ImportCanRun(type));
+
+        // Those types for the Actions text, quoted as the enums' values are: "\"rename\", \"resize\", …"
+        private static string ImportActionTypes => string.Join(", ", ActionTypesOfImport.Select(type => $"\"{type}\""));
+
+        // Those of them that need no config value, for the Actions text, e.g. "hash"
         private static string ActionTypesWithoutConfig
         {
             get
             {
-                var types = Enum.GetValues<ActionType>().Where(type => Common.ObsoleteOf(typeof(ActionType), type.ToString()) == null && new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
+                var types = ActionTypesOfImport.Where(type => new Action() { Type = type }.Section == null).Select(type => type.ToString()).ToList();
                 return types.Count > 1 ? string.Join(", ", types.SkipLast(1)) + " and " + types[^1] : string.Concat(types);
             }
         }
@@ -159,6 +167,8 @@ namespace FDR.Tools.Library
             Rules.ForEach(r => r.Validate());
             // Whether the configurations the actions name exist, ValidateNamedConfigurations checks
             Actions.ForEach(a => a.Validate());
+            foreach (var action in Actions)
+                if (!Action.ImportCanRun(action.Type)) throw new InvalidDataException($"{action.Type.GetDisplayName()} can't be an import's action.");
             switch (DestStructure)
             {
                 case FolderStructure.date:

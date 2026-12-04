@@ -74,7 +74,6 @@ namespace FDR.Tools.Library.Test
 
             var import = new ImportConfig() { DestRoot = "dummy" };
             import.Actions.Add(new Action() { Type = ActionType.hash });
-            import.Actions.Add(new Action() { Type = ActionType.cleanup });
             appConfig.ImportConfigs.Add("import", import);
             validate.Should().NotThrow();
 

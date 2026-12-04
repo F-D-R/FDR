@@ -83,6 +83,24 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AnImportsCleanupActionStopsTheSettingsFile()
+        {
+            // Right after an import, a missing JPG doesn't mean a culled photo, so Cleanup would delete RAWs nobody has seen: the
+            // settings file names the import to correct, before anything is copied
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, """{ "ImportConfigs": { "camera": { "DestRoot": "dummy", "Actions": [ { "Type": "hash" }, { "Type": "cleanup" } ] } } }""");
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": Cleanup can't be an import's action.");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [Test]
         public void AnImportsMoveActionSaysWhatToWriteInstead()
         {
             // A settings file from before: the move action is gone, as a rename does it (its MoveConfigs section is ignored), and the
