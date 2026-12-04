@@ -289,6 +289,36 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupWarnsOfTheRawsItKeepsAsTheirTypeHasNoJpg()
+        {
+            // A type whose JPGs were all deleted looks unconverted, so its RAWs stay (here a day's CR3s next to a phone's JPG, and
+            // another day's CR2): one warning line for the whole tree, each file named in the details. A RAW marked invalid stays
+            // for its own reason, and one outside a RAW folder isn't Cleanup's, so neither is counted. FolderInfo's status says
+            // the same.
+            var firstDayPath = Path.Combine(folderPath, "day1");
+            var secondDayPath = Path.Combine(folderPath, "day2");
+            files.Add(firstDayPath, "phone.jpg", true);
+            files.Add(firstDayPath, Path.Combine("RAW", "img_0001.cr3"), true);
+            files.Add(firstDayPath, Path.Combine("RAW", "img_0002.cr3"), true);
+            files.Add(firstDayPath, Path.Combine("RAW", "img_0003_invalid.cr3"), true);
+            files.Add(secondDayPath, Path.Combine("RAW", "img_0004.cr2"), true);
+            files.Add(folderPath, "loose.cr3", true);
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 3 (Cleanup would keep them)");
+            reporter.Of(MessageType.Warning).Should().BeEmpty("FolderInfo only tells");
+
+            new Raw(reporter).CleanupFolder(folder, token);
+            files.ValidateExistance();
+            reporter.Of(MessageType.Warning).Should().Equal("Kept 3 raw files whose type has no JPG.");
+            var kept = new[] { Path.Combine(firstDayPath, "RAW", "img_0001.cr3"), Path.Combine(firstDayPath, "RAW", "img_0002.cr3"), Path.Combine(secondDayPath, "RAW", "img_0004.cr2") };
+            var details = reporter.Of(MessageType.Verbose);
+            details.Where(line => line.EndsWith(" - RAW files whose type has no JPG")).Should().BeEquivalentTo(kept.Select(path => $"{path} - RAW files whose type has no JPG"));
+            details.Where(line => line.StartsWith("Keeping raw file whose type has no JPG: ")).Should().BeEquivalentTo(kept.Select(path => $"Keeping raw file whose type has no JPG: {path}"));
+        }
+
+        [Test]
         public void ARawTypeIsItsExtensionInAnyLetterCase()
         {
             // .CR3 and .cr3 are one type, so the JPG of one tells the other converted
@@ -413,6 +443,7 @@ namespace FDR.Tools.Library.Test
                 "    Marked _invalid: 2",
                 "    Error files: 2",
                 "    RAW files whose JPG is gone: 1 (Cleanup would delete them)",
+                "    RAW files whose type has no JPG: 0",
                 "    Hash and error files whose files are gone: 2 (Cleanup would delete them)",
                 "    Unfinished imports: 1",
                 "    Unfinished renames: 1 (the next rename of the folder finishes it)");
@@ -428,6 +459,7 @@ namespace FDR.Tools.Library.Test
             File.Exists(Path.Combine(folderPath, ".gone.jpg.md5")).Should().BeFalse();
             File.Exists(Path.Combine(folderPath, "gone2.jpg.error")).Should().BeFalse();
             Directory.GetFiles(rawFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a.cr3", ".a.cr3.md5", "y_invalid.cr3");
+            reporter.Of(MessageType.Warning).Should().BeEmpty("the RAWs' type has a JPG");
         }
 
         [Test]

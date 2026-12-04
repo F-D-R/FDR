@@ -43,13 +43,15 @@ namespace FDR.Tools.Library
             return files.Where(f => IsJpg(f.Name)).ToLookup(f => f.DirectoryName ?? "", f => f.Name, StringComparer.OrdinalIgnoreCase);
         }
 
-        // The culled ones of a listing's RAWs (see IsCulledRaw), decided from the listing alone: what Cleanup deletes, and what
-        // FolderInfo's status says it would
-        internal static List<ExifFile> CulledRaws(List<ExifFile> raws, List<ExifFile> files)
+        // A listing's RAWs as Cleanup decides them, from the listing alone: the culled ones it deletes (see IsCulledRaw), and the
+        // ones it keeps as their type has no JPG (see IsOfUnconvertedType), which it warns of. FolderInfo's status says the same.
+        internal static (List<ExifFile> Culled, List<ExifFile> OfUnconvertedTypes) CulledAndUnconvertedRaws(List<ExifFile> raws, List<ExifFile> files)
         {
             var jpgNamesByFolder = JpgNamesByFolder(files);
             var convertedRawTypes = ConvertedRawTypes(raws, jpgNamesByFolder);
-            return raws.Where(raw => IsCulledRaw(raw, jpgNamesByFolder, convertedRawTypes)).ToList();
+            var culled = raws.Where(raw => IsCulledRaw(raw, jpgNamesByFolder, convertedRawTypes)).ToList();
+            var ofUnconvertedTypes = raws.Where(raw => IsOfUnconvertedType(raw, convertedRawTypes)).ToList();
+            return (culled, ofUnconvertedTypes);
         }
 
         // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder, its type has been converted there (see
@@ -58,7 +60,20 @@ namespace FDR.Tools.Library
         private static bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder, Dictionary<string, HashSet<string>> convertedRawTypes)
         {
             if (!IsInRawFolder(raw) || Verify.IsMarkedInvalid(raw.Name)) return false;
-            return convertedRawTypes.TryGetValue(raw.DirectoryName ?? "", out var types) && types.Contains(Path.GetExtension(raw.Name)) && !HasJpg(raw, jpgNamesByFolder);
+            return IsOfConvertedType(raw, convertedRawTypes) && !HasJpg(raw, jpgNamesByFolder);
+        }
+
+        // Whether Cleanup keeps this RAW file as its type has no JPG in its RAW folder (see ConvertedRawTypes): the type may not
+        // be converted yet, or all its JPGs may have been deleted, which Cleanup can't tell apart, so it warns of these. A RAW
+        // marked invalid stays for its own reason, so it isn't one of them.
+        private static bool IsOfUnconvertedType(ExifFile raw, Dictionary<string, HashSet<string>> convertedRawTypes)
+        {
+            return IsInRawFolder(raw) && !Verify.IsMarkedInvalid(raw.Name) && !IsOfConvertedType(raw, convertedRawTypes);
+        }
+
+        private static bool IsOfConvertedType(ExifFile raw, Dictionary<string, HashSet<string>> convertedRawTypes)
+        {
+            return convertedRawTypes.TryGetValue(raw.DirectoryName ?? "", out var types) && types.Contains(Path.GetExtension(raw.Name));
         }
 
         // The RAW types converted in each RAW folder, by the folder's path: the extensions (in any letter case) of which at least
@@ -66,7 +81,7 @@ namespace FDR.Tools.Library
         // converted, and its missing JPGs aren't culled ones, though the folder above has other JPGs, e.g. a drone's or a phone's
         // next to a camera's RAWs. So a RAW folder always keeps a RAW, and is never emptied. It's no proof: a camera that saved
         // JPGs for some of its RAWs tells their type converted (Convert in the import, which makes a JPG for every RAW, leaves no
-        // such gap).
+        // such gap), and a type whose JPGs were all deleted looks unconverted (see IsOfUnconvertedType).
         private static Dictionary<string, HashSet<string>> ConvertedRawTypes(List<ExifFile> raws, ILookup<string, string> jpgNamesByFolder)
         {
             return raws.Where(raw => IsInRawFolder(raw) && HasJpg(raw, jpgNamesByFolder))
@@ -177,7 +192,9 @@ namespace FDR.Tools.Library
             public void CleanupRawFiles(CancellationToken token)
             {
                 var files = Common.GetFiles(Files, Folder, RawFileFilter, true);
-                var culledRaws = CulledRaws(files, Files).ToHashSet();
+                var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, Files);
+                var culledRaws = culled.ToHashSet();
+                var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
 
                 CheckFiles(files, "raw", () => RawCount, token, file =>
                 {
@@ -185,6 +202,13 @@ namespace FDR.Tools.Library
                     if (IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
                     {
                         reporter.Verbose($"Keeping raw file marked invalid: {file.FullName}");
+                        return;
+                    }
+
+                    // A RAW whose type has no JPG stays (see IsOfUnconvertedType), said in the details and in the warning below
+                    if (rawsOfUnconvertedTypes.Contains(file))
+                    {
+                        reporter.Verbose($"Keeping raw file whose type has no JPG: {file.FullName}");
                         return;
                     }
 
@@ -210,6 +234,9 @@ namespace FDR.Tools.Library
                         File.Delete(errFile);
                     }
                 });
+
+                // One line for the whole tree, however many RAW folders it has; the details name each file
+                if (ofUnconvertedTypes.Count > 0) reporter.Warning($"Kept {ofUnconvertedTypes.Count} raw files whose type has no JPG.");
             }
 
 
@@ -282,8 +309,8 @@ namespace FDR.Tools.Library
         }
 
         // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the
-        // ones without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules),
-        // the imports and the renames that didn't finish. With -verbose, each file is named.
+        // ones without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules) and
+        // the RAWs it would keep as their type has no JPG, the imports and the renames that didn't finish. With -verbose, each file is named.
         private void PrintStatus(DirectoryInfo folder, List<ExifFile> files)
         {
             var listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
@@ -291,7 +318,7 @@ namespace FDR.Tools.Library
             var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var culledRaws = CulledRaws(Common.GetFiles(files, folder, RawFileFilter, true), files);
+            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawFileFilter, true), files);
             var orphans = files.Where(f => (f.Name.StartsWith('.') && f.Name.EndsWith(".md5", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
@@ -309,6 +336,7 @@ namespace FDR.Tools.Library
             Line($"Marked {Verify.InvalidMarker}", markedInvalid);
             Line("Error files", errorFiles);
             Line("RAW files whose JPG is gone", culledRaws, "Cleanup would delete them");
+            Line("RAW files whose type has no JPG", rawsOfUnconvertedTypes, "Cleanup would keep them");
             Line("Hash and error files whose files are gone", orphans, "Cleanup would delete them");
             var waiting = unfinishedDays.Count(day => waitingDays.ContainsKey(day));
             reporter.Info($"    Unfinished imports: {unfinishedDays.Count}" + (waiting > 0 ? $" ({waiting} waiting, which Import continues)" : ""));

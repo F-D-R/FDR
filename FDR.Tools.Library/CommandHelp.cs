@@ -40,7 +40,7 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Cleanup =>
                 [
-                    $"Deletes, in the folder and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once a RAW of the same type in that RAW folder has its JPG, as until then the type hasn't been converted; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone."
+                    $"Deletes, in the folder and its subfolders, the RAW files of a RAW folder whose JPG was deleted from the folder above (once a RAW of the same type in that RAW folder has its JPG, as until then the type hasn't been converted, and those RAWs stay with a warning; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone."
                 ],
                 Operation.Rename =>
                 [
@@ -60,7 +60,7 @@ namespace FDR.Tools.Library
                     "Lists the folder and each of its subfolders with the number and size of their files, by file type (.JPG and .jpg are one), then the same for the whole folder, and at the end its status:",
                     "- the photos and videos, and how many of them have no hash file yet;",
                     $"- the ones marked {Verify.InvalidMarker}, and the error files;",
-                    "- the RAW files and the hash and error files that Cleanup would delete;",
+                    "- the RAW files and the hash and error files that Cleanup would delete, and the RAW files it would keep as their type has no JPG;",
                     "- the imports that didn't finish.",
                     "It changes nothing. With verbose output, the files of the status are named."
                 ],
