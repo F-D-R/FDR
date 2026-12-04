@@ -33,7 +33,8 @@ namespace FDR.Tools.Library.Test
         }
 
         // Runs an action on the reporting thread the first time a message of the given type starting with the given text is
-        // reported, before the operation goes on, so a test can hold it up at that point, e.g. at the first "Copying " of an import
+        // reported, before the operation goes on, so a test can hold it up at that point, e.g. at the first "Copying " of an import.
+        // The start and end of a step count too, as for CancelAt.
         public void WhenReported(MessageType type, string start, System.Action action)
         {
             lock (sync) hook = (type, start, action);
@@ -97,8 +98,10 @@ namespace FDR.Tools.Library.Test
                 var text = end();
                 lock (sync) messages.Add((type, text));
                 CancelIfAt(text, type);
+                RunHookIfAt(text, type);
             });
             CancelIfAt(start, type);
+            RunHookIfAt(start, type);
             return step;
         }
 

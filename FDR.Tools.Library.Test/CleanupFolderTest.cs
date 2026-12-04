@@ -175,6 +175,37 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupDecidesFromTheListing()
+        {
+            // What Cleanup deletes is decided from the listing, as FolderInfo's status decides it, without asking the disk for
+            // each file: a photo deleted after the listing (here as the checks start) still keeps its hash and error files, which
+            // the next cleanup deletes. Before, the photo of each hash and error file was looked for on the disk, a network round
+            // trip each on the NAS.
+            files.Add(folderPath, "photo.jpg", false);
+            files.Add(folderPath, ".photo.jpg.md5", true);
+            files.Add(folderPath, "photo.jpg.error", true);
+            files.CreateFiles();
+            reporter.WhenReported(MessageType.Status, "Checking ", () => File.Delete(Path.Combine(folderPath, "photo.jpg")));
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+        }
+
+        [Test]
+        public void AHashFileFindsItsPhotoInAnyLetterCase()
+        {
+            // The paths are compared in any letter case, as everywhere, also in a folder marked case-sensitive (as the test's is)
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(folderPath, ".photo.JPG.md5", true);
+            files.CreateFiles();
+
+            new Raw(reporter).CleanupFolder(folder, token);
+
+            files.ValidateExistance();
+        }
+
+        [Test]
         public void CleanupKeepsARawMarkedInvalid()
         {
             // An invalid RAW stays, though without a JPG of its marked name it would look culled: its name is what leads to its

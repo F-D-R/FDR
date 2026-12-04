@@ -114,12 +114,16 @@ namespace FDR.Tools.Library
             reporter.Success($"Cleanup of {folder} folder succeeded: {worker.RawCount} raw, {worker.HashCount} hash and {worker.ErrCount} error files were deleted.", stopwatch.Elapsed);
         }
 
+        // Decides from the listing alone, as FolderInfo's status does, so the only disk calls after the listing are the deletes:
+        // whether a hash or error file's photo is there, and whether a deleted RAW has a hash or error file, is looked up in the
+        // listing's paths
         private sealed class CleanupWorker
         {
             internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, IReporter reporter)
             {
                 Folder = folder;
                 Files = files;
+                Listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
                 this.reporter = reporter;
             }
 
@@ -128,6 +132,9 @@ namespace FDR.Tools.Library
             private DirectoryInfo Folder { get; }
 
             private List<ExifFile> Files { get; }
+
+            // The paths of the listing, in any letter case, as the paths are compared everywhere
+            private HashSet<string> Listed { get; }
 
             private int rawCount = 0;
             public int RawCount => rawCount;
@@ -182,14 +189,13 @@ namespace FDR.Tools.Library
                     }
 
                     if (!culledRaws.Contains(file)) return;
-                    var rawFolder = file.Directory;
 
                     reporter.Verbose($"Deleting raw file: {file.FullName}");
                     IncrementRawCount();
                     file.Delete();
 
                     var hashFile = Verify.GetMd5FileName(file.FileInfo);
-                    if (Common.GetFiles(Files, rawFolder!, hashFile, false).Any())
+                    if (Listed.Contains(hashFile))
                     {
                         reporter.Verbose($"Deleting raw hash file: {hashFile}");
                         IncrementHashCount();
@@ -197,7 +203,7 @@ namespace FDR.Tools.Library
                     }
 
                     var errFile = Verify.GetErrorFileName(file.FileInfo);
-                    if (Common.GetFiles(Files, rawFolder!, errFile, false).Any())
+                    if (Listed.Contains(errFile))
                     {
                         reporter.Verbose($"Deleting raw error file: {errFile}");
                         IncrementErrCount();
@@ -213,7 +219,7 @@ namespace FDR.Tools.Library
 
                 CheckFiles(files, "hash", () => HashCount, token, file =>
                 {
-                    if (!File.Exists(Verify.GetFileNameFromMD5(file.FileInfo)))
+                    if (!Listed.Contains(Verify.GetFileNameFromMD5(file.FileInfo)))
                     {
                         reporter.Verbose($"Deleting hash file: {file.FullName}");
                         IncrementHashCount();
@@ -228,7 +234,7 @@ namespace FDR.Tools.Library
 
                 CheckFiles(files, "error", () => ErrCount, token, file =>
                 {
-                    if (!File.Exists(Verify.GetFileNameFromError(file.FileInfo)))
+                    if (!Listed.Contains(Verify.GetFileNameFromError(file.FileInfo)))
                     {
                         reporter.Verbose($"Deleting error file: {file.FullName}");
                         IncrementErrCount();
