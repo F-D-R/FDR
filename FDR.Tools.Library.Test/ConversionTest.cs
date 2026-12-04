@@ -102,6 +102,18 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AnArwGivesItsFullSizeJpegWithItsExif()
+        {
+            // The full-size JPEG of the third directory, not the preview of the first nor the thumbnail of the second
+            var raw = WriteRaw("a.ARW", TestRaws.Arw(TestRaws.Jpeg(80, 54), TestRaws.Jpeg(160, 106)));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            ShouldHaveTheRawsExif(jpg, "SONY", 6, 160, 106);
+        }
+
+        [Test]
         public void ACr3GivesItsFullSizeJpegWithItsExif()
         {
             // Not the preview or the thumbnail, and not the sensor data of the second track

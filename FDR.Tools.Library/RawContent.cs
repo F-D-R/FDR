@@ -8,7 +8,7 @@ using System.Text;
 
 namespace FDR.Tools.Library
 {
-    // The structure of a RAW format's files: a TIFF (CR2, DNG, NEF), Canon's ISO media file (CR3) or Canon's heap (CRW)
+    // The structure of a RAW format's files: a TIFF (CR2, DNG, NEF, ARW), Canon's ISO media file (CR3) or Canon's heap (CRW)
     internal enum RawFormat
     {
         Tiff,
@@ -17,14 +17,14 @@ namespace FDR.Tools.Library
     }
 
     // What a RAW holds for a conversion: where its JPEG images lie, and its metadata. A camera stores a JPEG in its RAWs (a CR3,
-    // a CR2, a CRW, a NEF; most DNGs too) for its own screen, of the full size or about half of it, without EXIF; the largest one
-    // is the image of the conversion. Only the structures are read, from the file's start mostly, and the JPEG images' headers,
-    // not the sensor data, so a RAW on the NAS takes a few reads.
+    // a CR2, a CRW, a NEF, an ARW; most DNGs too) for its own screen, of the full size or about half of it, without EXIF; the
+    // largest one is the image of the conversion. Only the structures are read, from the file's start mostly, and the JPEG
+    // images' headers, not the sensor data, so a RAW on the NAS takes a few reads.
     internal sealed class RawContent
     {
         // The RAW formats it reads, as the extensions of their files. It's the one list of the RAW formats: Hash, Verify and the
         // structure check take these too, and FormatOf tells each one's structure.
-        internal static readonly string[] Extensions = [".CR3", ".CR2", ".CRW", ".DNG", ".NEF"];
+        internal static readonly string[] Extensions = [".CR3", ".CR2", ".CRW", ".DNG", ".NEF", ".ARW"];
 
         private const ushort CompressionTag = 0x0103;
         private const ushort StripOffsetsTag = 0x0111;
@@ -63,6 +63,7 @@ namespace FDR.Tools.Library
                 case ".CR2":
                 case ".DNG":
                 case ".NEF":
+                case ".ARW":
                     return RawFormat.Tiff;
                 case ".CRW":
                     return RawFormat.Crw;
@@ -159,12 +160,12 @@ namespace FDR.Tools.Library
             return null;
         }
 
-        #region TIFF (CR2, DNG, NEF)
+        #region TIFF (CR2, DNG, NEF, ARW)
 
         // The directories chain from the header, each image in them may be a JPEG: one in a single strip, compressed as JPEG (the
         // full-size preview of a CR2, the previews of a DNG), or one that JPEGInterchangeFormat points to (a NEF's preview, a
-        // CR2's thumbnail). The metadata is the first directory's, the Exif and GPS directories it points to, and the
-        // interoperability directory the Exif directory points to.
+        // CR2's thumbnail, an ARW's preview, thumbnail and full-size JPEG). The metadata is the first directory's, the Exif and
+        // GPS directories it points to, and the interoperability directory the Exif directory points to.
         private void ReadTiff(FileParts file, bool withMetadata)
         {
             var header = file.Read(0, 8);

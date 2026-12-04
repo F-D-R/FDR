@@ -122,6 +122,17 @@ namespace FDR.Tools.Library.Test
             FileStructure.FindProblem("a.cr2", Scrambled(tiff, 1024)).Should().StartWith("A strip at byte ");
         }
 
+        [Test]
+        public void AWholeArwPassesAndADamagedOneDoesnt()
+        {
+            // The middle of the file is in the full-size JPEG
+            var arw = TestRaws.Arw(Jpeg(64, 48), Jpeg(256, 192));
+
+            FileStructure.FindProblem("a.ARW", arw).Should().BeNull();
+            FileStructure.FindProblem("a.arw", Scrambled(arw, 1024)).Should().StartWith("The JPEG preview at byte ", "in any letter case");
+            FileStructure.FindProblem("a.ARW", Cut(arw)).Should().NotBeNull("the sensor data now lies outside the file");
+        }
+
         // A CR3 as its boxes go: ftyp, moov with a track whose one sample is the given JPEG, then mdat with the sample in it
         private static byte[] Cr3(byte[] sample)
         {

@@ -10,7 +10,7 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace FDR.Tools.Library.Test
 {
     // RAW files for the tests, small but of the real structures, with their JPEG images and the metadata a conversion copies:
-    // a CR2 (a little-endian TIFF), a NEF (a big-endian TIFF), a CR3 and a CRW. Each holds a larger image that isn't one to show
+    // a CR2 (a little-endian TIFF), a NEF (a big-endian TIFF), an ARW (a little-endian TIFF), a CR3 and a CRW. Each holds a larger image that isn't one to show
     // (the lossless JPEG sensor data of a CR2, other sensor data elsewhere), which a conversion mustn't take.
     internal static class TestRaws
     {
@@ -124,6 +124,45 @@ namespace FDR.Tools.Library.Test
                 .Block("thumbnail", new byte[160 * 120 * 3])
                 .Block("preview", preview)
                 .Block("sensor", Enumerable.Repeat((byte)0xA5, 5000).ToArray())
+                .ToArray();
+        }
+
+        // An ARW, as a Sony α7 IV writes it: little-endian, a JPEG preview in the first directory (JPEGInterchangeFormat) and the
+        // sensor data (Sony's own compression) in its subdirectory, a thumbnail in the second directory and the full-size JPEG
+        // in the third. Older Sonys have no third directory, so their preview is the largest. Orientation 6 (turned right).
+        public static byte[] Arw(byte[] preview, byte[] full)
+        {
+            return new TestTiff(true)
+                .Directory("ifd0", "ifd1",
+                    (0x00FE, 4, new uint[] { 1 }),
+                    (0x0103, 3, new ushort[] { 6 }),
+                    (0x010F, 2, "SONY"),
+                    (0x0110, 2, "ILCE-TEST"),
+                    (0x0112, 3, new ushort[] { 6 }),
+                    (0x0132, 2, DateTaken),
+                    (0x014A, 4, new TestTiff.Place("sensor directory")),
+                    (0x0201, 4, new TestTiff.Place("preview")),
+                    (0x0202, 4, new TestTiff.LengthOf("preview")),
+                    (0x8769, 4, new TestTiff.Place("exif")),
+                    (0x8825, 4, new TestTiff.Place("gps")))
+                .Directory("ifd1", "ifd2",
+                    (0x0103, 3, new ushort[] { 6 }),
+                    (0x0201, 4, new TestTiff.Place("thumbnail")),
+                    (0x0202, 4, new TestTiff.LengthOf("thumbnail")))
+                .Directory("ifd2", null,
+                    (0x0103, 3, new ushort[] { 7 }),
+                    (0x0201, 4, new TestTiff.Place("full")),
+                    (0x0202, 4, new TestTiff.LengthOf("full")))
+                .Directory("sensor directory", null,
+                    (0x0103, 3, new ushort[] { 32767 }),
+                    (0x0111, 4, new TestTiff.Place("sensor")),
+                    (0x0117, 4, new TestTiff.LengthOf("sensor")))
+                .Directory("exif", null, ExifEntries(false))
+                .Directory("gps", null, GpsEntries)
+                .Block("preview", preview)
+                .Block("thumbnail", Jpeg(16, 12))
+                .Block("full", full)
+                .Block("sensor", Enumerable.Repeat((byte)0x5A, 9000).ToArray())
                 .ToArray();
         }
 

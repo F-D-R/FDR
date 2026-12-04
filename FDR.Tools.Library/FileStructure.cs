@@ -10,8 +10,8 @@ namespace FDR.Tools.Library
     // point inside the file, and every embedded JPEG (a JPG itself, the previews in a RAW, the lossless JPEG data of a CR2 or a
     // DNG) must have whole compressed data. A cut-off copy, damage to the structures, or an encryption breaks that: random or
     // encrypted bytes break a JPEG's rule that FF is followed by 00 or a restart marker within a few hundred bytes. It can't see a
-    // well-formed but wrong picture, most flipped bits inside compressed data, or the sensor data of a CR3 or a NEF (their makers'
-    // own compression). ImageSharp is no help here: it decodes damaged JPEGs without complaint, even in its strict mode.
+    // well-formed but wrong picture, most flipped bits inside compressed data, or the sensor data of a CR3, a NEF or an ARW (their
+    // makers' own compression). ImageSharp is no help here: it decodes damaged JPEGs without complaint, even in its strict mode.
     public static class FileStructure
     {
         // Why the file isn't whole, or null if it is. A format FDR doesn't check (e.g. a video) gives null too.
@@ -142,7 +142,7 @@ namespace FDR.Tools.Library
 
         #endregion
 
-        #region TIFF (TIF, CR2, DNG, NEF)
+        #region TIFF (TIF, CR2, DNG, NEF, ARW)
 
         private const ushort StripOffsetsTag = 0x0111;
         private const ushort StripByteCountsTag = 0x0117;

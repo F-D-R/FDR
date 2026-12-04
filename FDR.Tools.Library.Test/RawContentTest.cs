@@ -92,13 +92,14 @@ namespace FDR.Tools.Library.Test
         {
             RawContent.CanRead("a.cr3").Should().BeTrue();
             RawContent.CanRead("a.NEF").Should().BeTrue();
+            RawContent.CanRead("a.arw").Should().BeTrue();
             RawContent.CanRead("a.dng").Should().BeTrue();
             RawContent.CanRead("a.JPG").Should().BeFalse();
             RawContent.CanRead("a.tif").Should().BeFalse();
 
             System.Action read = () => RawContent.Read(new FileParts(Cr3()), "a.tif", true);
 
-            read.Should().Throw<InvalidDataException>().WithMessage("It isn't a RAW that can be converted, only CR3, CR2, CRW, DNG, NEF files are.");
+            read.Should().Throw<InvalidDataException>().WithMessage("It isn't a RAW that can be converted, only CR3, CR2, CRW, DNG, NEF, ARW files are.");
         }
 
         [TestCase(0, 1)]

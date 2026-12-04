@@ -135,7 +135,7 @@ namespace FDR.Tools.Library.Test
             convert[nameof(ConvertConfig.StopOnError)].Should().Contain("convert").And.NotContain("renam");
             convert[nameof(ConvertConfig.FilenamePattern)].Should().Contain("JPGs made from the RAWs").And.NotContain("rename");
             convert[nameof(ConvertConfig.ExtensionCase)].Should().Contain(".JPG");
-            convert[nameof(ConvertConfig.FileFilter)].Should().EndWith(" Default is \"*.CR3|*.CR2|*.CRW|*.DNG|*.NEF\".");
+            convert[nameof(ConvertConfig.FileFilter)].Should().EndWith(" Default is \"*.CR3|*.CR2|*.CRW|*.DNG|*.NEF|*.ARW\".");
             convert[nameof(ConvertConfig.CopyExif)].Should().EndWith(" Default is true.");
             convert[nameof(ConvertConfig.Hash)].Should().Contain("hash file").And.EndWith(" Default is true.");
         }
