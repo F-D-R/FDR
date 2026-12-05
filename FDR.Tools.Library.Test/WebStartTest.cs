@@ -1,5 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using AwesomeAssertions;
 
@@ -76,6 +81,113 @@ namespace FDR.Tools.Library.Test
 
             WebStart.Find(tempFolderPath, dotnetPath).Should().BeNull();
             WebStart.Find(tempFolderPath, null).Should().BeNull();
+        }
+
+        // The address goes to the system, which opens it with the default browser: Windows by the address's protocol, Linux with
+        // xdg-open. Not with explorer, which Linux doesn't have, and which Windows looks for by its name, in the current folder too.
+        [Test]
+        public void TheAddressOpensWithTheSystemsDefaultBrowser()
+        {
+            const string url = "https://localhost:5001";
+
+            var start = WebStart.Browser(url);
+
+            start.FileName.Should().Be(url);
+            start.UseShellExecute.Should().BeTrue();
+            start.Arguments.Should().BeEmpty();
+            start.ArgumentList.Should().BeEmpty();
+        }
+
+        // A port nothing listens on: one the system gave for a moment
+        private static int FreePort()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
+        }
+
+        // The browser opens the address only once the web listens there; opened before, it shows that the address can't be
+        // reached, as the system's browser opens faster than the web starts
+        [Test]
+        public void TheBrowserWaitsUntilTheWebListens()
+        {
+            var port = FreePort();
+            var web = new TcpListener(IPAddress.Loopback, port);
+            var watch = Stopwatch.StartNew();
+            var starting = Task.Run(async () =>
+            {
+                await Task.Delay(700);
+                web.Start();
+            });
+            try
+            {
+                WebStart.WaitUntilListening($"https://127.0.0.1:{port}", () => true, TimeSpan.FromSeconds(20), CancellationToken.None).Should().BeTrue();
+                watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(650));
+            }
+            finally
+            {
+                starting.Wait();
+                web.Stop();
+            }
+        }
+
+        // A web that stopped (e.g. its port taken) won't listen: no browser, and no wait
+        [Test]
+        public void AWebThatStoppedIsntWaitedFor()
+        {
+            var watch = Stopwatch.StartNew();
+
+            WebStart.WaitUntilListening($"https://127.0.0.1:{FreePort()}", () => false, TimeSpan.FromSeconds(20), CancellationToken.None).Should().BeFalse();
+
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        // Not past the limit either: a try is cut to the time left (1 second, a pause, then the half second left)
+        [Test]
+        public void AWebThatDoesntListenIsWaitedForUntilTheTimeLimit()
+        {
+            var watch = Stopwatch.StartNew();
+
+            WebStart.WaitUntilListening($"https://127.0.0.1:{FreePort()}", () => true, TimeSpan.FromSeconds(1.5), CancellationToken.None).Should().BeFalse();
+
+            watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(1.5)).And.BeLessThan(TimeSpan.FromSeconds(2));
+        }
+
+        // A connection that fails at once (0.0.0.0 can't be connected to on Windows, and is refused at once on Linux, as nothing
+        // listens) is tried again until the limit, as a web still starting refuses too
+        [Test]
+        public void AConnectionThatFailsAtOnceIsTriedAgainUntilTheTimeLimit()
+        {
+            var watch = Stopwatch.StartNew();
+
+            WebStart.WaitUntilListening($"https://0.0.0.0:{FreePort()}", () => true, TimeSpan.FromSeconds(1), CancellationToken.None).Should().BeFalse();
+
+            watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(1)).And.BeLessThan(TimeSpan.FromSeconds(2));
+        }
+
+        // Ctrl+C stops the web, and the wait with it
+        [Test]
+        public void CtrlCStopsTheWait()
+        {
+            using var ctrlC = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            var watch = Stopwatch.StartNew();
+
+            WebStart.WaitUntilListening($"https://127.0.0.1:{FreePort()}", () => true, TimeSpan.FromSeconds(20), ctrlC.Token).Should().BeFalse();
+
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        // A setting that isn't an address has no port to wait for: the browser gets it at once, as before
+        [Test]
+        public void ASettingThatIsntAnAddressIsntWaitedFor()
+        {
+            var watch = Stopwatch.StartNew();
+
+            WebStart.WaitUntilListening("not an address", () => true, TimeSpan.FromSeconds(20), CancellationToken.None).Should().BeTrue();
+
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
         }
     }
 }

@@ -242,15 +242,22 @@ namespace FDR
                         using (var web = Process.Start(webStart)!)
                         {
                             webProcess = web;
-                            try
+                            // The browser only once the web listens, or it gets the address too early and shows that it can't be
+                            // reached; not at all when the web stopped (it says why) or on Ctrl+C
+                            if (WebStart.WaitUntilListening(URL, () => !web.HasExited, WebStart.TimeToListen, token))
                             {
-                                Process.Start("explorer", URL)?.Dispose();
+                                try
+                                {
+                                    Process.Start(WebStart.Browser(URL))?.Dispose();
+                                }
+                                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                                {
+                                    // The web app runs anyway, so FDR.exe goes on waiting for it
+                                    reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.");
+                                }
                             }
-                            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
-                            {
-                                // The web app runs anyway, so FDR.exe goes on waiting for it
-                                reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.");
-                            }
+                            else if (!web.HasExited && !token.IsCancellationRequested)
+                                reporter.Warning($"The web didn't answer at {URL} within a minute, so the browser isn't opened. Open {URL} by hand once it's started.");
                             web.WaitForExit();
                             Environment.ExitCode = web.ExitCode;
                         }

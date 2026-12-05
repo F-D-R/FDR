@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Sockets;
+using System.Threading;
 
 namespace FDR.Tools.Library
 {
@@ -25,6 +27,58 @@ namespace FDR.Tools.Library
             if (File.Exists(programPath)) return new ProcessStartInfo(programPath);
             if (File.Exists(dllPath)) return RunWithDotnet("dotnet", dllPath);
             return null;
+        }
+
+        // How long -web waits for the web to listen before it gives up opening the browser
+        public static readonly TimeSpan TimeToListen = TimeSpan.FromMinutes(1);
+
+        // How long one try to connect may take, and the pause between two
+        private static readonly TimeSpan OneTry = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
+
+        // Waits until the web listens at its address, by connecting to its host and port, so the browser isn't given the address
+        // before the web can answer it and shows that it can't be reached (the system opens the browser faster than the web
+        // starts). True once it listens, or at once for a setting that isn't an address, which has no port to wait for; false
+        // when the web stopped (e.g. its port was taken), on Ctrl+C, or when the time limit passed.
+        public static bool WaitUntilListening(string url, Func<bool> webRunning, TimeSpan timeLimit, CancellationToken token)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var address) || address.Port <= 0) return true;
+            var watch = Stopwatch.StartNew();
+            while (!token.IsCancellationRequested && webRunning())
+            {
+                var left = timeLimit - watch.Elapsed;
+                if (left <= TimeSpan.Zero) return false;
+                using (var client = new TcpClient())
+                using (var attempt = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    attempt.CancelAfter(left < OneTry ? left : OneTry);
+                    try
+                    {
+                        client.ConnectAsync(address.DnsSafeHost, address.Port, attempt.Token).AsTask().GetAwaiter().GetResult();
+                        return true;
+                    }
+                    catch (Exception e) when (e is SocketException or OperationCanceledException)
+                    {
+                        // Not listening yet: refused (on Windows only after about 2 seconds, so the try runs out first), or the
+                        // address not reachable at all
+                    }
+                }
+                // The pause, but not past the time limit
+                var rest = timeLimit - watch.Elapsed;
+                if (rest > TimeSpan.Zero) token.WaitHandle.WaitOne(rest < Pause ? rest : Pause);
+            }
+            return false;
+        }
+
+        // What opens the web's address in the browser: the address itself, which the system opens with the default browser
+        // (Windows by the address's protocol, Linux with xdg-open). Where there's none, as on a NAS, starting it fails, and the
+        // address is to be opened by hand. Not explorer, which Linux doesn't have, and which Windows looks for by its name, so a
+        // program of that name in the current folder would start instead.
+        public static ProcessStartInfo Browser(string url)
+        {
+            var start = new ProcessStartInfo(url);
+            start.UseShellExecute = true;
+            return start;
         }
 
         // The DLL as one argument, so a folder with spaces in its name stays whole
