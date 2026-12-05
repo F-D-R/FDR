@@ -113,12 +113,12 @@ namespace FDR.Test
         [Test]
         public void AnOptionTheCommandDoesntUseIsIgnoredWithAWarning()
         {
-            // -force changes nothing for -hash: the run goes on and ends as it would, with a warning right after the title;
-            // -verbose is used by every command, so it gets none
+            // -force changes nothing for -hash: the run goes on and ends as it would, with a warning after the title and the
+            // program and its configurations file -verbose shows; -verbose is used by every command, so it gets none
             var run = Run("-hash", workFolderPath, "-force", "-verbose");
 
             run.ExitCode.Should().Be(0);
-            run.Lines.SkipWhile(line => !line.StartsWith("FDR Tools ")).Skip(1).First().Should().Be("-force has no effect with -hash, it's ignored.");
+            run.Lines.SkipWhile(line => !line.StartsWith("FDR Tools ")).Skip(1).Take(4).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "-force has no effect with -hash, it's ignored.", "");
             run.Lines.Should().ContainSingle(line => line.Contains(" has no effect with "));
         }
 

@@ -58,6 +58,24 @@ namespace FDR.Test
         }
 
         [Test]
+        public void WithVerboseACommandShowsTheProgramAndItsConfigurationsFileAsTheHelpDoes()
+        {
+            // Which copy runs and which configurations it reads, right after the title: the setting's file, or the -configfile.
+            // The test copy has no address for the web, so -web stops before starting it.
+            var configFile = Path.Combine(tempFolderPath, "other.json");
+            File.WriteAllText(configFile, "{}");
+            var program = "Program: " + Path.Combine(fdrFolderPath, "FDR.exe");
+
+            Run("-hash", workFolderPath, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
+            Run("-web", "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
+            Run("-rename", workFolderPath, "-config", "x", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + configFile, "");
+            Run("-web", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + configFile, "");
+            // Without it, only the help shows them, and the help only once
+            Run("-hash", workFolderPath).Lines.Should().NotContain(line => line.StartsWith("Program: ") || line.StartsWith("Configurations: "));
+            Run("-help", "-verbose").Lines.Where(line => line.StartsWith("Program: ")).Should().ContainSingle();
+        }
+
+        [Test]
         public void AConfigFileTheCommandIgnoresIsntShownAsItsConfigurations()
         {
             // The help ignores -configfile, with a warning, so it names the setting's file it would read

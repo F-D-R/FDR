@@ -143,7 +143,7 @@ namespace FDR
                 switch (operation)
                 {
                     case Operation.Import:
-                        ShowTitle("Import");
+                        ShowTitle("Import", settings);
                         appConfig = settings.Current;
                         if (appConfig.ImportConfigs == null)
                         {
@@ -160,32 +160,32 @@ namespace FDR
                         break;
 
                     case Operation.Hash:
-                        ShowTitle("Hash");
+                        ShowTitle("Hash", settings);
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).HashFolder(new DirectoryInfo(Path.GetFullPath(folder)), null, token);
                         break;
 
                     case Operation.Verify:
-                        ShowTitle("Verify");
+                        ShowTitle("Verify", settings);
                         if (!IsFolderValid(folder)) return;
                         new Verify(reporter).VerifyFolder(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     case Operation.Diff:
-                        ShowTitle("Diff");
+                        ShowTitle("Diff", settings);
                         if (!IsFolderValid(folder)) return;
                         if (!IsFolderValid(reference)) return;
                         new Verify(reporter).DiffFolder(new DirectoryInfo(Path.GetFullPath(folder)), new DirectoryInfo(Path.GetFullPath(reference)), token);
                         break;
 
                     case Operation.Cleanup:
-                        ShowTitle("Cleanup");
+                        ShowTitle("Cleanup", settings);
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), simulate, token);
                         break;
 
                     case Operation.Rename:
-                        ShowTitle("Rename");
+                        ShowTitle("Rename", settings);
                         if (!IsFolderValid(folder)) return;
                         appConfig = settings.Current;
                         RenameConfig? renameConfig;
@@ -198,7 +198,7 @@ namespace FDR
                         break;
 
                     case Operation.Resize:
-                        ShowTitle("Resize");
+                        ShowTitle("Resize", settings);
                         if (!IsFolderValid(folder)) return;
                         appConfig = settings.Current;
                         ResizeConfig? resizeConfig;
@@ -211,7 +211,7 @@ namespace FDR
                         break;
 
                     case Operation.Convert:
-                        ShowTitle("Convert");
+                        ShowTitle("Convert", settings);
                         if (!IsFolderValid(folder)) return;
                         appConfig = settings.Current;
                         ConvertConfig? convertConfig;
@@ -224,7 +224,7 @@ namespace FDR
                         break;
 
                     case Operation.Web:
-                        ShowTitle("Web");
+                        ShowTitle("Web", settings);
                         // The -configfile goes to the web, so both use the same configurations; one that doesn't exist stops here,
                         // before the web starts
                         string? webConfigFile = null;
@@ -278,7 +278,7 @@ namespace FDR
                         break;
 
                     case Operation.FolderInfo:
-                        ShowTitle("FolderInfo");
+                        ShowTitle("FolderInfo", settings);
                         if (!IsFolderValid(folder)) return;
                         new Raw(reporter).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
@@ -308,12 +308,31 @@ namespace FDR
         // The options given that the command doesn't use (see CommandLine.IsUsedBy)
         private static List<CommandLineOption> ignoredOptions = new();
 
-        // The title line of a run, then a warning for each option the command ignores
-        private static void ShowTitle(string name)
+        // The title line of a run, then a warning for each option the command ignores. Then, in the help and with -verbose, which
+        // copy runs, as several may be installed, and which configurations file it reads, to edit it by hand (or why there's none).
+        private static void ShowTitle(string name, ConfigService settings)
         {
             reporter.Title($"FDR Tools {version} - {name}");
+
+            if (operation == Operation.Help || verbose)
+            {
+                reporter.Info($"Program: {ProgramPath}");
+                string configurations;
+                try
+                {
+                    configurations = settings.ConfigPath;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    configurations = ex.Message;
+                }
+                reporter.Info($"Configurations: {configurations}");
+            }
+
             foreach (var option in ignoredOptions)
                 reporter.Warning($"{CommandLine.NameOf(option)} has no effect with {CommandLine.NameOf(operation)}, it's ignored.");
+
+            reporter.Info("");
         }
 
         // An error found before the work starts: printed in red, and the run ends with exit code 2
@@ -401,21 +420,7 @@ namespace FDR
         private static void DisplayHelp(string version, string? function, ConfigService settings)
         {
             var func = function?.Trim().ToLower();
-            ShowTitle("Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
-            // Which copy runs, as several may be installed, and which configurations file it reads, to edit it by hand (or why
-            // there's none)
-            reporter.Info($"Program: {ProgramPath}");
-            string configurations;
-            try
-            {
-                configurations = settings.ConfigPath;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-            {
-                configurations = ex.Message;
-            }
-            reporter.Info($"Configurations: {configurations}");
-            reporter.Info("");
+            ShowTitle("Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func), settings);
 
             if (string.IsNullOrWhiteSpace(func))
                 DisplayUsage();
