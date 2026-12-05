@@ -44,6 +44,20 @@ namespace FDR.Test
         }
 
         [Test]
+        public void WebStopsWithExitCode2OnAConfigFileThatDoesntExist()
+        {
+            // -web takes -configfile, to hand it to the web; one that doesn't exist stops it before the web starts
+            var configFile = Path.Combine(tempFolderPath, "typo.json");
+
+            var run = Run("-web", "-configfile", configFile);
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Should().Contain($"The configurations file {configFile} doesn't exist!");
+            run.Lines.Should().NotContain(line => line.Contains(" has no effect with "));
+            File.Exists(configFile).Should().BeFalse();
+        }
+
+        [Test]
         public void AConfigFileTheCommandIgnoresIsntShownAsItsConfigurations()
         {
             // The help ignores -configfile, with a warning, so it names the setting's file it would read

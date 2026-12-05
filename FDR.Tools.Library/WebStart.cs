@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
@@ -15,11 +16,39 @@ namespace FDR.Tools.Library
         // The web's file name without its extension
         public const string Name = "FDR.Web";
 
-        // What starts the web in the given folder, or null when it isn't there. When dotnet started the command line (its path
-        // given), the same dotnet runs the web's DLL, as it's known to work on this machine, while the web's program file would
-        // have to find .NET by itself; otherwise the web's own program file starts (FDR.Web.exe on Windows, FDR.Web elsewhere),
-        // or, without one, dotnet runs its DLL.
-        public static ProcessStartInfo? Find(string folderPath, string? dotnetPath)
+        // What starts the web in the given folder, or null when it isn't there, with the configurations file given (-web's
+        // -configfile), so both use the same configurations; without one the web takes the one its appsettings.json names, as
+        // the command line does
+        public static ProcessStartInfo? Find(string folderPath, string? dotnetPath, string? configFilePath)
+        {
+            var start = FindProgram(folderPath, dotnetPath);
+            if (start != null && configFilePath != null)
+            {
+                start.ArgumentList.Add(CommandLine.NameOf(CommandLineOption.ConfigFile));
+                start.ArgumentList.Add(configFilePath);
+            }
+            return start;
+        }
+
+        // The web's -configfile, as -web hands it over, and the other arguments, which are ASP.NET Core's
+        public static (string? ConfigFilePath, string[] OtherArguments) ConfigFileOf(string[] arguments)
+        {
+            string? configFilePath = null;
+            var otherArguments = new List<string>();
+            for (int i = 0; i < arguments.Length; i++)
+            {
+                if (i + 1 < arguments.Length && CommandLine.TryFind(arguments[i], out CommandLineOption option) && option == CommandLineOption.ConfigFile)
+                    configFilePath = arguments[++i];
+                else
+                    otherArguments.Add(arguments[i]);
+            }
+            return (configFilePath, otherArguments.ToArray());
+        }
+
+        // When dotnet started the command line (its path given), the same dotnet runs the web's DLL, as it's known to work on
+        // this machine, while the web's program file would have to find .NET by itself; otherwise the web's own program file
+        // starts (FDR.Web.exe on Windows, FDR.Web elsewhere), or, without one, dotnet runs its DLL.
+        private static ProcessStartInfo? FindProgram(string folderPath, string? dotnetPath)
         {
             var dllPath = Path.Combine(folderPath, Name + ".dll");
             var programPath = Path.Combine(folderPath, OperatingSystem.IsWindows() ? Name + ".exe" : Name);

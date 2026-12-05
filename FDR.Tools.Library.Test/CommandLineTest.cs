@@ -90,7 +90,7 @@ namespace FDR.Tools.Library.Test
             CommandLine.OptionalOptionsOf(Operation.Cleanup).Should().Equal(CommandLineOption.Simulate);
             UsersOf(CommandLineOption.Simulate).Should().Equal(Operation.Cleanup);
             // A shared option (no command names it) is valid for the commands it names, or for every one
-            UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert);
+            UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert, Operation.Web);
             UsersOf(CommandLineOption.Verbose).Should().Equal(Enum.GetValues<Operation>());
 
             static Operation[] UsersOf(CommandLineOption option) => Enum.GetValues<Operation>().Where(command => CommandLine.IsUsedBy(option, command)).ToArray();
@@ -125,7 +125,7 @@ namespace FDR.Tools.Library.Test
             CommandLine.UsageOf(Operation.Resize).Should().Be("-resize <folder> -config <config> [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Convert).Should().Be("-convert <folder> -config <config> [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Diff).Should().Be("-diff <folder> -reference <folder> [-verbose]");
-            CommandLine.UsageOf(Operation.Web).Should().Be("-web [-verbose]");
+            CommandLine.UsageOf(Operation.Web).Should().Be("-web [-configfile <file>] [-verbose]");
         }
 
         [Test]

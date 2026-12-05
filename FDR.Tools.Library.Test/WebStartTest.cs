@@ -34,7 +34,7 @@ namespace FDR.Tools.Library.Test
         {
             CreateFiles("FDR.exe", "FDR.dll", programName, "FDR.Web.dll");
 
-            var start = WebStart.Find(tempFolderPath, dotnetPath)!;
+            var start = WebStart.Find(tempFolderPath, dotnetPath, null)!;
 
             start.FileName.Should().Be(dotnetPath);
             start.ArgumentList.Should().Equal(DllPath);
@@ -45,7 +45,7 @@ namespace FDR.Tools.Library.Test
         {
             CreateFiles("FDR.exe", "FDR.dll", programName, "FDR.Web.dll");
 
-            var start = WebStart.Find(tempFolderPath, null)!;
+            var start = WebStart.Find(tempFolderPath, null, null)!;
 
             start.FileName.Should().Be(ProgramPath);
             start.ArgumentList.Should().BeEmpty();
@@ -57,7 +57,7 @@ namespace FDR.Tools.Library.Test
             // A single-file build of the web
             CreateFiles("FDR.dll", programName);
 
-            var start = WebStart.Find(tempFolderPath, dotnetPath)!;
+            var start = WebStart.Find(tempFolderPath, dotnetPath, null)!;
 
             start.FileName.Should().Be(ProgramPath);
             start.ArgumentList.Should().BeEmpty();
@@ -68,10 +68,36 @@ namespace FDR.Tools.Library.Test
         {
             CreateFiles("FDR.exe", "FDR.dll", "FDR.Web.dll");
 
-            var start = WebStart.Find(tempFolderPath, null)!;
+            var start = WebStart.Find(tempFolderPath, null, null)!;
 
             start.FileName.Should().Be("dotnet");
             start.ArgumentList.Should().Equal(DllPath);
+        }
+
+        // -web -configfile: the web gets the same configurations file, after the DLL when dotnet runs it
+        [Test]
+        public void TheConfigurationsFileGoesToTheWeb()
+        {
+            CreateFiles("FDR.exe", "FDR.dll", programName, "FDR.Web.dll");
+            var configFile = Path.Combine(tempFolderPath, "my configurations.json");
+
+            WebStart.Find(tempFolderPath, null, configFile)!.ArgumentList.Should().Equal("-configfile", configFile);
+            WebStart.Find(tempFolderPath, dotnetPath, configFile)!.ArgumentList.Should().Equal(DllPath, "-configfile", configFile);
+        }
+
+        // The web takes its -configfile (in any letter case, as the command line does) and leaves the rest to ASP.NET Core; without
+        // a file after it, it isn't the web's
+        [TestCase(new[] { "-configfile", "c.json" }, "c.json", new string[0])]
+        [TestCase(new[] { "--urls", "http://localhost:5000", "-ConfigFile", "c.json" }, "c.json", new[] { "--urls", "http://localhost:5000" })]
+        [TestCase(new[] { "--urls", "http://localhost:5000" }, null, new[] { "--urls", "http://localhost:5000" })]
+        [TestCase(new[] { "-configfile" }, null, new[] { "-configfile" })]
+        [TestCase(new string[0], null, new string[0])]
+        public void TheWebTakesItsConfigurationsFile(string[] arguments, string configFile, string[] others)
+        {
+            var (configFilePath, otherArguments) = WebStart.ConfigFileOf(arguments);
+
+            configFilePath.Should().Be(configFile);
+            otherArguments.Should().Equal(others);
         }
 
         [Test]
@@ -79,8 +105,8 @@ namespace FDR.Tools.Library.Test
         {
             CreateFiles("FDR.exe", "FDR.dll");
 
-            WebStart.Find(tempFolderPath, dotnetPath).Should().BeNull();
-            WebStart.Find(tempFolderPath, null).Should().BeNull();
+            WebStart.Find(tempFolderPath, dotnetPath, null).Should().BeNull();
+            WebStart.Find(tempFolderPath, null, null).Should().BeNull();
         }
 
         // The address goes to the system, which opens it with the default browser: Windows by the address's protocol, Linux with

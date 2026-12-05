@@ -225,6 +225,18 @@ namespace FDR
 
                     case Operation.Web:
                         ShowTitle("Web");
+                        // The -configfile goes to the web, so both use the same configurations; one that doesn't exist stops here,
+                        // before the web starts
+                        string? webConfigFile = null;
+                        if (!string.IsNullOrWhiteSpace(configfile))
+                        {
+                            webConfigFile = Path.GetFullPath(configfile);
+                            if (!File.Exists(webConfigFile))
+                            {
+                                Error($"The configurations file {webConfigFile} doesn't exist!");
+                                return;
+                            }
+                        }
                         if (string.IsNullOrEmpty(URL))
                         {
                             Error("Missing URL configuration!");
@@ -232,7 +244,7 @@ namespace FDR
                         }
                         // The web in this program's folder, whichever folder it was started in, as the files there show it was built
                         var programFolderPath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-                        var webStart = WebStart.Find(programFolderPath, StartedByDotnet ? Environment.ProcessPath : null);
+                        var webStart = WebStart.Find(programFolderPath, StartedByDotnet ? Environment.ProcessPath : null, webConfigFile);
                         if (webStart == null)
                         {
                             Error($"The web ({WebStart.Name}) isn't in {programFolderPath}!");
