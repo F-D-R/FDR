@@ -433,8 +433,8 @@ namespace FDR.Tools.Library
                 //Ordering files
                 using (reporter.Step($"Ordering {fileCount} files...", () => $"Ordered {fileCount} files."))
                 {
-                    //TODO: configurable ordering
-                    //TODO: ordering by the rename pattern without counter??? (plus the original name as secondary)
+                    // By the shooting time, on purpose and with no other choice: the file dates are copy or save times, or come
+                    // from the same clock, and a clock that's off shifts them all the same, so they can't order better.
                     // Within a second by the fraction the camera wrote (a burst), then by the name. With the additional files, a file
                     // takes the largest fraction of its group, as a camera that records both may write it in one of them only (a
                     // JPG without one sorts with its RAW), so a burst of pairs is numbered in shooting order too.

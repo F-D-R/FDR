@@ -342,7 +342,6 @@ namespace FDR.Tools.Library
                 });
             }
 
-            //TODO: configurable file ordering
             //TODO: monthly breaking (actions are run daily, renaming the files multiple times and collide)
             // What's copied where is worked out for every day before anything is copied: the photos already there are left out,
             // and the copies' names checked (see WithoutImported and Destinations)
