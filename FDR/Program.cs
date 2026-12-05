@@ -29,7 +29,8 @@ namespace FDR
         private static string function = "";
         private static readonly CancellationTokenSource tokenSource = new();
         private static CancellationToken token; // = new();
-        private static string? URL = null;
+        // This install's appsettings.json, read at the start
+        private static JObject? appSettings = null;
         private static Process? webProcess = null;
 
 
@@ -237,9 +238,18 @@ namespace FDR
                                 return;
                             }
                         }
-                        if (string.IsNullOrEmpty(URL))
+                        // The web's address, as the web takes it from its settings, of which the configurations file is one (on a
+                        // first start the initial file, as for any command). Only its JSON is read here: a mistake in a
+                        // configuration doesn't keep the web from starting, as it shows that on its pages.
+                        var configurationsPath = settings.EnsureConfigFile();
+                        string address;
+                        try
                         {
-                            Error("Missing URL configuration!");
+                            address = WebStart.AddressOf(JObject.Parse(File.ReadAllText(configurationsPath)), appSettings);
+                        }
+                        catch (JsonException ex)
+                        {
+                            Error($"The configurations file {configurationsPath} has an error: {ex.Message}");
                             return;
                         }
                         // The web in this program's folder, whichever folder it was started in, as the files there show it was built
@@ -258,20 +268,20 @@ namespace FDR
                             webProcess = web;
                             // The browser only once the web listens, or it gets the address too early and shows that it can't be
                             // reached; not at all when the web stopped (it says why) or on Ctrl+C
-                            if (WebStart.WaitUntilListening(URL, () => !web.HasExited, WebStart.TimeToListen, token))
+                            if (WebStart.WaitUntilListening(address, () => !web.HasExited, WebStart.TimeToListen, token))
                             {
                                 try
                                 {
-                                    Process.Start(WebStart.Browser(URL))?.Dispose();
+                                    Process.Start(WebStart.Browser(address))?.Dispose();
                                 }
                                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
                                 {
                                     // The web app runs anyway, so FDR.exe goes on waiting for it
-                                    reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {URL} by hand.");
+                                    reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {address} by hand.");
                                 }
                             }
                             else if (!web.HasExited && !token.IsCancellationRequested)
-                                reporter.Warning($"The web didn't answer at {URL} within a minute, so the browser isn't opened. Open {URL} by hand once it's started.");
+                                reporter.Warning($"The web didn't answer at {address} within a minute, so the browser isn't opened. Open {address} by hand once it's started.");
                             web.WaitForExit();
                             Environment.ExitCode = web.ExitCode;
                         }
@@ -357,10 +367,10 @@ namespace FDR
             var path = Path.Combine(AppContext.BaseDirectory, ConfigService.SettingsFileName);
             try
             {
-                // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
-                // because the Microsoft configuration libraries aren't part of the .NET runtime FDR.exe runs on.
-                var settings = JObject.Parse(File.ReadAllText(path));
-                URL = (string?)settings.SelectToken("Kestrel.Endpoints.Https.Url");
+                // Kept for -web, which opens the web's address, and the web may have it from here (see WebStart.AddressOf). Read
+                // with Newtonsoft.Json like the configurations, because the Microsoft configuration libraries aren't part of the
+                // .NET runtime FDR.exe runs on.
+                appSettings = JObject.Parse(File.ReadAllText(path));
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

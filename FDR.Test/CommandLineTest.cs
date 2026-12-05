@@ -194,10 +194,10 @@ namespace FDR.Test
         [Test]
         public void WithoutTheWebInItsFolderWebStopsWithExitCode2()
         {
-            // FDR.exe's build alone, without the web's, with a web address in its settings; the web is looked for in the program's
-            // folder, not in the work folder it's started in, and nothing is started
+            // FDR.exe's build alone, without the web's, and without a web address, which has a default; the web is looked for in
+            // the program's folder, not in the work folder it's started in, and nothing is started
             var withoutWeb = Path.Combine(tempFolderPath, "fdr-without-web");
-            CopyFdr(withoutWeb, null, """ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:5001" } } } """);
+            CopyFdr(withoutWeb, "{ }");
 
             var run = RunFdr(withoutWeb, "-web");
 
@@ -245,7 +245,6 @@ namespace FDR.Test
         [TestCase(new[] { "-convert", "<work>", "-config", "nope" }, "Given convert configuration does not exist!")]
         [TestCase(new[] { "-import", "<work>", "-auto" }, "Error: The given import folder is not a DCIM folder!")]
         [TestCase(new[] { "-import", "<work>", "-config", "nope" }, "Given import configuration does not exist!")]
-        [TestCase(new[] { "-web" }, "Missing URL configuration!")]
         public void AnErrorBeforeTheWorkEndsWithExitCode2(string[] arguments, string error)
         {
             File.WriteAllText(Path.Combine(workFolderPath, "photo.cr3"), "photo");

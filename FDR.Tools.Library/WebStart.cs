@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Threading;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library
 {
@@ -55,6 +56,31 @@ namespace FDR.Tools.Library
             if (dotnetPath != null && File.Exists(dllPath)) return RunWithDotnet(dotnetPath, dllPath);
             if (File.Exists(programPath)) return new ProcessStartInfo(programPath);
             if (File.Exists(dllPath)) return RunWithDotnet("dotnet", dllPath);
+            return null;
+        }
+
+        // ASP.NET Core's own address for the web, where it listens without an endpoint in its settings
+        public const string DefaultAddress = "http://localhost:5000";
+
+        // The address the web listens on, as ASP.NET Core takes it from its settings files: an endpoint of the Kestrel section in
+        // the configurations file, which the web reads after appsettings.json (see FDR.Web's Program), else one in
+        // appsettings.json, else ASP.NET Core's own default. The endpoint's name is the user's choice; of several, the first.
+        public static string AddressOf(JObject? configurations, JObject? settings)
+        {
+            return EndpointOf(configurations) ?? EndpointOf(settings) ?? DefaultAddress;
+        }
+
+        // The first endpoint's URL in the settings' Kestrel section, in any letter case, as ASP.NET Core reads it
+        private static string? EndpointOf(JObject? settings)
+        {
+            var kestrel = settings?.GetValue("Kestrel", StringComparison.OrdinalIgnoreCase) as JObject;
+            var endpoints = kestrel?.GetValue("Endpoints", StringComparison.OrdinalIgnoreCase) as JObject;
+            if (endpoints == null) return null;
+            foreach (var endpoint in endpoints.Properties())
+            {
+                var url = (endpoint.Value as JObject)?.GetValue("Url", StringComparison.OrdinalIgnoreCase);
+                if (url?.Type == JTokenType.String) return (string)url!;
+            }
             return null;
         }
 

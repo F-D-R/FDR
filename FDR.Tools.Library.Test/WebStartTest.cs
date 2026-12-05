@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using AwesomeAssertions;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library.Test
 {
@@ -98,6 +99,20 @@ namespace FDR.Tools.Library.Test
 
             configFilePath.Should().Be(configFile);
             otherArguments.Should().Equal(others);
+        }
+
+        // The address the web listens on, as ASP.NET Core takes it from its settings: an endpoint of the configurations file's
+        // Kestrel section, read after appsettings.json, else one of appsettings.json's, else ASP.NET Core's own default. The
+        // endpoint's name is the user's choice.
+        [TestCase("""{ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:7241" } } } }""", """{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5100" } } } }""", "https://localhost:7241")]
+        [TestCase("""{ "RenameConfigs": { } }""", """{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5100" } } } }""", "http://localhost:5100")]
+        [TestCase("""{ "Kestrel": { "Endpoints": { "Mine": { "Url": "http://*:5200" } } } }""", """{ }""", "http://*:5200")]
+        [TestCase("""{ "kestrel": { "endpoints": { "http": { "url": "http://localhost:5300" } } } }""", """{ }""", "http://localhost:5300")]
+        [TestCase("""{ "Kestrel": { "Endpoints": { } } }""", """{ "AllowedHosts": "localhost" }""", "http://localhost:5000")]
+        [TestCase("""{ }""", """{ }""", "http://localhost:5000")]
+        public void TheWebListensWhereItsSettingsSay(string configurations, string settings, string address)
+        {
+            WebStart.AddressOf(JObject.Parse(configurations), JObject.Parse(settings)).Should().Be(address);
         }
 
         [Test]

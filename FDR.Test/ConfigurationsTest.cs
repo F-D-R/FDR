@@ -29,6 +29,41 @@ namespace FDR.Test
         }
 
         [Test]
+        public void TheWebsFirstRunStartsFromTheInitialFileToo()
+        {
+            // The web's address is in the configurations file, so -web reads it, starting it from the initial file as any
+            // command; the test copy has no web, so -web stops there
+            var copy = Path.Combine(tempFolderPath, "fdr-first-web");
+            CopyFdr(copy, null);
+            var initial = """{ "FormatVersion": 1, "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5100" } } } }""";
+            File.WriteAllText(Path.Combine(copy, "configurations.initial.json"), initial);
+
+            var run = RunFdr(copy, "-web");
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Where(line => line != "").Last().Should().Be("The web (FDR.Web) isn't in " + copy + "!");
+            File.ReadAllText(ConfigurationsFileOf(copy)).Should().Be(initial);
+        }
+
+        [Test]
+        public void WebStopsWithExitCode2OnAConfigurationsFileThatIsntJson()
+        {
+            // Its address can't be read, and the web couldn't read its settings either; a mistake in a configuration doesn't
+            // matter to it, as the web shows that on its pages
+            var copy = Path.Combine(tempFolderPath, "fdr-broken");
+            CopyFdr(copy, """{ "FormatVersion": 1, "RenameConfigs": """);
+            var file = ConfigurationsFileOf(copy);
+
+            var run = RunFdr(copy, "-web");
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Should().Contain(line => line.Contains($"The configurations file {file} has an error: "));
+
+            File.WriteAllText(file, """{ "FormatVersion": 1, "RenameConfigs": [ "not a configuration" ] }""");
+            RunFdr(copy, "-web").Lines.Where(line => line != "").Last().Should().Be("The web (FDR.Web) isn't in " + copy + "!");
+        }
+
+        [Test]
         public void AConfigFileThatDoesntExistStopsWithExitCode2()
         {
             // Not a file to copy the initial file to: a mistyped name stops the run, naming the file, and creates nothing
@@ -61,7 +96,7 @@ namespace FDR.Test
         public void WithVerboseACommandShowsTheProgramAndItsConfigurationsFileAsTheHelpDoes()
         {
             // Which copy runs and which configurations it reads, right after the title: the setting's file, or the -configfile.
-            // The test copy has no address for the web, so -web stops before starting it.
+            // The test copy has no web, so -web stops without starting one.
             var configFile = Path.Combine(tempFolderPath, "other.json");
             File.WriteAllText(configFile, "{}");
             var program = "Program: " + Path.Combine(fdrFolderPath, "FDR.exe");
@@ -90,16 +125,21 @@ namespace FDR.Test
         public void TheProgramComesWithTheConfigurationsAsItsInitialFile()
         {
             // The initial file is in the current format and valid; appsettings.json keeps only the install's own settings, with
-            // the configurations file empty, which means configurations.json in the system's place. Only names are compared, so a failure shows no configuration.
+            // the configurations file empty, which means configurations.json in the system's place. The web's address (Kestrel) is
+            // the user's, so it's in the initial file, where the user finds it in their configurations file; the web answers only
+            // to localhost unless the user's file says otherwise. Only names are compared, so a failure shows no configuration.
             var initial = Path.Combine(BuildFolderPath, "configurations.initial.json");
             File.Exists(initial).Should().BeTrue();
             System.Action load = () => AppConfig.Load(initial);
             load.Should().NotThrow();
-            ((int?)JObject.Parse(File.ReadAllText(initial))["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
+            var initialFile = JObject.Parse(File.ReadAllText(initial));
+            ((int?)initialFile["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
+            initialFile.Properties().Select(property => property.Name).Should().Contain("Kestrel");
 
             var settings = JObject.Parse(File.ReadAllText(Path.Combine(BuildFolderPath, "appsettings.json")));
-            settings.Properties().Select(property => property.Name).Should().NotContain(new[] { "RenameConfigs", "ResizeConfigs", "ConvertConfigs", "ImportConfigs", "PublishConfigs" });
+            settings.Properties().Select(property => property.Name).Should().NotContain(new[] { "RenameConfigs", "ResizeConfigs", "ConvertConfigs", "ImportConfigs", "PublishConfigs", "Kestrel" });
             ((string?)settings["ConfigurationsFile"]).Should().Be("");
+            ((string?)settings["AllowedHosts"]).Should().Be("localhost");
         }
     }
 }

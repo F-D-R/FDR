@@ -85,12 +85,13 @@ namespace FDR.Test
         // The place of a copy's configurations: a folder of its own
         protected static string PlaceOf(string folderPath) => Path.Combine(folderPath, "configurations");
 
-        // A copy of FDR.exe's build, without its appsettings.json and its initial file, which are the package's
+        // A copy of FDR.exe's build, without its appsettings.json and its initial file, which are the package's, and never with
+        // the web, so -web can't start one in a test (it stops, saying the web isn't there)
         protected static void CopyFdrBuild(string folderPath)
         {
             Directory.CreateDirectory(folderPath);
             foreach (var file in Directory.GetFiles(BuildFolderPath))
-                if (Path.GetFileName(file) is not (ConfigService.SettingsFileName or ConfigService.InitialFileName))
+                if (Path.GetFileName(file) is not (ConfigService.SettingsFileName or ConfigService.InitialFileName) && !Path.GetFileName(file).StartsWith(WebStart.Name + "."))
                     File.Copy(file, Path.Combine(folderPath, Path.GetFileName(file)));
         }
 
@@ -98,13 +99,12 @@ namespace FDR.Test
         protected static string ConfigurationsFileOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "configurations.json");
 
         // A copy of FDR.exe's build whose appsettings.json names a configurations file of the copy's own, as an appsettings.json
-        // without one means the user's real configurations. The given configurations go into it, or none (null). The other
-        // settings given go into appsettings.json too (e.g. the web's address).
-        protected static void CopyFdr(string folderPath, string? configurations, string otherSettings = "")
+        // without one means the user's real configurations. The given configurations go into it, or none (null).
+        protected static void CopyFdr(string folderPath, string? configurations)
         {
             CopyFdrBuild(folderPath);
             var configurationsFile = ConfigurationsFileOf(folderPath);
-            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}}{{(otherSettings == "" ? "" : ", " + otherSettings)}} }""");
+            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}} }""");
             if (configurations != null)
             {
                 Directory.CreateDirectory(PlaceOf(folderPath));

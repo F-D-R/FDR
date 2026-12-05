@@ -172,6 +172,36 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheWebsSettingsGetTheInitialFileToo()
+        {
+            // The web's ASP.NET Core reads its settings (its address) from the configurations file too, so on a first start it
+            // gets the initial file first, as the configurations do, but without reading them: a mistake in one doesn't keep the
+            // web from its address, as the web shows it on its pages
+            SetConfigurationsFile(PlaceFilePath);
+            Directory.CreateDirectory(AppFolderPath);
+            var initial = """{ "FormatVersion": 1, "RenameConfigs": [ "not a configuration" ] }""";
+            File.WriteAllText(InitialFilePath, initial);
+
+            new ConfigService(AppFolderPath, null).EnsureConfigFile().Should().Be(PlaceFilePath);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(initial);
+        }
+
+        [Test]
+        public void AConfigFileIsTheWebsSettingsFileAsItIs()
+        {
+            // Never one to copy the initial file to, even when it doesn't exist (-web stops before)
+            SetConfigurationsFile(PlaceFilePath);
+            WriteConfigurations(InitialFilePath, "initial");
+            var configFile = Path.Combine(tempFolderPath, "typo.json");
+
+            new ConfigService(AppFolderPath, configFile).EnsureConfigFile().Should().Be(configFile);
+
+            File.Exists(configFile).Should().BeFalse();
+            Directory.Exists(PlacePath).Should().BeFalse();
+        }
+
+        [Test]
         public void TheInitialFileNeverReplacesAConfigurationsFile()
         {
             SetConfigurationsFile(PlaceFilePath);

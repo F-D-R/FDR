@@ -99,6 +99,21 @@ namespace FDR.Tools.Library
             public string? ConfigurationsFile { get; set; }
         }
 
+        // The configurations file, given the initial file on a first start: the configurations file appsettings.json names gets
+        // it. A -configfile is returned as it is, even one that doesn't exist, so a mistyped name doesn't create a configurations
+        // file somewhere unexpected (reading it is an error). Without reading the configurations, as the web's ASP.NET Core
+        // reads its settings from the file too (its address), and a mistake in a configuration is for the web's pages to show.
+        // Throws like ConfigPath, and when there's no initial file.
+        public string EnsureConfigFile()
+        {
+            lock (sync)
+            {
+                var path = ConfigPath;
+                if (configFilePath == null && !File.Exists(path)) CopyInitialFile(path);
+                return path;
+            }
+        }
+
         // Throws like AppConfig.Load if the file is missing or invalid
         public AppConfig Current
         {
@@ -106,11 +121,7 @@ namespace FDR.Tools.Library
             {
                 lock (sync)
                 {
-                    var path = ConfigPath;
-                    // A first start: the configurations file appsettings.json names gets the initial file. A -configfile that
-                    // doesn't exist is an error instead, so a mistyped name doesn't create a configurations file somewhere
-                    // unexpected.
-                    if (configFilePath == null && !File.Exists(path)) CopyInitialFile(path);
+                    var path = EnsureConfigFile();
 
                     // The file's date and size are taken before reading it, so a change made while it's read is seen next time
                     var file = new FileInfo(path);
