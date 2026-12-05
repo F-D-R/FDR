@@ -71,7 +71,7 @@ namespace FDR.Tools.Library
         }
 
         // The Obsolete attribute of an enum's value, or null: a value that's gone (e.g. the move action, as a rename does it) is
-        // still read from the settings file, so the validation (see ConfigPartBase) can say what to write instead (the attribute's message), but it isn't
+        // still read from the configurations file, so the validation (see ConfigPartBase) can say what to write instead (the attribute's message), but it isn't
         // offered (the help's lists of values leave it out)
         internal static ObsoleteAttribute? ObsoleteOf(Type enumType, string name)
         {

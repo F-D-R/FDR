@@ -19,11 +19,11 @@ namespace FDR.Tools.Library
 
         [CommandLineValue("<file>")]
         [ValidForCommands(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert)]
-        [Display(Description = "Path of the configuration file to use instead of appsettings.json")]
+        [Display(Description = "Path of the configurations file to use instead of configurations.json")]
         ConfigFile,
 
         [CommandLineValue("<config>")]
-        [Display(Description = "Named configuration of the command from the settings file (optional for the import, which otherwise asks, or with -auto takes the card's)")]
+        [Display(Description = "Named configuration of the command from the configurations file (optional for the import, which otherwise asks, or with -auto takes the card's)")]
         Config,
 
         [Display(Description = "Start the import automatically")]

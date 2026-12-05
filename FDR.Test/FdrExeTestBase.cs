@@ -3,15 +3,17 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using FDR.Tools.Library;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Test
 {
-    // Runs FDR.exe as a script would: from a copy of its build folder in a temp folder, with a settings file of the tests' own
-    // (never the real appsettings.json), with its output redirected and without a keyboard. Each test gets an empty work folder
-    // and an empty import destination.
+    // Runs FDR.exe as a script would: from a copy of its build folder in a temp folder, with configurations of the tests' own
+    // in a place of the copy's own (never the user's real configurations), with its output redirected and without a keyboard.
+    // Each test gets an empty work folder and an empty import destination.
     public abstract class FdrExeTestBase
     {
         protected string tempFolderPath = "";
@@ -29,7 +31,7 @@ namespace FDR.Test
             fdrFolderPath = Path.Combine(tempFolderPath, "fdr");
             workFolderPath = Path.Combine(tempFolderPath, "work");
             destinationFolderPath = Path.Combine(tempFolderPath, "destination");
-            CopyFdr(fdrFolderPath, TestSettings());
+            CopyFdr(fdrFolderPath, TestConfigurations());
         }
 
         [OneTimeTearDown]
@@ -54,11 +56,12 @@ namespace FDR.Test
 
         // The configurations the tests name: two renames, a resize, a conversion, and an import into the destination folder with
         // the first rename as its action. There's no web URL, so -web stops with an error instead of starting the web.
-        private string TestSettings()
+        private string TestConfigurations()
         {
             var destination = destinationFolderPath.Replace(@"\", @"\\");
             return $$"""
             {
+              "FormatVersion": 1,
               "RenameConfigs": {
                 "x": { "FilenamePattern": "{name}_x" },
                 "same": { "FilenamePattern": "same" }
@@ -76,15 +79,37 @@ namespace FDR.Test
             """;
         }
 
-        // A copy of FDR.exe's build with the given settings file, or without one (null)
-        protected static void CopyFdr(string folderPath, string? settings)
+        // Where FDR.exe is built
+        protected static string BuildFolderPath => typeof(FdrExeTestBase).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "FdrBuildFolder").Value!;
+
+        // The place of a copy's configurations: a folder of its own
+        protected static string PlaceOf(string folderPath) => Path.Combine(folderPath, "configurations");
+
+        // A copy of FDR.exe's build, without its appsettings.json and its initial file, which are the package's
+        protected static void CopyFdrBuild(string folderPath)
         {
-            var buildFolderPath = typeof(FdrExeTestBase).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "FdrBuildFolder").Value!;
             Directory.CreateDirectory(folderPath);
-            foreach (var file in Directory.GetFiles(buildFolderPath))
-                if (!string.Equals(Path.GetFileName(file), "appsettings.json", StringComparison.OrdinalIgnoreCase))
+            foreach (var file in Directory.GetFiles(BuildFolderPath))
+                if (Path.GetFileName(file) is not (ConfigService.SettingsFileName or ConfigService.InitialFileName))
                     File.Copy(file, Path.Combine(folderPath, Path.GetFileName(file)));
-            if (settings != null) File.WriteAllText(Path.Combine(folderPath, "appsettings.json"), settings);
+        }
+
+        // A copy's configurations file, in a folder of its own
+        protected static string ConfigurationsFileOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "configurations.json");
+
+        // A copy of FDR.exe's build whose appsettings.json names a configurations file of the copy's own, as an appsettings.json
+        // without one means the user's real configurations. The given configurations go into it, or none (null). The other
+        // settings given go into appsettings.json too (e.g. the web's address).
+        protected static void CopyFdr(string folderPath, string? configurations, string otherSettings = "")
+        {
+            CopyFdrBuild(folderPath);
+            var configurationsFile = ConfigurationsFileOf(folderPath);
+            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}}{{(otherSettings == "" ? "" : ", " + otherSettings)}} }""");
+            if (configurations != null)
+            {
+                Directory.CreateDirectory(PlaceOf(folderPath));
+                File.WriteAllText(configurationsFile, configurations);
+            }
         }
 
         // Runs the copy with the test settings, in the work folder

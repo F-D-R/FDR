@@ -105,7 +105,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Verbose output: {Verbose}");
 
             // The import as FDR.exe -auto ran it with the edited configuration as its only one. The run takes the settings when it
-            // starts, for the configurations the actions name; if the settings file is broken, only this run fails, showing why.
+            // starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
             var configs = new Dictionary<string, ImportConfig>() { { "web", ImportConfig } };
             var settings = ConfigService;
             var noActions = NoActions;

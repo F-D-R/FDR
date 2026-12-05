@@ -24,7 +24,7 @@ namespace FDR.Test
                 help.Lines.Should().Contain(line => line.StartsWith("  " + string.Join(", ", CommandLine.NamesOf(option)) + " "), option.ToString());
             help.Lines.SkipWhile(line => line != "Exit codes:").Skip(1).Where(line => line.Length > 0 && !line.StartsWith("     ")).Select(line => line.Trim().Split(' ')[0])
                 .Should().Equal(new[] { "0", "1", "2", "3" }, "the codes scripts get, as the tests of the runs check them");
-            help.Lines.Where(line => !line.StartsWith("Program: ")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
+            help.Lines.Where(line => !line.StartsWith("Program: ") && !line.StartsWith("Configurations: ")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
             help.ErrorOutput.Should().BeEmpty();
 
             Run("-help").Lines.Should().Equal(help.Lines, "-help shows the same");
@@ -33,11 +33,12 @@ namespace FDR.Test
         [Test]
         public void TheHelpNamesTheProgram()
         {
-            // So it's known which of several copies runs; also in a command's help
+            // So it's known which of several copies runs, and which configurations file it reads, to edit it by hand; also in a
+            // command's help
             foreach (var help in new[] { Run("-help"), Run("-help", "rename") })
             {
-                help.Lines.Skip(1).Take(2).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "");
-                help.Lines[3].Should().StartWith("Usage:", "right after the title, then the usage");
+                help.Lines.Skip(1).Take(3).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
+                help.Lines[4].Should().StartWith("Usage:", "right after the title, then the usage");
             }
         }
 
@@ -181,7 +182,7 @@ namespace FDR.Test
         {
             // Even the help: the reason goes to the standard output, which the web shows too, and the exit code is 2
             var withoutSettings = Path.Combine(tempFolderPath, "fdr-without-settings");
-            CopyFdr(withoutSettings, null);
+            CopyFdrBuild(withoutSettings);
 
             var run = RunFdr(withoutSettings, "-help");
 
@@ -196,7 +197,7 @@ namespace FDR.Test
             // FDR.exe's build alone, without the web's, with a web address in its settings; the web is looked for in the program's
             // folder, not in the work folder it's started in, and nothing is started
             var withoutWeb = Path.Combine(tempFolderPath, "fdr-without-web");
-            CopyFdr(withoutWeb, """{ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:5001" } } } }""");
+            CopyFdr(withoutWeb, null, """ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:5001" } } } """);
 
             var run = RunFdr(withoutWeb, "-web");
 
@@ -208,7 +209,8 @@ namespace FDR.Test
         public void ABrokenSettingsFileStopsEverything()
         {
             var brokenSettings = Path.Combine(tempFolderPath, "fdr-with-broken-settings");
-            CopyFdr(brokenSettings, """{ "RenameConfigs": { , } }""");
+            CopyFdrBuild(brokenSettings);
+            File.WriteAllText(Path.Combine(brokenSettings, "appsettings.json"), """{ "ConfigurationsFile": "x" """);
 
             var run = RunFdr(brokenSettings, "-help");
 
@@ -218,10 +220,10 @@ namespace FDR.Test
         }
 
         [Test]
-        public void AConfigFileTakesTheSettingsPlace()
+        public void AConfigFileTakesTheSettingsFile()
         {
-            // -configfile names the file to take the configurations from, here with a rename that the settings don't have,
-            // and without the settings' own
+            // -configfile names the file to take the configurations from, here with a rename that the setting's configurations
+            // don't have, and without their own
             var configFile = Path.Combine(tempFolderPath, "other.json");
             File.WriteAllText(configFile, """{ "RenameConfigs": { "y": { "FilenamePattern": "{name}_y" } } }""");
             File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");

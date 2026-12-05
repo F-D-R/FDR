@@ -134,7 +134,9 @@ namespace FDR
             ignoredOptions = givenOptions.Distinct().Where(option => !CommandLine.IsUsedBy(option, operation)).ToList();
 
             AppConfig appConfig;
-            var settings = new ConfigService(configfile);      // appsettings.json, or the -configfile; read when first needed
+            // The configurations file appsettings.json names, or the -configfile unless the command ignores it; read
+            // when first needed
+            var settings = new ConfigService(AppContext.BaseDirectory, ignoredOptions.Contains(CommandLineOption.ConfigFile) ? null : configfile);
             reporter.ShowVerbose = verbose;                     // the operations' details
             try
             {
@@ -270,7 +272,7 @@ namespace FDR
                         break;
 
                     default:
-                        DisplayHelp(version, function);
+                        DisplayHelp(version, function, settings);
                         break;
                 }
             }
@@ -319,7 +321,9 @@ namespace FDR
 
         private static bool ReadSettings()
         {
-            var path = AppConfig.DefaultPath;
+            // This install's own settings, next to the program. AppContext.BaseDirectory, unlike the assembly's location, works
+            // in a single-file build too.
+            var path = Path.Combine(AppContext.BaseDirectory, ConfigService.SettingsFileName);
             try
             {
                 // The URL of the web app, which -web opens in the browser. Read with Newtonsoft.Json like the rest of the settings,
@@ -382,12 +386,23 @@ namespace FDR
             Common.ShowAttributeHelp(reporter, CommandLine.GetExitCodeHelpList(), false);
         }
 
-        private static void DisplayHelp(string version, string? function = null)
+        private static void DisplayHelp(string version, string? function, ConfigService settings)
         {
             var func = function?.Trim().ToLower();
             ShowTitle("Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
-            // Which copy runs, as several may be installed
+            // Which copy runs, as several may be installed, and which configurations file it reads, to edit it by hand (or why
+            // there's none)
             reporter.Info($"Program: {ProgramPath}");
+            string configurations;
+            try
+            {
+                configurations = settings.ConfigPath;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                configurations = ex.Message;
+            }
+            reporter.Info($"Configurations: {configurations}");
             reporter.Info("");
 
             if (string.IsNullOrWhiteSpace(func))

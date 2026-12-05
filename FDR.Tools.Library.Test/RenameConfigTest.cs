@@ -74,7 +74,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheSettingsFileNamesTheConfigurationWithARelativeFolder()
+        public void TheConfigurationsFileNamesTheConfigurationWithARelativeFolder()
         {
             var settings = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
             File.WriteAllText(settings, """{ "RenameConfigs": { "raw": { "FileFilter": "*.CR3", "RelativeFolder": "RAW" } } }""");
@@ -82,7 +82,7 @@ namespace FDR.Tools.Library.Test
             {
                 System.Action load = () => AppConfig.Load(settings);
 
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {settings} has an error in RenameConfigs \"raw\": RelativeFolder is gone: put its folder in front of the name in FilenamePattern, e.g. FilenamePattern \"RAW/{{name}}\" instead of RelativeFolder \"RAW\" with \"{{name}}\".");
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {settings} has an error in RenameConfigs \"raw\": RelativeFolder is gone: put its folder in front of the name in FilenamePattern, e.g. FilenamePattern \"RAW/{{name}}\" instead of RelativeFolder \"RAW\" with \"{{name}}\".");
             }
             finally
             {

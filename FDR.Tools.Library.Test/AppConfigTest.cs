@@ -68,13 +68,13 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ErrorsNameTheConfigAndTheFile()
         {
-            // An import action that names a rename config which doesn't exist (a typo in the settings file)
+            // An import action that names a rename config which doesn't exist (a typo in the configurations file)
             var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
             File.WriteAllText(file, "{ \"RenameConfigs\": { \"r\": { \"FilenamePattern\": \"{name}\" } }, \"ImportConfigs\": { \"camera\": { \"DestRoot\": \"dummy\", \"Actions\": [ { \"Type\": \"rename\", \"Config\": \"typo\" } ] } } }");
             try
             {
                 System.Action load = () => AppConfig.Load(file);
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": The rename action's Config \"typo\" isn't one of the RenameConfigs! Add it there, or correct the name.");
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": The rename action's Config \"typo\" isn't one of the RenameConfigs! Add it there, or correct the name.");
             }
             finally
             {
@@ -83,16 +83,16 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AnImportsCleanupActionStopsTheSettingsFile()
+        public void AnImportsCleanupActionStopsTheConfigurationsFile()
         {
             // Right after an import, a missing JPG doesn't mean a culled photo, so Cleanup would delete RAWs nobody has seen: the
-            // settings file names the import to correct, before anything is copied
+            // configurations file names the import to correct, before anything is copied
             var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
             File.WriteAllText(file, """{ "ImportConfigs": { "camera": { "DestRoot": "dummy", "Actions": [ { "Type": "hash" }, { "Type": "cleanup" } ] } } }""");
             try
             {
                 System.Action load = () => AppConfig.Load(file);
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": Cleanup can't be an import's action.");
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": Cleanup can't be an import's action.");
             }
             finally
             {
@@ -103,14 +103,14 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AnImportsMoveActionSaysWhatToWriteInstead()
         {
-            // A settings file from before: the move action is gone, as a rename does it (its MoveConfigs section is ignored), and the
+            // A configurations file from before: the move action is gone, as a rename does it (its MoveConfigs section is ignored), and the
             // message says how to write it as a rename
             var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
             File.WriteAllText(file, """{ "MoveConfigs": { "raw": { "FileFilter": "*.CR3", "FilenamePattern": "RAW/{name}" } }, "ImportConfigs": { "camera": { "DestRoot": "dummy", "Actions": [ { "Type": "move", "Config": "raw" } ] } } }""");
             try
             {
                 System.Action load = () => AppConfig.Load(file);
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} has an error in ImportConfigs \"camera\": The move action is gone: move its configuration from MoveConfigs into RenameConfigs with \"AdditionalFiles\": false, as a move's default was, and make the action a rename.");
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": The move action is gone: move its configuration from MoveConfigs into RenameConfigs with \"AdditionalFiles\": false, as a move's default was, and make the action a rename.");
             }
             finally
             {
@@ -118,7 +118,7 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        // A setting gone from the program, or a value gone from an enum setting: still read from a settings file, so the validation
+        // A setting gone from the program, or a value gone from an enum setting: still read from a configurations file, so the validation
         // stops with the attribute's message, which says what to write instead. Without them, or with a value that isn't gone, a
         // configuration is valid; a blank text is no value.
         [TestCase("""{ "Shape": "square" }""", "square is gone: use round.")]
@@ -184,7 +184,7 @@ namespace FDR.Tools.Library.Test
         }
 
         // What the JSON reader can't take (a value of the wrong type, e.g. an action type that doesn't exist, or broken JSON)
-        // fails before the validation: its error is reported as one of the settings file, with the reader's place in it
+        // fails before the validation: its error is reported as one of the configurations file, with the reader's place in it
         [TestCase("{ \"ImportConfigs\": { \"camera\": { \"DestRoot\": \"dummy\", \"Actions\": [ { \"Type\": \"copy\" } ] } } }", "*has an error: Error converting value \"copy\" to type*Path 'ImportConfigs.camera.Actions[0].Type', line 1, position *")]
         [TestCase("{ \"RenameConfigs\": { \"r\": { \"FilenamePattern\": \"{name}\" }", "*has an error: *line 1, position *")]
         public void WhatTheJsonReaderCantTakeNamesTheFile(string json, string message)
@@ -194,7 +194,63 @@ namespace FDR.Tools.Library.Test
             try
             {
                 System.Action load = () => AppConfig.Load(file);
-                load.Should().Throw<InvalidDataException>().WithMessage($"The settings file {file} " + message.TrimStart('*'));
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} " + message.TrimStart('*'));
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        // The file's format version, independent of the program's. A file without one is in the first format, as every file was
+        // before the version came.
+        [TestCase("""{ "RenameConfigs": { "r": { "FilenamePattern": "{name}" } } }""")]
+        [TestCase("""{ "FormatVersion": 1, "RenameConfigs": { "r": { "FilenamePattern": "{name}" } } }""")]
+        public void AFileInTheCurrentFormatLoads(string json)
+        {
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, json);
+            try
+            {
+                AppConfig.Load(file).RenameConfigs.Should().ContainKey("r");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        // A newer format may be shaped differently, so the version is checked before anything else is read: the message says to
+        // update, not that the file has an error
+        [TestCase("")]
+        [TestCase(""", "RenameConfigs": [ "reshaped" ]""")]
+        public void AFileInANewerFormatSaysToUpdate(string rest)
+        {
+            var newer = AppConfig.CurrentFormatVersion + 1;
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, $$"""{ "FormatVersion": {{newer}}{{rest}} }""");
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} was saved by a newer version, in format {newer}, and this version reads up to format {AppConfig.CurrentFormatVersion}. Update to a newer version to use it.");
+            }
+            finally
+            {
+                File.Delete(file);
+            }
+        }
+
+        [TestCase("0", "*has an error: FormatVersion is 0, but the formats start at 1.")]
+        [TestCase("-1", "*has an error: FormatVersion is -1, but the formats start at 1.")]
+        [TestCase("\"one\"", "*has an error: *FormatVersion*")]
+        public void AFormatVersionBelowTheFirstOrNotANumberIsAnError(string version, string message)
+        {
+            var file = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString() + ".json");
+            File.WriteAllText(file, $$"""{ "FormatVersion": {{version}} }""");
+            try
+            {
+                System.Action load = () => AppConfig.Load(file);
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} " + message.TrimStart('*'));
             }
             finally
             {

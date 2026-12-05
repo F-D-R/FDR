@@ -16,7 +16,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- This install's own settings, with the place of the configurations file -->
 		<None Update="appsettings.json">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<!-- The configurations that come with the program, copied into the place on a first start -->
+		<None Update="configurations.initial.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
 	</ItemGroup>

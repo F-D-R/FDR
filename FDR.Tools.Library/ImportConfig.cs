@@ -133,7 +133,7 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines if each RAW should get its JPG as it's imported (true), made from the RAW's bytes as Convert makes it with CopyExif (the largest JPEG image the RAW holds, with the RAW's EXIF), so the RAWs aren't read back to convert them, or not (false). The JPG is next to the RAW's copy, with its name, as a camera writes a RAW and its JPG, so the actions' renames give both one name, and with Hash it gets its hash file too. A RAW imported with its JPG (a camera's RAW and JPG) isn't converted, and one that can't be converted is copied with a warning.")]
         public bool Convert { get; set; }
 
-        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ImportActionTypes)}}}. The config value is a named configuration from the appropriate section of the configuration file (appsettings.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
+        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ImportActionTypes)}}}. The config value is a named configuration from the appropriate section of the configuration file (configurations.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 
         // The action types an import can run: not an obsolete one (still read, for the validation's message), nor cleanup (see
@@ -154,7 +154,7 @@ namespace FDR.Tools.Library
         }
 
         // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
-        // so it copies exactly what the settings file holds, including properties added later.
+        // so it copies exactly what the configurations file holds, including properties added later.
         public ImportConfig Clone()
         {
             return JsonConvert.DeserializeObject<ImportConfig>(JsonConvert.SerializeObject(this))!;

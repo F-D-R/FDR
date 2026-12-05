@@ -5,7 +5,7 @@ namespace FDR.Web
 {
     public static class SettingsPageExtensions
     {
-        // The settings file's configuration, for a page's predefined configurations, or null when the file can't be used
+        // The configurations file's configurations, for a page's predefined configurations, or null when the file can't be used
         // (missing, invalid, or locked while it's saved): the page then says why among its errors, and offers only its default
         // configuration
         public static AppConfig? LoadSettings(this PageModel page, ConfigService configService)

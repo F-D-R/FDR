@@ -709,7 +709,7 @@ namespace FDR.Tools.Library
         // the phone's photos copied onto a disk; each is copied with the first card's configuration, and the actions run after
         // the last one. The import can also wait for the next card, e.g. till the next day: the next run continues it, or an
         // independent import, which can wait too.
-        // With a configuration given (-config, by its name in the settings file), the wizard doesn't ask for it, and offers only the
+        // With a configuration given (-config, by its name in the configurations file), the wizard doesn't ask for it, and offers only the
         // imports waiting with it
         public bool ImportWizard(Dictionary<string, ImportConfig> configs, DirectoryInfo? folder = null, bool auto = false, bool noactions = false, bool force = false, CancellationToken token = new(), string? configKey = null)
         {

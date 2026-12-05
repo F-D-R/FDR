@@ -11,9 +11,9 @@ builder.Services.AddRazorPages();
 builder.Services.AddSingleton(new FDR.Tools.Library.Runs());
 builder.Services.AddHostedService<RunsShutdown>();
 
-// One configuration service for every request: the pages ask it for the configuration instead of reading appsettings.json each time.
-// It reads the file again only when it has changed.
-builder.Services.AddSingleton(new FDR.Tools.Library.ConfigService());
+// One configuration service for every request: the pages ask it for the configurations instead of reading the configurations file
+// each time. It's the configurations file this app's appsettings.json names, read again only when it has changed.
+builder.Services.AddSingleton(new FDR.Tools.Library.ConfigService(AppContext.BaseDirectory, null));
 
 // The folder selected last in a folder selector, one for the whole web (see SelectedFolder)
 builder.Services.AddSingleton(new SelectedFolder());

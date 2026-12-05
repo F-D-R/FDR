@@ -29,7 +29,7 @@ namespace FDR.Tools.Library
 
     // The help of a configuration's settings, from its properties, so it can't fall behind them: each setting the configuration
     // uses with its text (see SettingDescriptionAttribute), for an enum its possible values, and its default, from a new
-    // configuration, as the settings file writes it. There's no default to tell when there's no value, an empty text or list, or
+    // configuration, as the configurations file writes it. There's no default to tell when there's no value, an empty text or list, or
     // a number left at 0 (it must be given). The base classes' settings come first, each class's in the order it declares them.
     public static class SettingHelp
     {
