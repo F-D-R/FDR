@@ -309,6 +309,20 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AMarkedRawWhoseJpgExistsIsSkipped()
+        {
+            // Its JPG is named after it without the marker of an invalid file, so the one there is found, and no second JPG is
+            // made under the marked name
+            WriteRaw("a_invalid.CR3", Cr3());
+            File.WriteAllText(Path.Combine(tempFolderPath, "a.jpg"), "the camera's");
+
+            new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig());
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("a_invalid.CR3", "a.jpg");
+            reporter.Of(MessageType.Verbose).Should().Contain("a_invalid.CR3 has a JPG already, skipping it: a.jpg");
+        }
+
+        [Test]
         public void RunAgainItConvertsNothing()
         {
             WriteRaw("a.CR3", Cr3());

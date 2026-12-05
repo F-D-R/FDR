@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -1188,6 +1189,109 @@ namespace FDR.Tools.Library.Test
         {
             // Like the hash files: no command takes it for a photo (Hash doesn't hash it, Rename doesn't rename it)
             Verify.IsHelperFile(RenamePlanFile.FileName).Should().BeTrue();
+        }
+
+        [Test]
+        public void AMarkedPhotoKeepsItsMarkerAtTheEndOfItsNewName()
+        {
+            // {name} leaves the marker of an invalid photo out, and the new name gets it back at its end, where Hash, Verify,
+            // Cleanup and FolderInfo look for it; its hash and error files go with it
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "a_invalid.cr3", tempFolderPath, "a_x_invalid.cr3", date);
+            files.Add(tempFolderPath, ".a_invalid.cr3.md5", tempFolderPath, ".a_x_invalid.cr3.md5", date);
+            files.Add(tempFolderPath, "a_invalid.cr3.error", tempFolderPath, "a_x_invalid.cr3.error", date);
+            files.Add(tempFolderPath, "b.cr3", tempFolderPath, "b_x.cr3", date.AddSeconds(1));
+            files.CreateFiles();
+            HideFiles(".a_invalid.cr3.md5");
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(4);
+        }
+
+        [Test]
+        public void APartOfTheNameIsTakenWithoutTheMarker()
+        {
+            // {name:1,3} counts in the name without the marker, and the marker isn't cut off with the rest; a range longer than
+            // that name is an error, as for an unmarked photo, and doesn't take a piece of the marker
+            files.Add(tempFolderPath, "abcd_invalid.pri", tempFolderPath, "bcd_invalid.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "efgh.pri", tempFolderPath, "fgh.pri", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "ij_invalid.pri", tempFolderPath, "ij_invalid.pri", new DateTime(2000, 1, 3));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name:1,3}", StopOnError = false });
+
+            files.Validate();
+            reporter.Of(MessageType.Error).First().Should().StartWith("Failed to calculate the new name of ij_invalid.pri: ");
+        }
+
+        [Test]
+        public void APatternWithoutTheNameKeepsTheMarker()
+        {
+            // A marked photo stays marked whatever the pattern, and takes its number in the row as any other
+            files.Add(tempFolderPath, "a.pri", tempFolderPath, "p1.pri", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "b_invalid.pri", tempFolderPath, "p2_invalid.pri", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "c.pri", tempFolderPath, "p3.pri", new DateTime(2000, 1, 3));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "p{counter:1}" });
+
+            files.Validate();
+        }
+
+        [Test]
+        public void AMarkedPhotoStaysInItsGroup()
+        {
+            // The files of a group are found by their names without the marker, so a marked RAW stays with its JPG and a marked
+            // JPG with its RAW, and only the marked one keeps the marker; a photo restored beside its marked copy (Verify gives the
+            // marked one its name back only when that's free) is numbered with it
+            files.Add(tempFolderPath, "img1.jpg", tempFolderPath, "p1.jpg", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "img1_invalid.cr3", tempFolderPath, "p1_invalid.cr3", new DateTime(2000, 1, 1));
+            files.Add(tempFolderPath, "img2_invalid.jpg", tempFolderPath, "p2_invalid.jpg", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "img2.cr3", tempFolderPath, "p2.cr3", new DateTime(2000, 1, 2));
+            files.Add(tempFolderPath, "img3.cr3", tempFolderPath, "p3.cr3", new DateTime(2000, 1, 3));
+            files.Add(tempFolderPath, "img3_invalid.cr3", tempFolderPath, "p3_invalid.cr3", new DateTime(2000, 1, 3));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "p{counter:1}", AdditionalFiles = true });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(6);
+        }
+
+        [Test]
+        public void AMarkedPhotoIsOrderedAsIfItWasntMarked()
+        {
+            // Files of the same second are ordered by their names, and a marked photo by its name without the marker, so it gets
+            // the number it would get unmarked. The names beside it are chosen so that the marker changes the order whether the
+            // names are compared by their characters' codes or by the culture's rules.
+            var others = new[] { "x-y.pri", "x!.pri", "xA.pri", "x0.pri", "x~.pri" };
+            var unmarked = RenamedInOrder("unmarked", others.Append("x.pri"));
+            var marked = RenamedInOrder("marked", others.Append("x_invalid.pri"));
+
+            unmarked.Remove("x.pri", out var newName).Should().BeTrue();
+            unmarked["x_invalid.pri"] = Path.GetFileNameWithoutExtension(newName) + "_invalid.pri";
+            marked.Should().Equal(unmarked);
+
+            // Renames the files, all of the same date, in a folder of their own, and gives each file's new name by its old one
+            Dictionary<string, string> RenamedInOrder(string folderName, IEnumerable<string> names)
+            {
+                var folder = Path.Combine(tempFolderPath, folderName);
+                Directory.CreateDirectory(folder);
+                var date = new DateTime(2000, 1, 1);
+                foreach (var name in names)
+                {
+                    var path = Path.Combine(folder, name);
+                    File.WriteAllText(path, name);
+                    File.SetCreationTime(path, date);
+                    File.SetLastWriteTime(path, date);
+                }
+
+                new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(folder), new RenameConfig() { FilenamePattern = "p{counter:1}" });
+
+                return Directory.GetFiles(folder).ToDictionary(path => File.ReadAllText(path), path => Path.GetFileName(path));
+            }
         }
     }
 }

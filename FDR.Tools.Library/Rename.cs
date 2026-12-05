@@ -138,11 +138,15 @@ namespace FDR.Tools.Library
                     case NAME:
                         if (fsi != null)
                         {
+                            // Without the marks of a rename caught halfway and of an invalid photo, which aren't part of its name:
+                            // Rename puts the invalid photo's back at the end of its new name, while Convert's and Resize's files
+                            // are new, and whole when they're written
+                            var name = Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(WithoutMovingMarker(fsi.Name)));
                             var args = arg.Split(",");
                             if (args.Length >= 2)
-                                result = result.Replace(match.Value, Path.GetFileNameWithoutExtension(WithoutMovingMarker(fsi.Name)).Substring(int.Parse(args[0]), int.Parse(args[1])), StringComparison.InvariantCultureIgnoreCase);
+                                result = result.Replace(match.Value, name.Substring(int.Parse(args[0]), int.Parse(args[1])), StringComparison.InvariantCultureIgnoreCase);
                             else
-                                result = result.Replace(match.Value, Path.GetFileNameWithoutExtension(WithoutMovingMarker(fsi.Name)), StringComparison.InvariantCultureIgnoreCase);
+                                result = result.Replace(match.Value, name, StringComparison.InvariantCultureIgnoreCase);
                         }
                         break;
 
@@ -272,10 +276,17 @@ namespace FDR.Tools.Library
         }
 
         // How the names of a file and its additional files start: the files of the same name with any extension (e.g.
-        // IMG_0001.JPG and IMG_0001.CR3), in the same folder
+        // IMG_0001.JPG and IMG_0001.CR3), in the same folder. Without the marker of an invalid photo, so a marked RAW
+        // (IMG_0001_invalid.CR3) stays with its JPG, and a photo restored beside its marked copy with that.
         private static string SameNameStart(ExifFile file)
         {
-            return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(file.Name) + ".");
+            return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(file.Name)) + ".");
+        }
+
+        // Whether a file is of the group whose names start so (see SameNameStart), by its name without the marker
+        private static bool IsOfGroup(ExifFile file, string start)
+        {
+            return Path.Combine(Path.GetDirectoryName(file.FullName)!, Verify.WithoutInvalidMarker(file.Name)).StartsWith(start) && !Verify.IsHelperFile(file.Name);
         }
 
         // The new location of a file, or with the additional files of its group, named after the group's oldest file. The file
@@ -295,7 +306,7 @@ namespace FDR.Tools.Library
             {
                 string fileStart = SameNameStart(file);
                 reporter.Verbose($"Look for additional files starting with: {fileStart}");
-                group = allFiles.Where(f => f.FullName.StartsWith(fileStart) && !Verify.IsHelperFile(f.Name)).ToList();
+                group = allFiles.Where(f => IsOfGroup(f, fileStart)).ToList();
                 if (!group.Contains(file)) group.Add(file);
             }
 
@@ -325,7 +336,9 @@ namespace FDR.Tools.Library
                 else if (config.ExtensionCase == CharacterCasing.upper)
                     ext = ext.ToUpper();
 
-                var destFile = newName + ext;
+                // An invalid photo keeps its marker at the end of its new name, as only Verify takes it off, when the photo is
+                // fine again; the pattern's name ({name}) is without it
+                var destFile = newName + (Verify.IsMarkedInvalid(file.Name) ? Verify.InvalidMarker : "") + ext;
                 var destPath = Path.Combine(newDir, destFile);
 
                 // A name that differs only in the letter case is a move too (a case-only rename)
@@ -398,7 +411,7 @@ namespace FDR.Tools.Library
                     datedFiles = files.SelectMany(f =>
                     {
                         var start = SameNameStart(f);
-                        return allFiles.Where(other => other.FullName.StartsWith(start) && !Verify.IsHelperFile(other.Name));
+                        return allFiles.Where(other => IsOfGroup(other, start));
                     }).Distinct().ToList();
                 int datedCount = datedFiles.Count;
 
@@ -436,7 +449,8 @@ namespace FDR.Tools.Library
                             if (groupFraction > fractions[file]) fractions[file] = groupFraction;
                         }
                     }
-                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => fractions[f]).ThenBy(f => WithoutMovingMarker(f.Name)).ToList();
+                    // A marked photo by its name without the marker, so it gets the number it would get unmarked
+                    files = files.OrderBy(f => f.ExifTime).ThenBy(f => fractions[f]).ThenBy(f => Verify.WithoutInvalidMarker(WithoutMovingMarker(f.Name))).ToList();
                 }
             }
 

@@ -92,6 +92,15 @@ namespace FDR.Tools.Library
             return Path.GetFileNameWithoutExtension(fileName).EndsWith(InvalidMarker, StringComparison.OrdinalIgnoreCase);
         }
 
+        // A file's name without the marker: IMG_0001_invalid.CR3 gives IMG_0001.CR3, and a name without it stays as it is. Names
+        // made of a photo's name ({name} in a pattern) and its group's files are found by it, as the marker isn't part of its name.
+        internal static string WithoutInvalidMarker(string fileName)
+        {
+            if (!IsMarkedInvalid(fileName)) return fileName;
+            var extension = Path.GetExtension(fileName);
+            return fileName[..^(InvalidMarker.Length + extension.Length)] + extension;
+        }
+
         // How a refused change is accepted by hand, in its error file: a person who knows the change was intended deletes the
         // hash file, and the photo is checked and hashed again as a new one (see HashNewFile)
         internal const string IntendedChangeHint = "If the change was intended, delete its hash file: the next Hash or Verify checks it again, and hashes it if it's whole.";
