@@ -44,11 +44,31 @@ namespace FDR.Test
         [Test]
         public void StartedByDotnetTheHelpNamesTheProgramsDll()
         {
-            // Not dotnet itself, which started it
+            // Not dotnet itself, which started it; and the usage, its hint and a command's usage say how it was started, as
+            // on Linux without a build of its own
             var help = RunFdrWithDotnet(fdrFolderPath, "-help");
 
             help.ExitCode.Should().Be(0);
             help.Lines.Should().Contain("Program: " + Path.Combine(fdrFolderPath, "FDR.dll"));
+            help.Lines.Should().Contain("  dotnet FDR.dll <command> [options]");
+            RunFdrWithDotnet(fdrFolderPath, "-help", "rename").Lines.Should().Contain("Usage: dotnet FDR.dll " + CommandLine.UsageOf(Operation.Rename));
+            RunFdrWithDotnet(fdrFolderPath, "-forse").Lines.Should().Contain("See help for details: dotnet FDR.dll -help");
+        }
+
+        [Test]
+        public void TheHelpNamesTheProgramAsItWasStarted()
+        {
+            // By the name of the file started, as the single-file build on Linux is started as FDR, not as dotnet FDR.dll; on
+            // Windows a copy under another name stands for it
+            var copy = Path.Combine(fdrFolderPath, "photos.exe");
+            File.Copy(Path.Combine(fdrFolderPath, "FDR.exe"), copy);
+
+            var help = RunProgram(copy, "-help");
+
+            help.ExitCode.Should().Be(0);
+            help.Lines.Should().ContainInOrder("Program: " + copy, "Usage:", "  photos.exe <command> [options]");
+            RunProgram(copy, "-help", "rename").Lines.Should().Contain("Usage: photos.exe " + CommandLine.UsageOf(Operation.Rename));
+            RunProgram(copy, "-forse").Lines.Should().Contain("See help for details: photos.exe -help");
         }
 
         [Test]

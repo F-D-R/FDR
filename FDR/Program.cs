@@ -347,10 +347,7 @@ namespace FDR
 
         private static void OfferHelpAndExit()
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                reporter.Info("See help for details: FDR.exe -help");
-            else
-                reporter.Info("See help for details: dotnet FDR.dll -help");
+            reporter.Info($"See help for details: {ProgramName} -help");
             Environment.Exit((int)ExitCode.InvalidCommandLine);
         }
 
@@ -359,15 +356,7 @@ namespace FDR
         private static void DisplayUsage()
         {
             reporter.Info("Usage:");
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                reporter.Info("  FDR.exe <command> [options]");
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                reporter.Info("  dotnet FDR.dll <command> [options]");
-            else
-            {
-                reporter.Info("  dotnet FDR.dll <command> [options]");
-                reporter.Error("  Unsupported OS version!");
-            }
+            reporter.Info($"  {ProgramName} <command> [options]");
             reporter.Info("");
             reporter.Info("Commands (exactly one):");
             Common.ShowAttributeHelp(reporter, CommandLine.GetHelpList<Operation>(), false);
@@ -415,12 +404,14 @@ namespace FDR
             }
         }
 
-        // How the program is started, as the help shows it
-        private static string ProgramName => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "FDR.exe" : "dotnet FDR.dll";
+        // How the program was started, as the help's usage shows it: by the name of the file started (FDR.exe, a single-file
+        // build's FDR on Linux, or a copy's own name), or as dotnet and its DLL
+        private static string ProgramName => StartedByDotnet ? "dotnet " + Path.GetFileName(ProgramPath) : Path.GetFileName(ProgramPath);
 
-        // The program's file: the one started (FDR.exe, or a single-file build's own), or its DLL when dotnet started it. The
-        // assembly's location, which the help showed before, is empty in a single-file build.
-        private static string ProgramPath => Environment.ProcessPath is string path && !Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? path : Path.Combine(AppContext.BaseDirectory, typeof(Program).Assembly.GetName().Name + ".dll");
+        // The program's file: the one started, or its DLL when dotnet started it. The assembly's location, which the help showed
+        // before, is empty in a single-file build.
+        private static string ProgramPath => StartedByDotnet ? Path.Combine(AppContext.BaseDirectory, typeof(Program).Assembly.GetName().Name + ".dll") : Environment.ProcessPath!;
+
+        private static bool StartedByDotnet => Environment.ProcessPath is not string path || Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
     }
 }

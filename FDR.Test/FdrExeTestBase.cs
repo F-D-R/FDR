@@ -104,7 +104,8 @@ namespace FDR.Test
             return RunProgram("dotnet", new[] { Path.Combine(folderPath, "FDR.dll") }.Concat(arguments).ToArray());
         }
 
-        private RunResult RunProgram(string program, string[] arguments)
+        // Runs a program file, e.g. a copy of FDR.exe under another name, or dotnet with a DLL
+        protected RunResult RunProgram(string program, params string[] arguments)
         {
             var start = new ProcessStartInfo(program)
             {
