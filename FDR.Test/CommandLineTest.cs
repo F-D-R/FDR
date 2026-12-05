@@ -24,10 +24,31 @@ namespace FDR.Test
                 help.Lines.Should().Contain(line => line.StartsWith("  " + string.Join(", ", CommandLine.NamesOf(option)) + " "), option.ToString());
             help.Lines.SkipWhile(line => line != "Exit codes:").Skip(1).Where(line => line.Length > 0 && !line.StartsWith("     ")).Select(line => line.Trim().Split(' ')[0])
                 .Should().Equal(new[] { "0", "1", "2", "3" }, "the codes scripts get, as the tests of the runs check them");
-            help.Lines.Where(line => !line.EndsWith("FDR.dll")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
+            help.Lines.Where(line => !line.StartsWith("Program: ")).Should().OnlyContain(line => line.Length <= 80, "written to a file, the help is wrapped to 80 characters");
             help.ErrorOutput.Should().BeEmpty();
 
             Run("-help").Lines.Should().Equal(help.Lines, "-help shows the same");
+        }
+
+        [Test]
+        public void TheHelpNamesTheProgram()
+        {
+            // So it's known which of several copies runs; also in a command's help
+            foreach (var help in new[] { Run("-help"), Run("-help", "rename") })
+            {
+                help.Lines.Skip(1).Take(2).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "");
+                help.Lines[3].Should().StartWith("Usage:", "right after the title, then the usage");
+            }
+        }
+
+        [Test]
+        public void StartedByDotnetTheHelpNamesTheProgramsDll()
+        {
+            // Not dotnet itself, which started it
+            var help = RunFdrWithDotnet(fdrFolderPath, "-help");
+
+            help.ExitCode.Should().Be(0);
+            help.Lines.Should().Contain("Program: " + Path.Combine(fdrFolderPath, "FDR.dll"));
         }
 
         [Test]

@@ -95,7 +95,18 @@ namespace FDR.Test
 
         protected RunResult RunFdr(string folderPath, params string[] arguments)
         {
-            var start = new ProcessStartInfo(Path.Combine(folderPath, "FDR.exe"))
+            return RunProgram(Path.Combine(folderPath, "FDR.exe"), arguments);
+        }
+
+        // Runs the copy's FDR.dll with dotnet, as it's started on Linux
+        protected RunResult RunFdrWithDotnet(string folderPath, params string[] arguments)
+        {
+            return RunProgram("dotnet", new[] { Path.Combine(folderPath, "FDR.dll") }.Concat(arguments).ToArray());
+        }
+
+        private RunResult RunProgram(string program, string[] arguments)
+        {
+            var start = new ProcessStartInfo(program)
             {
                 WorkingDirectory = workFolderPath,
                 UseShellExecute = false,

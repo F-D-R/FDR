@@ -383,7 +383,9 @@ namespace FDR
         {
             var func = function?.Trim().ToLower();
             ShowTitle("Help" + (string.IsNullOrWhiteSpace(func) ? "" : ": " + func));
-            reporter.Info(Assembly.GetExecutingAssembly().Location);
+            // Which copy runs, as several may be installed
+            reporter.Info($"Program: {ProgramPath}");
+            reporter.Info("");
 
             if (string.IsNullOrWhiteSpace(func))
                 DisplayUsage();
@@ -395,7 +397,6 @@ namespace FDR
             else
             {
                 // The whole command line first, from the attributes the parser goes by, so it's always right; then what it does
-                reporter.Info("");
                 reporter.Info($"Usage: {ProgramName} {CommandLine.UsageOf(command)}");
                 reporter.Info("");
                 reporter.Info("Options:");
@@ -416,5 +417,10 @@ namespace FDR
 
         // How the program is started, as the help shows it
         private static string ProgramName => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "FDR.exe" : "dotnet FDR.dll";
+
+        // The program's file: the one started (FDR.exe, or a single-file build's own), or its DLL when dotnet started it. The
+        // assembly's location, which the help showed before, is empty in a single-file build.
+        private static string ProgramPath => Environment.ProcessPath is string path && !Path.GetFileNameWithoutExtension(path).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+            ? path : Path.Combine(AppContext.BaseDirectory, typeof(Program).Assembly.GetName().Name + ".dll");
     }
 }
