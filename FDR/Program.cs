@@ -29,7 +29,6 @@ namespace FDR
         private static string function = "";
         private static readonly CancellationTokenSource tokenSource = new();
         private static CancellationToken token; // = new();
-        // This install's appsettings.json, read at the start
         private static JObject? appSettings = null;
         private static Process? webProcess = null;
 
@@ -135,8 +134,6 @@ namespace FDR
             ignoredOptions = givenOptions.Distinct().Where(option => !CommandLine.IsUsedBy(option, operation)).ToList();
 
             AppConfig appConfig;
-            // The configurations file appsettings.json names, or the -configfile unless the command ignores it; read
-            // when first needed
             var settings = new ConfigService(AppContext.BaseDirectory, ignoredOptions.Contains(CommandLineOption.ConfigFile) ? null : configfile);
             reporter.ShowVerbose = verbose;                     // the operations' details
             try
@@ -226,8 +223,6 @@ namespace FDR
 
                     case Operation.Web:
                         ShowTitle("Web", settings);
-                        // The -configfile goes to the web, so both use the same configurations; one that doesn't exist stops here,
-                        // before the web starts
                         string? webConfigFile = null;
                         if (!string.IsNullOrWhiteSpace(configfile))
                         {
@@ -238,9 +233,7 @@ namespace FDR
                                 return;
                             }
                         }
-                        // The web's address, as the web takes it from its settings, of which the configurations file is one (on a
-                        // first start the initial file, as for any command). Only its JSON is read here: a mistake in a
-                        // configuration doesn't keep the web from starting, as it shows that on its pages.
+                        // Only the JSON: the web shows a mistake in a configuration on its pages
                         var configurationsPath = settings.EnsureConfigFile();
                         string address;
                         try
@@ -252,7 +245,6 @@ namespace FDR
                             Error($"The configurations file {configurationsPath} has an error: {ex.Message}");
                             return;
                         }
-                        // The web in this program's folder, whichever folder it was started in, as the files there show it was built
                         var programFolderPath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
                         var webStart = WebStart.Find(programFolderPath, StartedByDotnet ? Environment.ProcessPath : null, webConfigFile);
                         if (webStart == null)
@@ -260,14 +252,10 @@ namespace FDR
                             Error($"The web ({WebStart.Name}) isn't in {programFolderPath}!");
                             return;
                         }
-                        // The web app runs in this console until it stops (Ctrl+C), and FDR.exe waits for it. If FDR.exe ended at once,
-                        // the prompt would come back while the web app still writes into the console, and its last lines after Ctrl+C
-                        // would land behind the prompt, so it looked stuck.
+                        // Waits for the web, or the prompt would come back while the web still writes into the console
                         using (var web = Process.Start(webStart)!)
                         {
                             webProcess = web;
-                            // The browser only once the web listens, or it gets the address too early and shows that it can't be
-                            // reached; not at all when the web stopped (it says why) or on Ctrl+C
                             if (WebStart.WaitUntilListening(address, () => !web.HasExited, WebStart.TimeToListen, token))
                             {
                                 try
@@ -276,7 +264,6 @@ namespace FDR
                                 }
                                 catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
                                 {
-                                    // The web app runs anyway, so FDR.exe goes on waiting for it
                                     reporter.Warning($"The browser couldn't be opened ({ex.Message}). Open {address} by hand.");
                                 }
                             }
@@ -318,8 +305,7 @@ namespace FDR
         // The options given that the command doesn't use (see CommandLine.IsUsedBy)
         private static List<CommandLineOption> ignoredOptions = new();
 
-        // The title line of a run, then a warning for each option the command ignores. Then, in the help and with -verbose, which
-        // copy runs, as several may be installed, and which configurations file it reads, to edit it by hand (or why there's none).
+        // The program and its configurations file tell which copy runs, as several may be installed
         private static void ShowTitle(string name, ConfigService settings)
         {
             reporter.Title($"FDR Tools {version} - {name}");
@@ -367,9 +353,7 @@ namespace FDR
             var path = Path.Combine(AppContext.BaseDirectory, ConfigService.SettingsFileName);
             try
             {
-                // Kept for -web, which opens the web's address, and the web may have it from here (see WebStart.AddressOf). Read
-                // with Newtonsoft.Json like the configurations, because the Microsoft configuration libraries aren't part of the
-                // .NET runtime FDR.exe runs on.
+                // Newtonsoft.Json, as the Microsoft configuration libraries aren't part of the runtime FDR.exe runs on
                 appSettings = JObject.Parse(File.ReadAllText(path));
                 return true;
             }

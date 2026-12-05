@@ -11,9 +11,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Test
 {
-    // Runs FDR.exe as a script would: from a copy of its build folder in a temp folder, with configurations of the tests' own
-    // in a place of the copy's own (never the user's real configurations), with its output redirected and without a keyboard.
-    // Each test gets an empty work folder and an empty import destination.
+    // Runs FDR.exe as a script would, from a copy of its build with configurations of its own, never the user's real ones
     public abstract class FdrExeTestBase
     {
         protected string tempFolderPath = "";
@@ -54,8 +52,6 @@ namespace FDR.Test
             Directory.Delete(destinationFolderPath, true);
         }
 
-        // The configurations the tests name: two renames, a resize, a conversion, and an import into the destination folder with
-        // the first rename as its action. There's no web URL, so -web stops with an error instead of starting the web.
         private string TestConfigurations()
         {
             var destination = destinationFolderPath.Replace(@"\", @"\\");
@@ -79,14 +75,11 @@ namespace FDR.Test
             """;
         }
 
-        // Where FDR.exe is built
         protected static string BuildFolderPath => typeof(FdrExeTestBase).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "FdrBuildFolder").Value!;
 
-        // The place of a copy's configurations: a folder of its own
         protected static string PlaceOf(string folderPath) => Path.Combine(folderPath, "configurations");
 
-        // A copy of FDR.exe's build, without its appsettings.json and its initial file, which are the package's, and never with
-        // the web, so -web can't start one in a test (it stops, saying the web isn't there)
+        // Never with the web, so -web can't start one in a test
         protected static void CopyFdrBuild(string folderPath)
         {
             Directory.CreateDirectory(folderPath);
@@ -95,11 +88,9 @@ namespace FDR.Test
                     File.Copy(file, Path.Combine(folderPath, Path.GetFileName(file)));
         }
 
-        // A copy's configurations file, in a folder of its own
         protected static string ConfigurationsFileOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "configurations.json");
 
-        // A copy of FDR.exe's build whose appsettings.json names a configurations file of the copy's own, as an appsettings.json
-        // without one means the user's real configurations. The given configurations go into it, or none (null).
+        // An appsettings.json without a configurations file would mean the user's real one
         protected static void CopyFdr(string folderPath, string? configurations)
         {
             CopyFdrBuild(folderPath);

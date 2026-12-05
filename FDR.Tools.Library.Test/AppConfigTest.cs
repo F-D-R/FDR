@@ -202,8 +202,6 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        // The file's format version, independent of the program's. A file without one is in the first format, as every file was
-        // before the version came.
         [TestCase("""{ "RenameConfigs": { "r": { "FilenamePattern": "{name}" } } }""")]
         [TestCase("""{ "FormatVersion": 1, "RenameConfigs": { "r": { "FilenamePattern": "{name}" } } }""")]
         public void AFileInTheCurrentFormatLoads(string json)
@@ -220,8 +218,6 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        // A newer format may be shaped differently, so the version is checked before anything else is read: the message says to
-        // update, not that the file has an error
         [TestCase("")]
         [TestCase(""", "RenameConfigs": [ "reshaped" ]""")]
         public void AFileInANewerFormatSaysToUpdate(string rest)

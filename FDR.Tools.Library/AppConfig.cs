@@ -15,13 +15,9 @@ namespace FDR.Tools.Library
 
     public sealed class AppConfig : IValidatable
     {
-        // The configurations file's format version, independent of the program's. Raised only for a change an older program
-        // would misread: a setting renamed or removed, a value's meaning changed, the structure reshaped. A new optional setting
-        // with a default doesn't raise it. A file without one is in the first format, as every file was before it came.
+        // Raised only for a change an older program would misread, not for a new optional setting
         public const int CurrentFormatVersion = 1;
 
-        // Which file to load is the ConfigService's decision (the one appsettings.json names or a -configfile), so a path is
-        // always given and always checked
         public static AppConfig Load(string configPath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
@@ -30,7 +26,7 @@ namespace FDR.Tools.Library
             AppConfig? appConfig;
             try
             {
-                // The format first: a newer one may be shaped differently, so reading the rest would only fail without saying why
+                // A newer format may be shaped differently, so reading the rest would fail without saying why
                 var formatVersion = JsonConvert.DeserializeObject<FormatVersionOnly>(text)?.FormatVersion ?? 1;
                 if (formatVersion > CurrentFormatVersion)
                     throw new InvalidDataException($"The configurations file {configPath} was saved by a newer version, in format {formatVersion}, and this version reads up to format {CurrentFormatVersion}. Update to a newer version to use it.");
@@ -40,8 +36,6 @@ namespace FDR.Tools.Library
             }
             catch (JsonException ex)
             {
-                // What the reader can't take, broken JSON or a value of the wrong type (e.g. an action type that doesn't exist), is
-                // an error of the file like the ones the validation finds; the reader's message says where it is
                 throw new InvalidDataException($"The configurations file {configPath} has an error: {ex.Message}", ex);
             }
             appConfig ??= new AppConfig();
@@ -51,13 +45,11 @@ namespace FDR.Tools.Library
             }
             catch (InvalidDataException ex)
             {
-                // Says which file to correct: the one appsettings.json names or a -configfile
                 throw new InvalidDataException($"The configurations file {configPath} has an error in {ex.Message}", ex);
             }
             return appConfig;
         }
 
-        // Only the format version, read before the rest
         private sealed class FormatVersionOnly
         {
             public int? FormatVersion { get; set; }

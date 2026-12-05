@@ -75,7 +75,6 @@ namespace FDR.Tools.Library.Test
             start.ArgumentList.Should().Equal(DllPath);
         }
 
-        // -web -configfile: the web gets the same configurations file, after the DLL when dotnet runs it
         [Test]
         public void TheConfigurationsFileGoesToTheWeb()
         {
@@ -86,8 +85,6 @@ namespace FDR.Tools.Library.Test
             WebStart.Find(tempFolderPath, dotnetPath, configFile)!.ArgumentList.Should().Equal(DllPath, "-configfile", configFile);
         }
 
-        // The web takes its -configfile (in any letter case, as the command line does) and leaves the rest to ASP.NET Core; without
-        // a file after it, it isn't the web's
         [TestCase(new[] { "-configfile", "c.json" }, "c.json", new string[0])]
         [TestCase(new[] { "--urls", "http://localhost:5000", "-ConfigFile", "c.json" }, "c.json", new[] { "--urls", "http://localhost:5000" })]
         [TestCase(new[] { "--urls", "http://localhost:5000" }, null, new[] { "--urls", "http://localhost:5000" })]
@@ -101,9 +98,6 @@ namespace FDR.Tools.Library.Test
             otherArguments.Should().Equal(others);
         }
 
-        // The address the web listens on, as ASP.NET Core takes it from its settings: an endpoint of the configurations file's
-        // Kestrel section, read after appsettings.json, else one of appsettings.json's, else ASP.NET Core's own default. The
-        // endpoint's name is the user's choice.
         [TestCase("""{ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:7241" } } } }""", """{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5100" } } } }""", "https://localhost:7241")]
         [TestCase("""{ "RenameConfigs": { } }""", """{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5100" } } } }""", "http://localhost:5100")]
         [TestCase("""{ "Kestrel": { "Endpoints": { "Mine": { "Url": "http://*:5200" } } } }""", """{ }""", "http://*:5200")]

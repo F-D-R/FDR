@@ -33,8 +33,6 @@ namespace FDR.Test
         [Test]
         public void TheHelpNamesTheProgram()
         {
-            // So it's known which of several copies runs, and which configurations file it reads, to edit it by hand; also in a
-            // command's help
             foreach (var help in new[] { Run("-help"), Run("-help", "rename") })
             {
                 help.Lines.Skip(1).Take(3).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
@@ -113,8 +111,7 @@ namespace FDR.Test
         [Test]
         public void AnOptionTheCommandDoesntUseIsIgnoredWithAWarning()
         {
-            // -force changes nothing for -hash: the run goes on and ends as it would, with a warning after the title and the
-            // program and its configurations file -verbose shows; -verbose is used by every command, so it gets none
+            // -verbose is used by every command, so it gets no warning
             var run = Run("-hash", workFolderPath, "-force", "-verbose");
 
             run.ExitCode.Should().Be(0);
@@ -194,8 +191,6 @@ namespace FDR.Test
         [Test]
         public void WithoutTheWebInItsFolderWebStopsWithExitCode2()
         {
-            // FDR.exe's build alone, without the web's, and without a web address, which has a default; the web is looked for in
-            // the program's folder, not in the work folder it's started in, and nothing is started
             var withoutWeb = Path.Combine(tempFolderPath, "fdr-without-web");
             CopyFdr(withoutWeb, "{ }");
 
@@ -222,8 +217,6 @@ namespace FDR.Test
         [Test]
         public void AConfigFileTakesTheSettingsFile()
         {
-            // -configfile names the file to take the configurations from, here with a rename that the setting's configurations
-            // don't have, and without their own
             var configFile = Path.Combine(tempFolderPath, "other.json");
             File.WriteAllText(configFile, """{ "RenameConfigs": { "y": { "FilenamePattern": "{name}_y" } } }""");
             File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");

@@ -6,9 +6,7 @@ using Newtonsoft.Json;
 
 namespace FDR.Tools.Library.Test
 {
-    // Where the configurations come from: the configurations file the app folder's appsettings.json names, started from the app
-    // folder's initial file, or a -configfile. Every test names its own: an appsettings.json without one means the system's
-    // place, the user's real configurations.
+    // Every test names its own configurations file: an appsettings.json without one means the user's real configurations
     [TestFixture]
     public class ConfigServiceTest : TempFolderTestBase
     {
@@ -23,20 +21,17 @@ namespace FDR.Tools.Library.Test
 
         private string InitialFilePath => Path.Combine(AppFolderPath, "configurations.initial.json");
 
-        // The app folder's appsettings.json, as given
         private void WriteAppSettings(string settings)
         {
             Directory.CreateDirectory(AppFolderPath);
             File.WriteAllText(AppSettingsPath, settings);
         }
 
-        // The app folder's appsettings.json with the configurations file given
         private void SetConfigurationsFile(string filePath)
         {
             WriteAppSettings($$"""{ "Logging": { "LogLevel": { "Default": "Information" } }, "ConfigurationsFile": {{JsonConvert.ToString(filePath)}} }""");
         }
 
-        // A configurations file with one rename configuration of the given name
         private static void WriteConfigurations(string path, string renameConfigName)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -98,9 +93,7 @@ namespace FDR.Tools.Library.Test
             new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "settings", "mine.json"));
         }
 
-        // Without one it's configurations.json in the system's place for the user's settings: %APPDATA%\FDR on Windows,
-        // ~/.config/FDR on Linux. Only the path is checked: loading it would read, and on a first start create, the user's real
-        // configurations.
+        // Only the path is checked: loading it would read, and on a first start create, the user's real configurations
         [TestCase("{ }")]
         [TestCase("""{ "ConfigurationsFile": "" }""")]
         [TestCase("""{ "ConfigurationsFile": "  " }""")]
@@ -115,8 +108,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void WithoutTheAppsSettingsFileThereIsNoConfigurationsFile()
         {
-            // Not the system's place: a program without its appsettings.json (or a test that forgot it) mustn't reach the user's
-            // real configurations
             Directory.CreateDirectory(AppFolderPath);
             var service = new ConfigService(AppFolderPath, null);
 
@@ -125,7 +116,6 @@ namespace FDR.Tools.Library.Test
             current.Should().Throw<FileNotFoundException>().WithMessage($"*{AppSettingsPath}*");
         }
 
-        // Broken JSON, or a setting that can't be a text
         [TestCase("""{ "ConfigurationsFile": """)]
         [TestCase("""{ "ConfigurationsFile": { "Path": "x" } }""")]
         public void ABrokenAppSettingsFileNamesItself(string settings)
@@ -141,7 +131,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AFolderIsntAConfigurationsFile()
         {
-            // An existing folder, or a path that ends like one: the message says to name the file in it
             Directory.CreateDirectory(PlacePath);
             foreach (var folder in new[] { PlacePath, Path.Combine(tempFolderPath, "new") + Path.DirectorySeparatorChar })
             {
@@ -174,9 +163,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheWebsSettingsGetTheInitialFileToo()
         {
-            // The web's ASP.NET Core reads its settings (its address) from the configurations file too, so on a first start it
-            // gets the initial file first, as the configurations do, but without reading them: a mistake in one doesn't keep the
-            // web from its address, as the web shows it on its pages
             SetConfigurationsFile(PlaceFilePath);
             Directory.CreateDirectory(AppFolderPath);
             var initial = """{ "FormatVersion": 1, "RenameConfigs": [ "not a configuration" ] }""";
@@ -190,7 +176,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AConfigFileIsTheWebsSettingsFileAsItIs()
         {
-            // Never one to copy the initial file to, even when it doesn't exist (-web stops before)
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
             var configFile = Path.Combine(tempFolderPath, "typo.json");
@@ -230,7 +215,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AConfigFileTakesTheSettingsFile()
         {
-            // For one run, e.g. to try a configuration: neither the setting's file nor the initial file is used
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
             WriteConfigurations(PlaceFilePath, "mine");
@@ -246,7 +230,6 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AConfigFileThatDoesntExistIsAnError()
         {
-            // Not a file to copy the initial file to, so a mistyped name doesn't create a configurations file somewhere unexpected
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
             var configFile = Path.Combine(tempFolderPath, "typo.json");
