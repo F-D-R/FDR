@@ -191,6 +191,20 @@ namespace FDR.Test
         }
 
         [Test]
+        public void WithoutTheWebInItsFolderWebStopsWithExitCode2()
+        {
+            // FDR.exe's build alone, without the web's, with a web address in its settings; the web is looked for in the program's
+            // folder, not in the work folder it's started in, and nothing is started
+            var withoutWeb = Path.Combine(tempFolderPath, "fdr-without-web");
+            CopyFdr(withoutWeb, """{ "Kestrel": { "Endpoints": { "Https": { "Url": "https://localhost:5001" } } } }""");
+
+            var run = RunFdr(withoutWeb, "-web");
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Where(line => line != "").Last().Should().Be("The web (FDR.Web) isn't in " + withoutWeb + "!", "it stops there, without trying to start anything");
+        }
+
+        [Test]
         public void ABrokenSettingsFileStopsEverything()
         {
             var brokenSettings = Path.Combine(tempFolderPath, "fdr-with-broken-settings");

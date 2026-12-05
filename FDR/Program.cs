@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using FDR.Tools.Library;
 using System.Threading;
 using Newtonsoft.Json;
@@ -229,10 +228,18 @@ namespace FDR
                             Error("Missing URL configuration!");
                             return;
                         }
+                        // The web in this program's folder, whichever folder it was started in, as the files there show it was built
+                        var programFolderPath = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+                        var webStart = WebStart.Find(programFolderPath, StartedByDotnet ? Environment.ProcessPath : null);
+                        if (webStart == null)
+                        {
+                            Error($"The web ({WebStart.Name}) isn't in {programFolderPath}!");
+                            return;
+                        }
                         // The web app runs in this console until it stops (Ctrl+C), and FDR.exe waits for it. If FDR.exe ended at once,
                         // the prompt would come back while the web app still writes into the console, and its last lines after Ctrl+C
                         // would land behind the prompt, so it looked stuck.
-                        using (var web = (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? Process.Start("FDR.Web.exe") : Process.Start("dotnet", "FDR.Web.dll"))!)
+                        using (var web = Process.Start(webStart)!)
                         {
                             webProcess = web;
                             try
