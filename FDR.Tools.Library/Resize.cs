@@ -229,10 +229,18 @@ namespace FDR.Tools.Library
                 var file = orderedFiles[index];
                 try
                 {
-                    // The counter is the file's place in the ordered list, so it doesn't depend on which resize finishes first
-                    var newFullName = Rename.CalculateJpgFileName(file, renameConfig, index + 1);
+                    // A photo marked invalid is damaged as far as anyone knows, and ImageSharp decodes a damaged JPG without
+                    // complaint, so its resized copy would show the damage under a clean name, as a new, whole file. It keeps its
+                    // number all the same, so the others get the same names when it's resized after a restore.
+                    if (Verify.IsMarkedInvalid(file.Name))
+                        reporter.Warning($"{file.Name} is marked {Verify.InvalidMarker}, so it isn't resized: its picture may be damaged.");
+                    else
+                    {
+                        // The counter is the file's place in the ordered list, so it doesn't depend on which resize finishes first
+                        var newFullName = Rename.CalculateJpgFileName(file, renameConfig, index + 1);
 
-                    ResizeFile(file.FileInfo, newFullName, config, force);
+                        ResizeFile(file.FileInfo, newFullName, config, force);
+                    }
                 }
                 catch (Exception ex)
                 {

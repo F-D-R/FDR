@@ -447,6 +447,24 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void APhotoMarkedInvalidIsntResized()
+        {
+            // Its picture may be damaged, which a resized copy would show under a clean name, as a new, whole file: it's skipped
+            // with a warning, and keeps its number, so the others get the same names when it's resized after a restore
+            files.Add(tempFolderPath, "a.jpg", Path.Combine(tempFolderPath, "resized17"), "1.jpg", null, null, null, 20, 10);
+            files.Add(tempFolderPath, "b_invalid.jpg", tempFolderPath, "b_invalid.jpg", null, null, null, 20, 10);
+            files.Add(tempFolderPath, "c.jpg", Path.Combine(tempFolderPath, "resized17"), "3.jpg", null, null, null, 20, 10);
+            files.CreateFiles();
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized17/{counter:1}", ResizeMethod = ResizeMethod.stretch, MaxWidth = 10, MaxHeight = 5 });
+
+            files.Validate();
+            Directory.GetFiles(Path.Combine(tempFolderPath, "resized17")).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("1.jpg", "3.jpg");
+            reporter.Of(MessageType.Warning).Should().Equal("b_invalid.jpg is marked _invalid, so it isn't resized: its picture may be damaged.");
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
+
+        [Test]
         public void ResizeFilesInFolderInPlaceWithoutForce()
         {
             // Without force the source isn't overwritten

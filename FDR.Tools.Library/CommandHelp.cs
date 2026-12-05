@@ -49,7 +49,8 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Resize =>
                 [
-                    "Resizes the files matching a filter in the folder based on the selected configuration and saves the resized files with a configurable new name."
+                    "Resizes the files matching a filter in the folder based on the selected configuration and saves the resized files with a configurable new name.",
+                    $"A photo marked {Verify.InvalidMarker} (by Hash or Verify) isn't resized, with a warning, as its picture may be damaged."
                 ],
                 Operation.Convert =>
                 [
