@@ -118,7 +118,15 @@ namespace FDR.Tools.Library
             var path = EnsureConfigFile();
             using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
             {
-                var file = JObject.Parse(File.ReadAllText(path, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
+                JObject file;
+                try
+                {
+                    file = JObject.Parse(File.ReadAllText(path, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
+                }
+                catch (JsonException ex)
+                {
+                    throw new InvalidDataException($"The configurations file {path} has an error: {ex.Message}", ex);
+                }
                 var formatVersion = (int?)file["FormatVersion"] ?? 1;
                 if (formatVersion > AppConfig.CurrentFormatVersion) throw AppConfig.NewerFormat(path, formatVersion);
                 if (file[section] is not JObject entries)

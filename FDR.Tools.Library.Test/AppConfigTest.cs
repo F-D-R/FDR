@@ -236,6 +236,24 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        [Test]
+        public void TheImportConfigurationsUsingAConfigurationAreTheOnesWhoseActionsNameIt()
+        {
+            var config = JsonConvert.DeserializeObject<AppConfig>("""
+                {
+                  "ImportConfigs": {
+                    "card": { "Actions": [ { "Type": "rename", "Config": "raw" }, { "Type": "resize", "Config": "small" } ] },
+                    "phone": { "Actions": [ { "Type": "hash" }, { "Type": "rename", "Config": "raw" } ] },
+                    "drone": { "Actions": [ { "Type": "convert", "Config": "raw" }, { "Type": "rename", "Config": "Raw" } ] }
+                  }
+                }
+                """)!;
+
+            config.ImportConfigsUsing(nameof(AppConfig.RenameConfigs), "raw").Should().Equal("card", "phone");
+            config.ImportConfigsUsing(nameof(AppConfig.ResizeConfigs), "small").Should().Equal("card");
+            config.ImportConfigsUsing(nameof(AppConfig.ResizeConfigs), "raw").Should().BeEmpty();
+        }
+
         [TestCase("0", "*has an error: FormatVersion is 0, but the formats start at 1.")]
         [TestCase("-1", "*has an error: FormatVersion is -1, but the formats start at 1.")]
         [TestCase("\"one\"", "*has an error: *FormatVersion*")]

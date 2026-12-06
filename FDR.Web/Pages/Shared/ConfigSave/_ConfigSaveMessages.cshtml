@@ -1,0 +1,33 @@
+@model ConfigPageModel
+<input type="hidden" asp-for="LoadedFingerprint">
+@if (Model.SavedName != null)
+{
+    <div class="alert alert-success alert-dismissible" role="alert">
+        <span class="fa fa-check"></span> Saved the @Model.TypeName configuration "@Model.SavedName".
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (Model.NothingToSave)
+{
+    <div class="alert alert-info alert-dismissible" role="alert">
+        <span class="fa fa-circle-info"></span> Nothing to save: the settings on this page are the same as in the @Model.TypeName configuration "@Model.ConfigKey".
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@* No submit button here: it would come before the run's, and Enter in a field would press it *@
+@if (Model.ChangedMeanwhile)
+{
+    <div class="alert alert-warning" role="alert">
+        <p><span class="fa fa-triangle-exclamation"></span> The @Model.TypeName configuration "@Model.ConfigKey" was changed since this page loaded it, so nothing was saved.</p>
+        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#ConfigSavePopup">Overwrite it...</button>
+        <a class="btn btn-outline-secondary" href="@Url.Page(Model.PageName, new { config = Model.ConfigKey })">Load the other version</a>
+        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ConfigSaveAsPopup">Save as...</button>
+    </div>
+}
+@if (Model.DeletedMeanwhile)
+{
+    <div class="alert alert-warning" role="alert">
+        <p><span class="fa fa-triangle-exclamation"></span> The @Model.TypeName configuration "@Model.SaveAsName" was deleted since this page loaded it, so nothing was saved.</p>
+        <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#ConfigSaveAsPopup">Save it again...</button>
+    </div>
+}

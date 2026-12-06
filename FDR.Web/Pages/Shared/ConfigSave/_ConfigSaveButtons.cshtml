@@ -1,0 +1,33 @@
+@model ConfigPageModel
+@{
+    var selected = !string.IsNullOrEmpty(Model.ConfigKey);
+    var differ = selected && Model.SettingsDifferFromSaved();
+}
+<div class="row g-2">
+    <div class="col-6">
+        <button id="ConfigSaveButton" type="button" class="btn btn-outline-secondary w-100 text-nowrap" data-bs-toggle="modal" data-bs-target="#ConfigSavePopup" disabled="@(!differ)"><span class="fa fa-floppy-disk"></span> Save</button>
+    </div>
+    <div class="col-6">
+        <button type="button" class="btn btn-outline-secondary w-100 text-nowrap" data-bs-toggle="modal" data-bs-target="#ConfigSaveAsPopup"><span class="fa fa-copy"></span> Save as...</button>
+    </div>
+</div>
+@if (selected && !differ)
+{
+    @* The fields as the page got them are the saved configuration. Checked after anything done on the page, not on change
+       events only, as e.g. the pattern editor puts its pattern in without one *@
+    <script>
+        (function () {
+            const save = document.getElementById('ConfigSaveButton');
+            function isChanged(field) {
+                if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
+                if (field.type === 'select-one') return field.selectedIndex !== Math.max([...field.options].findIndex(option => option.defaultSelected), 0);
+                if (field.type === 'select-multiple') return [...field.options].some(option => option.selected !== option.defaultSelected);
+                return field.value !== field.defaultValue;
+            }
+            function update() {
+                save.disabled = ![...save.form.elements].some(field => field.name.startsWith('@(Model.ConfigPropertyName).') && isChanged(field));
+            }
+            for (const type of ['click', 'keyup', 'input', 'change']) document.addEventListener(type, () => setTimeout(update));
+        })();
+    </script>
+}

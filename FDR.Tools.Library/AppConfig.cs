@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System;
@@ -69,6 +70,12 @@ namespace FDR.Tools.Library
         public Dictionary<string, ConvertConfig> ConvertConfigs { get; } = new();
 
         public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
+
+        // The import configurations whose actions name the configuration, e.g. to warn before it's overwritten
+        public IEnumerable<string> ImportConfigsUsing(string section, string name)
+        {
+            return ImportConfigs.Where(import => import.Value.Actions.Any(action => action.Section == section && action.Config == name)).Select(import => import.Key);
+        }
 
         public void Validate()
         {

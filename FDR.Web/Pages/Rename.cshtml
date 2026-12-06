@@ -6,15 +6,16 @@
 <partial name="_PageTitle" model="Operation.Rename" />
 <hr>
 
-<form method="post">
+@* The page's own address, as a save leaves the browser at the save's *@
+<form method="post" asp-page="Rename">
     <div>
         <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
         @if (Model.AppConfig?.RenameConfigs != null)
         {
             <div class="row mb-3">
                 <label asp-for="ConfigKey" class="col-sm-3 col-form-label">Predefined rename config</label>
-                <div class="col-sm-9">
-                    <select asp-for="ConfigKey" class="form-select select2" onchange="location = '?config=' + this.value;">
+                <div class="col-sm-9 col-md-5 col-lg-6 mb-2 mb-md-0">
+                    <select asp-for="ConfigKey" class="form-select select2" onchange="location = '@Url.Page(Model.PageName)?config=' + encodeURIComponent(this.value);">
                         <option value="">Default config...|</option>
                         @foreach (var kvp in Model.AppConfig!.RenameConfigs!)
                         {
@@ -22,7 +23,11 @@
                         }
                     </select>
                 </div>
+                <div class="col-sm-9 offset-sm-3 col-md-4 col-lg-3 offset-md-0">
+                    <partial name="/Pages/Shared/ConfigSave/_ConfigSaveButtons.cshtml" model="Model" />
+                </div>
             </div>
+            <partial name="/Pages/Shared/ConfigSave/_ConfigSaveMessages.cshtml" model="Model" />
             <hr>
         }
         @* Which files are taken: the filter, and the ones with the same name with them; then the new names *@
@@ -92,6 +97,10 @@
             </div>
         </div>
     </div>
+    @if (Model.AppConfig?.RenameConfigs != null)
+    {
+        <partial name="/Pages/Shared/ConfigSave/_ConfigSavePopups.cshtml" model="Model" />
+    }
 </form>
 
 @section Scripts{

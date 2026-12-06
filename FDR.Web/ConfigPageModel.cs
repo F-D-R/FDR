@@ -1,0 +1,225 @@
+using FDR.Tools.Library;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Newtonsoft.Json;
+
+namespace FDR.Web
+{
+    // A command page's predefined configurations: selecting one, and saving the page's settings into it (Save) or under a new
+    // name (Save as). This part is what the shared views need, without the configuration's type.
+    public abstract class ConfigPageModel : PageModel
+    {
+        protected readonly ConfigService ConfigService;
+
+        protected ConfigPageModel(ConfigService configService)
+        {
+            ConfigService = configService;
+        }
+
+        public AppConfig? AppConfig { get; set; }
+
+        [BindProperty]
+        public string? ConfigKey { get; set; }
+
+        // Of the configuration as the page loaded it, so a save can tell whether it was changed meanwhile
+        [BindProperty]
+        public string? LoadedFingerprint { get; set; }
+
+        [BindProperty]
+        public string? SaveAsName { get; set; }
+
+        public string? SavedName { get; protected set; }
+
+        public bool ChangedMeanwhile { get; protected set; }
+
+        public bool DeletedMeanwhile { get; protected set; }
+
+        public bool NothingToSave { get; protected set; }
+
+        // e.g. "rename", for the texts
+        public abstract string TypeName { get; }
+
+        public abstract string Section { get; }
+
+        // The name of the page's configuration property, which its fields in the form start with
+        public abstract string ConfigPropertyName { get; }
+
+        // Whether the settings the page shows aren't the selected configuration as saved, e.g. after a refused run, so Save
+        // starts out usable
+        public abstract bool SettingsDifferFromSaved();
+
+        public string PageName => PageContext.ActionDescriptor.ViewEnginePath;
+
+        // For the overwrite's question: the imports that will use the new settings too
+        public string? ImportConfigsUsingSelectedText
+        {
+            get
+            {
+                if (AppConfig == null || ConfigKey == null) return null;
+                var names = AppConfig.ImportConfigsUsing(Section, ConfigKey).Select(name => $"\"{name}\"").ToList();
+                if (names.Count == 0) return null;
+                if (names.Count == 1) return $"The import configuration {names[0]} uses it, so its imports will use the new settings too.";
+                return $"The import configurations {string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} use it, so their imports will use the new settings too.";
+            }
+        }
+    }
+
+    public abstract class ConfigPageModel<TConfig> : ConfigPageModel where TConfig : ConfigPartBase, new()
+    {
+        protected ConfigPageModel(ConfigService configService) : base(configService)
+        {
+        }
+
+        protected abstract TConfig Config { get; set; }
+
+        protected abstract Dictionary<string, TConfig> ConfigsOf(AppConfig appConfig);
+
+        public override bool SettingsDifferFromSaved()
+        {
+            // A page loaded by its address shows the configuration as saved
+            if (!Request.HasFormContentType || Find(ConfigKey) is not KeyValuePair<string, TConfig> selected) return false;
+
+            // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
+            // would add the page's errors again. Only the top-level ones, which is all the simple configurations have
+            var config = Copy(selected.Value);
+            foreach (var property in typeof(TConfig).GetProperties())
+                if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
+            return ConfigService.Fingerprint(config) != ConfigService.Fingerprint(selected.Value);
+        }
+
+        // A copy of the configuration the URL names, for the page to change; the default one for none or an unknown name
+        protected TConfig LoadSelected(string? key)
+        {
+            AppConfig = this.LoadSettings(ConfigService);
+            var selected = Find(key);
+            ConfigKey = selected?.Key;
+            LoadedFingerprint = selected == null ? null : ConfigService.Fingerprint(selected.Value.Value);
+            return selected == null ? new TConfig() : Copy(selected.Value.Value);
+        }
+
+        public async Task<IActionResult> OnPostSaveAsync()
+        {
+            IgnoreOtherFields();
+            AppConfig = this.LoadSettings(ConfigService);
+            if (string.IsNullOrEmpty(ConfigKey))
+            {
+                ModelState.AddModelError(string.Empty, $"Select the {TypeName} configuration to save into, or use Save as.");
+                return Page();
+            }
+            return await Save(ConfigKey, LoadedFingerprint, false);
+        }
+
+        public async Task<IActionResult> OnPostSaveAsAsync()
+        {
+            IgnoreOtherFields();
+            AppConfig = this.LoadSettings(ConfigService);
+            var name = SaveAsName?.Trim();
+            if (string.IsNullOrEmpty(name))
+                ModelState.AddModelError(nameof(SaveAsName), "Give the new configuration a name.");
+            else if (name.Contains('|'))
+                ModelState.AddModelError(nameof(SaveAsName), "A name can't contain \"|\".");
+            else if (Find(name) is KeyValuePair<string, TConfig> taken)
+                ModelState.AddModelError(nameof(SaveAsName), Taken(taken.Key));
+            else
+                return await Save(name, null, true);
+            return Page();
+        }
+
+        // In a letter case of its own it would still be the same name for the pages, which look names up in any case
+        private string Taken(string name) => $"There's a {TypeName} configuration named \"{name}\" already. Choose another name, or select it and save.";
+
+        private async Task<IActionResult> Save(string name, string? fingerprint, bool isNewName)
+        {
+            // Without the configurations there's nothing to keep the settings the page doesn't send from; the error is shown
+            if (AppConfig == null) return Page();
+
+            // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others
+            // stay as they were saved, and so do the settings a newer version wrote
+            var selected = Find(ConfigKey);
+            var config = selected == null ? new TConfig() : Copy(selected.Value.Value);
+            if (!await TryUpdateModelAsync(config, ConfigPropertyName) || !ModelState.IsValid) return Page();
+            Config = config;
+
+            // Saving rewrites the file and its backup, which an unchanged configuration shouldn't cost
+            if (!isNewName && selected != null && ConfigService.Fingerprint(config) == ConfigService.Fingerprint(selected.Value.Value))
+            {
+                NothingToSave = true;
+                ModelState.Remove(nameof(LoadedFingerprint));
+                LoadedFingerprint = ConfigService.Fingerprint(selected.Value.Value);
+                return Page();
+            }
+
+            try
+            {
+                Config.Validate();
+            }
+            catch (InvalidDataException ex)
+            {
+                ModelState.AddModelError(ConfigPropertyName, ex.Message);
+                return Page();
+            }
+
+            ConfigSaveResult result;
+            try
+            {
+                result = ConfigService.Save(Section, name, Config, fingerprint);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                ModelState.AddModelError(string.Empty, $"The {TypeName} configuration \"{name}\" couldn't be saved: {ex.Message}");
+                return Page();
+            }
+
+            AppConfig = this.LoadSettings(ConfigService);
+            if (result == ConfigSaveResult.ChangedMeanwhile && isNewName)
+            {
+                ModelState.AddModelError(nameof(SaveAsName), Taken(name));
+                return Page();
+            }
+
+            var saved = Find(name);
+            ModelState.Remove(nameof(LoadedFingerprint));
+            LoadedFingerprint = saved == null ? null : ConfigService.Fingerprint(saved.Value.Value);
+            if (result == ConfigSaveResult.ChangedMeanwhile)
+            {
+                if (saved != null)
+                {
+                    ChangedMeanwhile = true;
+                    return Page();
+                }
+                // Saved again as a new one, as the dropdown can't select it any more
+                DeletedMeanwhile = true;
+                ModelState.Remove(nameof(ConfigKey));
+                ModelState.Remove(nameof(SaveAsName));
+                ConfigKey = null;
+                SaveAsName = name;
+                return Page();
+            }
+            ModelState.Remove(nameof(ConfigKey));
+            ModelState.Remove(nameof(SaveAsName));
+            ConfigKey = name;
+            SaveAsName = null;
+            SavedName = name;
+            return Page();
+        }
+
+        // Only the configuration's own fields count for a save, not e.g. the folder to run on
+        private void IgnoreOtherFields()
+        {
+            foreach (var key in ModelState.Keys.Where(key => !key.StartsWith(ConfigPropertyName + ".", StringComparison.Ordinal)).ToList())
+                ModelState.Remove(key);
+        }
+
+        // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default configuration
+        private KeyValuePair<string, TConfig>? Find(string? key)
+        {
+            if (AppConfig == null || string.IsNullOrWhiteSpace(key)) return null;
+            foreach (var config in ConfigsOf(AppConfig))
+                if (string.Equals(config.Key, key, StringComparison.OrdinalIgnoreCase)) return config;
+            return null;
+        }
+
+        // Through its JSON, which keeps the settings a newer version wrote
+        private static TConfig Copy(TConfig config) => JsonConvert.DeserializeObject<TConfig>(JsonConvert.SerializeObject(config))!;
+    }
+}

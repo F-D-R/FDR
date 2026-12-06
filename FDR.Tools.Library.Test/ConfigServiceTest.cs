@@ -429,6 +429,18 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ABrokenFileIsntSavedInto()
+        {
+            var broken = """{ "RenameConfigs": { """;
+            var service = WithSavedFile(broken);
+
+            System.Action save = () => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
+
+            save.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {PlaceFilePath} has an error: *");
+            File.ReadAllText(PlaceFilePath).Should().Be(broken);
+        }
+
+        [Test]
         public void AFileInANewerFormatIsntSavedInto()
         {
             var newer = """{ "FormatVersion": 2, "RenameConfigs": { } }""";

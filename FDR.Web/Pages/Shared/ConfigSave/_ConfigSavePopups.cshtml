@@ -1,0 +1,42 @@
+@model ConfigPageModel
+@* After the run's button, so that stays the one Enter presses *@
+<div id="ConfigSavePopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Save</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Overwrite the @Model.TypeName configuration "@Model.ConfigKey" with the settings on this page?</p>
+                @if (Model.ImportConfigsUsingSelectedText is string users)
+                {
+                    <p>@users</p>
+                }
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" asp-page-handler="Save" formnovalidate><span class="fa fa-floppy-disk"></span> Overwrite</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div id="ConfigSaveAsPopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Save as</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label asp-for="SaveAsName" class="form-label">Save the settings on this page as a new @Model.TypeName configuration named</label>
+                @* Enter would press the run's button, the form's first *@
+                <input asp-for="SaveAsName" class="form-control" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('ConfigSaveAsSubmit').click(); }">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button id="ConfigSaveAsSubmit" type="submit" class="btn btn-primary" asp-page-handler="SaveAs" formnovalidate><span class="fa fa-floppy-disk"></span> Save</button>
+            </div>
+        </div>
+    </div>
+</div>

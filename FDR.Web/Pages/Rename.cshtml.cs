@@ -9,24 +9,27 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
 {
-    public class RenameModel : PageModel
+    public class RenameModel : ConfigPageModel<RenameConfig>
     {
         private readonly Runs Runs;
-        private readonly ConfigService ConfigService;
 
-        public RenameModel(Runs runs, ConfigService configService)
+        public RenameModel(Runs runs, ConfigService configService) : base(configService)
         {
             Runs = runs;
-            ConfigService = configService;
         }
-
-        public AppConfig? AppConfig { get; set; }
-
-        [BindProperty]
-        public string? ConfigKey { get; set; }
 
         [BindProperty]
         public RenameConfig RenameConfig { get; set; } = new RenameConfig();
+
+        protected override RenameConfig Config { get => RenameConfig; set => RenameConfig = value; }
+
+        public override string ConfigPropertyName => nameof(RenameConfig);
+
+        protected override Dictionary<string, RenameConfig> ConfigsOf(AppConfig appConfig) => appConfig.RenameConfigs;
+
+        public override string Section => nameof(AppConfig.RenameConfigs);
+
+        public override string TypeName => "rename";
 
         [DisplayName("Verbose output")]
         [BindProperty]
@@ -40,14 +43,7 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             Console.WriteLine("RenameModel.OnGet...");
-            AppConfig = this.LoadSettings(ConfigService);
-
-            // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
-            ConfigKey = Request.Query["config"];
-            if (AppConfig != null && !string.IsNullOrWhiteSpace(ConfigKey))
-            {
-                RenameConfig = AppConfig.RenameConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value?.Clone() ?? new RenameConfig();
-            }
+            RenameConfig = LoadSelected(Request.Query["config"]);
         }
 
         public JsonResult OnPostValidateFolder()
@@ -112,6 +108,7 @@ namespace FDR.Web.Pages
         public IActionResult OnPost()
         {
             Console.WriteLine("RenameModel.OnPost...");
+            AppConfig = this.LoadSettings(ConfigService);
 
             if (!ModelState.IsValid)
             {
