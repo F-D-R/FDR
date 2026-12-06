@@ -228,7 +228,9 @@ namespace FDR.Tools.Library.Test
             try
             {
                 System.Action load = () => AppConfig.Load(file);
-                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} was saved by a newer version, in format {newer}, and this version reads up to format {AppConfig.CurrentFormatVersion}. Update to a newer version to use it.");
+                // Told from a broken file, whose previous version the Settings page offers
+                load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} was saved by a newer version, in format {newer}, and this version reads up to format {AppConfig.CurrentFormatVersion}. Update to a newer version to use it.")
+                    .Where(error => AppConfig.IsNewerFormat(error));
             }
             finally
             {

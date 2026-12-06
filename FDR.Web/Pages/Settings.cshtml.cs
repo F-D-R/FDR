@@ -50,6 +50,21 @@ namespace FDR.Web.Pages
         // What the save did beside saving, e.g. where the configurations are now
         public List<string> SavedNotes { get; } = [];
 
+        // The configurations file has an error, not a newer version's format: its previous version, if there's one, is shown
+        // with it, and brought back only here (the user's call)
+        public bool FileHasError { get; private set; }
+
+        public PreviousVersion? PreviousVersion { get; private set; }
+
+        // As the page showed them, to tell whether another program changed the files meanwhile
+        [BindProperty]
+        public string? PreviousFileFingerprint { get; set; }
+
+        [BindProperty]
+        public string? PreviousFingerprint { get; set; }
+
+        public string? BroughtBackNote { get; private set; }
+
         // As written in appsettings.json, and as it was when the page was shown, to tell whether another program changed it
         [BindProperty]
         public string? FileSetting { get; set; }
@@ -173,10 +188,65 @@ namespace FDR.Web.Pages
             };
         }
 
+        // E.g. "2 import and 1 rename configurations"
+        public static string ContentsOf(AppConfig configurations)
+        {
+            var counts = ConfigTabs.Select(tab => (Count: EntriesOf(configurations, tab.Section).Count, tab.TypeName)).Where(entry => entry.Count > 0).ToList();
+            if (counts.Count == 0) return "no configurations";
+            var texts = counts.Select(entry => $"{entry.Count} {entry.TypeName}").ToList();
+            var list = texts.Count == 1 ? texts[0] : $"{string.Join(", ", texts.Take(texts.Count - 1))} and {texts[^1]}";
+            return $"{list} {(counts.Sum(entry => entry.Count) == 1 ? "configuration" : "configurations")}";
+        }
+
+        // As the other pages load them, but a file with an error gets its previous version offered instead of the note on it
+        private void LoadConfigurations()
+        {
+            FileHasError = false;
+            PreviousVersion = null;
+            try
+            {
+                AppConfig = ConfigService.Current;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                AppConfig = null;
+                ModelState.AddModelError(string.Empty, SettingsPageExtensions.CantBeLoaded(ex));
+
+                // Not for appsettings.json's error, when there's no configurations file to speak of
+                if (ex is not InvalidDataException || FDR.Tools.Library.AppConfig.IsNewerFormat(ex) || PathInUse == null) return;
+                FileHasError = true;
+                try
+                {
+                    PreviousVersion = ConfigService.FindPreviousVersion();
+                }
+                catch (Exception findError) when (findError is IOException || findError is UnauthorizedAccessException || findError is InvalidDataException)
+                {
+                }
+            }
+        }
+
         public void OnGet()
         {
-            AppConfig = this.LoadSettings(ConfigService);
+            LoadConfigurations();
             LoadGeneral();
+        }
+
+        public IActionResult OnPostBringBack()
+        {
+            PreviousVersion? previous;
+            ConfigSaveResult result;
+            try
+            {
+                previous = ConfigService.FindPreviousVersion();
+                result = previous == null || PreviousFileFingerprint == null || PreviousFingerprint == null ? ConfigSaveResult.ChangedMeanwhile : ConfigService.BringBackPreviousVersion(PreviousFileFingerprint, PreviousFingerprint);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return NotSaved($"The previous version couldn't be brought back: {ex.Message}");
+            }
+            if (result == ConfigSaveResult.ChangedMeanwhile) return NotSaved("Nothing was brought back, as another program meanwhile changed the configurations file or its previous version. The page shows them as they are now.");
+            BroughtBackNote = $"Brought back the previous version, from {previous!.SavedTimeText}. The file that had the error is kept as {previous.Path}, until the next save replaces it.";
+            return ShowAsSaved();
         }
 
         public IActionResult OnPostSave()
@@ -194,15 +264,6 @@ namespace FDR.Web.Pages
             var fileSettingChanged = fileSetting != Normalized(LoadedFileSetting);
             var webAddress = Normalized(WebAddress);
             var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
-
-            // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded
-            if (AppConfig == null)
-            {
-                if (!fileSettingChanged) return ShowAsSaved();
-                var error = FileSettingError(fileSetting);
-                return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
-            }
-
             PageChanges? changes = null;
             try
             {
@@ -211,6 +272,17 @@ namespace FDR.Web.Pages
             catch (JsonException)
             {
             }
+
+            // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded. Other
+            // changes were made while they loaded, and they're saved together or not at all.
+            if (AppConfig == null)
+            {
+                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (!fileSettingChanged) return ShowAsSaved();
+                var error = FileSettingError(fileSetting);
+                return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
+            }
+
             if (changes == null || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null))
                 return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
 
@@ -360,7 +432,7 @@ namespace FDR.Web.Pages
 
         private IActionResult ShowAsSaved()
         {
-            AppConfig = this.LoadSettings(ConfigService);
+            LoadConfigurations();
             ModelState.Remove(nameof(Changes));
             Changes = null;
             LoadGeneral();

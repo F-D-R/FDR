@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -19,6 +20,13 @@ namespace FDR.Tools.Library
     public sealed record WebAddressChange(string? Address, string? LoadedAddress);
 
     public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile);
+
+    // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
+    // else its error, and the fingerprints of both files, to tell when bringing it back whether another program changed them
+    public sealed record PreviousVersion(string Path, DateTime SavedTime, AppConfig? Configurations, string? Error, string FileFingerprint, string Fingerprint)
+    {
+        public string SavedTimeText => SavedTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+    }
 
     // Hands out the configurations, reading the file again when it has changed. A configuration once handed out never changes,
     // so a run keeps the one it started with.
@@ -123,7 +131,8 @@ namespace FDR.Tools.Library
         }
 
         // The configurations are copied to a new place without a file, under both files' locks, so the copy is a whole saved
-        // file; a file there is used as it is. The old file stays. A -configfile stays in use.
+        // file, and only when they load, as every write is checked; a file there is used as it is. The old file stays. A
+        // -configfile stays in use.
         public void ChangeFileSetting(string? setting)
         {
             setting = string.IsNullOrWhiteSpace(setting) ? "" : setting.Trim();
@@ -147,7 +156,19 @@ namespace FDR.Tools.Library
                     using (ConfigLock.Take(oldPath, ConfigLock.LeftoverAge))
                     using (ConfigLock.Take(newPath, ConfigLock.LeftoverAge))
                     {
-                        if (!File.Exists(newPath)) CopyWhole(oldPath, newPath);
+                        if (!File.Exists(newPath))
+                        {
+                            var content = File.ReadAllBytes(oldPath);
+                            try
+                            {
+                                AppConfig.Parse(TextOf(content), oldPath, AppConfig.ErrorStartOf(oldPath));
+                            }
+                            catch (InvalidDataException ex)
+                            {
+                                throw new InvalidDataException($"The configurations can't be copied to {newPath}: {ex.Message}", ex);
+                            }
+                            WriteWhole(content, newPath);
+                        }
                     }
                 }
 
@@ -192,6 +213,35 @@ namespace FDR.Tools.Library
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
             }
         }
+
+        // The content as it was checked, so a change made meanwhile by hand isn't written unchecked
+        private static void WriteWhole(byte[] content, string path)
+        {
+            var temporaryPath = TemporaryPathOf(path);
+            try
+            {
+                File.WriteAllBytes(temporaryPath, content);
+                File.Move(temporaryPath, path, false);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+        }
+
+        // As File.ReadAllText reads it, with or without a byte order mark
+        private static string TextOf(byte[] content)
+        {
+            using var reader = new StreamReader(new MemoryStream(content), Encoding.UTF8, true);
+            return reader.ReadToEnd();
+        }
+
+        private static string FingerprintOf(byte[] content) => Convert.ToHexString(SHA256.HashData(content));
+
+        private static byte[]? ContentIfThere(string path) => File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+        // Where a save keeps the file before it (see Swap)
+        public static string BackupPathOf(string path) => path + ".bak";
 
         // The configurations file's own; null leaves the web the one in appsettings.json or ASP.NET Core's (DefaultWebAddress)
         public string? WebAddress => WebAddressSetting.AddressOf(ReadWhenNotBusy(EnsureConfigFile(), ParseFile));
@@ -303,10 +353,14 @@ namespace FDR.Tools.Library
                 RefuseDeletingUsed(file, changes, path);
 
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
+
+                // Checked whole as it's loaded, so no save leaves a file that can't be loaded, nor makes it the backup
+                var text = file.ToString(Formatting.Indented);
+                AppConfig.Parse(text, path, $"With the changes, the configurations file {path} would have an error");
                 var temporaryPath = TemporaryPathOf(path);
                 try
                 {
-                    File.WriteAllText(temporaryPath, file.ToString(Formatting.Indented), new UTF8Encoding(false));
+                    File.WriteAllText(temporaryPath, text, new UTF8Encoding(false));
                     Swap(temporaryPath, path, fileLock);
                 }
                 finally
@@ -361,7 +415,7 @@ namespace FDR.Tools.Library
                 if (!fileLock.IsStillOwn()) throw new IOException($"Another program took over saving {path} meanwhile, so this save gave up.");
                 try
                 {
-                    File.Replace(temporaryPath, path, path + ".bak");
+                    File.Replace(temporaryPath, path, BackupPathOf(path));
                     return;
                 }
                 catch (IOException) when (attempt < busyAttempts && File.Exists(path))
@@ -428,6 +482,81 @@ namespace FDR.Tools.Library
                     return current;
                 }
             }
+        }
+
+        // Null without one. Read as the configurations file is, but never used in its place: only the Settings page brings it
+        // back (the user's call).
+        public PreviousVersion? FindPreviousVersion()
+        {
+            var path = ConfigPath;
+            var backupPath = BackupPathOf(path);
+            var file = ReadWhenNotBusy(path, ContentIfThere);
+            var backup = ContentIfThere(backupPath);
+            if (file == null || backup == null) return null;
+            AppConfig? configurations = null;
+            string? error = null;
+            try
+            {
+                configurations = AppConfig.Parse(TextOf(backup), backupPath, AppConfig.ErrorStartOf(backupPath));
+            }
+            catch (InvalidDataException ex)
+            {
+                error = ex.Message;
+            }
+            return new PreviousVersion(backupPath, File.GetLastWriteTime(backupPath), configurations, error, FingerprintOf(file), FingerprintOf(backup));
+        }
+
+        // For a configurations file with an error, where its previous version can be brought back, if it loads
+        public string? NoteOnPreviousVersion()
+        {
+            try
+            {
+                ReadWhenNotBusy(ConfigPath, AppConfig.Load);
+                return null;
+            }
+            catch (InvalidDataException ex) when (!AppConfig.IsNewerFormat(ex))
+            {
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return null;
+            }
+            try
+            {
+                var previous = FindPreviousVersion();
+                if (previous?.Configurations == null) return null;
+                return $"The web's Settings page can bring back the previous version, from {previous.SavedTimeText}.";
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        // Under the lock, as a save: the previous version becomes the configurations file again, and the file before it the
+        // backup, so nothing is lost. Nothing is done when another program changed either file since they were found.
+        public ConfigSaveResult BringBackPreviousVersion(string fileFingerprint, string previousFingerprint)
+        {
+            var path = ConfigPath;
+            var backupPath = BackupPathOf(path);
+            using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
+            {
+                var file = ContentIfThere(path);
+                var backup = ContentIfThere(backupPath);
+                if (file == null || backup == null || FingerprintOf(file) != fileFingerprint || FingerprintOf(backup) != previousFingerprint) return ConfigSaveResult.ChangedMeanwhile;
+                AppConfig.Parse(TextOf(backup), backupPath, AppConfig.ErrorStartOf(backupPath));
+                var temporaryPath = TemporaryPathOf(path);
+                try
+                {
+                    File.WriteAllBytes(temporaryPath, backup);
+                    Swap(temporaryPath, path, fileLock);
+                }
+                finally
+                {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                }
+            }
+            return ConfigSaveResult.Saved;
         }
 
         // Under the lock, looking again: a save's swap can leave the name free for a moment, which is no first start

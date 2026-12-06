@@ -23,6 +23,13 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
+    @if (Model.BroughtBackNote != null)
+    {
+        <div class="alert alert-success alert-dismissible" role="alert">
+            @Model.BroughtBackNote
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
     <input type="hidden" asp-for="Tab" value="@active">
     <input type="hidden" asp-for="Changes">
     <ul class="nav nav-tabs" role="tablist">
@@ -41,6 +48,31 @@
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"FileSetting"' />
             <input type="hidden" asp-for="LoadedFileSetting">
             <input type="hidden" asp-for="LoadedWebAddress">
+            @if (Model.FileHasError)
+            {
+                <div class="alert alert-warning">
+                    @if (Model.PreviousVersion is { Configurations: AppConfig previous } previousVersion)
+                    {
+                        <p>The previous version of the configurations file, from @previousVersion.SavedTimeText, can be loaded: @SettingsModel.ContentsOf(previous).</p>
+                        @* Not bound with asp-for, so a refused bringing back can't leave the fingerprints the page had then *@
+                        <input type="hidden" name="PreviousFileFingerprint" value="@previousVersion.FileFingerprint">
+                        <input type="hidden" name="PreviousFingerprint" value="@previousVersion.Fingerprint">
+                        <button type="submit" class="btn btn-warning" asp-page-handler="BringBack"><span class="fa fa-clock-rotate-left"></span> Bring back the previous version</button>
+                    }
+                    else
+                    {
+                        <p>@(Model.PreviousVersion == null ? "There's no previous version of the configurations file to bring back." : $"The previous version of the configurations file, from {Model.PreviousVersion.SavedTimeText}, can't be loaded either: {Model.PreviousVersion.Error}")</p>
+                        <ul class="mb-0">
+                            <li>Fix the file where its error says.</li>
+                            @if (Model.GivenFilePath == null)
+                            {
+                                <li>Move it elsewhere: the program then starts again from its initial configurations.</li>
+                            }
+                            <li>Choose another configurations file below.</li>
+                        </ul>
+                    }
+                </div>
+            }
             <div class="row mb-3">
                 <label asp-for="FileSetting" class="col-sm-3 col-form-label">Configurations file (local)</label>
                 <div class="col-sm-9">
@@ -87,7 +119,7 @@
             <div id="@tab.TypeName" class="tab-pane @(active == tab.TypeName ? "active" : "")" role="tabpanel">
                 @if (Model.AppConfig == null)
                 {
-                    <p class="text-muted mb-0">The configurations can't be shown, as they can't be loaded.</p>
+                    <p class="text-muted mb-0">The configurations can't be shown, as they can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
                 }
                 else if (entries.Count == 0)
                 {
@@ -181,6 +213,7 @@
             const fileField = form.elements['FileSetting'];
             const addressField = form.elements['WebAddress'];
             const errors = { file: false, address: false };
+            const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
             function setTip(wrapper, text) {
@@ -242,15 +275,17 @@
             async function checkFile(text) {
                 const place = await (await fetch(`?handler=FilePlace&setting=${encodeURIComponent(text)}`)).json();
                 return () => {
-                    errors.file = !!place.error;
-                    showError(fileField, place.error);
-                    if (place.path) fileField.dataset.path = place.path;
                     const written = text.trim();
+                    const isChanged = written !== form.elements['LoadedFileSetting'].value.trim();
+                    // Every write is checked whole, so configurations that can't be loaded aren't copied
+                    const error = place.error || (isChanged && !place.exists && !configurationsLoad ? 'The configurations can\'t be copied there while they can\'t be loaded: choose a place with a configurations file.' : null);
+                    errors.file = !!error;
+                    showError(fileField, error);
+                    if (place.path) fileField.dataset.path = place.path;
                     const relative = written && place.path && !/^([a-zA-Z]:[\\/]|[\\/])/.test(written);
                     // Without a full stop, so the path is copied without one
                     document.getElementById('FileSettingPlace').textContent = place.error ? '' : !written ? `Default path: ${place.path}` : relative ? `Full path: ${place.path}` : '';
-                    const isChanged = written !== form.elements['LoadedFileSetting'].value.trim();
-                    document.getElementById('FileSettingNote').textContent = place.error || !isChanged ? ''
+                    document.getElementById('FileSettingNote').textContent = error || !isChanged ? ''
                         : place.exists ? 'There\'s a configurations file there already: Save makes the web use it as it is.' : 'Save copies the configurations there.';
                     refresh();
                 };

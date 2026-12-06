@@ -800,6 +800,197 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(newer);
         }
 
+        // Another program changed an entry meanwhile, e.g. by hand: written, the file couldn't be loaded, and a later save would
+        // make it the backup too
+        [TestCase("""{ "FilenamePattern": "" }""", " in RenameConfigs \"second\": *")]
+        [TestCase("""{ "FilenamePattern": "{name}_2", "FilenameCase": "sideways" }""", ": *sideways*")]
+        public void ASaveThatWouldLeaveAnErrorInTheFileSavesNothing(string second, string error)
+        {
+            var service = WithSavedFile(Saved);
+            var first = service.Current.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            var changed = Saved.Replace("""{ "FilenamePattern": "{name}_2" }""", second);
+            File.WriteAllText(PlaceFilePath, changed);
+            first.FilenamePattern = "{name}_mine";
+
+            System.Action save = () => service.Save(Rename, "first", first, fingerprint);
+
+            save.Should().Throw<InvalidDataException>().WithMessage($"With the changes, the configurations file {PlaceFilePath} would have an error{error}");
+            File.ReadAllText(PlaceFilePath).Should().Be(changed);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void AConfigurationWithAnErrorIsntSaved()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action save = () => service.Save(Rename, "third", new RenameConfig() { FilenamePattern = " " }, null);
+
+            save.Should().Throw<InvalidDataException>().WithMessage($"With the changes, the configurations file {PlaceFilePath} would have an error in RenameConfigs \"third\": *");
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        [Test]
+        public void AWebAddressIsntSavedIntoAFileThatWouldHaveAnError()
+        {
+            var service = WithSavedFile(Saved);
+            var changed = Saved.Replace("{name}_2", "");
+            File.WriteAllText(PlaceFilePath, changed);
+
+            System.Action save = () => service.Save([], new WebAddressChange("http://localhost:5200", null));
+
+            save.Should().Throw<InvalidDataException>().WithMessage($"With the changes, the configurations file {PlaceFilePath} would have an error in RenameConfigs \"second\": *");
+            File.ReadAllText(PlaceFilePath).Should().Be(changed);
+        }
+
+        [Test]
+        public void ConfigurationsWithAnErrorArentCopiedToANewPlace()
+        {
+            var service = WithSavedFile(Saved.Replace("{name}_2", ""));
+            var before = File.ReadAllText(AppSettingsPath);
+            var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
+
+            System.Action change = () => service.ChangeFileSetting(otherPath);
+
+            change.Should().Throw<InvalidDataException>().WithMessage($"The configurations can't be copied to {otherPath}: The configurations file {PlaceFilePath} has an error in RenameConfigs \"second\": *");
+            File.Exists(otherPath).Should().BeFalse();
+            File.ReadAllText(AppSettingsPath).Should().Be(before);
+        }
+
+        [Test]
+        public void ConfigurationsWithAnErrorCanStillGoToAPlaceWithAFile()
+        {
+            var service = WithSavedFile(Broken);
+            var otherPath = Path.Combine(tempFolderPath, "other", "theirs.json");
+            WriteConfigurations(otherPath, "theirs");
+
+            service.ChangeFileSetting(otherPath);
+
+            service.Current.RenameConfigs.Should().ContainKey("theirs");
+        }
+
+        private const string Broken = """{ "FormatVersion": 1, "RenameConfigs": { """;
+
+        // Broken by hand after a save, which kept the file before it
+        private ConfigService WithBrokenFile(string previous)
+        {
+            var service = WithSavedFile(Broken);
+            File.WriteAllText(PlaceFilePath + ".bak", previous);
+            return service;
+        }
+
+        [Test]
+        public void ThePreviousVersionIsFoundAsItLoads()
+        {
+            var service = WithBrokenFile(Saved);
+            var savedTime = new DateTime(2026, 1, 2, 3, 4, 0, DateTimeKind.Local);
+            File.SetLastWriteTime(PlaceFilePath + ".bak", savedTime);
+
+            var previous = service.FindPreviousVersion()!;
+
+            previous.Should().NotBeNull();
+            previous.Path.Should().Be(PlaceFilePath + ".bak");
+            previous.SavedTime.Should().Be(savedTime);
+            previous.Error.Should().BeNull();
+            previous.Configurations!.RenameConfigs.Keys.Should().BeEquivalentTo("first", "second");
+            service.NoteOnPreviousVersion().Should().Be("The web's Settings page can bring back the previous version, from 2026-01-02 03:04.");
+        }
+
+        [Test]
+        public void APreviousVersionWithAnErrorIsFoundWithIt()
+        {
+            var service = WithBrokenFile(Saved.Replace("{name}_2", ""));
+
+            var previous = service.FindPreviousVersion()!;
+
+            previous.Should().NotBeNull();
+            previous.Configurations.Should().BeNull();
+            previous.Error.Should().Match($"The configurations file {PlaceFilePath}.bak has an error in RenameConfigs \"second\": *");
+            service.NoteOnPreviousVersion().Should().BeNull();
+        }
+
+        [Test]
+        public void WithoutABackupThereIsNoPreviousVersion()
+        {
+            var service = WithSavedFile(Broken);
+
+            service.FindPreviousVersion().Should().BeNull();
+            service.NoteOnPreviousVersion().Should().BeNull();
+        }
+
+        // Only a file with an error points to it: a newer version's file is read by a newer program
+        [TestCase(Saved)]
+        [TestCase("""{ "FormatVersion": 2 }""")]
+        public void AFileWithoutAnErrorDoesntPointToItsPreviousVersion(string content)
+        {
+            var service = WithSavedFile(content);
+            File.WriteAllText(PlaceFilePath + ".bak", Saved);
+
+            service.NoteOnPreviousVersion().Should().BeNull();
+        }
+
+        [Test]
+        public void BringingBackThePreviousVersionKeepsTheFileWithTheErrorAsTheBackup()
+        {
+            var service = WithBrokenFile(Saved);
+            var previous = service.FindPreviousVersion()!;
+
+            service.BringBackPreviousVersion(previous.FileFingerprint, previous.Fingerprint).Should().Be(ConfigSaveResult.Saved);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Broken);
+            Directory.GetFiles(PlacePath).Should().BeEquivalentTo(new[] { PlaceFilePath, PlaceFilePath + ".bak" });
+            service.Current.RenameConfigs.Should().ContainKey("first");
+        }
+
+        [TestCase("the file changed")]
+        [TestCase("the backup changed")]
+        [TestCase("the backup deleted")]
+        public void ThePreviousVersionIsntBroughtBackWhenAnotherProgramChangedTheFilesMeanwhile(string meanwhile)
+        {
+            var service = WithBrokenFile(Saved);
+            var previous = service.FindPreviousVersion()!;
+            if (meanwhile == "the file changed") File.WriteAllText(PlaceFilePath, Broken + " ");
+            if (meanwhile == "the backup changed") File.WriteAllText(PlaceFilePath + ".bak", Saved.Replace("{name}_2", "{name}_other"));
+            if (meanwhile == "the backup deleted") File.Delete(PlaceFilePath + ".bak");
+            var file = File.ReadAllText(PlaceFilePath);
+
+            service.BringBackPreviousVersion(previous.FileFingerprint, previous.Fingerprint).Should().Be(ConfigSaveResult.ChangedMeanwhile);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(file);
+        }
+
+        [Test]
+        public void APreviousVersionWithAnErrorIsntBroughtBack()
+        {
+            var previousWithError = Saved.Replace("{name}_2", "");
+            var service = WithBrokenFile(previousWithError);
+            var previous = service.FindPreviousVersion()!;
+
+            System.Action bringBack = () => service.BringBackPreviousVersion(previous.FileFingerprint, previous.Fingerprint);
+
+            bringBack.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {PlaceFilePath}.bak has an error in RenameConfigs \"second\": *");
+            File.ReadAllText(PlaceFilePath).Should().Be(Broken);
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(previousWithError);
+        }
+
+        [Test]
+        public void BringingBackThePreviousVersionWaitsForASavesLock()
+        {
+            var service = WithBrokenFile(Saved);
+            var previous = service.FindPreviousVersion()!;
+            var other = ConfigLock.Take(PlaceFilePath, TimeSpan.FromSeconds(30));
+
+            var bringing = Task.Run(() => service.BringBackPreviousVersion(previous.FileFingerprint, previous.Fingerprint));
+
+            bringing.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse();
+            File.ReadAllText(PlaceFilePath).Should().Be(Broken);
+            other.Dispose();
+            bringing.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            bringing.Result.Should().Be(ConfigSaveResult.Saved);
+        }
+
         [Test]
         public void ASaveWritesTheFormatVersion()
         {

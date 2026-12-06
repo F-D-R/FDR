@@ -58,6 +58,24 @@ namespace FDR.Test
             RunFdr(copy, "-web").Lines.Where(line => line != "").Last().Should().Be("The web (FDR.Web) isn't in " + copy + "!");
         }
 
+        // Never used in its place: only the web's Settings page brings it back
+        [Test]
+        public void AConfigurationsFileWithAnErrorPointsToItsPreviousVersion()
+        {
+            var copy = Path.Combine(tempFolderPath, "fdr-previous");
+            CopyFdr(copy, """{ "FormatVersion": 1, "RenameConfigs": """);
+            var file = ConfigurationsFileOf(copy);
+            File.WriteAllText(file + ".bak", """{ "FormatVersion": 1, "RenameConfigs": { "x": { "FilenamePattern": "{name}_x" } } }""");
+            File.SetLastWriteTime(file + ".bak", new System.DateTime(2026, 1, 2, 3, 4, 0, System.DateTimeKind.Local));
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+
+            var run = RunFdr(copy, "-rename", workFolderPath, "-config", "x");
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Should().Contain(line => line.Contains($"The configurations file {file} has an error: ") && line.EndsWith(" The web's Settings page can bring back the previous version, from 2026-01-02 03:04."));
+            Directory.GetFiles(workFolderPath).Select(path => Path.GetFileName(path)).Should().Equal("a.cr3");
+        }
+
         [Test]
         public void AConfigFileThatDoesntExistStopsWithExitCode2()
         {

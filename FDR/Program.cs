@@ -142,7 +142,7 @@ namespace FDR
                 {
                     case Operation.Import:
                         ShowTitle("Import", settings);
-                        appConfig = settings.Current;
+                        appConfig = ConfigurationsOf(settings);
                         if (appConfig.ImportConfigs == null)
                         {
                             Error("There are no import configurations!");
@@ -185,7 +185,7 @@ namespace FDR
                     case Operation.Rename:
                         ShowTitle("Rename", settings);
                         if (!IsFolderValid(folder)) return;
-                        appConfig = settings.Current;
+                        appConfig = ConfigurationsOf(settings);
                         RenameConfig? renameConfig;
                         if (!appConfig.RenameConfigs.TryGetValue(config, out renameConfig))
                         {
@@ -198,7 +198,7 @@ namespace FDR
                     case Operation.Resize:
                         ShowTitle("Resize", settings);
                         if (!IsFolderValid(folder)) return;
-                        appConfig = settings.Current;
+                        appConfig = ConfigurationsOf(settings);
                         ResizeConfig? resizeConfig;
                         if (!appConfig.ResizeConfigs.TryGetValue(config, out resizeConfig))
                         {
@@ -211,7 +211,7 @@ namespace FDR
                     case Operation.Convert:
                         ShowTitle("Convert", settings);
                         if (!IsFolderValid(folder)) return;
-                        appConfig = settings.Current;
+                        appConfig = ConfigurationsOf(settings);
                         ConvertConfig? convertConfig;
                         if (!appConfig.ConvertConfigs.TryGetValue(config, out convertConfig))
                         {
@@ -369,6 +369,20 @@ namespace FDR
                     reporter.Error($"Error: the settings file {path} can't be read: {ex.Message}");
                 Environment.ExitCode = (int)ExitCode.NotFinished;
                 return false;
+            }
+        }
+
+        // A file with an error isn't replaced by its previous version on its own (the user's call): the error says where that's
+        // brought back
+        private static AppConfig ConfigurationsOf(ConfigService settings)
+        {
+            try
+            {
+                return settings.Current;
+            }
+            catch (InvalidDataException ex) when (settings.NoteOnPreviousVersion() is string note)
+            {
+                throw new InvalidDataException($"{ex.Message} {note}", ex);
             }
         }
 

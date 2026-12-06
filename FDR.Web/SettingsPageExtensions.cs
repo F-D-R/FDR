@@ -7,7 +7,8 @@ namespace FDR.Web
     {
         // The configurations file's configurations, for a page's predefined configurations, or null when the file can't be used
         // (missing, invalid, or locked while it's saved): the page then says why among its errors, and offers only its default
-        // configuration
+        // configuration. A file with an error isn't replaced by its previous version on its own: the error says where that's
+        // brought back.
         public static AppConfig? LoadSettings(this PageModel page, ConfigService configService)
         {
             try
@@ -16,9 +17,12 @@ namespace FDR.Web
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
-                page.ModelState.AddModelError(string.Empty, $"The predefined configurations can't be loaded: {ex.Message}");
+                var note = ex is InvalidDataException ? configService.NoteOnPreviousVersion() : null;
+                page.ModelState.AddModelError(string.Empty, note == null ? CantBeLoaded(ex) : $"{CantBeLoaded(ex)} {note}");
                 return null;
             }
         }
+
+        public static string CantBeLoaded(Exception error) => $"The predefined configurations can't be loaded: {error.Message}";
     }
 }

@@ -23,7 +23,15 @@ namespace FDR.Tools.Library
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
             if (!File.Exists(configPath)) throw new FileNotFoundException($"The configurations file {configPath} doesn't exist!", configPath);
-            var text = File.ReadAllText(configPath, Encoding.UTF8);
+            return Parse(File.ReadAllText(configPath, Encoding.UTF8), configPath, ErrorStartOf(configPath));
+        }
+
+        internal static string ErrorStartOf(string configPath) => $"The configurations file {configPath} has an error";
+
+        // A configurations file's text, read and checked whole as Load does it, e.g. a file as a save would write it, whose
+        // errors start with words of their own
+        internal static AppConfig Parse(string text, string configPath, string errorStart)
+        {
             AppConfig? appConfig;
             try
             {
@@ -31,12 +39,12 @@ namespace FDR.Tools.Library
                 var formatVersion = JsonConvert.DeserializeObject<FormatVersionOnly>(text)?.FormatVersion ?? 1;
                 if (formatVersion > CurrentFormatVersion) throw NewerFormat(configPath, formatVersion);
                 if (formatVersion < 1)
-                    throw new InvalidDataException($"The configurations file {configPath} has an error: FormatVersion is {formatVersion}, but the formats start at 1.");
+                    throw new InvalidDataException($"{errorStart}: FormatVersion is {formatVersion}, but the formats start at 1.");
                 appConfig = JsonConvert.DeserializeObject<AppConfig>(text);
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException($"The configurations file {configPath} has an error: {ex.Message}", ex);
+                throw new InvalidDataException($"{errorStart}: {ex.Message}", ex);
             }
             appConfig ??= new AppConfig();
             try
@@ -45,14 +53,24 @@ namespace FDR.Tools.Library
             }
             catch (InvalidDataException ex)
             {
-                throw new InvalidDataException($"The configurations file {configPath} has an error in {ex.Message}", ex);
+                throw new InvalidDataException($"{errorStart} in {ex.Message}", ex);
             }
             return appConfig;
         }
 
+        private const string NewerFormatMark = "NewerFormat";
+
         internal static InvalidDataException NewerFormat(string configPath, int formatVersion)
         {
-            return new InvalidDataException($"The configurations file {configPath} was saved by a newer version, in format {formatVersion}, and this version reads up to format {CurrentFormatVersion}. Update to a newer version to use it.");
+            var error = new InvalidDataException($"The configurations file {configPath} was saved by a newer version, in format {formatVersion}, and this version reads up to format {CurrentFormatVersion}. Update to a newer version to use it.");
+            error.Data[NewerFormatMark] = formatVersion;
+            return error;
+        }
+
+        // A newer version's file isn't broken, as a newer program reads it, so its previous version isn't offered in its place
+        public static bool IsNewerFormat(Exception exception)
+        {
+            return exception is InvalidDataException && exception.Data.Contains(NewerFormatMark);
         }
 
         private sealed class FormatVersionOnly
