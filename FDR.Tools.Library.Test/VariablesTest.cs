@@ -56,6 +56,32 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheVariablesOfATextAreFound()
+        {
+            AppConfig.VariablesIn("<library>/phone/<Year>").Should().Equal("library", "Year");
+            AppConfig.VariablesIn("photos/{library} [year]").Should().BeEmpty();
+            AppConfig.VariablesIn("<lib rary>/<year").Should().BeEmpty();
+        }
+
+        [Test]
+        public void AnImportConfigurationNamesTheVariablesItUsesOnce()
+        {
+            new ImportConfig() { DestRoot = "<library>/<year>/<Library>" }.VariablesUsed().Should().Equal("library", "year");
+            new ImportConfig().VariablesUsed().Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheImportConfigurationsUsingAVariableAreFoundInAnyLetterCase()
+        {
+            var appConfig = WithVariables();
+            appConfig.ImportConfigs.Add("phone", new ImportConfig() { DestRoot = "<Library>/phone" });
+            appConfig.ImportConfigs.Add("card", new ImportConfig() { DestRoot = "<year>" });
+            appConfig.ImportConfigs.Add("other", new ImportConfig() { DestRoot = "photos" });
+
+            appConfig.ImportConfigsUsingVariable("library").Should().Equal("phone");
+        }
+
+        [Test]
         public void AVariableIsFoundInAnyLetterCase()
         {
             WithVariables().FillInVariables("<Library>/phone").Should().Be(library + "/phone");

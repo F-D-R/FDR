@@ -98,19 +98,39 @@ namespace FDR.Tools.Library
         {
             ArgumentNullException.ThrowIfNull(text);
             var filledIn = new StringBuilder();
-            var start = 0;
-            for (var open = text.IndexOfAny(['<', '>']); open >= 0; open = text.IndexOfAny(['<', '>'], start))
+            var position = 0;
+            foreach (var (start, end, name) in BracketsOf(text))
+            {
+                if (name == null) throw new InvalidDataException($"\"{text}\" has a \"<\" or \">\" that isn't part of a variable, written as <variable>.");
+                var variable = Variables.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
+                if (variable.Key == null) throw new InvalidDataException($"\"{text}\" has the variable \"{name}\", which isn't one of the Variables! Add it there, or correct the name.");
+                filledIn.Append(text, position, start - position).Append(variable.Value);
+                position = end;
+            }
+            return filledIn.Append(text, position, text.Length - position).ToString();
+        }
+
+        // The variables the text has, each once in any letter case, its errors left out
+        public static List<string> VariablesIn(string text)
+        {
+            ArgumentNullException.ThrowIfNull(text);
+            return BracketsOf(text).Select(bracket => bracket.Name).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // Each "<" or ">" of the text: a variable's, from its "<" to after its ">", with its name, or another, with none
+        private static IEnumerable<(int Start, int End, string? Name)> BracketsOf(string text)
+        {
+            for (var open = text.IndexOfAny(['<', '>']); open >= 0; )
             {
                 var close = text[open] == '<' ? text.IndexOf('>', open + 1) : -1;
                 var name = close < 0 ? "" : text[(open + 1)..close];
-                if (!IsVariableName(name)) throw new InvalidDataException($"\"{text}\" has a \"<\" or \">\" that isn't part of a variable, written as <variable>.");
-                var variable = Variables.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
-                if (variable.Key == null) throw new InvalidDataException($"\"{text}\" has the variable \"{name}\", which isn't one of the Variables! Add it there, or correct the name.");
-                filledIn.Append(text, start, open - start).Append(variable.Value);
-                start = close + 1;
+                var end = close < 0 ? open + 1 : close + 1;
+                yield return (open, end, IsVariableName(name) ? name : null);
+                open = text.IndexOfAny(['<', '>'], end);
             }
-            return filledIn.Append(text, start, text.Length - start).ToString();
         }
+
+        public const string VariableNameRule = "A variable's name has only letters, digits, \"-\" and \"_\".";
 
         private static bool IsVariableName(string name) => name.Length > 0 && name.All(character => char.IsLetterOrDigit(character) || character == '-' || character == '_');
 
@@ -119,6 +139,11 @@ namespace FDR.Tools.Library
         public Dictionary<string, ImportConfig> ImportConfigsForRun()
         {
             return ImportConfigs.ToDictionary(entry => entry.Key, entry => entry.Value.CopyForRun(this), ImportConfigs.Comparer);
+        }
+
+        public IEnumerable<string> ImportConfigsUsingVariable(string name)
+        {
+            return ImportConfigs.Where(import => import.Value.VariablesUsed().Contains(name, StringComparer.OrdinalIgnoreCase)).Select(import => import.Key);
         }
 
         // The import configurations whose actions name the configuration, e.g. to warn before it's overwritten
@@ -167,7 +192,7 @@ namespace FDR.Tools.Library
             {
                 try
                 {
-                    if (!IsVariableName(name)) throw new InvalidDataException("A variable's name has only letters, digits, \"-\" and \"_\".");
+                    if (!IsVariableName(name)) throw new InvalidDataException(VariableNameRule);
                     var same = names.FirstOrDefault(other => string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
                     if (same != null) throw new InvalidDataException($"It's the variable \"{same}\" in other capitals.");
                     if (value == null) throw new InvalidDataException("It has no value.");

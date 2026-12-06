@@ -10,9 +10,9 @@ namespace FDR.Web.Pages
     // the title and the text of a second column, which shows what the page's dropdown shows next to a name
     public sealed record ConfigTab(string Title, string Section, string TypeName, string? SecondColumnTitle = null, Func<ConfigPartBase, string?>? SecondColumnOf = null);
 
-    // The settings on tabs: General, then one per type of configuration, where they're duplicated and deleted. The changes stay
-    // on the page until Save writes them all at once, or Cancel drops them. General's configurations file is appsettings.json's
-    // setting, the web address is the configurations file's.
+    // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted. The
+    // changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
+    // appsettings.json's setting, the web address is the configurations file's.
     public class SettingsModel : PageModel
     {
         private readonly ConfigService ConfigService;
@@ -35,12 +35,14 @@ namespace FDR.Web.Pages
 
         public const string GeneralTab = "general";
 
+        public const string VariablesTab = "variables";
+
         public AppConfig? AppConfig { get; set; }
 
         [BindProperty(SupportsGet = true)]
         public string? Tab { get; set; }
 
-        public string ActiveTab => ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
+        public string ActiveTab => Tab == VariablesTab || ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
 
         // What the page changed, as PageChanges' JSON
         [BindProperty]
@@ -255,7 +257,8 @@ namespace FDR.Web.Pages
             }
             if (changes == null
                 || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
-                || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null))
+                || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null)
+                || changes.Variables.Any(variable => variable.Name == null || variable.Value == null && variable.LoadedValue == null))
                 return null;
             return changes;
         }
@@ -368,6 +371,7 @@ namespace FDR.Web.Pages
                 IsNew = offer.Type == ConfigOfferType.New,
                 SecondColumn = TabOf(offer.Section)!.SecondColumnOf?.Invoke(offer.Configuration),
                 ImportName = (offer.Configuration as ImportConfig)?.Name,
+                Variables = (offer.Configuration as ImportConfig)?.VariablesUsed() ?? [],
                 Differences = offer.Differences.Select(difference => new { difference.Setting, Here = difference.ValueHere, InFile = difference.ValueInFile, difference.IsList }).ToList(),
                 Uses = offer.Uses.Select(use => new { use.Section, use.Name, Missing = IsMissing(use) }).ToList(),
                 UsedHere = offer.Section == nameof(AppConfig.ImportConfigs) ? [] : pageState.ImportConfigsUsing(offer.Section, offer.Name).ToList(),
@@ -398,7 +402,7 @@ namespace FDR.Web.Pages
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -471,15 +475,16 @@ namespace FDR.Web.Pages
                 var error = FileSettingError(fileSetting);
                 if (error != null) return NotSaved(error);
             }
+            var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && !webAddressChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && !webAddressChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || webAddressChanged)
+            if (saving.Count > 0 || variables.Count > 0 || webAddressChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
-                    outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null);
+                    outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -492,6 +497,7 @@ namespace FDR.Web.Pages
                 var changedMeanwhile = outcome.ChangedMeanwhile.Select(change => change.Configuration != null && change.LoadedFingerprint == null
                     ? $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration"
                     : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
+                changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => change.LoadedValue == null ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
@@ -591,6 +597,18 @@ namespace FDR.Web.Pages
 
             // From another configurations file, as its JSON: with the Fingerprint of the one it replaces, none for a new one
             public List<PageChange> Copies { get; set; } = [];
+
+            public List<PageVariable> Variables { get; set; } = [];
+        }
+
+        // A variable's new value, none to delete it, with its value as the page loaded it, none for a new one
+        public sealed class PageVariable
+        {
+            public string? Name { get; set; }
+
+            public string? Value { get; set; }
+
+            public string? LoadedValue { get; set; }
         }
 
         public sealed class PageChange

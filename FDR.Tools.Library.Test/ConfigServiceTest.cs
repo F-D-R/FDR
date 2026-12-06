@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -565,6 +566,165 @@ namespace FDR.Tools.Library.Test
 
             save.Should().Throw<ArgumentException>();
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        private static readonly string SavedWithVariables = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"Variables\": { \"library\": \"F:/photos\", \"year\": \"2024\" },");
+
+        private JObject SavedVariables => (JObject)SavedFile["Variables"]!;
+
+        private IEnumerable<string> SavedVariablesText => SavedVariables.Properties().Select(entry => $"{entry.Name}={entry.Value}");
+
+        [Test]
+        public void AVariableIsSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [new VariableChange("library", "F:/photos", null)]);
+
+            outcome.VariablesChangedMeanwhile.Should().BeEmpty();
+            var file = SavedFile;
+            file.Properties().Select(entry => entry.Name).Should().StartWith(new[] { "FormatVersion", "Variables" }, "the other settings use them");
+            SavedVariablesText.Should().Equal("library=F:/photos");
+            ((JObject)file[Rename]!).ContainsKey("second").Should().BeFalse();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
+            service.Current.Variables["library"].Should().Be("F:/photos");
+        }
+
+        [Test]
+        public void AVariableIsChangedOrDeletedWhereItIs()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            service.Save([], null, [new VariableChange("year", null, "2024"), new VariableChange("library", "G:/photos", "F:/photos"), new VariableChange("month", "03", null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            SavedVariablesText.Should().Equal("library=G:/photos", "month=03");
+            JToken.DeepEquals(SavedFile[Import], JObject.Parse(Saved)[Import]).Should().BeTrue();
+        }
+
+        [Test]
+        public void AVariableChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+            var loaded = service.Current;
+            var others = SavedWithVariables.Replace("F:/photos", "H:/photos");
+            File.WriteAllText(PlaceFilePath, others);
+            var changeLibrary = new VariableChange("library", "G:/photos", "F:/photos");
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [new VariableChange("year", "2025", "2024"), changeLibrary]);
+
+            outcome.VariablesChangedMeanwhile.Should().Equal(changeLibrary);
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [TestCase("month")]
+        [TestCase("Month")]
+        public void ANewVariableTakenMeanwhileStopsAllTheChanges(string taken)
+        {
+            var service = WithSavedFile(SavedWithVariables);
+            var others = SavedWithVariables.Replace("\"year\": \"2024\"", $"\"year\": \"2024\", \"{taken}\": \"04\"");
+            File.WriteAllText(PlaceFilePath, others);
+            var addMonth = new VariableChange("month", "03", null);
+
+            service.Save([], null, [new VariableChange("year", "2025", "2024"), addMonth]).VariablesChangedMeanwhile.Should().Equal(addMonth);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+        }
+
+        [Test]
+        public void AVariableDeletedMeanwhileNeedsNoDelete()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+            File.WriteAllText(PlaceFilePath, SavedWithVariables.Replace(", \"year\": \"2024\"", ""));
+
+            service.Save([], null, [new VariableChange("year", null, "2024"), new VariableChange("library", "G:/photos", "F:/photos")]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            SavedVariablesText.Should().Equal("library=G:/photos");
+        }
+
+        [Test]
+        public void TheSameValueWritesNothing()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            service.Save([], null, [new VariableChange("library", "F:/photos", "F:/photos")]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [TestCase("<library>/phone")]
+        [TestCase("<LIBRARY>/phone")]
+        [TestCase("F:/<year>/<library>")]
+        public void AVariableAnImportUsesIsntDeleted(string destinationRoot)
+        {
+            var usingLibrary = SavedWithVariables.Replace("\"DestRoot\": \"photos\"", $"\"DestRoot\": \"{destinationRoot}\"");
+            var service = WithSavedFile(usingLibrary);
+
+            System.Action delete = () => service.Save([], null, [new VariableChange("library", null, "F:/photos")]);
+
+            delete.Should().Throw<InvalidOperationException>().WithMessage("The variable \"library\" can't be deleted, as the import configuration \"phone\" uses it.");
+            File.ReadAllText(PlaceFilePath).Should().Be(usingLibrary);
+        }
+
+        [Test]
+        public void AVariableIsDeletedTogetherWithTheImportsThatUseIt()
+        {
+            var service = WithSavedFile(SavedWithVariables.Replace("\"DestRoot\": \"photos\"", "\"DestRoot\": \"<library>/phone\""));
+            var loaded = service.Current;
+
+            service.Save([Delete(Import, "phone", loaded.ImportConfigs["phone"])], null, [new VariableChange("library", null, "F:/photos")]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            SavedVariablesText.Should().Equal("year=2024");
+            ((JObject)SavedFile[Import]!).Properties().Should().BeEmpty();
+        }
+
+        [Test]
+        public void AVariableANewImportUsesIsntDeleted()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            System.Action delete = () => service.Save([new(Import, "copy", new ImportConfig() { DestRoot = "<library>" }, null)], null, [new VariableChange("library", null, "F:/photos")]);
+
+            delete.Should().Throw<InvalidOperationException>().WithMessage("The variable \"library\" can't be deleted, as the import configuration \"copy\" uses it.");
+            File.ReadAllText(PlaceFilePath).Should().Be(SavedWithVariables);
+        }
+
+        [Test]
+        public void ANewImportIsSavedWithTheVariableItUses()
+        {
+            var service = WithSavedFile(Saved);
+
+            service.Save([new(Import, "copy", new ImportConfig() { DestRoot = "<library>/copy" }, null)], null, [new VariableChange("library", "F:/photos", null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            service.Current.ImportConfigsForRun()["copy"].DestRoot.Should().Be("F:/photos/copy");
+        }
+
+        [Test]
+        public void AVariableWithAWrongNameIsntSaved()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action save = () => service.Save([], null, [new VariableChange("my library", "F:/photos", null)]);
+
+            save.Should().Throw<InvalidDataException>().WithMessage($"With the changes, the configurations file {PlaceFilePath} would have an error in Variables \"my library\": *");
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        [Test]
+        public void AVariableChangeNeedsAValueAndAVariableOnlyOnce()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            System.Action withoutValues = () => service.Save([], null, [new VariableChange("month", null, null)]);
+            System.Action twice = () => service.Save([], null, [new VariableChange("year", "2025", "2024"), new VariableChange("year", null, "2024")]);
+            System.Action otherCapitals = () => service.Save([], null, [new VariableChange("year", null, "2024"), new VariableChange("Year", "2025", null)]);
+
+            withoutValues.Should().Throw<ArgumentException>();
+            twice.Should().Throw<ArgumentException>();
+            otherCapitals.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(SavedWithVariables);
         }
 
         [Test]

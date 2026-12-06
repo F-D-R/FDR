@@ -19,7 +19,10 @@ namespace FDR.Tools.Library
 
     public sealed record WebAddressChange(string? Address, string? LoadedAddress);
 
-    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile);
+    // A variable's new value, none to delete it, saved over its value as it was loaded, none for a new variable
+    public sealed record VariableChange(string Name, string? Value, string? LoadedValue);
+
+    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile);
 
     // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
     // else its error, and the fingerprints of both files, to tell when bringing it back whether another program changed them
@@ -293,13 +296,19 @@ namespace FDR.Tools.Library
             return Save(changes, null).ChangedMeanwhile;
         }
 
-        // The changes go into one write, or none of them: the ones whose entries another program changed meanwhile (a new name
-        // taken) are returned then, and so is a web address changed meanwhile. An entry deleted meanwhile needs no delete. A
-        // configuration an import's actions name isn't deleted unless the import goes too, so the file never names a
-        // configuration it hasn't got.
         public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress)
         {
+            return Save(changes, webAddress, []);
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
+        // (a new name taken) are returned then, and so is a web address changed meanwhile. An entry or variable deleted meanwhile
+        // needs no delete. A configuration an import's actions name, or a variable it has, isn't deleted unless the import goes
+        // too, so the file never names one it hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables)
+        {
             ArgumentNullException.ThrowIfNull(changes);
+            ArgumentNullException.ThrowIfNull(variables);
             foreach (var change in changes)
             {
                 var type = AppConfig.ConfigurationTypeOf(change.Section);
@@ -307,6 +316,8 @@ namespace FDR.Tools.Library
                 if (change.Configuration != null && change.Configuration.GetType() != type) throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be saved into {change.Section}.", nameof(changes));
             }
             if (changes.GroupBy(change => (change.Section, change.Name)).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change an entry only once.", nameof(changes));
+            if (variables.Any(change => change.Value == null && change.LoadedValue == null)) throw new ArgumentException("A variable's change needs its new value, its value as it was loaded, or both.", nameof(variables));
+            if (variables.GroupBy(change => change.Name, StringComparer.OrdinalIgnoreCase).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a variable only once, in any letter case.", nameof(variables));
             var address = string.IsNullOrWhiteSpace(webAddress?.Address) ? null : webAddress.Address.Trim();
             var error = WebAddressSetting.ErrorOf(address);
             if (error != null) throw new ArgumentException(error);
@@ -343,6 +354,25 @@ namespace FDR.Tools.Library
                     }
                     anyChange = true;
                 }
+                var variablesChangedMeanwhile = new List<VariableChange>();
+                foreach (var change in variables)
+                {
+                    var entry = (file["Variables"] as JObject)?.Properties().FirstOrDefault(property => string.Equals(property.Name, change.Name, StringComparison.OrdinalIgnoreCase));
+                    if (change.Value == null && entry == null) continue;
+                    if (ValueOf(entry) != change.LoadedValue)
+                    {
+                        variablesChangedMeanwhile.Add(change);
+                        continue;
+                    }
+                    if (change.Value == change.LoadedValue) continue;
+                    if (change.Value == null)
+                        entry!.Remove();
+                    else if (entry != null)
+                        entry.Value = change.Value;
+                    else
+                        VariablesOf(file).Add(change.Name, change.Value);
+                    anyChange = true;
+                }
                 var webAddressChangedMeanwhile = false;
                 if (webAddress != null)
                 {
@@ -355,8 +385,8 @@ namespace FDR.Tools.Library
                         anyChange = true;
                     }
                 }
-                if (changedMeanwhile.Count > 0 || webAddressChangedMeanwhile || !anyChange) return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile);
-                RefuseDeletingUsed(file, changes, path);
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || !anyChange) return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile);
+                RefuseDeletingUsed(file, changes, variables, path);
 
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
 
@@ -374,7 +404,7 @@ namespace FDR.Tools.Library
                     if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
                 }
             }
-            return new ConfigSaveOutcome([], false);
+            return new ConfigSaveOutcome([], false, []);
         }
 
         private static JObject ParseFile(string path)
@@ -389,11 +419,29 @@ namespace FDR.Tools.Library
             }
         }
 
+        // A value that isn't a text as the file has it, so it never matches a loaded one
+        private static string? ValueOf(JProperty? entry) => entry?.Value is JValue value ? (string?)value : entry?.Value.ToString(Formatting.None);
+
+        // After the format version, before the settings that use them
+        private static JObject VariablesOf(JObject file)
+        {
+            if (file["Variables"] is JObject variables) return variables;
+            variables = new JObject();
+            file.Remove("Variables");
+            var formatVersion = file.Property("FormatVersion");
+            if (formatVersion != null)
+                formatVersion.AddAfterSelf(new JProperty("Variables", variables));
+            else
+                file.AddFirst(new JProperty("Variables", variables));
+            return variables;
+        }
+
         // Checked on the file as it would be written, so an import added by the same save, or by another program meanwhile, counts too
-        private static void RefuseDeletingUsed(JObject file, IEnumerable<ConfigChange> changes, string path)
+        private static void RefuseDeletingUsed(JObject file, IEnumerable<ConfigChange> changes, IEnumerable<VariableChange> variables, string path)
         {
             var deleted = changes.Where(change => change.Configuration == null).ToList();
-            if (deleted.Count == 0) return;
+            var deletedVariables = variables.Where(change => change.Value == null).ToList();
+            if (deleted.Count == 0 && deletedVariables.Count == 0) return;
             AppConfig result;
             try
             {
@@ -405,12 +453,22 @@ namespace FDR.Tools.Library
             }
             foreach (var change in deleted)
             {
-                var users = result.ImportConfigsUsing(change.Section, change.Name).Select(name => $"\"{name}\"").ToList();
+                var users = result.ImportConfigsUsing(change.Section, change.Name).ToList();
                 if (users.Count == 0) continue;
                 var type = change.Section.Substring(0, change.Section.Length - "Configs".Length).ToLowerInvariant();
-                var usedBy = users.Count == 1 ? $"the import configuration {users[0]} uses it" : $"the import configurations {string.Join(", ", users.Take(users.Count - 1))} and {users[^1]} use it";
-                throw new InvalidOperationException($"The {type} configuration \"{change.Name}\" can't be deleted, as {usedBy}.");
+                throw new InvalidOperationException($"The {type} configuration \"{change.Name}\" can't be deleted, as {UsedBy(users)}.");
             }
+            foreach (var change in deletedVariables)
+            {
+                var users = result.ImportConfigsUsingVariable(change.Name).ToList();
+                if (users.Count > 0) throw new InvalidOperationException($"The variable \"{change.Name}\" can't be deleted, as {UsedBy(users)}.");
+            }
+        }
+
+        private static string UsedBy(List<string> imports)
+        {
+            var names = imports.Select(name => $"\"{name}\"").ToList();
+            return names.Count == 1 ? $"the import configuration {names[0]} uses it" : $"the import configurations {string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} use it";
         }
 
         // One step, so the name always points to a whole file. A reader keeps it from being replaced for a moment.

@@ -16,6 +16,20 @@
             <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
         </td>
     }
+
+    // A variable's value with its folder selector, and its delete button, on the rows of the file and on the template of the new ones
+    void VariableCells(string value)
+    {
+        <td>
+            <div class="input-group input-group-sm">
+                <input class="form-control settings-value" value="@value" autocomplete="off" aria-label="Value">
+                <button type="button" class="btn btn-outline-secondary settings-folder" aria-label="Choose a folder"><span class="fa fa-ellipsis"></span></button>
+            </div>
+        </td>
+        <td class="text-end text-nowrap">
+            <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+        </td>
+    }
 }
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
@@ -45,6 +59,9 @@
     <ul class="nav nav-tabs" role="tablist">
         <li class="nav-item" role="presentation">
             <button class="nav-link @(active == SettingsModel.GeneralTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.GeneralTab" data-tab="@SettingsModel.GeneralTab">General</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(active == SettingsModel.VariablesTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.VariablesTab" data-tab="@SettingsModel.VariablesTab">Variables</button>
         </li>
         @foreach (var tab in SettingsModel.ConfigTabs)
         {
@@ -122,6 +139,36 @@
                 </div>
             </div>
         </div>
+        <div id="@SettingsModel.VariablesTab" class="tab-pane @(active == SettingsModel.VariablesTab ? "active" : "")" role="tabpanel">
+            @if (Model.AppConfig == null)
+            {
+                <p class="text-muted mb-0">The variables can't be shown, as the configurations can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
+            }
+            else
+            {
+                <p class="form-text mt-0">A variable names a value that can differ from computer to computer, e.g. the folder this computer reaches the photos at. An import configuration's destination root can have it, written as &lt;library&gt;/phone, and a run fills in its value set here.</p>
+                <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")">
+                    <thead>
+                        <tr>
+                            <th>Variable</th>
+                            <th>Value</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (name, value) in Model.AppConfig.Variables)
+                        {
+                            <tr data-name="@name" data-loaded="@value">
+                                <td class="settings-name">@name <span class="badge text-bg-warning settings-changed d-none">changed</span></td>
+                                @{ VariableCells(value ?? ""); }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <p class="text-muted mb-0 settings-none @(Model.AppConfig.Variables.Count == 0 ? "" : "d-none")">@(Model.AppConfig.Variables.Count == 0 ? "No variables yet." : "No variables left.")</p>
+                <button id="AddVariable" type="button" class="btn btn-outline-secondary mt-3"><span class="fa fa-plus"></span> Add a variable</button>
+            }
+        </div>
         @foreach (var tab in SettingsModel.ConfigTabs)
         {
             var entries = Model.AppConfig == null ? new Dictionary<string, ConfigPartBase>() : Model.AppConfig.EntriesOf(tab.Section);
@@ -147,7 +194,7 @@
                         <tbody>
                             @foreach (var entry in entries)
                             {
-                                <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-uses="@(entry.Value is ImportConfig import ? JsonConvert.SerializeObject(import.NamedConfigurations()) : null)" data-import-name="@((entry.Value as ImportConfig)?.Name)">
+                                <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-uses="@(entry.Value is ImportConfig import ? JsonConvert.SerializeObject(import.NamedConfigurations()) : null)" data-import-name="@((entry.Value as ImportConfig)?.Name)" data-variables="@(entry.Value is ImportConfig ? JsonConvert.SerializeObject(((ImportConfig)entry.Value).VariablesUsed()) : null)">
                                     <td class="settings-name">@entry.Key</td>
                                     @if (tab.SecondColumnOf != null)
                                     {
@@ -179,6 +226,20 @@
         @{ ButtonsCell(); }
     </tr>
 </template>
+
+<template id="VariableRowTemplate">
+    <tr>
+        <td>
+            <input class="form-control form-control-sm settings-variable-name" autocomplete="off" aria-label="Variable">
+            <div class="invalid-feedback settings-variable-error"></div>
+        </td>
+        @{ VariableCells(""); }
+    </tr>
+</template>
+
+@* A variable's folder: the field the folder selector reads and fills, the row's value copied in and out *@
+<input id="VariableFolder" type="hidden">
+<partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"VariableFolder"' />
 
 @* Copying from another configurations file: chosen in the file selector, then its configurations that differ from the page's
    are offered *@
@@ -234,7 +295,8 @@
     <script>
         // The deletes, the duplicates and the copies from another file stay on the page until Save sends them all, or Cancel
         // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
-        // import configuration uses can't be deleted while that stays.
+        // import configuration uses can't be deleted while that stays. So do the variables' changes, their new values, new
+        // variables and deleted ones, a variable an import configuration has kept as a configuration it uses.
         (function () {
             const form = document.getElementById('SettingsForm');
             const save = document.getElementById('SettingsSave');
@@ -259,6 +321,13 @@
             const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
+            const variablesTable = document.getElementById('VariablesTable');
+            const variableRows = () => variablesTable ? rowsOf(variablesTable) : [];
+            const isNewVariable = row => row.dataset.loaded === undefined;
+            const nameOf = row => isNewVariable(row) ? row.querySelector('.settings-variable-name').value.trim() : row.dataset.name;
+            const valueOf = row => row.querySelector('.settings-value').value;
+            const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
+
             function setTip(wrapper, text) {
                 wrapper.setAttribute('aria-label', text);
                 bootstrap.Tooltip.getOrCreateInstance(wrapper, { title: text }).setContent({ '.tooltip-inner': text });
@@ -269,6 +338,25 @@
                 const section = row.closest('table').dataset.section;
                 return importTables.flatMap(rowsOf).filter(user => !isDeleted(user) && JSON.parse(user.dataset.uses || '[]').some(use => use.Section === section && use.Name === row.dataset.name))
                     .map(user => `"${user.dataset.name}"`);
+            }
+
+            // The import configurations left that have the variable, in any letter case
+            function variableUsersOf(name) {
+                return importTables.flatMap(rowsOf).filter(user => !isDeleted(user) && JSON.parse(user.dataset.variables || '[]').some(used => used.toLowerCase() === name.toLowerCase()))
+                    .map(user => `"${user.dataset.name}"`);
+            }
+
+            // As the file's check has it; a deleted one keeps its name until Save, as a configuration's, and of two new ones the
+            // first keeps it
+            function variableNameError(row) {
+                const name = nameOf(row);
+                if (!name) return 'Give the variable a name.';
+                if (!/^[\p{L}\p{Nd}_-]+$/u.test(name)) return @Html.Raw(JsonConvert.SerializeObject(AppConfig.VariableNameRule));
+                const rows = variableRows();
+                const taken = rows.find(other => other !== row && nameOf(other).toLowerCase() === name.toLowerCase() && (!isNewVariable(other) || rows.indexOf(other) < rows.indexOf(row)));
+                if (taken && isDeleted(taken)) return `The deleted variable "${taken.dataset.name}" keeps its name until Save. Choose another name, or save first.`;
+                if (taken) return `There's a variable named "${nameOf(taken)}" already. Choose another name.`;
+                return null;
             }
 
             function refresh() {
@@ -288,10 +376,33 @@
                     table.classList.toggle('d-none', empty);
                     table.nextElementSibling.classList.toggle('d-none', !empty);
                 }
+                let variableError = false;
+                for (const row of variableRows().filter(row => !isDeleted(row))) {
+                    // A new one's name can still change, so it can always be dropped; the save's check then finds an import
+                    // configuration left without it
+                    const users = isNewVariable(row) ? [] : variableUsersOf(row.dataset.name);
+                    const deleteTip = row.querySelector('.settings-delete');
+                    deleteTip.querySelector('button').disabled = users.length > 0;
+                    setTip(deleteTip, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
+                    if (isNewVariable(row)) {
+                        // Shown once it's typed in, so a new row doesn't start with an error
+                        const error = variableNameError(row);
+                        variableError ||= error !== null;
+                        row.querySelector('.settings-variable-name').classList.toggle('is-invalid', error !== null && row.dataset.touched !== undefined);
+                        row.querySelector('.settings-variable-error').textContent = error ?? '';
+                    }
+                    else row.querySelector('.settings-changed').classList.toggle('d-none', valueOf(row) === row.dataset.loaded);
+                }
+                if (variablesTable) {
+                    const empty = variableRows().every(isDeleted);
+                    variablesTable.classList.toggle('d-none', empty);
+                    variablesTable.nextElementSibling.classList.toggle('d-none', !empty);
+                }
                 changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)))
+                    || variableRows().some(isChangedVariable)
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
-                save.disabled = !changed || errors.file || errors.address;
+                save.disabled = !changed || errors.file || errors.address || variableError;
                 cancel.disabled = !changed;
             }
 
@@ -419,6 +530,51 @@
             function disposeTips(row) {
                 row.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
             }
+
+            // The folder selector fills its own field, which Bootstrap closes it before, so the field is looked at afterwards
+            const folderField = document.getElementById('VariableFolder');
+            const folderPopupElement = document.getElementById('VariableFolderFolderPopup');
+            let choosingFor = null;
+            folderPopupElement.addEventListener('hidden.bs.modal', () => setTimeout(() => {
+                const row = choosingFor;
+                choosingFor = null;
+                if (!row || !folderField.value || folderField.value === valueOf(row)) return;
+                row.querySelector('.settings-value').value = folderField.value;
+                row.dataset.touched = '';
+                refresh();
+            }));
+
+            variablesTable?.addEventListener('click', event => {
+                const button = event.target.closest('button');
+                if (!button || button.disabled) return;
+                const row = button.closest('tr');
+                if (button.classList.contains('settings-folder')) {
+                    choosingFor = row;
+                    folderField.value = valueOf(row);
+                    VariableFolderSelectFolderClick();
+                    bootstrap.Modal.getOrCreateInstance(folderPopupElement).show();
+                    return;
+                }
+                disposeTips(row);
+                if (isNewVariable(row)) row.remove();
+                else row.classList.add('settings-deleted', 'd-none');
+                refresh();
+            });
+            variablesTable?.addEventListener('input', event => {
+                event.target.closest('tr').dataset.touched = '';
+                refresh();
+            });
+            variablesTable?.addEventListener('focusout', event => {
+                if (!event.target.classList.contains('settings-variable-name')) return;
+                event.target.closest('tr').dataset.touched = '';
+                refresh();
+            });
+            document.getElementById('AddVariable')?.addEventListener('click', () => {
+                const row = document.getElementById('VariableRowTemplate').content.firstElementChild.cloneNode(true);
+                variablesTable.tBodies[0].appendChild(row);
+                refresh();
+                row.querySelector('.settings-variable-name').focus();
+            });
 
             const copyField = document.getElementById('CopyFile');
             const copyPopupElement = document.getElementById('CopyPopup');
@@ -627,6 +783,7 @@
                 if (offer.section === importSection) {
                     row.dataset.importName = offer.importName ?? '';
                     row.dataset.uses = JSON.stringify(offer.uses.map(use => ({ Section: use.section, Name: use.name })));
+                    row.dataset.variables = JSON.stringify(offer.variables);
                 }
                 const cells = row.querySelectorAll('.settings-name');
                 cells[0].textContent = `${offer.name} `;
@@ -655,13 +812,15 @@
 
             // A copy that changes a row has the fingerprint of the configuration it replaces
             function pageChanges() {
-                const changes = { Deletes: [], Duplicates: [], Copies: [] };
+                const changes = { Deletes: [], Duplicates: [], Copies: [], Variables: [] };
                 for (const table of tables)
                     for (const row of rowsOf(table)) {
                         if (isDeleted(row)) changes.Deletes.push({ Section: table.dataset.section, Name: row.dataset.name, Fingerprint: row.dataset.fingerprint });
                         else if (row.dataset.source !== undefined) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
                         else if (isCopied(row)) changes.Copies.push({ Section: table.dataset.section, Name: row.dataset.name, Configuration: row.dataset.copy, Fingerprint: isNew(row) ? null : row.dataset.fingerprint });
                     }
+                for (const row of variableRows().filter(isChangedVariable))
+                    changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) ? null : row.dataset.loaded });
                 return changes;
             }
 

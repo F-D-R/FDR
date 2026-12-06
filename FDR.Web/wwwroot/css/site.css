@@ -193,14 +193,14 @@ h1+hr, h1+small+hr {
 
 /* The same columns on every Settings tab: the configuration 30%, the buttons as narrow as they fit, and long texts broken
    anywhere, so they can't widen their column */
-.settings-configs th:first-child {
+.settings-configs th:first-child, .settings-variables th:first-child {
     width: 30%;
 }
 
-.settings-configs th:last-child {
+.settings-configs th:last-child, .settings-variables th:last-child {
     width: 1%;
 }
 
-.settings-configs th, .settings-configs .settings-name {
+.settings-configs th, .settings-configs .settings-name, .settings-variables th, .settings-variables .settings-name {
     overflow-wrap: anywhere;
 }
