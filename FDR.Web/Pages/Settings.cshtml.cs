@@ -5,8 +5,9 @@ using Newtonsoft.Json;
 
 namespace FDR.Web.Pages
 {
-    // A tab of configurations: its title, its section in the configurations file, and its type for the texts (e.g. "rename")
-    public sealed record ConfigTab(string Title, string Section, string TypeName);
+    // A tab of configurations: its title, its section in the configurations file, its type for the texts (e.g. "rename"), and
+    // the title and the text of a second column, which shows what the page's dropdown shows next to a name
+    public sealed record ConfigTab(string Title, string Section, string TypeName, string? SecondColumnTitle = null, Func<ConfigPartBase, string?>? SecondColumnOf = null);
 
     // The settings on tabs: General, then one per type of configuration, where they're duplicated and deleted. The changes stay
     // on the page until Save writes them all at once, or Cancel drops them. General's configurations file is appsettings.json's
@@ -25,10 +26,10 @@ namespace FDR.Web.Pages
         // In the menu's order
         public static readonly IReadOnlyList<ConfigTab> ConfigTabs =
         [
-            new("Import", nameof(AppConfig.ImportConfigs), "import"),
-            new("Convert", nameof(AppConfig.ConvertConfigs), "convert"),
-            new("Rename", nameof(AppConfig.RenameConfigs), "rename"),
-            new("Resize", nameof(AppConfig.ResizeConfigs), "resize"),
+            new("Import", nameof(AppConfig.ImportConfigs), "import", "Name", entry => ((ImportConfig)entry).Name),
+            new("Convert", nameof(AppConfig.ConvertConfigs), "convert", "Filename pattern", entry => ((ConvertConfig)entry).FilenamePattern),
+            new("Rename", nameof(AppConfig.RenameConfigs), "rename", "Filename pattern", entry => ((RenameConfig)entry).FilenamePattern),
+            new("Resize", nameof(AppConfig.ResizeConfigs), "resize", "Size", entry => ResizeModel.SizeOf((ResizeConfig)entry)),
         ];
 
         public const string GeneralTab = "general";

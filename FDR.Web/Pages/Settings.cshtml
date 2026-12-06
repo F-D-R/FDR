@@ -98,9 +98,9 @@
                         <thead>
                             <tr>
                                 <th>Configuration</th>
-                                @if (isImport)
+                                @if (tab.SecondColumnOf != null)
                                 {
-                                    <th>Name</th>
+                                    <th>@tab.SecondColumnTitle</th>
                                 }
                                 <th></th>
                             </tr>
@@ -111,9 +111,9 @@
                                 var usedBy = isImport || Model.AppConfig == null ? new List<string>() : Model.AppConfig.ImportConfigsUsing(tab.Section, entry.Key).ToList();
                                 <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-used-by="@JsonConvert.SerializeObject(usedBy)" data-import-name="@((entry.Value as ImportConfig)?.Name)">
                                     <td class="settings-name">@entry.Key</td>
-                                    @if (isImport)
+                                    @if (tab.SecondColumnOf != null)
                                     {
-                                        <td class="settings-name">@((entry.Value as ImportConfig)?.Name)</td>
+                                        <td class="settings-name">@tab.SecondColumnOf(entry.Value)</td>
                                     }
                                     <td class="text-end text-nowrap">
                                         @* The tooltips on wrappers, as a disabled button gets no mouse events *@
@@ -305,7 +305,7 @@
                 const cells = copy.querySelectorAll('.settings-name');
                 cells[0].textContent = name + ' ';
                 cells[0].insertAdjacentHTML('beforeend', '<span class="badge text-bg-success">new</span>');
-                if (cells.length > 1) {
+                if (table.dataset.section === importSection) {
                     copy.dataset.importName = nameOfCopy(row.dataset.importName);
                     cells[1].textContent = copy.dataset.importName;
                 }
