@@ -109,6 +109,12 @@
                 <select asp-for="ResizeConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ExtensionCase)))"></select>
             </div>
         </div>
+        <div class="row mb-3">
+            <label asp-for="ResizeConfig.StopOnError" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9 col-md-3">
+                <input asp-for="ResizeConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.StopOnError)))">
+            </div>
+        </div>
         <hr>
         <div class="row mb-3">
             <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />
@@ -118,12 +124,6 @@
                     <input asp-for="Folder" class="form-control">
                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#FolderFolderPopup" onclick="FolderSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
                 </div>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.StopOnError" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
-                <input asp-for="ResizeConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.StopOnError)))">
             </div>
         </div>
         <div class="row mb-3">
