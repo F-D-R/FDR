@@ -282,7 +282,7 @@ namespace FDR.Tools.Library.Test
 
             var before = JObject.Parse(Saved);
             var after = SavedFile;
-            ((string?)after["RenameConfigs"]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            ((string)after["RenameConfigs"]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
             JToken.DeepEquals(after["RenameConfigs"]!["first"]!["Future"], before["RenameConfigs"]!["first"]!["Future"]).Should().BeTrue();
             JToken.DeepEquals(after["RenameConfigs"]!["second"], before["RenameConfigs"]!["second"]).Should().BeTrue();
             JToken.DeepEquals(after["ImportConfigs"], before["ImportConfigs"]).Should().BeTrue();
@@ -300,7 +300,7 @@ namespace FDR.Tools.Library.Test
 
             service.Save(nameof(AppConfig.ImportConfigs), "phone", phone, fingerprint).Should().Be(ConfigSaveResult.Saved);
 
-            ((string?)SavedFile["ImportConfigs"]!["phone"]!["Actions"]![0]!["Future"]).Should().Be("kept");
+            ((string)SavedFile["ImportConfigs"]!["phone"]!["Actions"]![0]!["Future"]).Should().Be("kept");
         }
 
         [Test]

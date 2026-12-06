@@ -24,7 +24,7 @@ namespace FDR.Tools.Library.Test
             using (var configLock = ConfigLock.Take(ConfigPath, Long))
             {
                 var content = JObject.Parse(File.ReadAllText(LockPath));
-                ((string?)content["Computer"]).Should().Be(Environment.MachineName);
+                ((string)content["Computer"]).Should().Be(Environment.MachineName);
                 ((int?)content["ProcessId"]).Should().Be(Environment.ProcessId);
                 content["Taken"].Should().NotBeNull();
                 configLock.IsStillOwn().Should().BeTrue();

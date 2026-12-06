@@ -6,24 +6,27 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
 {
-    public class ResizeModel : PageModel
+    public class ResizeModel : ConfigPageModel<ResizeConfig>
     {
         private readonly Runs Runs;
-        private readonly ConfigService ConfigService;
 
-        public ResizeModel(Runs runs, ConfigService configService)
+        public ResizeModel(Runs runs, ConfigService configService) : base(configService)
         {
             Runs = runs;
-            ConfigService = configService;
         }
-
-        public AppConfig? AppConfig { get; set; }
-
-        [BindProperty]
-        public string? ConfigKey { get; set; }
 
         [BindProperty]
         public ResizeConfig ResizeConfig { get; set; } = new ResizeConfig();
+
+        protected override ResizeConfig Config { get => ResizeConfig; set => ResizeConfig = value; }
+
+        public override string ConfigPropertyName => nameof(ResizeConfig);
+
+        protected override Dictionary<string, ResizeConfig> ConfigsOf(AppConfig appConfig) => appConfig.ResizeConfigs;
+
+        public override string Section => nameof(AppConfig.ResizeConfigs);
+
+        public override string TypeName => "resize";
 
         [DisplayName("Overwrite existing files")]
         [BindProperty]
@@ -41,14 +44,7 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             Console.WriteLine("ResizeModel.OnGet...");
-            AppConfig = this.LoadSettings(ConfigService);
-
-            // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
-            ConfigKey = Request.Query["config"];
-            if (AppConfig != null && !string.IsNullOrWhiteSpace(ConfigKey))
-            {
-                ResizeConfig = AppConfig.ResizeConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value?.Clone() ?? new ResizeConfig();
-            }
+            ResizeConfig = LoadSelected(Request.Query["config"]);
         }
 
         public JsonResult OnPostValidateFolder()
@@ -60,6 +56,7 @@ namespace FDR.Web.Pages
         public IActionResult OnPost()
         {
             Console.WriteLine("ResizeModel.OnPost...");
+            AppConfig = this.LoadSettings(ConfigService);
 
             if (!ModelState.IsValid)
             {

@@ -6,24 +6,27 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
 {
-    public class ConvertModel : PageModel
+    public class ConvertModel : ConfigPageModel<ConvertConfig>
     {
         private readonly Runs Runs;
-        private readonly ConfigService ConfigService;
 
-        public ConvertModel(Runs runs, ConfigService configService)
+        public ConvertModel(Runs runs, ConfigService configService) : base(configService)
         {
             Runs = runs;
-            ConfigService = configService;
         }
-
-        public AppConfig? AppConfig { get; set; }
-
-        [BindProperty]
-        public string? ConfigKey { get; set; }
 
         [BindProperty]
         public ConvertConfig ConvertConfig { get; set; } = new ConvertConfig();
+
+        protected override ConvertConfig Config { get => ConvertConfig; set => ConvertConfig = value; }
+
+        public override string ConfigPropertyName => nameof(ConvertConfig);
+
+        protected override Dictionary<string, ConvertConfig> ConfigsOf(AppConfig appConfig) => appConfig.ConvertConfigs;
+
+        public override string Section => nameof(AppConfig.ConvertConfigs);
+
+        public override string TypeName => "convert";
 
         [DisplayName("Verbose output")]
         [BindProperty]
@@ -37,14 +40,7 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             Console.WriteLine("ConvertModel.OnGet...");
-            AppConfig = this.LoadSettings(ConfigService);
-
-            // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
-            ConfigKey = Request.Query["config"];
-            if (AppConfig != null && !string.IsNullOrWhiteSpace(ConfigKey))
-            {
-                ConvertConfig = AppConfig.ConvertConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value?.Clone() ?? new ConvertConfig();
-            }
+            ConvertConfig = LoadSelected(Request.Query["config"]);
         }
 
         public JsonResult OnPostValidateFolder()
@@ -56,6 +52,7 @@ namespace FDR.Web.Pages
         public IActionResult OnPost()
         {
             Console.WriteLine("ConvertModel.OnPost...");
+            AppConfig = this.LoadSettings(ConfigService);
 
             if (!ModelState.IsValid)
             {
