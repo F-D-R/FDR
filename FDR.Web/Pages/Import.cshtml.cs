@@ -28,15 +28,20 @@ namespace FDR.Web.Pages
 
         public override string TypeName => "import";
 
-        // The dropdown and the import wizard show the Name, so a copy gets one of its own, as a copied file does
         protected override void PrepareCopy(ImportConfig config)
         {
-            if (string.IsNullOrEmpty(config.Name) || AppConfig == null) return;
-            var names = AppConfig.ImportConfigs.Values.Select(import => import.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (!names.Contains(config.Name)) return;
-            var name = $"{config.Name} - Copy";
-            for (var number = 2; names.Contains(name); number++) name = $"{config.Name} - Copy ({number})";
-            config.Name = name;
+            if (AppConfig == null) return;
+            config.Name = NameOfCopy(config.Name, AppConfig.ImportConfigs.Values.Select(import => import.Name).ToList());
+        }
+
+        // The dropdown and the import wizard show the Name, so a copy gets one of its own, as a copied file does
+        public static string? NameOfCopy(string? name, ICollection<string?> names)
+        {
+            var taken = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(name) || !taken.Contains(name)) return name;
+            var copy = $"{name} - Copy";
+            for (var number = 2; taken.Contains(copy); number++) copy = $"{name} - Copy ({number})";
+            return copy;
         }
 
         [BindProperty]

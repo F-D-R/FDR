@@ -158,3 +158,11 @@ h1+hr, h1+small+hr {
 .page-help-popover .popover-body > :last-child {
     margin-bottom: 0;
 }
+
+/* Buttons side by side, each as wide as the widest, e.g. Save and Cancel */
+.same-width-buttons {
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0.5rem;
+}

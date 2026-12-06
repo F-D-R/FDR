@@ -1,0 +1,278 @@
+@page
+@model FDR.Web.Pages.SettingsModel
+@using Newtonsoft.Json
+@{
+    ViewData["Title"] = "Settings";
+    var active = Model.ActiveTab;
+}
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+<form id="SettingsForm" method="post" asp-page="Settings" asp-page-handler="Save">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    @if (Model.Saved)
+    {
+        <div class="alert alert-success" role="alert">Saved the changes.</div>
+    }
+    <input type="hidden" asp-for="Tab" value="@active">
+    <input type="hidden" asp-for="Changes">
+    <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(active == SettingsModel.GeneralTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.GeneralTab" data-tab="@SettingsModel.GeneralTab">General</button>
+        </li>
+        @foreach (var tab in SettingsModel.ConfigTabs)
+        {
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(active == tab.TypeName ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@tab.TypeName" data-tab="@tab.TypeName">@tab.Title</button>
+            </li>
+        }
+    </ul>
+    <div class="tab-content border border-top-0 rounded-bottom p-3">
+        <div id="@SettingsModel.GeneralTab" class="tab-pane @(active == SettingsModel.GeneralTab ? "active" : "")" role="tabpanel">
+            <div class="row mb-3">
+                <label for="ConfigurationsFile" class="col-sm-3 col-form-label">Configurations file</label>
+                <div class="col-sm-9">
+                    <input id="ConfigurationsFile" class="form-control" value="@Model.ConfigurationsFile" readonly>
+                </div>
+            </div>
+            <div class="row mb-3">
+                <label for="WebAddress" class="col-sm-3 col-form-label">Web address</label>
+                <div class="col-sm-9">
+                    <input id="WebAddress" class="form-control" value="@string.Join(", ", Model.WebAddresses)" readonly>
+                </div>
+            </div>
+            <p class="text-muted mb-0">These can't be changed here yet.</p>
+        </div>
+        @foreach (var tab in SettingsModel.ConfigTabs)
+        {
+            var entries = Model.AppConfig == null ? new Dictionary<string, ConfigPartBase>() : SettingsModel.EntriesOf(Model.AppConfig, tab.Section);
+            var isImport = tab.Section == nameof(AppConfig.ImportConfigs);
+            <div id="@tab.TypeName" class="tab-pane @(active == tab.TypeName ? "active" : "")" role="tabpanel">
+                @if (Model.AppConfig == null)
+                {
+                    <p class="text-muted mb-0">The configurations can't be shown, as they can't be loaded.</p>
+                }
+                else if (entries.Count == 0)
+                {
+                    <p class="text-muted mb-0">No @tab.TypeName configurations yet. Save one on the @tab.Title page with Save as.</p>
+                }
+                else
+                {
+                    <table class="table table-sm align-middle mb-0 settings-configs" data-section="@tab.Section" data-type-name="@tab.TypeName">
+                        <thead>
+                            <tr>
+                                <th>Configuration</th>
+                                @if (isImport)
+                                {
+                                    <th>Name</th>
+                                }
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in entries)
+                            {
+                                var usedBy = isImport || Model.AppConfig == null ? new List<string>() : Model.AppConfig.ImportConfigsUsing(tab.Section, entry.Key).ToList();
+                                <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-used-by="@JsonConvert.SerializeObject(usedBy)" data-import-name="@((entry.Value as ImportConfig)?.Name)">
+                                    <td class="settings-name">@entry.Key</td>
+                                    @if (isImport)
+                                    {
+                                        <td class="settings-name">@((entry.Value as ImportConfig)?.Name)</td>
+                                    }
+                                    <td class="text-end text-nowrap">
+                                        @* The tooltips on wrappers, as a disabled button gets no mouse events *@
+                                        <span class="d-inline-block settings-duplicate" tabindex="0"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
+                                        <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <p class="text-muted mb-0 d-none settings-none">No @tab.TypeName configurations left.</p>
+                }
+            </div>
+        }
+    </div>
+    <div class="mt-3 same-width-buttons">
+        <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
+        <button id="SettingsCancel" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-rotate-left"></span> Cancel</button>
+    </div>
+</form>
+
+@* Outside the form, so Enter in its name doesn't send the form *@
+<div id="DuplicatePopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Duplicate</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label id="DuplicateLabel" for="DuplicateName" class="form-label"></label>
+                <input id="DuplicateName" class="form-control">
+                <div id="DuplicateError" class="invalid-feedback"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button id="DuplicateSubmit" type="button" class="btn btn-primary"><span class="fa fa-copy"></span> Duplicate</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // The deletes and the duplicates stay on the page until Save sends them all, or Cancel drops them: a deleted row is
+        // hidden, a duplicate is a new row. A configuration an import configuration uses can't be deleted while that stays.
+        (function () {
+            const form = document.getElementById('SettingsForm');
+            const save = document.getElementById('SettingsSave');
+            const cancel = document.getElementById('SettingsCancel');
+            const popup = new bootstrap.Modal(document.getElementById('DuplicatePopup'));
+            const nameField = document.getElementById('DuplicateName');
+            const nameError = document.getElementById('DuplicateError');
+            let duplicating = null;
+            let leaving = false;
+
+            const importSection = '@nameof(AppConfig.ImportConfigs)';
+            const tables = [...document.querySelectorAll('table.settings-configs')];
+            const importTables = tables.filter(table => table.dataset.section === importSection);
+            const rowsOf = table => [...table.tBodies[0].rows];
+            const isNew = row => row.dataset.source !== undefined;
+            const isDeleted = row => row.classList.contains('settings-deleted');
+            const listed = names => names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+            function setTip(wrapper, text) {
+                wrapper.setAttribute('aria-label', text);
+                bootstrap.Tooltip.getOrCreateInstance(wrapper, { title: text }).setContent({ '.tooltip-inner': text });
+            }
+
+            // The import configurations that use a configuration: the ones left, and the new copies of the ones that use it
+            function usersOf(row) {
+                const usedBy = JSON.parse(row.dataset.usedBy || '[]');
+                return importTables.flatMap(rowsOf).filter(user => !isDeleted(user) && usedBy.includes(isNew(user) ? user.dataset.source : user.dataset.name)).map(user => `"${user.dataset.name}"`);
+            }
+
+            function refresh() {
+                for (const table of tables) {
+                    const isImport = table.dataset.section === importSection;
+                    for (const row of rowsOf(table).filter(row => !isDeleted(row))) {
+                        const duplicateTip = row.querySelector('.settings-duplicate');
+                        const deleteTip = row.querySelector('.settings-delete');
+                        duplicateTip.querySelector('button').disabled = isNew(row);
+                        setTip(duplicateTip, isNew(row) ? 'Save it first to duplicate it' : 'Duplicate');
+                        const users = isImport ? [] : usersOf(row);
+                        deleteTip.querySelector('button').disabled = users.length > 0;
+                        setTip(deleteTip, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
+                    }
+                    const empty = rowsOf(table).every(isDeleted);
+                    table.classList.toggle('d-none', empty);
+                    table.nextElementSibling.classList.toggle('d-none', !empty);
+                }
+                const changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isDeleted(row)));
+                save.disabled = !changed;
+                cancel.disabled = !changed;
+            }
+
+            // As the Import page names a copy: the dropdown and the import wizard show the Name
+            function nameOfCopy(name) {
+                const taken = importTables.flatMap(rowsOf).map(row => (row.dataset.importName || '').toLowerCase());
+                if (!name || !taken.includes(name.toLowerCase())) return name;
+                let copy = `${name} - Copy`;
+                for (let number = 2; taken.includes(copy.toLowerCase()); number++) copy = `${name} - Copy (${number})`;
+                return copy;
+            }
+
+            function duplicate() {
+                const { table, row } = duplicating;
+                const typeName = table.dataset.typeName;
+                const name = nameField.value.trim();
+                let error = null;
+                if (!name) error = 'Give the new configuration a name.';
+                else if (name.includes('|')) error = 'A name can\'t contain "|".';
+                else {
+                    // A deleted one keeps its name until the deletes are saved
+                    const taken = rowsOf(table).find(other => other.dataset.name.toLowerCase() === name.toLowerCase());
+                    if (taken && isDeleted(taken)) error = `The deleted ${typeName} configuration "${taken.dataset.name}" keeps its name until Save. Choose another name, or save first.`;
+                    else if (taken) error = `There's a ${typeName} configuration named "${taken.dataset.name}" already. Choose another name.`;
+                }
+                nameField.classList.toggle('is-invalid', error !== null);
+                nameError.textContent = error ?? '';
+                if (error) return;
+
+                const copy = row.cloneNode(true);
+                copy.dataset.name = name;
+                copy.dataset.source = row.dataset.name;
+                copy.dataset.sourceFingerprint = row.dataset.fingerprint;
+                copy.dataset.usedBy = '[]';
+                copy.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
+                const cells = copy.querySelectorAll('.settings-name');
+                cells[0].textContent = name + ' ';
+                cells[0].insertAdjacentHTML('beforeend', '<span class="badge text-bg-success">new</span>');
+                if (cells.length > 1) {
+                    copy.dataset.importName = nameOfCopy(row.dataset.importName);
+                    cells[1].textContent = copy.dataset.importName;
+                }
+                table.tBodies[0].appendChild(copy);
+                popup.hide();
+                refresh();
+            }
+
+            for (const table of tables) {
+                table.addEventListener('click', event => {
+                    const button = event.target.closest('button');
+                    if (!button || button.disabled) return;
+                    const row = button.closest('tr');
+                    if (button.parentElement.classList.contains('settings-duplicate')) {
+                        bootstrap.Tooltip.getInstance(button.parentElement)?.hide();
+                        duplicating = { table, row };
+                        document.getElementById('DuplicateLabel').textContent = `Duplicate the ${table.dataset.typeName} configuration "${row.dataset.name}" as a new one named`;
+                        nameField.value = '';
+                        nameField.classList.remove('is-invalid');
+                        popup.show();
+                        return;
+                    }
+                    row.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
+                    if (isNew(row)) row.remove();
+                    else row.classList.add('settings-deleted', 'd-none');
+                    refresh();
+                });
+            }
+            document.getElementById('DuplicatePopup').addEventListener('shown.bs.modal', () => nameField.focus());
+            document.getElementById('DuplicateSubmit').addEventListener('click', duplicate);
+            nameField.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    duplicate();
+                }
+            });
+
+            document.querySelectorAll('[data-bs-toggle="tab"]').forEach(button => button.addEventListener('shown.bs.tab', () => {
+                form.elements['Tab'].value = button.dataset.tab;
+                history.replaceState(null, '', `?tab=${button.dataset.tab}`);
+            }));
+
+            form.addEventListener('submit', () => {
+                const changes = { Deletes: [], Duplicates: [] };
+                for (const table of tables)
+                    for (const row of rowsOf(table)) {
+                        if (isDeleted(row)) changes.Deletes.push({ Section: table.dataset.section, Name: row.dataset.name, Fingerprint: row.dataset.fingerprint });
+                        if (isNew(row)) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
+                    }
+                form.elements['Changes'].value = JSON.stringify(changes);
+                leaving = true;
+            });
+            cancel.addEventListener('click', () => {
+                leaving = true;
+                location.href = `?tab=${form.elements['Tab'].value}`;
+            });
+            window.addEventListener('beforeunload', event => {
+                if (!leaving && !save.disabled) event.preventDefault();
+            });
+
+            // After a save the address is the save's, which a reload would send again
+            history.replaceState(null, '', `?tab=${form.elements['Tab'].value}`);
+            refresh();
+        })();
+    </script>
+}

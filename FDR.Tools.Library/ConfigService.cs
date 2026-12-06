@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -10,6 +11,10 @@ using Newtonsoft.Json.Linq;
 namespace FDR.Tools.Library
 {
     public enum ConfigSaveResult { Saved, ChangedMeanwhile }
+
+    // One change of a save of several: the configuration to save under the name (a new name with no fingerprint), or none to
+    // delete the entry as it was loaded
+    public sealed record ConfigChange(string Section, string Name, ConfigPartBase? Configuration, string? LoadedFingerprint);
 
     // Hands out the configurations, reading the file again when it has changed. A configuration once handed out never changes,
     // so a run keeps the one it started with.
@@ -113,8 +118,24 @@ namespace FDR.Tools.Library
         // with no fingerprint, and only while it's free.
         public ConfigSaveResult Save(string section, string name, ConfigPartBase configuration, string? loadedFingerprint)
         {
-            var type = ConfigurationTypeOf(section);
-            if (configuration.GetType() != type) throw new ArgumentException($"A {configuration.GetType().Name} can't be saved into {section}.", nameof(configuration));
+            ArgumentNullException.ThrowIfNull(configuration);
+            return Save([new ConfigChange(section, name, configuration, loadedFingerprint)]).Count == 0 ? ConfigSaveResult.Saved : ConfigSaveResult.ChangedMeanwhile;
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries another program changed meanwhile (a new name
+        // taken) are returned then. An entry deleted meanwhile needs no delete. A configuration an import's actions name isn't
+        // deleted unless the import goes too, so the file never names a configuration it hasn't got.
+        public List<ConfigChange> Save(IReadOnlyCollection<ConfigChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            foreach (var change in changes)
+            {
+                var type = ConfigurationTypeOf(change.Section);
+                if (change.Configuration == null && change.LoadedFingerprint == null) throw new ArgumentException($"Deleting {change.Name} needs its fingerprint as it was loaded.", nameof(changes));
+                if (change.Configuration != null && change.Configuration.GetType() != type) throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be saved into {change.Section}.", nameof(changes));
+            }
+            if (changes.GroupBy(change => (change.Section, change.Name)).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change an entry only once.", nameof(changes));
+
             var path = EnsureConfigFile();
             using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
             {
@@ -129,14 +150,35 @@ namespace FDR.Tools.Library
                 }
                 var formatVersion = (int?)file["FormatVersion"] ?? 1;
                 if (formatVersion > AppConfig.CurrentFormatVersion) throw AppConfig.NewerFormat(path, formatVersion);
-                if (file[section] is not JObject entries)
-                {
-                    entries = new JObject();
-                    file[section] = entries;
-                }
-                if (FingerprintOf(entries[name], type) != loadedFingerprint) return ConfigSaveResult.ChangedMeanwhile;
 
-                entries[name] = JObject.FromObject(configuration, writer);
+                var changedMeanwhile = new List<ConfigChange>();
+                var anyChange = false;
+                foreach (var change in changes)
+                {
+                    var entries = file[change.Section] as JObject;
+                    var entry = entries?[change.Name];
+                    if (change.Configuration == null && entry == null) continue;
+                    if (FingerprintOf(entry, ConfigurationTypeOf(change.Section)) != change.LoadedFingerprint)
+                    {
+                        changedMeanwhile.Add(change);
+                        continue;
+                    }
+                    if (change.Configuration == null)
+                        entries!.Remove(change.Name);
+                    else
+                    {
+                        if (entries == null)
+                        {
+                            entries = new JObject();
+                            file[change.Section] = entries;
+                        }
+                        entries[change.Name] = JObject.FromObject(change.Configuration, writer);
+                    }
+                    anyChange = true;
+                }
+                if (changedMeanwhile.Count > 0 || !anyChange) return changedMeanwhile;
+                RefuseDeletingUsed(file, changes, path);
+
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
                 var temporaryPath = TemporaryPathOf(path);
                 try
@@ -149,7 +191,31 @@ namespace FDR.Tools.Library
                     if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
                 }
             }
-            return ConfigSaveResult.Saved;
+            return [];
+        }
+
+        // Checked on the file as it would be written, so an import added by the same save, or by another program meanwhile, counts too
+        private static void RefuseDeletingUsed(JObject file, IEnumerable<ConfigChange> changes, string path)
+        {
+            var deleted = changes.Where(change => change.Configuration == null).ToList();
+            if (deleted.Count == 0) return;
+            AppConfig result;
+            try
+            {
+                result = file.ToObject<AppConfig>()!;
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException($"The configurations file {path} has an error: {ex.Message}", ex);
+            }
+            foreach (var change in deleted)
+            {
+                var users = result.ImportConfigsUsing(change.Section, change.Name).Select(name => $"\"{name}\"").ToList();
+                if (users.Count == 0) continue;
+                var type = change.Section.Substring(0, change.Section.Length - "Configs".Length).ToLowerInvariant();
+                var usedBy = users.Count == 1 ? $"the import configuration {users[0]} uses it" : $"the import configurations {string.Join(", ", users.Take(users.Count - 1))} and {users[^1]} use it";
+                throw new InvalidOperationException($"The {type} configuration \"{change.Name}\" can't be deleted, as {usedBy}.");
+            }
         }
 
         // One step, so the name always points to a whole file. A reader keeps it from being replaced for a moment.

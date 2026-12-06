@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -351,6 +352,162 @@ namespace FDR.Tools.Library.Test
 
             service.Current.RenameConfigs["third"].FilenamePattern.Should().Be("{name}_3");
             service.Current.RenameConfigs["second"].FilenamePattern.Should().Be("{name}_2");
+        }
+
+        private const string Rename = nameof(AppConfig.RenameConfigs);
+
+        private const string Import = nameof(AppConfig.ImportConfigs);
+
+        private static ConfigChange Delete(string section, string name, ConfigPartBase loaded) => new(section, name, null, ConfigService.Fingerprint(loaded));
+
+        private static string Without(string content, string section, string name)
+        {
+            var file = JObject.Parse(content);
+            ((JObject)file[section]!).Remove(name);
+            return file.ToString();
+        }
+
+        // An import configuration whose action names the rename configuration "first"
+        private static readonly string UsingFirst = Saved.Replace("""{ "Type": "hash", "Future": "kept" }""", """{ "Type": "rename", "Config": "first" }""");
+
+        [Test]
+        public void SeveralChangesAreSavedTogetherInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var first = loaded.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            first.FilenamePattern = "{name}_changed";
+
+            service.Save([new(Rename, "first", first, fingerprint), Delete(Rename, "second", loaded.RenameConfigs["second"]), new(Rename, "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null)]).Should().BeEmpty();
+
+            var before = JObject.Parse(Saved);
+            var after = SavedFile;
+            ((JObject)after[Rename]!).Properties().Select(entry => entry.Name).Should().Equal("first", "third");
+            ((string)after[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            JToken.DeepEquals(after[Rename]!["first"]!["Future"], before[Rename]!["first"]!["Future"]).Should().BeTrue();
+            ((string)after[Rename]!["third"]!["FilenamePattern"]).Should().Be("{name}_3");
+            JToken.DeepEquals(after[Import], before[Import]).Should().BeTrue();
+            JToken.DeepEquals(after["Other"], before["Other"]).Should().BeTrue();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "one write keeps the file as it was before all of them");
+        }
+
+        [Test]
+        public void AnEntryChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var first = loaded.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            var others = Saved.Replace("{name}_2", "{name}_other");
+            File.WriteAllText(PlaceFilePath, others);
+            first.FilenamePattern = "{name}_mine";
+            var deleteSecond = Delete(Rename, "second", loaded.RenameConfigs["second"]);
+
+            service.Save([new(Rename, "first", first, fingerprint), deleteSecond]).Should().Equal(deleteSecond);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void ANewNameTakenMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var file = JObject.Parse(Saved);
+            file[Rename]!["third"] = new JObject() { ["FilenamePattern"] = "{name}_other" };
+            var others = file.ToString();
+            File.WriteAllText(PlaceFilePath, others);
+            var addThird = new ConfigChange(Rename, "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
+
+            service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"]), addThird]).Should().Equal(addThird);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+        }
+
+        [Test]
+        public void AnEntryDeletedMeanwhileNeedsNoDelete()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            File.WriteAllText(PlaceFilePath, Without(Saved, Rename, "second"));
+            var first = loaded.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            first.FilenamePattern = "{name}_changed";
+
+            service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"]), new(Rename, "first", first, fingerprint)]).Should().BeEmpty();
+
+            ((JObject)SavedFile[Rename]!).Properties().Select(entry => entry.Name).Should().Equal("first");
+            ((string)SavedFile[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+        }
+
+        [Test]
+        public void NothingIsWrittenWhenTheChangesAreDoneAlready()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var others = Without(Saved, Rename, "second");
+            File.WriteAllText(PlaceFilePath, others);
+
+            service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])]).Should().BeEmpty();
+
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void AConfigurationAnImportUsesIsntDeleted()
+        {
+            var service = WithSavedFile(UsingFirst);
+
+            System.Action delete = () => service.Save([Delete(Rename, "first", service.Current.RenameConfigs["first"])]);
+
+            delete.Should().Throw<InvalidOperationException>().WithMessage("The rename configuration \"first\" can't be deleted, as the import configuration \"phone\" uses it.");
+            File.ReadAllText(PlaceFilePath).Should().Be(UsingFirst);
+        }
+
+        [Test]
+        public void AConfigurationIsDeletedTogetherWithTheImportsThatUseIt()
+        {
+            var service = WithSavedFile(UsingFirst);
+            var loaded = service.Current;
+
+            service.Save([Delete(Rename, "first", loaded.RenameConfigs["first"]), Delete(Import, "phone", loaded.ImportConfigs["phone"])]).Should().BeEmpty();
+
+            ((JObject)SavedFile[Rename]!).Properties().Select(entry => entry.Name).Should().Equal("second");
+            ((JObject)SavedFile[Import]!).Properties().Should().BeEmpty();
+        }
+
+        [Test]
+        public void AConfigurationANewImportUsesIsntDeleted()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var copy = new ImportConfig() { DestRoot = "photos" };
+            copy.Actions.Add(new FDR.Tools.Library.Action() { Type = ActionType.rename, Config = "first" });
+
+            System.Action delete = () => service.Save([Delete(Rename, "first", loaded.RenameConfigs["first"]), new(Import, "copy", copy, null)]);
+
+            delete.Should().Throw<InvalidOperationException>().WithMessage("The rename configuration \"first\" can't be deleted, as the import configuration \"copy\" uses it.");
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        [Test]
+        public void AChangeNeedsWhatItsSavingAndAnEntryOnlyOnce()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var deleteFirst = Delete(Rename, "first", loaded.RenameConfigs["first"]);
+
+            System.Action withoutFingerprint = () => service.Save([new(Rename, "second", null, null)]);
+            System.Action twice = () => service.Save([deleteFirst, deleteFirst with { Configuration = loaded.RenameConfigs["first"] }]);
+            System.Action otherType = () => service.Save([deleteFirst, new(Rename, "third", new ConvertConfig(), null)]);
+
+            withoutFingerprint.Should().Throw<ArgumentException>();
+            twice.Should().Throw<ArgumentException>();
+            otherType.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
         [Test]
