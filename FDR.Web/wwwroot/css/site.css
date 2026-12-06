@@ -47,6 +47,17 @@ html {
     min-height: 100%;
 }
 
+/* The scrollbar's room is kept on every page, so a page long enough to scroll is as wide as a short one, and nothing moves
+   when going from one to the other. Bootstrap's dialogs make up for the scrollbar they hide by padding the page as wide as
+   it is, which would now move the page instead. */
+html {
+    scrollbar-gutter: stable;
+}
+
+body.modal-open {
+    padding-right: 0 !important;
+}
+
 body {
     margin-bottom: 60px;
 }
