@@ -32,15 +32,13 @@ builder.Services.AddSingleton(new SelectedFolder());
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// No HTTPS redirect and no HSTS: the web listens at one address, HTTP or HTTPS, so there's nothing to redirect to, and HSTS
+// would keep a browser on HTTPS for a computer's name for 30 days after its address went back to HTTP
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
 }
 
-app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
