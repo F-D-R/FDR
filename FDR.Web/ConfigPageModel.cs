@@ -80,7 +80,7 @@ namespace FDR.Web
             if (!Request.HasFormContentType || Find(ConfigKey) is not KeyValuePair<string, TConfig> selected) return false;
 
             // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
-            // would add the page's errors again. Only the top-level ones, which is all the simple configurations have
+            // would add the page's errors again. Only the top-level ones, which is all the pages show (not an import's rules and actions)
             var config = Copy(selected.Value);
             foreach (var property in typeof(TConfig).GetProperties())
                 if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
@@ -134,6 +134,7 @@ namespace FDR.Web
             if (AppConfig == null) return Page();
 
             if (await BindOntoSelectedAsync() is not TConfig config) return Page();
+            if (isNewName) PrepareCopy(config);
             Config = config;
 
             // Saving rewrites the file and its backup, which an unchanged configuration shouldn't cost
@@ -197,7 +198,15 @@ namespace FDR.Web
             ConfigKey = name;
             SaveAsName = null;
             SavedName = name;
+            // The page shows the configuration as saved, e.g. with the name a copy got
+            foreach (var key in ModelState.Keys.Where(key => key.StartsWith(ConfigPropertyName + ".", StringComparison.Ordinal)).ToList())
+                ModelState.Remove(key);
             return Page();
+        }
+
+        // For a configuration saved under a new name, before it's checked and saved
+        protected virtual void PrepareCopy(TConfig config)
+        {
         }
 
         // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others (e.g.

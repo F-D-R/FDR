@@ -28,6 +28,17 @@ namespace FDR.Web.Pages
 
         public override string TypeName => "import";
 
+        // The dropdown and the import wizard show the Name, so a copy gets one of its own, as a copied file does
+        protected override void PrepareCopy(ImportConfig config)
+        {
+            if (string.IsNullOrEmpty(config.Name) || AppConfig == null) return;
+            var names = AppConfig.ImportConfigs.Values.Select(import => import.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (!names.Contains(config.Name)) return;
+            var name = $"{config.Name} - Copy";
+            for (var number = 2; names.Contains(name); number++) name = $"{config.Name} - Copy ({number})";
+            config.Name = name;
+        }
+
         [BindProperty]
         public Boolean IsDateFormatVisible => !(ImportConfig.DestStructure == FolderStructure.year_month_day || ImportConfig.DestStructure == FolderStructure.year_month);
 

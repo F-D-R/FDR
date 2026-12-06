@@ -7,19 +7,24 @@
 <small>* without actions</small>
 <hr>
 
-<form method="post">
+@* The page's own address, as a save leaves the browser at the save's *@
+<form method="post" asp-page="Import">
     <div>
         <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
         @if (Model.AppConfig?.ImportConfigs != null)
         {
             <div class="row mb-3">
                 <label asp-for="ConfigKey" class="col-sm-3 col-form-label">Predefined import config</label>
-                <div class="col-sm-9">
-                    <select asp-for="ConfigKey" asp-items="@(Model.AppConfig?.ImportConfigs?.Select(d => new SelectListItem(d.Value.Name, d.Key)))" class="form-select" onchange="location = '?config=' + this.value;">
+                <div class="col-sm-9 col-md-5 col-lg-6 mb-2 mb-md-0">
+                    <select asp-for="ConfigKey" asp-items="@(Model.AppConfig?.ImportConfigs?.Select(d => new SelectListItem(d.Value.Name, d.Key)))" class="form-select" onchange="location = '@Url.Page(Model.PageName)?config=' + encodeURIComponent(this.value);">
                         <option value="">Default config...</option>
                     </select>
                 </div>
+                <div class="col-sm-9 offset-sm-3 col-md-4 col-lg-3 offset-md-0">
+                    <partial name="/Pages/Shared/ConfigSave/_ConfigSaveButtons.cshtml" model="Model" />
+                </div>
             </div>
+            <partial name="/Pages/Shared/ConfigSave/_ConfigSaveMessages.cshtml" model="Model" />
             <hr>
         }
         <div class="row mb-3">
@@ -105,6 +110,10 @@
             </div>
         </div>
     </div>
+    @if (Model.AppConfig?.ImportConfigs != null)
+    {
+        <partial name="/Pages/Shared/ConfigSave/_ConfigSavePopups.cshtml" model="Model" />
+    }
 </form>
 
 @section Scripts{
