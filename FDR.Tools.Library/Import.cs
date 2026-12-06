@@ -533,7 +533,7 @@ namespace FDR.Tools.Library
         private ImportConfig? SelectImportConfig(Dictionary<string, ImportConfig> configs, SourceInfo sourceInfo, bool auto)
         {
             // Without asking (-auto, or a configuration given): the one the source got (the given one, or the one its rules found),
-            // or the only one there is (the web sends only the selected one)
+            // or the only one there is
             if (auto)
             {
                 var autoConfig = sourceInfo.ImportConfig ?? (configs.Count == 1 ? configs.Values.First() : null);
@@ -705,7 +705,7 @@ namespace FDR.Tools.Library
         }
 
         // Returns false if the import didn't run: no source was found, no configuration was found or chosen, or it was aborted.
-        // Without -auto (the web sends it) the wizard asks for another card after each one, e.g. a trip's in-camera backup, or
+        // Without -auto the wizard asks for another card after each one, e.g. a trip's in-camera backup, or
         // the phone's photos copied onto a disk; each is copied with the first card's configuration, and the actions run after
         // the last one. The import can also wait for the next card, e.g. till the next day: the next run continues it, or an
         // independent import, which can wait too.

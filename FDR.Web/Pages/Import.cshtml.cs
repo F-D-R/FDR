@@ -82,7 +82,7 @@ namespace FDR.Web.Pages
                 return Page();
             }
 
-            // With the selected configuration's rules and actions, which the page doesn't show
+            // With the selected configuration's actions, which the page doesn't show
             if (await BindOntoSelectedAsync() is not ImportConfig config) return Page();
             ImportConfig = config;
 
@@ -97,6 +97,11 @@ namespace FDR.Web.Pages
             if (!folder.Exists)
             {
                 ModelState.AddModelError("Folder", "Folder doesn't exist!");
+                return Page();
+            }
+            if (folder.Name != "DCIM")
+            {
+                ModelState.AddModelError("Folder", "The given import folder is not a DCIM folder!");
                 return Page();
             }
 
@@ -116,13 +121,15 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Run no actions: {NoActions}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            // The import as FDR.exe -auto -noactions ran it with the edited configuration as its only one. The run takes the settings when it
-            // starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
-            var configs = new Dictionary<string, ImportConfig>() { { "web", ImportConfig } };
+            // The page's own copy, so the saved configuration keeps its actions
+            if (NoActions) config.Actions.Clear();
+
+            // The folder and the configuration are given, so the wizard's questions aren't needed. The run takes the settings when
+            // it starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
             var settings = ConfigService;
             var force = Force;
-            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, ImportConfig.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportWizard(configs, folder, true, NoActions, force, token));
+            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, config.DestRoot! }, Verbose, (reporter, token) =>
+                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportFiles(folder, config, force, token));
         }
     }
 }
