@@ -18,6 +18,24 @@ namespace FDR.Tools.Library.Test
 
         private static readonly TimeSpan Long = TimeSpan.FromSeconds(30);
 
+        // Another save's lock, written over the one there while a save or a waiting one reads it now and then: on Windows a read
+        // keeps the write out for a moment, so it's tried again, as the saves do
+        internal static void WriteLockOfAnotherSave(string lockPath, string content)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.WriteAllText(lockPath, content);
+                    return;
+                }
+                catch (IOException) when (attempt < 40)
+                {
+                    Thread.Sleep(50);
+                }
+            }
+        }
+
         [Test]
         public void TheLockIsAFileNamedAfterTheConfigurationsFileSayingWhoTookIt()
         {
@@ -109,7 +127,7 @@ namespace FDR.Tools.Library.Test
             var replacing = Task.Run(() =>
             {
                 Thread.Sleep(700);
-                File.WriteAllText(LockPath, """{ "Computer": "another computer", "ProcessId": 2, "Id": "second" }""");
+                WriteLockOfAnotherSave(LockPath, """{ "Computer": "another computer", "ProcessId": 2, "Id": "second" }""");
             });
 
             using var configLock = ConfigLock.Take(ConfigPath, TimeSpan.FromSeconds(1));

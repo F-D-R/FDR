@@ -404,7 +404,7 @@ namespace FDR.Tools.Library.Test
             var saving = Task.Run(() => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null));
             Thread.Sleep(300);
             var other = """{ "Computer": "another computer", "ProcessId": 1, "Id": "other" }""";
-            File.WriteAllText(PlaceFilePath + ".lock", other);
+            ConfigLockTest.WriteLockOfAnotherSave(PlaceFilePath + ".lock", other);
 
             var failure = Assert.Throws<AggregateException>(() => saving.Wait(TimeSpan.FromSeconds(5)))!;
 
