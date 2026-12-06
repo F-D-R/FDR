@@ -14,12 +14,13 @@
     <div asp-validation-summary="All" class="text-danger"></div>
     @if (Model.Saved)
     {
-        <div class="alert alert-success" role="alert">
+        <div class="alert alert-success alert-dismissible" role="alert">
             Saved the changes.
             @foreach (var note in Model.SavedNotes)
             {
                 <div>@note</div>
             }
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
     <input type="hidden" asp-for="Tab" value="@active">
