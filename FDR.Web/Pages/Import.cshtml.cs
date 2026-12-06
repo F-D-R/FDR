@@ -129,7 +129,7 @@ namespace FDR.Web.Pages
             // The page's own copy, so the saved configuration keeps its actions
             if (NoActions) config.Actions.Clear();
 
-            // The destination root in the folder of the place it names on this computer
+            // The destination root with this computer's values of its variables
             ImportConfig forRun;
             try { forRun = config.CopyForRun(AppConfig ?? new AppConfig()); }
             catch (InvalidDataException ex)

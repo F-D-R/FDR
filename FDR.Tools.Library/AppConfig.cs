@@ -88,28 +88,31 @@ namespace FDR.Tools.Library
 
         public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
 
-        // Named places and their folders on this computer, e.g. "library": a path starting with {library} is in that folder, so
-        // the configurations can be the same on computers that reach the folder by other paths
-        public Dictionary<string, string?> Places { get; } = new();
+        // Named values, e.g. "library" with the folder this computer reaches the photos at: a setting that takes variables has
+        // <library> filled in with it, so the configurations can be the same on computers that differ in such values
+        public Dictionary<string, string?> Variables { get; } = new();
 
-        // The folder a path means: one written as {place} or {place}/subfolder is in the place's folder, the place found in any
-        // letter case and "/" or "\" taken after it on every system, as the configurations are the same everywhere; any other
-        // path as it is
-        public string FolderOf(string path)
+        // The variables found in any letter case. "<" and ">" are only a variable's: Windows file names can't have them, so no
+        // folder's name is taken for one.
+        public string FillInVariables(string text)
         {
-            ArgumentNullException.ThrowIfNull(path);
-            if (!path.StartsWith('{')) return path;
-            var end = path.IndexOf('}');
-            var name = end < 0 ? "" : path[1..end];
-            var subfolders = end < 0 ? "" : path[(end + 1)..];
-            if (!IsPlaceName(name) || (subfolders.Length > 0 && subfolders[0] != '/' && subfolders[0] != '\\'))
-                throw new InvalidDataException($"\"{path}\" starts like a place, but a place is written as {{place}} or {{place}}/subfolder.");
-            var place = Places.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
-            if (place.Key == null) throw new InvalidDataException($"\"{path}\" names the place \"{name}\", which isn't one of the Places! Add it there, or correct the name.");
-            return Path.Combine([place.Value!, .. subfolders.Split('/', '\\')]);
+            ArgumentNullException.ThrowIfNull(text);
+            var filledIn = new StringBuilder();
+            var start = 0;
+            for (var open = text.IndexOfAny(['<', '>']); open >= 0; open = text.IndexOfAny(['<', '>'], start))
+            {
+                var close = text[open] == '<' ? text.IndexOf('>', open + 1) : -1;
+                var name = close < 0 ? "" : text[(open + 1)..close];
+                if (!IsVariableName(name)) throw new InvalidDataException($"\"{text}\" has a \"<\" or \">\" that isn't part of a variable, written as <variable>.");
+                var variable = Variables.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
+                if (variable.Key == null) throw new InvalidDataException($"\"{text}\" has the variable \"{name}\", which isn't one of the Variables! Add it there, or correct the name.");
+                filledIn.Append(text, start, open - start).Append(variable.Value);
+                start = close + 1;
+            }
+            return filledIn.Append(text, start, text.Length - start).ToString();
         }
 
-        private static bool IsPlaceName(string name) => name.Length > 0 && name.All(character => char.IsLetterOrDigit(character) || character == '-' || character == '_');
+        private static bool IsVariableName(string name) => name.Length > 0 && name.All(character => char.IsLetterOrDigit(character) || character == '-' || character == '_');
 
         // The import configurations as a run takes them when it starts: copies with their destination roots in this computer's
         // folders
@@ -149,30 +152,29 @@ namespace FDR.Tools.Library
 
         public void Validate()
         {
-            ValidatePlaces();
+            ValidateVariables();
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
             ValidateSection(ConvertConfigs, nameof(ConvertConfigs));
             ValidateSection(ImportConfigs, nameof(ImportConfigs));
         }
 
-        // A place's folder is a full path, as another computer would take a relative one from its own current folder
-        private void ValidatePlaces()
+        // A variable's value is checked where it's filled in, as each setting checks its own
+        private void ValidateVariables()
         {
             var names = new List<string>();
-            foreach (var (name, folder) in Places)
+            foreach (var (name, value) in Variables)
             {
                 try
                 {
-                    if (!IsPlaceName(name)) throw new InvalidDataException("A place's name has only letters, digits, \"-\" and \"_\".");
+                    if (!IsVariableName(name)) throw new InvalidDataException("A variable's name has only letters, digits, \"-\" and \"_\".");
                     var same = names.FirstOrDefault(other => string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
-                    if (same != null) throw new InvalidDataException($"It's the place \"{same}\" in other capitals.");
-                    if (string.IsNullOrWhiteSpace(folder)) throw new InvalidDataException("The folder is empty.");
-                    if (!Path.IsPathFullyQualified(folder)) throw new InvalidDataException($"The folder \"{folder}\" isn't a full path.");
+                    if (same != null) throw new InvalidDataException($"It's the variable \"{same}\" in other capitals.");
+                    if (value == null) throw new InvalidDataException("It has no value.");
                 }
                 catch (InvalidDataException ex)
                 {
-                    throw new InvalidDataException($"{nameof(Places)} \"{name}\": {ex.Message}", ex);
+                    throw new InvalidDataException($"{nameof(Variables)} \"{name}\": {ex.Message}", ex);
                 }
                 names.Add(name);
             }

@@ -261,11 +261,11 @@ namespace FDR.Test
         }
 
         [Test]
-        public void ImportIntoAPlace()
+        public void ImportWithAVariable()
         {
-            // The destination root names a place, whose folder the configurations file gives
-            var configFile = Path.Combine(tempFolderPath, "places.json");
-            File.WriteAllText(configFile, $$"""{ "Places": { "temp": {{JsonConvert.ToString(tempFolderPath)}} }, "ImportConfigs": { "import": { "Name": "import", "DestRoot": "{temp}/destination", "DestStructure": "date", "DateFormat": "yyyyMMdd" } } }""");
+            // The destination root has a variable, whose value the configurations file gives
+            var configFile = Path.Combine(tempFolderPath, "variables.json");
+            File.WriteAllText(configFile, $$"""{ "Variables": { "temp": {{JsonConvert.ToString(tempFolderPath)}} }, "ImportConfigs": { "import": { "Name": "import", "DestRoot": "<temp>/destination", "DestStructure": "date", "DateFormat": "yyyyMMdd" } } }""");
             var dcim = Path.Combine(workFolderPath, "DCIM");
             CreateFile(Path.Combine(dcim, "100CANON", "01.cr3"), new DateTime(2022, 3, 1, 10, 0, 0));
 

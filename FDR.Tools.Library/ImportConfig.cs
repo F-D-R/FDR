@@ -105,7 +105,7 @@ namespace FDR.Tools.Library
         public ImportRules Rules { get; } = new ImportRules();
 
         [DisplayName("Destination root folder")]
-        [SettingDescription("The destination root folder. The import will build the configured folder structure within that. It can start with a place of the configurations file's Places, as {place} or {place}/subfolder, so the same configuration works on computers that reach the folder by other paths.")]
+        [SettingDescription("The destination root folder. The import will build the configured folder structure within that. It can have variables of the configurations file's Variables, written as <variable>, e.g. <library>/phone, so the same configuration works on computers that reach the folder by other paths.")]
         public string? DestRoot { get; set; }
 
         [DisplayName("Destination structure")]
@@ -159,26 +159,30 @@ namespace FDR.Tools.Library
             return Actions.Where(action => action.Section != null && action.Config != null).Select(action => new ConfigReference(action.Section!, action.Config!)).Distinct().ToList();
         }
 
-        // A copy for a run, its destination root in the folder of the place it names on this computer; the configuration keeps
-        // the place, e.g. to be saved
+        // A copy for a run, its destination root with this computer's values of its variables; the configuration keeps the
+        // variables, e.g. to be saved
         public ImportConfig CopyForRun(AppConfig appConfig)
         {
             ArgumentNullException.ThrowIfNull(appConfig);
             var copy = Clone();
-            if (DestRoot != null) copy.DestRoot = DestRootFolderIn(appConfig);
+            if (DestRoot != null) copy.DestRoot = DestRootFilledIn(appConfig);
             return copy;
         }
 
-        private string DestRootFolderIn(AppConfig appConfig)
+        // Checked as a destination root typed without variables is
+        private string DestRootFilledIn(AppConfig appConfig)
         {
+            string filledIn;
             try
             {
-                return appConfig.FolderOf(DestRoot!);
+                filledIn = appConfig.FillInVariables(DestRoot!);
             }
             catch (InvalidDataException ex)
             {
                 throw new InvalidDataException($"The destination root folder {ex.Message}", ex);
             }
+            if (string.IsNullOrWhiteSpace(filledIn)) throw new InvalidDataException($"The destination root folder \"{DestRoot}\" is empty with its variables filled in.");
+            return filledIn;
         }
 
         // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
@@ -210,11 +214,11 @@ namespace FDR.Tools.Library
             }
         }
 
-        // That the place the destination root names and the configurations the actions name exist in the AppConfig the import
+        // That the variables the destination root has and the configurations the actions name exist in the AppConfig the import
         // runs with
         protected override void ValidateNamedConfigurations(AppConfig appConfig)
         {
-            DestRootFolderIn(appConfig);
+            DestRootFilledIn(appConfig);
             Actions.ForEach(a => a.Validate(appConfig));
         }
     }
