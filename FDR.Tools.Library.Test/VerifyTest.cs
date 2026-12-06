@@ -863,6 +863,88 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Detail).Should().NotContain(m => m.Contains(" error files were deleted"));
         }
 
+        // On a case-sensitive file system (Linux; the test folder is made case-sensitive on Windows too) a photo's hash or error
+        // file can be named in other letter case than the photo, e.g. after the photo was renamed on Windows in letter case only.
+        // The listing finds it as the photo's, so it's read, written, moved and deleted as it's named on the disk.
+        private string OtherCaseMd5Path => Path.Combine(tempFolderPath, ".TEST.mov.md5");
+        private string OtherCaseErrPath => Path.Combine(tempFolderPath, "TEST.mov.error");
+
+        private void IgnoreUnlessCaseSensitive(string madeName)
+        {
+            if (File.Exists(madeName)) Assert.Ignore("The test folder isn't case-sensitive.");
+        }
+
+        [Test]
+        public void VerifyChecksAPhotoWhoseHashFileIsNamedInOtherLetterCase()
+        {
+            // Intact, so its version 1 hash file is renewed where it is, under its own name
+            File.Move(md5Path, OtherCaseMd5Path);
+            IgnoreUnlessCaseSensitive(md5Path);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Success).Should().ContainSingle();
+            HashFile.Parse(File.ReadAllText(OtherCaseMd5Path)).IsCurrent.Should().BeTrue();
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test.mov", ".TEST.mov.md5");
+        }
+
+        [Test]
+        public void ADamagedPhotoTakesItsHashFileNamedInOtherLetterCaseAlong()
+        {
+            // Marked, it takes its hash file along under the marked name, in the photo's letter case
+            File.Move(md5Path, OtherCaseMd5Path);
+            IgnoreUnlessCaseSensitive(md5Path);
+            var hashedText = File.ReadAllText(OtherCaseMd5Path);
+            File.WriteAllText(filePath, fileContent.Replace('1', 'x'));
+            File.SetLastWriteTime(filePath, new DateTime(2000, 12, 31));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test_invalid.mov", ".test_invalid.mov.md5", "test_invalid.mov.error");
+            File.ReadAllText(markedMd5Path).Should().Be(hashedText);
+        }
+
+        [Test]
+        public void HashHidesAHashFileNamedInOtherLetterCase()
+        {
+            // Taken as the photo's hash file, as it is, and hidden like one in the photo's letter case
+            File.Move(md5Path, OtherCaseMd5Path);
+            IgnoreUnlessCaseSensitive(md5Path);
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            File.GetAttributes(OtherCaseMd5Path).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test.mov", ".TEST.mov.md5");
+        }
+
+        [Test]
+        public void AnErrorFileNamedInOtherLetterCaseGoesOnceThePhotoIsFine()
+        {
+            File.WriteAllText(OtherCaseErrPath, "earlier");
+            IgnoreUnlessCaseSensitive(errPath);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test.mov", ".test.mov.md5");
+            reporter.Of(MessageType.Detail).Should().Contain("1 error files were deleted, as their photos are fine now.");
+        }
+
+        [Test]
+        public void AProblemIsNotedInTheErrorFileNamedInOtherLetterCase()
+        {
+            // The hash file can't be read, which isn't marked: the problem goes into the error file there is, not a second one
+            File.WriteAllText(md5Path, "FDR hash 2\nfile sha1 x\n");
+            File.WriteAllText(OtherCaseErrPath, "earlier");
+            IgnoreUnlessCaseSensitive(errPath);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("test.mov", ".test.mov.md5", "TEST.mov.error");
+            File.ReadAllText(OtherCaseErrPath).Should().Contain("\tThe hash file can't be read: ");
+        }
+
         // The hash of the whole file in a hash file of any version
         private static string FileHashIn(string hashFile)
         {

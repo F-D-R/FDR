@@ -74,6 +74,14 @@ namespace FDR.Tools.Library
             return files.GroupBy(f => f.FullName, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         }
 
+        // Where a photo's hash or error file is on the disk: the listing finds it whatever its letter case, which on a
+        // case-sensitive file system (Linux) can differ from the name made from the photo's, e.g. after the photo was renamed on
+        // Windows in letter case only, and the made name would be another file there. One not listed keeps the made name.
+        private static string OnDisk(string madeName, Dictionary<string, ExifFile> listed)
+        {
+            return listed.TryGetValue(madeName, out var found) ? found.FullName : madeName;
+        }
+
         // Hash and Verify take the files in the order of their names, not their paths, with the path deciding only between equal
         // names. So a JPG and its RAW in the RAW folder come next to each other, and as the renames start the names with the
         // shooting date and time, the videos come mixed in too. The small and the large files then share the run evenly, and
@@ -253,7 +261,7 @@ namespace FDR.Tools.Library
             try
             {
                 if (mark) MarkInvalid(file, listed, counts);
-                File.WriteAllText(GetErrorFileName(file.FileInfo), $"{DateTime.Now}\t{problem}");
+                File.WriteAllText(OnDisk(GetErrorFileName(file.FileInfo), listed), $"{DateTime.Now}\t{problem}");
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -273,9 +281,9 @@ namespace FDR.Tools.Library
         // The error files are notes for a person: nothing in FDR reads them. The listing tells whether the photo has one.
         private void DeleteErrorFile(ExifFile file, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
-            var errorFile = GetErrorFileName(file.FileInfo);
-            if (!listed.ContainsKey(errorFile)) return;
+            if (!listed.TryGetValue(GetErrorFileName(file.FileInfo), out var listedErrorFile)) return;
 
+            var errorFile = listedErrorFile.FullName;
             File.Delete(errorFile);
             Interlocked.Increment(ref counts.DeletedErrorFiles);
             reporter.Verbose($"{errorFile} - Deleted, as the photo is fine now");
@@ -308,14 +316,16 @@ namespace FDR.Tools.Library
         {
             var oldLocation = file.FullName;
             file.MoveTo(newLocation);
-            foreach (var (helperLocation, newHelperLocation) in new[]
+            foreach (var (madeLocation, newHelperLocation) in new[]
             {
                 (GetMd5FileName(new FileInfo(oldLocation)), GetMd5FileName(new FileInfo(newLocation))),
                 (GetErrorFileName(new FileInfo(oldLocation)), GetErrorFileName(new FileInfo(newLocation)))
             })
             {
+                // As it's named on the disk (see OnDisk); it follows under the name made from the photo's new one
+                var helperLocation = OnDisk(madeLocation, listed);
                 if (!File.Exists(helperLocation) || File.Exists(newHelperLocation)) continue;
-                if (listed.TryGetValue(helperLocation, out var helper))
+                if (listed.TryGetValue(madeLocation, out var helper))
                     helper.MoveTo(newHelperLocation);
                 else
                     File.Move(helperLocation, newHelperLocation);
@@ -378,7 +388,7 @@ namespace FDR.Tools.Library
                         Interlocked.Increment(ref invalidCount);
                 }
                 else if (!md5.FileInfo.Attributes.HasFlag(FileAttributes.Hidden))
-                    File.SetAttributes(md5File, FileAttributes.Hidden);
+                    File.SetAttributes(md5.FullName, FileAttributes.Hidden);
 
                 reporter.Progress(i, fileCount);
             });
@@ -468,6 +478,7 @@ namespace FDR.Tools.Library
 
                 if (listed.TryGetValue(md5File, out var md5))
                 {
+                    md5File = md5.FullName;     // read and renewed as it's named on the disk (see OnDisk)
                     // A format FDR checks is read into memory once: the hashes, and the check if the photo has changed, come from it
                     byte[]? bytes = IsReadWholeToCheck(file.FileInfo) ? File.ReadAllBytes(file.FullName) : null;
                     var hashes = bytes != null ? HashFile.Compute(bytes) : HashFile.Compute(file.FileInfo);
