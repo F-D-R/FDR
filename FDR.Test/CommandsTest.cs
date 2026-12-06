@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using AwesomeAssertions;
 using SixLabors.ImageSharp;
@@ -257,6 +258,19 @@ namespace FDR.Test
             Directory.Delete(day, true);
             Run("-import", dcim, "-auto").ExitCode.Should().Be(0);
             Directory.GetFiles(day).Select(file => Path.GetFileName(file)).Should().Equal("100CANON_01_x.cr3");
+        }
+
+        [Test]
+        public void ImportIntoAPlace()
+        {
+            // The destination root names a place, whose folder the configurations file gives
+            var configFile = Path.Combine(tempFolderPath, "places.json");
+            File.WriteAllText(configFile, $$"""{ "Places": { "temp": {{JsonConvert.ToString(tempFolderPath)}} }, "ImportConfigs": { "import": { "Name": "import", "DestRoot": "{temp}/destination", "DestStructure": "date", "DateFormat": "yyyyMMdd" } } }""");
+            var dcim = Path.Combine(workFolderPath, "DCIM");
+            CreateFile(Path.Combine(dcim, "100CANON", "01.cr3"), new DateTime(2022, 3, 1, 10, 0, 0));
+
+            Run("-import", dcim, "-auto", "-configfile", configFile).ExitCode.Should().Be(0);
+            Directory.GetFiles(Path.Combine(destinationFolderPath, "20220301")).Select(file => Path.GetFileName(file)).Should().Equal("100CANON_01.cr3");
         }
 
         [Test]

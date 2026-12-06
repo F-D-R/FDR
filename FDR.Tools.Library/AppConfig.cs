@@ -88,6 +88,36 @@ namespace FDR.Tools.Library
 
         public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
 
+        // Named places and their folders on this computer, e.g. "library": a path starting with {library} is in that folder, so
+        // the configurations can be the same on computers that reach the folder by other paths
+        public Dictionary<string, string?> Places { get; } = new();
+
+        // The folder a path means: one written as {place} or {place}/subfolder is in the place's folder, the place found in any
+        // letter case and "/" or "\" taken after it on every system, as the configurations are the same everywhere; any other
+        // path as it is
+        public string FolderOf(string path)
+        {
+            ArgumentNullException.ThrowIfNull(path);
+            if (!path.StartsWith('{')) return path;
+            var end = path.IndexOf('}');
+            var name = end < 0 ? "" : path[1..end];
+            var subfolders = end < 0 ? "" : path[(end + 1)..];
+            if (!IsPlaceName(name) || (subfolders.Length > 0 && subfolders[0] != '/' && subfolders[0] != '\\'))
+                throw new InvalidDataException($"\"{path}\" starts like a place, but a place is written as {{place}} or {{place}}/subfolder.");
+            var place = Places.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
+            if (place.Key == null) throw new InvalidDataException($"\"{path}\" names the place \"{name}\", which isn't one of the Places! Add it there, or correct the name.");
+            return Path.Combine([place.Value!, .. subfolders.Split('/', '\\')]);
+        }
+
+        private static bool IsPlaceName(string name) => name.Length > 0 && name.All(character => char.IsLetterOrDigit(character) || character == '-' || character == '_');
+
+        // The import configurations as a run takes them when it starts: copies with their destination roots in this computer's
+        // folders
+        public Dictionary<string, ImportConfig> ImportConfigsForRun()
+        {
+            return ImportConfigs.ToDictionary(entry => entry.Key, entry => entry.Value.CopyForRun(this), ImportConfigs.Comparer);
+        }
+
         // The import configurations whose actions name the configuration, e.g. to warn before it's overwritten
         public IEnumerable<string> ImportConfigsUsing(string section, string name)
         {
@@ -119,10 +149,33 @@ namespace FDR.Tools.Library
 
         public void Validate()
         {
+            ValidatePlaces();
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
             ValidateSection(ConvertConfigs, nameof(ConvertConfigs));
             ValidateSection(ImportConfigs, nameof(ImportConfigs));
+        }
+
+        // A place's folder is a full path, as another computer would take a relative one from its own current folder
+        private void ValidatePlaces()
+        {
+            var names = new List<string>();
+            foreach (var (name, folder) in Places)
+            {
+                try
+                {
+                    if (!IsPlaceName(name)) throw new InvalidDataException("A place's name has only letters, digits, \"-\" and \"_\".");
+                    var same = names.FirstOrDefault(other => string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
+                    if (same != null) throw new InvalidDataException($"It's the place \"{same}\" in other capitals.");
+                    if (string.IsNullOrWhiteSpace(folder)) throw new InvalidDataException("The folder is empty.");
+                    if (!Path.IsPathFullyQualified(folder)) throw new InvalidDataException($"The folder \"{folder}\" isn't a full path.");
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw new InvalidDataException($"{nameof(Places)} \"{name}\": {ex.Message}", ex);
+                }
+                names.Add(name);
+            }
         }
 
         // Each configuration is checked in this AppConfig (an import's actions name configurations of the other sections).

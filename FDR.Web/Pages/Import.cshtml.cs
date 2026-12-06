@@ -129,12 +129,21 @@ namespace FDR.Web.Pages
             // The page's own copy, so the saved configuration keeps its actions
             if (NoActions) config.Actions.Clear();
 
+            // The destination root in the folder of the place it names on this computer
+            ImportConfig forRun;
+            try { forRun = config.CopyForRun(AppConfig ?? new AppConfig()); }
+            catch (InvalidDataException ex)
+            {
+                ModelState.AddModelError("ImportConfig", ex.Message);
+                return Page();
+            }
+
             // The folder and the configuration are given, so the wizard's questions aren't needed. The run takes the settings when
             // it starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
             var settings = ConfigService;
             var force = Force;
-            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, config.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportFiles(folder, config, force, token));
+            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, Verbose, (reporter, token) =>
+                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportFiles(folder, forRun, force, token));
         }
     }
 }

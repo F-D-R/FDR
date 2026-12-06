@@ -105,7 +105,7 @@ namespace FDR.Tools.Library
         public ImportRules Rules { get; } = new ImportRules();
 
         [DisplayName("Destination root folder")]
-        [SettingDescription("The destination root folder. The import will build the configured folder structure within that.")]
+        [SettingDescription("The destination root folder. The import will build the configured folder structure within that. It can start with a place of the configurations file's Places, as {place} or {place}/subfolder, so the same configuration works on computers that reach the folder by other paths.")]
         public string? DestRoot { get; set; }
 
         [DisplayName("Destination structure")]
@@ -159,6 +159,28 @@ namespace FDR.Tools.Library
             return Actions.Where(action => action.Section != null && action.Config != null).Select(action => new ConfigReference(action.Section!, action.Config!)).Distinct().ToList();
         }
 
+        // A copy for a run, its destination root in the folder of the place it names on this computer; the configuration keeps
+        // the place, e.g. to be saved
+        public ImportConfig CopyForRun(AppConfig appConfig)
+        {
+            ArgumentNullException.ThrowIfNull(appConfig);
+            var copy = Clone();
+            if (DestRoot != null) copy.DestRoot = DestRootFolderIn(appConfig);
+            return copy;
+        }
+
+        private string DestRootFolderIn(AppConfig appConfig)
+        {
+            try
+            {
+                return appConfig.FolderOf(DestRoot!);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidDataException($"The destination root folder {ex.Message}", ex);
+            }
+        }
+
         // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
         // so it copies exactly what the configurations file holds, including properties added later.
         public ImportConfig Clone()
@@ -188,9 +210,11 @@ namespace FDR.Tools.Library
             }
         }
 
-        // That the configurations the actions name exist in the AppConfig the import runs with
+        // That the place the destination root names and the configurations the actions name exist in the AppConfig the import
+        // runs with
         protected override void ValidateNamedConfigurations(AppConfig appConfig)
         {
+            DestRootFolderIn(appConfig);
             Actions.ForEach(a => a.Validate(appConfig));
         }
     }

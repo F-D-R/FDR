@@ -153,7 +153,7 @@ namespace FDR
                             Error("Given import configuration does not exist!");
                             return;
                         }
-                        if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigs, string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token, string.IsNullOrWhiteSpace(config) ? null : config))
+                        if (!new Import(reporter, new ActionRunner(appConfig, reporter)).ImportWizard(appConfig.ImportConfigsForRun(), string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), auto, noactions, force, token, string.IsNullOrWhiteSpace(config) ? null : config))
                             Environment.ExitCode = (int)ExitCode.NotFinished;   // no source, no config, or aborted: the import didn't run
                         break;
 
