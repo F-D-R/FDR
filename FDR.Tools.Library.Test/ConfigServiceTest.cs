@@ -1,8 +1,12 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using AwesomeAssertions;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library.Test
 {
@@ -240,6 +244,255 @@ namespace FDR.Tools.Library.Test
             current.Should().Throw<FileNotFoundException>().WithMessage($"The configurations file {configFile} doesn't exist!");
             File.Exists(configFile).Should().BeFalse();
             Directory.Exists(PlacePath).Should().BeFalse("the setting's file isn't used either");
+        }
+
+        private const string Saved = """
+            {
+              "FormatVersion": 1,
+              "Other": { "Unknown": [ 1, 2 ] },
+              "RenameConfigs": {
+                "first": { "FilenamePattern": "{name}_1", "Future": { "a": 1 } },
+                "second": { "FilenamePattern": "{name}_2" }
+              },
+              "ImportConfigs": {
+                "phone": { "DestRoot": "photos", "Actions": [ { "Type": "hash", "Future": "kept" } ] }
+              }
+            }
+            """;
+
+        private ConfigService WithSavedFile(string content)
+        {
+            SetConfigurationsFile(PlaceFilePath);
+            Directory.CreateDirectory(PlacePath);
+            File.WriteAllText(PlaceFilePath, content);
+            return new ConfigService(AppFolderPath, null);
+        }
+
+        private JObject SavedFile => JObject.Parse(File.ReadAllText(PlaceFilePath));
+
+        [Test]
+        public void ASaveReplacesOnlyItsEntryAndKeepsWhatTheProgramDoesntKnow()
+        {
+            var service = WithSavedFile(Saved);
+            var first = service.Current.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            first.FilenamePattern = "{name}_changed";
+
+            service.Save(nameof(AppConfig.RenameConfigs), "first", first, fingerprint).Should().Be(ConfigSaveResult.Saved);
+
+            var before = JObject.Parse(Saved);
+            var after = SavedFile;
+            ((string?)after["RenameConfigs"]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            JToken.DeepEquals(after["RenameConfigs"]!["first"]!["Future"], before["RenameConfigs"]!["first"]!["Future"]).Should().BeTrue();
+            JToken.DeepEquals(after["RenameConfigs"]!["second"], before["RenameConfigs"]!["second"]).Should().BeTrue();
+            JToken.DeepEquals(after["ImportConfigs"], before["ImportConfigs"]).Should().BeTrue();
+            JToken.DeepEquals(after["Other"], before["Other"]).Should().BeTrue();
+            service.Current.RenameConfigs["first"].FilenamePattern.Should().Be("{name}_changed");
+        }
+
+        [Test]
+        public void TheUnknownFieldsOfAConfigurationsPartsAreKept()
+        {
+            var service = WithSavedFile(Saved);
+            var phone = service.Current.ImportConfigs["phone"];
+            var fingerprint = ConfigService.Fingerprint(phone);
+            phone.DestRoot = "other photos";
+
+            service.Save(nameof(AppConfig.ImportConfigs), "phone", phone, fingerprint).Should().Be(ConfigSaveResult.Saved);
+
+            ((string?)SavedFile["ImportConfigs"]!["phone"]!["Actions"]![0]!["Future"]).Should().Be("kept");
+        }
+
+        [Test]
+        public void ASettingGoneFromTheProgramIsntWritten()
+        {
+            var service = WithSavedFile(Saved);
+            var first = service.Current.RenameConfigs["first"];
+
+            service.Save(nameof(AppConfig.RenameConfigs), "first", first, ConfigService.Fingerprint(first));
+
+            ((JObject)SavedFile["RenameConfigs"]!["first"]!).ContainsKey("RelativeFolder").Should().BeFalse();
+        }
+
+        [Test]
+        public void ThePreviousFileIsKeptAsBackupAndNothingElseIsLeft()
+        {
+            var service = WithSavedFile(Saved);
+            var first = service.Current.RenameConfigs["first"];
+
+            service.Save(nameof(AppConfig.RenameConfigs), "first", first, ConfigService.Fingerprint(first));
+
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved);
+            Directory.GetFiles(PlacePath).Should().BeEquivalentTo(new[] { PlaceFilePath, PlaceFilePath + ".bak" });
+        }
+
+        [Test]
+        public void AConfigurationChangedMeanwhileIsntOverwritten()
+        {
+            var service = WithSavedFile(Saved);
+            var first = service.Current.RenameConfigs["first"];
+            var fingerprint = ConfigService.Fingerprint(first);
+            var others = Saved.Replace("{name}_1", "{name}_other");
+            File.WriteAllText(PlaceFilePath, others);
+            first.FilenamePattern = "{name}_mine";
+
+            service.Save(nameof(AppConfig.RenameConfigs), "first", first, fingerprint).Should().Be(ConfigSaveResult.ChangedMeanwhile);
+
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+        }
+
+        [Test]
+        public void ANewNameIsAddedUnlessItsTaken()
+        {
+            var service = WithSavedFile(Saved);
+
+            service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null).Should().Be(ConfigSaveResult.Saved);
+            service.Save(nameof(AppConfig.RenameConfigs), "second", new RenameConfig() { FilenamePattern = "{name}_new" }, null).Should().Be(ConfigSaveResult.ChangedMeanwhile);
+
+            service.Current.RenameConfigs["third"].FilenamePattern.Should().Be("{name}_3");
+            service.Current.RenameConfigs["second"].FilenamePattern.Should().Be("{name}_2");
+        }
+
+        [Test]
+        public void ASaveWaitsForAnotherSavesLock()
+        {
+            var service = WithSavedFile(Saved);
+            var other = ConfigLock.Take(PlaceFilePath, TimeSpan.FromSeconds(30));
+
+            var saving = Task.Run(() => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null));
+
+            saving.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse();
+            other.Dispose();
+            saving.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            saving.Result.Should().Be(ConfigSaveResult.Saved);
+        }
+
+        [Test]
+        public void ASaveWaitsForAReaderOfTheFile()
+        {
+            var service = WithSavedFile(Saved);
+            using var reading = new FileStream(PlaceFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            var saving = Task.Run(() => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null));
+            Thread.Sleep(200);
+            reading.Dispose();
+
+            saving.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            saving.Result.Should().Be(ConfigSaveResult.Saved);
+            service.Current.RenameConfigs.Should().ContainKey("third");
+        }
+
+        [Test]
+        public void OnlyAConfigurationOfItsSectionsTypeIsSaved()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action unknownSection = () => service.Save("Other", "third", new RenameConfig(), null);
+            System.Action otherType = () => service.Save(nameof(AppConfig.RenameConfigs), "third", new ConvertConfig(), null);
+
+            unknownSection.Should().Throw<ArgumentException>();
+            otherType.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        [Test]
+        public void ASaveThatLostItsLockMeanwhileGivesUp()
+        {
+            // A reader holds the save at the swap while another save takes the lock over
+            var service = WithSavedFile(Saved);
+            using var reading = new FileStream(PlaceFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var saving = Task.Run(() => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null));
+            Thread.Sleep(300);
+            var other = """{ "Computer": "another computer", "ProcessId": 1, "Id": "other" }""";
+            File.WriteAllText(PlaceFilePath + ".lock", other);
+
+            var failure = Assert.Throws<AggregateException>(() => saving.Wait(TimeSpan.FromSeconds(5)))!;
+
+            reading.Dispose();
+            failure.InnerException.Should().BeOfType<IOException>().Which.Message.Should().Contain("took over");
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+            File.ReadAllText(PlaceFilePath + ".lock").Should().Be(other);
+            Directory.GetFiles(PlacePath).Should().BeEquivalentTo(new[] { PlaceFilePath, PlaceFilePath + ".lock" });
+        }
+
+        [Test]
+        public void AFileThatCantBeOpenedWithoutASaveIsAnErrorAtOnce()
+        {
+            var service = WithSavedFile(Saved);
+            using var busy = new FileStream(PlaceFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var watch = Stopwatch.StartNew();
+
+            System.Action reading = () => _ = service.Current;
+
+            reading.Should().Throw<IOException>();
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+        }
+
+        [Test]
+        public void AFileInANewerFormatIsntSavedInto()
+        {
+            var newer = """{ "FormatVersion": 2, "RenameConfigs": { } }""";
+            var service = WithSavedFile(newer);
+
+            System.Action save = () => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
+
+            save.Should().Throw<InvalidDataException>().WithMessage("*newer version*");
+            File.ReadAllText(PlaceFilePath).Should().Be(newer);
+        }
+
+        [Test]
+        public void ASaveWritesTheFormatVersion()
+        {
+            var service = WithSavedFile("""{ "RenameConfigs": { } }""");
+
+            service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
+
+            ((int?)SavedFile["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
+        }
+
+        [Test]
+        public void TheFirstSaveStartsFromTheInitialFile()
+        {
+            SetConfigurationsFile(PlaceFilePath);
+            WriteConfigurations(InitialFilePath, "initial");
+            var service = new ConfigService(AppFolderPath, null);
+
+            service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null).Should().Be(ConfigSaveResult.Saved);
+
+            service.Current.RenameConfigs.Keys.Should().BeEquivalentTo(new[] { "initial", "third" });
+        }
+
+        [Test]
+        public void AReaderWaitsForAFileBeingSwapped()
+        {
+            var service = WithSavedFile(Saved);
+            using var other = ConfigLock.Take(PlaceFilePath, TimeSpan.FromSeconds(30));
+            using var busy = new FileStream(PlaceFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            var reading = Task.Run(() => service.Current);
+            Thread.Sleep(300);
+            busy.Dispose();
+
+            reading.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            reading.Result.RenameConfigs.Should().ContainKey("first");
+        }
+
+        [Test]
+        public void TheInitialFileIsCopiedOnlyUnderTheLockAfterLookingAgain()
+        {
+            // Another save's swap can leave the name free for a moment: that's no first start
+            SetConfigurationsFile(PlaceFilePath);
+            WriteConfigurations(InitialFilePath, "initial");
+            var other = ConfigLock.Take(PlaceFilePath, TimeSpan.FromSeconds(30));
+            var service = new ConfigService(AppFolderPath, null);
+
+            var reading = Task.Run(() => service.Current);
+            reading.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse("another save holds the lock");
+            WriteConfigurations(PlaceFilePath, "saved");
+            other.Dispose();
+
+            reading.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            reading.Result.RenameConfigs.Keys.Should().Equal("saved");
         }
     }
 }

@@ -1,6 +1,7 @@
 ﻿using System.Linq;
 using System.Collections.Generic;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -28,8 +29,7 @@ namespace FDR.Tools.Library
             {
                 // A newer format may be shaped differently, so reading the rest would fail without saying why
                 var formatVersion = JsonConvert.DeserializeObject<FormatVersionOnly>(text)?.FormatVersion ?? 1;
-                if (formatVersion > CurrentFormatVersion)
-                    throw new InvalidDataException($"The configurations file {configPath} was saved by a newer version, in format {formatVersion}, and this version reads up to format {CurrentFormatVersion}. Update to a newer version to use it.");
+                if (formatVersion > CurrentFormatVersion) throw NewerFormat(configPath, formatVersion);
                 if (formatVersion < 1)
                     throw new InvalidDataException($"The configurations file {configPath} has an error: FormatVersion is {formatVersion}, but the formats start at 1.");
                 appConfig = JsonConvert.DeserializeObject<AppConfig>(text);
@@ -48,6 +48,11 @@ namespace FDR.Tools.Library
                 throw new InvalidDataException($"The configurations file {configPath} has an error in {ex.Message}", ex);
             }
             return appConfig;
+        }
+
+        internal static InvalidDataException NewerFormat(string configPath, int formatVersion)
+        {
+            return new InvalidDataException($"The configurations file {configPath} was saved by a newer version, in format {formatVersion}, and this version reads up to format {CurrentFormatVersion}. Update to a newer version to use it.");
         }
 
         private sealed class FormatVersionOnly
@@ -93,6 +98,10 @@ namespace FDR.Tools.Library
 
     public abstract class ConfigPartBase : IValidatable
     {
+        // Settings this version doesn't know, e.g. a newer version's, written back when the configuration is saved
+        [JsonExtensionData]
+        private IDictionary<string, JToken>? OtherSettings { get; set; }
+
         // What a configuration can check alone. First what's gone from the program but still read from the configurations file,
         // marked [Obsolete] with a message that says what to write instead: a setting it has a value for, or the value of an
         // enum setting. It stops with that message, rather than run without the setting or the value. Not virtual, so no

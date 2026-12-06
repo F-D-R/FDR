@@ -1,10 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library
 {
+    public enum ConfigSaveResult { Saved, ChangedMeanwhile }
+
     // Hands out the configurations, reading the file again when it has changed. A configuration once handed out never changes,
     // so a run keeps the one it started with.
     public sealed class ConfigService
@@ -90,6 +96,110 @@ namespace FDR.Tools.Library
             }
         }
 
+        // Nulls left out, so a setting gone from the program (kept private for its message) isn't written
+        private static readonly JsonSerializer writer = JsonSerializer.Create(new JsonSerializerSettings() { NullValueHandling = NullValueHandling.Ignore });
+
+        private static readonly TimeSpan busyPause = TimeSpan.FromMilliseconds(50);
+        private const int busyAttempts = 100;
+
+        // Of a configuration as it was loaded, to tell at its save whether another program changed it meanwhile
+        public static string Fingerprint(ConfigPartBase configuration)
+        {
+            var text = JObject.FromObject(configuration, writer).ToString(Formatting.None);
+            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+        }
+
+        // Replaces only the given entry, so the others and what the program doesn't know stay as they are. A new name is saved
+        // with no fingerprint, and only while it's free.
+        public ConfigSaveResult Save(string section, string name, ConfigPartBase configuration, string? loadedFingerprint)
+        {
+            var type = ConfigurationTypeOf(section);
+            if (configuration.GetType() != type) throw new ArgumentException($"A {configuration.GetType().Name} can't be saved into {section}.", nameof(configuration));
+            var path = EnsureConfigFile();
+            using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
+            {
+                var file = JObject.Parse(File.ReadAllText(path, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
+                var formatVersion = (int?)file["FormatVersion"] ?? 1;
+                if (formatVersion > AppConfig.CurrentFormatVersion) throw AppConfig.NewerFormat(path, formatVersion);
+                if (file[section] is not JObject entries)
+                {
+                    entries = new JObject();
+                    file[section] = entries;
+                }
+                if (FingerprintOf(entries[name], type) != loadedFingerprint) return ConfigSaveResult.ChangedMeanwhile;
+
+                entries[name] = JObject.FromObject(configuration, writer);
+                if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
+                var temporaryPath = TemporaryPathOf(path);
+                try
+                {
+                    File.WriteAllText(temporaryPath, file.ToString(Formatting.Indented), new UTF8Encoding(false));
+                    Swap(temporaryPath, path, fileLock);
+                }
+                finally
+                {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                }
+            }
+            return ConfigSaveResult.Saved;
+        }
+
+        // One step, so the name always points to a whole file. A reader keeps it from being replaced for a moment.
+        private static void Swap(string temporaryPath, string path, ConfigLock fileLock)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                if (!fileLock.IsStillOwn()) throw new IOException($"Another program took over saving {path} meanwhile, so this save gave up.");
+                try
+                {
+                    File.Replace(temporaryPath, path, path + ".bak");
+                    return;
+                }
+                catch (IOException) when (attempt < busyAttempts && File.Exists(path))
+                {
+                    Thread.Sleep(busyPause);
+                }
+            }
+        }
+
+        private static string? FingerprintOf(JToken? entry, Type type)
+        {
+            if (entry == null) return null;
+            try
+            {
+                return Fingerprint((ConfigPartBase)entry.ToObject(type)!);
+            }
+            catch (JsonException)
+            {
+                return entry.ToString(Formatting.None);
+            }
+        }
+
+        private static Type ConfigurationTypeOf(string section)
+        {
+            var type = typeof(AppConfig).GetProperty(section)?.PropertyType;
+            if (type == null || !type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Dictionary<,>)) throw new ArgumentException($"{section} isn't a section of configurations.", nameof(section));
+            return type.GetGenericArguments()[1];
+        }
+
+        private static string TemporaryPathOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
+
+        // A save's swap can catch a reader, and the lock file tells it's a save
+        private static AppConfig LoadWhenNotBusy(string path)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return AppConfig.Load(path);
+                }
+                catch (IOException) when (attempt < busyAttempts && File.Exists(ConfigLock.PathOf(path)))
+                {
+                    Thread.Sleep(busyPause);
+                }
+            }
+        }
+
         public AppConfig Current
         {
             get
@@ -102,7 +212,7 @@ namespace FDR.Tools.Library
                     var file = new FileInfo(path);
                     if (current == null || !file.Exists || file.LastWriteTimeUtc != loadedWriteTime || file.Length != loadedLength)
                     {
-                        current = AppConfig.Load(path);
+                        current = LoadWhenNotBusy(path);
                         loadedWriteTime = file.LastWriteTimeUtc;
                         loadedLength = file.Length;
                     }
@@ -111,29 +221,25 @@ namespace FDR.Tools.Library
             }
         }
 
-        // Moved in in one step, which never replaces a file another program copied meanwhile, and no reader sees half a file
+        // Under the lock, looking again: a save's swap can leave the name free for a moment, which is no first start
         private void CopyInitialFile(string path)
         {
             var initialPath = Path.Combine(appFolderPath, ConfigService.InitialFileName);
             if (!File.Exists(initialPath)) throw new FileNotFoundException($"There's no configurations file {path}, and no initial file {initialPath} to start it from!", path);
 
-            var folderPath = Path.GetDirectoryName(path)!;
-            Directory.CreateDirectory(folderPath);
-            var temporaryPath = Path.Combine(folderPath, $"{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-            try
+            using (ConfigLock.Take(path, ConfigLock.LeftoverAge))
             {
-                File.Copy(initialPath, temporaryPath);
+                if (File.Exists(path)) return;
+                var temporaryPath = TemporaryPathOf(path);
                 try
                 {
+                    File.Copy(initialPath, temporaryPath);
                     File.Move(temporaryPath, path, false);
                 }
-                catch (IOException) when (File.Exists(path))
+                finally
                 {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
                 }
-            }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
             }
         }
     }
