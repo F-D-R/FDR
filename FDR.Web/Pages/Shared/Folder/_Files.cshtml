@@ -1,0 +1,6 @@
+@model IReadOnlyList<FileInfo>
+
+@foreach (var file in Model)
+{
+    <option value="@file.Name">@file.Name</option>
+}

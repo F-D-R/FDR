@@ -16,6 +16,10 @@ namespace FDR.Tools.Library
     // delete the entry as it was loaded
     public sealed record ConfigChange(string Section, string Name, ConfigPartBase? Configuration, string? LoadedFingerprint);
 
+    public sealed record WebAddressChange(string? Address, string? LoadedAddress);
+
+    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile);
+
     // Hands out the configurations, reading the file again when it has changed. A configuration once handed out never changes,
     // so a run keeps the one it started with.
     public sealed class ConfigService
@@ -56,38 +60,144 @@ namespace FDR.Tools.Library
             }
         }
 
+        // A -configfile, which the setting doesn't change
+        public string? GivenFilePath => configFilePath;
+
+        private string SettingsPath => Path.Combine(appFolderPath, SettingsFileName);
+
         // Without appsettings.json it's an error, not the system's place, so a test copy never reaches the user's real file
-        private string SettingsFilePath()
+        private JObject ReadSettings()
         {
-            var settingsPath = Path.Combine(appFolderPath, SettingsFileName);
+            var settingsPath = SettingsPath;
             if (!File.Exists(settingsPath)) throw new FileNotFoundException($"The settings file doesn't exist: {settingsPath}", settingsPath);
-            string? filePath;
             try
             {
-                filePath = JsonConvert.DeserializeObject<Settings>(File.ReadAllText(settingsPath, Encoding.UTF8))?.ConfigurationsFile;
+                return JObject.Parse(File.ReadAllText(settingsPath, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
             }
             catch (JsonException ex)
             {
                 throw new InvalidDataException($"The settings file {settingsPath} isn't valid JSON: {ex.Message}", ex);
             }
+        }
 
-            if (string.IsNullOrWhiteSpace(filePath))
+        private static string? FileSettingOf(JObject settings, string settingsPath)
+        {
+            var value = settings.GetValue(FileSetting, StringComparison.OrdinalIgnoreCase);
+            if (value == null || value.Type == JTokenType.Null) return null;
+            if (value.Type != JTokenType.String) throw new InvalidDataException($"The settings file {settingsPath} has an error: {FileSetting} has to be a path in quotes.");
+            return (string)value!;
+        }
+
+        // As written in appsettings.json, e.g. relative, or null without one
+        public string? FileSettingValue => FileSettingOf(ReadSettings(), SettingsPath);
+
+        private string SettingsFilePath()
+        {
+            try
+            {
+                return PathOfSetting(FileSettingValue);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new InvalidDataException($"The settings file {SettingsPath} has an error in {FileSetting}: {ex.Message}", ex);
+            }
+        }
+
+        // The configurations file the setting names: empty for the one in the system's place, a relative path is in the app folder
+        public string PathOfSetting(string? setting)
+        {
+            if (string.IsNullOrWhiteSpace(setting))
             {
                 // None e.g. for a Linux service without a home folder
                 var systemFolderPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-                if (string.IsNullOrEmpty(systemFolderPath)) throw new DirectoryNotFoundException($"This system has no place for the user's settings, so {FileSetting} has to name the configurations file in {settingsPath}.");
+                if (string.IsNullOrEmpty(systemFolderPath)) throw new DirectoryNotFoundException($"This system has no place for the user's settings, so {FileSetting} has to name the configurations file in {SettingsPath}.");
                 return Path.Combine(systemFolderPath, "FDR", FileName);
             }
-            filePath = Path.GetFullPath(Path.Combine(appFolderPath, filePath));
+            var filePath = Path.GetFullPath(Path.Combine(appFolderPath, setting));
             if (Path.EndsInDirectorySeparator(filePath) || Directory.Exists(filePath))
-                throw new InvalidDataException($"The settings file {settingsPath} has an error: {FileSetting} names a folder, but it's the configurations file itself, e.g. {Path.Combine(Path.TrimEndingDirectorySeparator(filePath), FileName)}.");
+            {
+                var folderPath = Path.TrimEndingDirectorySeparator(filePath);
+                throw new ArgumentException($"{folderPath} is a folder, but it has to be the configurations file itself, e.g. {Path.Combine(folderPath, FileName)}.");
+            }
             return filePath;
         }
 
-        private sealed class Settings
+        // The configurations are copied to a new place without a file, under both files' locks, so the copy is a whole saved
+        // file; a file there is used as it is. The old file stays. A -configfile stays in use.
+        public void ChangeFileSetting(string? setting)
         {
-            public string? ConfigurationsFile { get; set; }
+            setting = string.IsNullOrWhiteSpace(setting) ? "" : setting.Trim();
+            lock (sync)
+            {
+                var newPath = PathOfSetting(setting);
+                var settingsPath = SettingsPath;
+                var settings = ReadSettings();
+                string? oldPath;
+                try
+                {
+                    oldPath = PathOfSetting(FileSettingOf(settings, settingsPath));
+                }
+                catch (ArgumentException)
+                {
+                    oldPath = null;
+                }
+
+                if (oldPath != null && !PathsAreSame(oldPath, newPath) && File.Exists(oldPath) && !File.Exists(newPath))
+                {
+                    using (ConfigLock.Take(oldPath, ConfigLock.LeftoverAge))
+                    using (ConfigLock.Take(newPath, ConfigLock.LeftoverAge))
+                    {
+                        if (!File.Exists(newPath)) CopyWhole(oldPath, newPath);
+                    }
+                }
+
+                var property = settings.Properties().FirstOrDefault(found => string.Equals(found.Name, FileSetting, StringComparison.OrdinalIgnoreCase));
+                if (property != null)
+                    property.Value = setting;
+                else
+                    settings.Add(FileSetting, setting);
+                var temporaryPath = TemporaryPathOf(settingsPath);
+                try
+                {
+                    File.WriteAllText(temporaryPath, settings.ToString(Formatting.Indented), new UTF8Encoding(false));
+                    File.Move(temporaryPath, settingsPath, true);
+                }
+                finally
+                {
+                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+                }
+
+                configPath = null;
+                current = null;
+            }
         }
+
+        // Linux's file names differ in letter case, Windows' don't
+        private static bool PathsAreSame(string first, string second)
+        {
+            return string.Equals(first, second, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+
+        // Through a temporary file, so the name never points to half a file
+        private static void CopyWhole(string sourcePath, string path)
+        {
+            var temporaryPath = TemporaryPathOf(path);
+            try
+            {
+                File.Copy(sourcePath, temporaryPath);
+                File.Move(temporaryPath, path, false);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+        }
+
+        // The configurations file's own; null leaves the web the one in appsettings.json or ASP.NET Core's (DefaultWebAddress)
+        public string? WebAddress => WebAddressSetting.AddressOf(ReadWhenNotBusy(EnsureConfigFile(), ParseFile));
+
+        // Without the configurations file's own
+        public string DefaultWebAddress => WebStart.AddressOf(null, ReadSettings());
 
         // Copies the initial file on a first start, without reading the configurations (the web reads its settings from the
         // file too). A -configfile is never created, so a mistyped name stays an error.
@@ -122,10 +232,16 @@ namespace FDR.Tools.Library
             return Save([new ConfigChange(section, name, configuration, loadedFingerprint)]).Count == 0 ? ConfigSaveResult.Saved : ConfigSaveResult.ChangedMeanwhile;
         }
 
-        // The changes go into one write, or none of them: the ones whose entries another program changed meanwhile (a new name
-        // taken) are returned then. An entry deleted meanwhile needs no delete. A configuration an import's actions name isn't
-        // deleted unless the import goes too, so the file never names a configuration it hasn't got.
         public List<ConfigChange> Save(IReadOnlyCollection<ConfigChange> changes)
+        {
+            return Save(changes, null).ChangedMeanwhile;
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries another program changed meanwhile (a new name
+        // taken) are returned then, and so is a web address changed meanwhile. An entry deleted meanwhile needs no delete. A
+        // configuration an import's actions name isn't deleted unless the import goes too, so the file never names a
+        // configuration it hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress)
         {
             ArgumentNullException.ThrowIfNull(changes);
             foreach (var change in changes)
@@ -135,19 +251,14 @@ namespace FDR.Tools.Library
                 if (change.Configuration != null && change.Configuration.GetType() != type) throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be saved into {change.Section}.", nameof(changes));
             }
             if (changes.GroupBy(change => (change.Section, change.Name)).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change an entry only once.", nameof(changes));
+            var address = string.IsNullOrWhiteSpace(webAddress?.Address) ? null : webAddress.Address.Trim();
+            var error = WebAddressSetting.ErrorOf(address);
+            if (error != null) throw new ArgumentException(error);
 
             var path = EnsureConfigFile();
             using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
             {
-                JObject file;
-                try
-                {
-                    file = JObject.Parse(File.ReadAllText(path, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
-                }
-                catch (JsonException ex)
-                {
-                    throw new InvalidDataException($"The configurations file {path} has an error: {ex.Message}", ex);
-                }
+                var file = ParseFile(path);
                 var formatVersion = (int?)file["FormatVersion"] ?? 1;
                 if (formatVersion > AppConfig.CurrentFormatVersion) throw AppConfig.NewerFormat(path, formatVersion);
 
@@ -176,7 +287,19 @@ namespace FDR.Tools.Library
                     }
                     anyChange = true;
                 }
-                if (changedMeanwhile.Count > 0 || !anyChange) return changedMeanwhile;
+                var webAddressChangedMeanwhile = false;
+                if (webAddress != null)
+                {
+                    var savedAddress = WebAddressSetting.AddressOf(file);
+                    if (savedAddress != webAddress.LoadedAddress)
+                        webAddressChangedMeanwhile = true;
+                    else if (savedAddress != address)
+                    {
+                        WebAddressSetting.SetInto(file, address);
+                        anyChange = true;
+                    }
+                }
+                if (changedMeanwhile.Count > 0 || webAddressChangedMeanwhile || !anyChange) return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile);
                 RefuseDeletingUsed(file, changes, path);
 
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
@@ -191,7 +314,19 @@ namespace FDR.Tools.Library
                     if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
                 }
             }
-            return [];
+            return new ConfigSaveOutcome([], false);
+        }
+
+        private static JObject ParseFile(string path)
+        {
+            try
+            {
+                return JObject.Parse(File.ReadAllText(path, Encoding.UTF8), new JsonLoadSettings() { CommentHandling = CommentHandling.Load });
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException($"The configurations file {path} has an error: {ex.Message}", ex);
+            }
         }
 
         // Checked on the file as it would be written, so an import added by the same save, or by another program meanwhile, counts too
@@ -259,13 +394,13 @@ namespace FDR.Tools.Library
         private static string TemporaryPathOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
 
         // A save's swap can catch a reader, and the lock file tells it's a save
-        private static AppConfig LoadWhenNotBusy(string path)
+        private static T ReadWhenNotBusy<T>(string path, Func<string, T> read)
         {
             for (var attempt = 1; ; attempt++)
             {
                 try
                 {
-                    return AppConfig.Load(path);
+                    return read(path);
                 }
                 catch (IOException) when (attempt < busyAttempts && File.Exists(ConfigLock.PathOf(path)))
                 {
@@ -286,7 +421,7 @@ namespace FDR.Tools.Library
                     var file = new FileInfo(path);
                     if (current == null || !file.Exists || file.LastWriteTimeUtc != loadedWriteTime || file.Length != loadedLength)
                     {
-                        current = LoadWhenNotBusy(path);
+                        current = ReadWhenNotBusy(path, AppConfig.Load);
                         loadedWriteTime = file.LastWriteTimeUtc;
                         loadedLength = file.Length;
                     }
@@ -303,17 +438,7 @@ namespace FDR.Tools.Library
 
             using (ConfigLock.Take(path, ConfigLock.LeftoverAge))
             {
-                if (File.Exists(path)) return;
-                var temporaryPath = TemporaryPathOf(path);
-                try
-                {
-                    File.Copy(initialPath, temporaryPath);
-                    File.Move(temporaryPath, path, false);
-                }
-                finally
-                {
-                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-                }
+                if (!File.Exists(path)) CopyWhole(initialPath, path);
             }
         }
     }

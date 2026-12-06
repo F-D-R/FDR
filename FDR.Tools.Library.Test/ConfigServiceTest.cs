@@ -510,6 +510,197 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
+        private static readonly string SavedWithAddress = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"Kestrel\": { \"Endpoints\": { \"Http\": { \"Url\": \"http://localhost:5200\" } } },");
+
+        [Test]
+        public void TheWebAddressIsSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], new WebAddressChange("http://mypc:5100", null));
+
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            outcome.WebAddressChangedMeanwhile.Should().BeFalse();
+            var file = SavedFile;
+            ((string)file["Kestrel"]!["Endpoints"]!["Http"]!["Url"]).Should().Be("http://mypc:5100");
+            ((string)file["AllowedHosts"]).Should().Be("mypc;localhost");
+            ((JObject)file["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
+            service.WebAddress.Should().Be("http://mypc:5100");
+        }
+
+        [Test]
+        public void AWebAddressChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            File.WriteAllText(PlaceFilePath, SavedWithAddress);
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], new WebAddressChange("http://localhost:5100", null));
+
+            outcome.WebAddressChangedMeanwhile.Should().BeTrue();
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(SavedWithAddress);
+        }
+
+        [Test]
+        public void TheSameWebAddressWritesNothing()
+        {
+            var service = WithSavedFile(SavedWithAddress);
+
+            var outcome = service.Save([], new WebAddressChange("http://localhost:5200", "http://localhost:5200"));
+
+            outcome.WebAddressChangedMeanwhile.Should().BeFalse();
+            File.ReadAllText(PlaceFilePath).Should().Be(SavedWithAddress);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void AWebAddressThatCantBeSavedIsRefused()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action save = () => service.Save([], new WebAddressChange("http://0.0.0.0:5000", null));
+
+            save.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        [Test]
+        public void TheWebAddressIsTheConfigurationsFilesOwnElseTheAppsSettingsOrASPNETCores()
+        {
+            WithSavedFile(Saved).WebAddress.Should().BeNull();
+            WithSavedFile(SavedWithAddress).WebAddress.Should().Be("http://localhost:5200");
+
+            WithSavedFile(Saved).DefaultWebAddress.Should().Be("http://localhost:5000");
+            WriteAppSettings($$"""{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5300" } } }, "ConfigurationsFile": {{JsonConvert.ToString(PlaceFilePath)}} }""");
+            new ConfigService(AppFolderPath, null).DefaultWebAddress.Should().Be("http://localhost:5300");
+        }
+
+        [Test]
+        public void TheConfigurationsFileSettingIsAsWritten()
+        {
+            SetConfigurationsFile("settings/mine.json");
+            new ConfigService(AppFolderPath, null).FileSettingValue.Should().Be("settings/mine.json");
+
+            WriteAppSettings("{ }");
+            new ConfigService(AppFolderPath, null).FileSettingValue.Should().BeNull();
+        }
+
+        [Test]
+        public void TheConfigurationsFileSettingIsFoundInAnyLetterCase()
+        {
+            WriteAppSettings("""{ "configurationsfile": "settings/mine.json" }""");
+            var service = new ConfigService(AppFolderPath, null);
+
+            service.FileSettingValue.Should().Be("settings/mine.json");
+            service.ChangeFileSetting("settings/other.json");
+
+            var settings = JObject.Parse(File.ReadAllText(AppSettingsPath));
+            settings.Properties().Should().ContainSingle().Which.Value.ToString().Should().Be("settings/other.json");
+        }
+
+        [Test]
+        public void ASettingsPathIsAsTheProgramTakesIt()
+        {
+            // Only the path for an empty one: it's the user's real configurations
+            SetConfigurationsFile(PlaceFilePath);
+            var service = new ConfigService(AppFolderPath, null);
+
+            service.PathOfSetting("").Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FDR", "configurations.json"));
+            service.PathOfSetting(null).Should().Be(service.PathOfSetting(""));
+            service.PathOfSetting("settings/other.json").Should().Be(Path.Combine(AppFolderPath, "settings", "other.json"));
+            service.PathOfSetting(PlaceFilePath).Should().Be(PlaceFilePath);
+            Directory.CreateDirectory(PlacePath);
+            ((System.Action)(() => service.PathOfSetting(PlacePath))).Should().Throw<ArgumentException>().WithMessage("*folder*");
+        }
+
+        [Test]
+        public void AChangedPlaceGetsACopyOfTheConfigurations()
+        {
+            var service = WithSavedFile(Saved);
+            var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
+
+            service.ChangeFileSetting(otherPath);
+
+            File.ReadAllText(otherPath).Should().Be(Saved);
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved, "the old file stays");
+            Directory.GetFiles(Path.GetDirectoryName(otherPath)!).Should().Equal(otherPath);
+            var settings = JObject.Parse(File.ReadAllText(AppSettingsPath));
+            ((string)settings["ConfigurationsFile"]).Should().Be(otherPath);
+            ((string)settings["Logging"]!["LogLevel"]!["Default"]).Should().Be("Information");
+            service.ConfigPath.Should().Be(otherPath);
+            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(otherPath);
+        }
+
+        [Test]
+        public void AChangedPlaceWithAFileThereUsesItAsItIs()
+        {
+            var service = WithSavedFile(Saved);
+            _ = service.Current;
+            var otherPath = Path.Combine(tempFolderPath, "other", "theirs.json");
+            WriteConfigurations(otherPath, "theirs");
+            var theirs = File.ReadAllText(otherPath);
+
+            service.ChangeFileSetting(otherPath);
+
+            File.ReadAllText(otherPath).Should().Be(theirs);
+            service.Current.RenameConfigs.Should().ContainKey("theirs").And.NotContainKey("first");
+        }
+
+        [Test]
+        public void ARelativePlaceIsSavedAsWritten()
+        {
+            var service = WithSavedFile(Saved);
+
+            service.ChangeFileSetting("settings/other.json");
+
+            ((string)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be("settings/other.json");
+            File.ReadAllText(Path.Combine(AppFolderPath, "settings", "other.json")).Should().Be(Saved);
+        }
+
+        [Test]
+        public void APlaceThatsAFolderIsRefused()
+        {
+            var service = WithSavedFile(Saved);
+            var before = File.ReadAllText(AppSettingsPath);
+
+            System.Action change = () => service.ChangeFileSetting(PlacePath);
+
+            change.Should().Throw<ArgumentException>();
+            File.ReadAllText(AppSettingsPath).Should().Be(before);
+        }
+
+        [Test]
+        public void WithoutAFileAtTheOldPlaceNothingIsCopied()
+        {
+            SetConfigurationsFile(PlaceFilePath);
+            var service = new ConfigService(AppFolderPath, null);
+            var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
+
+            service.ChangeFileSetting(otherPath);
+
+            File.Exists(otherPath).Should().BeFalse();
+            ((string)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be(otherPath);
+        }
+
+        [Test]
+        public void AConfigurationsFileGivenToTheProgramStaysWhenThePlaceChanges()
+        {
+            WithSavedFile(Saved);
+            var given = Path.Combine(tempFolderPath, "given.json");
+            WriteConfigurations(given, "given");
+            var service = new ConfigService(AppFolderPath, given);
+            var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
+
+            service.ChangeFileSetting(otherPath);
+
+            service.GivenFilePath.Should().Be(given);
+            service.ConfigPath.Should().Be(given);
+            File.ReadAllText(otherPath).Should().Be(Saved, "the copy is of the setting's file");
+        }
+
         [Test]
         public void ASaveWaitsForAnotherSavesLock()
         {

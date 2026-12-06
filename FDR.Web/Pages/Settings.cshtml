@@ -4,6 +4,8 @@
 @{
     ViewData["Title"] = "Settings";
     var active = Model.ActiveTab;
+    var savedWebAddress = string.IsNullOrWhiteSpace(Model.LoadedWebAddress) ? Model.DefaultWebAddress : Model.LoadedWebAddress;
+    var runsElsewhere = Model.WebAddressCanBeChanged && !Model.RunningWebAddresses.Any(address => string.Equals(address.TrimEnd('/'), savedWebAddress.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 }
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
@@ -12,7 +14,13 @@
     <div asp-validation-summary="All" class="text-danger"></div>
     @if (Model.Saved)
     {
-        <div class="alert alert-success" role="alert">Saved the changes.</div>
+        <div class="alert alert-success" role="alert">
+            Saved the changes.
+            @foreach (var note in Model.SavedNotes)
+            {
+                <div>@note</div>
+            }
+        </div>
     }
     <input type="hidden" asp-for="Tab" value="@active">
     <input type="hidden" asp-for="Changes">
@@ -29,19 +37,47 @@
     </ul>
     <div class="tab-content border border-top-0 rounded-bottom p-3">
         <div id="@SettingsModel.GeneralTab" class="tab-pane @(active == SettingsModel.GeneralTab ? "active" : "")" role="tabpanel">
+            <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"FileSetting"' />
+            <input type="hidden" asp-for="LoadedFileSetting">
+            <input type="hidden" asp-for="LoadedWebAddress">
             <div class="row mb-3">
-                <label for="ConfigurationsFile" class="col-sm-3 col-form-label">Configurations file</label>
+                <label asp-for="FileSetting" class="col-sm-3 col-form-label">Configurations file (local)</label>
                 <div class="col-sm-9">
-                    <input id="ConfigurationsFile" class="form-control" value="@Model.ConfigurationsFile" readonly>
+                    <div class="input-group has-validation">
+                        <input asp-for="FileSetting" class="form-control" autocomplete="off" data-path="@Model.FilePath" disabled="@(!Model.FileSettingCanBeChanged)">
+                        <button id="FileSettingSelect" type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#FileSettingFilePopup" disabled="@(!Model.FileSettingCanBeChanged)"><span class="fa fa-ellipsis"></span></button>
+                        <div id="FileSettingError" class="invalid-feedback"></div>
+                    </div>
+                    <div id="FileSettingPlace" class="form-text text-break"></div>
+                    <div id="FileSettingNote" class="form-text"></div>
+                    @if (Model.GivenFilePath != null)
+                    {
+                        <div class="form-text text-break">This web was started with @CommandLine.NameOf(CommandLineOption.ConfigFile), so it uses @Model.GivenFilePath until it starts again without it.</div>
+                    }
+                    else if (Model.PathInUse != null && Model.FilePath != null && Model.PathInUse != Model.FilePath)
+                    {
+                        <div class="form-text text-break">This web uses @Model.PathInUse until it starts again.</div>
+                    }
                 </div>
             </div>
             <div class="row mb-3">
-                <label for="WebAddress" class="col-sm-3 col-form-label">Web address</label>
+                <label asp-for="WebAddress" class="col-sm-3 col-form-label">Web address</label>
                 <div class="col-sm-9">
-                    <input id="WebAddress" class="form-control" value="@string.Join(", ", Model.WebAddresses)" readonly>
+                    <input asp-for="WebAddress" class="form-control" autocomplete="off" placeholder="@Model.DefaultWebAddress" disabled="@(!Model.WebAddressCanBeChanged)">
+                    <div id="WebAddressError" class="invalid-feedback"></div>
+                    @* Its default is in the field when it's empty *@
+                    @if (!Model.WebAddressCanBeChanged)
+                    {
+                        <div class="form-text">It can't be changed while the configurations can't be loaded.</div>
+                    }
+                    <div id="WebAddressReachable" class="form-text text-warning-emphasis d-none"><span class="fa fa-triangle-exclamation"></span> Other computers can reach the web at this address, and it has no sign-in: anyone on your network could browse this computer's folders and start a Cleanup.</div>
+                    <div id="WebAddressRestart" class="form-text d-none">The web uses the new address when it starts again.</div>
+                    @if (runsElsewhere)
+                    {
+                        <div class="form-text">The web runs at @string.Join(", ", Model.RunningWebAddresses) now.</div>
+                    }
                 </div>
             </div>
-            <p class="text-muted mb-0">These can't be changed here yet.</p>
         </div>
         @foreach (var tab in SettingsModel.ConfigTabs)
         {
@@ -141,6 +177,10 @@
             const isNew = row => row.dataset.source !== undefined;
             const isDeleted = row => row.classList.contains('settings-deleted');
             const listed = names => names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+            const fileField = form.elements['FileSetting'];
+            const addressField = form.elements['WebAddress'];
+            const errors = { file: false, address: false };
+            let changed = false;
 
             function setTip(wrapper, text) {
                 wrapper.setAttribute('aria-label', text);
@@ -169,10 +209,66 @@
                     table.classList.toggle('d-none', empty);
                     table.nextElementSibling.classList.toggle('d-none', !empty);
                 }
-                const changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isDeleted(row)));
-                save.disabled = !changed;
+                changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isDeleted(row)))
+                    || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
+                    || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
+                save.disabled = !changed || errors.file || errors.address;
                 cancel.disabled = !changed;
             }
+
+            // The fields are checked by the web as they're typed in; an answer to an older text is dropped
+            function checkWhileTyping(field, check) {
+                let timer = null;
+                let asked = 0;
+                field.addEventListener('input', () => {
+                    refresh();
+                    clearTimeout(timer);
+                    timer = setTimeout(async () => {
+                        const question = ++asked;
+                        const text = field.value;
+                        const answer = await check(text);
+                        if (question === asked) answer();
+                    }, 250);
+                });
+            }
+
+            function showError(field, error) {
+                field.classList.toggle('is-invalid', !!error);
+                document.getElementById(`${field.id}Error`).textContent = error ?? '';
+            }
+
+            // The file the setting names: empty for the one in the system's place, a relative one in the program's folder
+            async function checkFile(text) {
+                const place = await (await fetch(`?handler=FilePlace&setting=${encodeURIComponent(text)}`)).json();
+                return () => {
+                    errors.file = !!place.error;
+                    showError(fileField, place.error);
+                    if (place.path) fileField.dataset.path = place.path;
+                    const written = text.trim();
+                    const relative = written && place.path && !/^([a-zA-Z]:[\\/]|[\\/])/.test(written);
+                    // Without a full stop, so the path is copied without one
+                    document.getElementById('FileSettingPlace').textContent = place.error ? '' : !written ? `Default path: ${place.path}` : relative ? `Full path: ${place.path}` : '';
+                    const isChanged = written !== form.elements['LoadedFileSetting'].value.trim();
+                    document.getElementById('FileSettingNote').textContent = place.error || !isChanged ? ''
+                        : place.exists ? 'There\'s a configurations file there already: Save makes the web use it as it is.' : 'Save copies the configurations there.';
+                    refresh();
+                };
+            }
+
+            async function checkAddress(text) {
+                const address = await (await fetch(`?handler=WebAddress&address=${encodeURIComponent(text)}`)).json();
+                return () => {
+                    errors.address = !!address.error;
+                    showError(addressField, address.error);
+                    document.getElementById('WebAddressReachable').classList.toggle('d-none', !!address.error || !address.reachable);
+                    document.getElementById('WebAddressRestart').classList.toggle('d-none', !!address.error || text.trim() === form.elements['LoadedWebAddress'].value.trim());
+                    refresh();
+                };
+            }
+
+            checkWhileTyping(fileField, checkFile);
+            checkWhileTyping(addressField, checkAddress);
+            document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
 
             // As the Import page names a copy: the dropdown and the import wizard show the Name
             function nameOfCopy(name) {
@@ -267,12 +363,14 @@
                 location.href = `?tab=${form.elements['Tab'].value}`;
             });
             window.addEventListener('beforeunload', event => {
-                if (!leaving && !save.disabled) event.preventDefault();
+                if (!leaving && changed) event.preventDefault();
             });
 
             // After a save the address is the save's, which a reload would send again
             history.replaceState(null, '', `?tab=${form.elements['Tab'].value}`);
             refresh();
+            if (!fileField.disabled) checkFile(fileField.value).then(answer => answer());
+            if (!addressField.disabled) checkAddress(addressField.value).then(answer => answer());
         })();
     </script>
 }

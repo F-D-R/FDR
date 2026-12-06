@@ -185,3 +185,8 @@ h1+hr, h1+small+hr {
     grid-auto-columns: 1fr;
     gap: 0.5rem;
 }
+
+/* What an empty field means, e.g. the default web address: lighter than Bootstrap's, which is nearly as dark as a value */
+.form-control::placeholder {
+    color: var(--bs-tertiary-color);
+}

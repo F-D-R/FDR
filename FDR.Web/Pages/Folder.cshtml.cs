@@ -94,6 +94,25 @@ namespace FDR.Web.Pages
             }
         }
 
+        // The JSON files of a folder for the file selector, without the operating system's own; .json in any letter case, also on
+        // Linux
+        public IActionResult OnGetFiles(string? folder)
+        {
+            Console.WriteLine($"FolderModel.OnGetFiles... {folder}");
+
+            const FileAttributes operatingSystemOwn = FileAttributes.Hidden | FileAttributes.System;
+            try
+            {
+                var files = new DirectoryInfo(folder ?? DEFAULT_FOLDER).GetFiles("*.json", new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive })
+                    .Where(f => (f.Attributes & operatingSystemOwn) != operatingSystemOwn).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                return Partial("/Pages/Shared/Folder/_Files.cshtml", files);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+            {
+                return Partial("/Pages/Shared/Folder/_Files.cshtml", new List<FileInfo>());
+            }
+        }
+
         // Whether a folder can be listed: its first entry can be read
         private static bool CanBeListed(DirectoryInfo folder)
         {

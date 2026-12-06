@@ -63,7 +63,7 @@ namespace FDR.Tools.Library
         }
 
         // In any letter case and under any name, as ASP.NET Core reads it
-        private static string? EndpointOf(JObject? settings)
+        internal static string? EndpointOf(JObject? settings)
         {
             var kestrel = settings?.GetValue("Kestrel", StringComparison.OrdinalIgnoreCase) as JObject;
             var endpoints = kestrel?.GetValue("Endpoints", StringComparison.OrdinalIgnoreCase) as JObject;

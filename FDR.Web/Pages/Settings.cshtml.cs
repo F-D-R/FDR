@@ -9,7 +9,8 @@ namespace FDR.Web.Pages
     public sealed record ConfigTab(string Title, string Section, string TypeName);
 
     // The settings on tabs: General, then one per type of configuration, where they're duplicated and deleted. The changes stay
-    // on the page until Save writes them all at once, or Cancel drops them.
+    // on the page until Save writes them all at once, or Cancel drops them. General's configurations file is appsettings.json's
+    // setting, the web address is the configurations file's.
     public class SettingsModel : PageModel
     {
         private readonly ConfigService ConfigService;
@@ -45,7 +46,47 @@ namespace FDR.Web.Pages
 
         public bool Saved { get; private set; }
 
-        public string? ConfigurationsFile
+        // What the save did beside saving, e.g. where the configurations are now
+        public List<string> SavedNotes { get; } = [];
+
+        // As written in appsettings.json, and as it was when the page was shown, to tell whether another program changed it
+        [BindProperty]
+        public string? FileSetting { get; set; }
+
+        [BindProperty]
+        public string? LoadedFileSetting { get; set; }
+
+        // Null when appsettings.json can't be read, whose error the page shows
+        public string? FilePath { get; private set; }
+
+        public bool FileSettingCanBeChanged { get; private set; }
+
+        // The configurations file's own, empty for the one in appsettings.json or ASP.NET Core's
+        [BindProperty]
+        public string? WebAddress { get; set; }
+
+        [BindProperty]
+        public string? LoadedWebAddress { get; set; }
+
+        public bool WebAddressCanBeChanged { get; private set; }
+
+        public string DefaultWebAddress { get; private set; } = WebStart.DefaultAddress;
+
+        // As the web took them when it started: the configurations file's Kestrel endpoints, else ASP.NET Core's default
+        public IReadOnlyList<string> RunningWebAddresses
+        {
+            get
+            {
+                var addresses = Configuration.GetSection("Kestrel:Endpoints").GetChildren().Select(endpoint => endpoint["Url"]).OfType<string>().ToList();
+                if (addresses.Count == 0 && Configuration["urls"] is string urls) addresses = urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                return addresses.Count > 0 ? addresses : [WebStart.DefaultAddress];
+            }
+        }
+
+        public string? GivenFilePath => ConfigService.GivenFilePath;
+
+        // A -configfile, or the setting's file when it was first needed, e.g. before another program changed the setting
+        public string? PathInUse
         {
             get
             {
@@ -60,15 +101,63 @@ namespace FDR.Web.Pages
             }
         }
 
-        // As the web took them when it started: the configurations file's Kestrel endpoints, else ASP.NET Core's default
-        public IReadOnlyList<string> WebAddresses
+        // The settings as they are in the files now; their errors are shown with the configurations'
+        private void LoadGeneral()
         {
-            get
+            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(WebAddress), nameof(LoadedWebAddress) }) ModelState.Remove(field);
+            FilePath = null;
+            FileSettingCanBeChanged = false;
+            try
             {
-                var addresses = Configuration.GetSection("Kestrel:Endpoints").GetChildren().Select(endpoint => endpoint["Url"]).OfType<string>().ToList();
-                if (addresses.Count == 0 && Configuration["urls"] is string urls) addresses = urls.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-                return addresses.Count > 0 ? addresses : ["http://localhost:5000"];
+                FileSetting = LoadedFileSetting = ConfigService.FileSettingValue ?? "";
+                FileSettingCanBeChanged = true;
+                FilePath = ConfigService.PathOfSetting(FileSetting);
             }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException)
+            {
+                // A folder in the setting can be changed, with its error on the page
+            }
+            try
+            {
+                DefaultWebAddress = ConfigService.DefaultWebAddress;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+            }
+            WebAddressCanBeChanged = false;
+            WebAddress = LoadedWebAddress = "";
+            if (AppConfig == null) return;
+            try
+            {
+                WebAddress = LoadedWebAddress = ConfigService.WebAddress ?? "";
+                WebAddressCanBeChanged = true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+            }
+        }
+
+        private static string Normalized(string? text) => text?.Trim() ?? "";
+
+        private static string? NullIfEmpty(string? text) => Normalized(text) is { Length: > 0 } trimmed ? trimmed : null;
+
+        // The checks the page shows while the fields are typed in
+        public JsonResult OnGetFilePlace(string? setting)
+        {
+            try
+            {
+                var path = ConfigService.PathOfSetting(Normalized(setting));
+                return new JsonResult(new { Path = path, Exists = System.IO.File.Exists(path), Error = (string?)null });
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException)
+            {
+                return new JsonResult(new { Path = (string?)null, Exists = false, Error = (string?)ex.Message });
+            }
+        }
+
+        public JsonResult OnGetWebAddress(string? address)
+        {
+            return new JsonResult(new { Error = WebAddressSetting.ErrorOf(address), Reachable = WebAddressSetting.IsReachableFromOtherComputers(address) });
         }
 
         public static IReadOnlyDictionary<string, ConfigPartBase> EntriesOf(AppConfig appConfig, string section)
@@ -86,13 +175,32 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             AppConfig = this.LoadSettings(ConfigService);
+            LoadGeneral();
         }
 
         public IActionResult OnPostSave()
         {
-            AppConfig = this.LoadSettings(ConfigService);
-            // Without the configurations the error is shown, and nothing is saved
-            if (AppConfig == null) return Page();
+            // Its error is shown once, with the page as saved
+            try
+            {
+                AppConfig = ConfigService.Current;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                AppConfig = null;
+            }
+            var fileSetting = Normalized(FileSetting);
+            var fileSettingChanged = fileSetting != Normalized(LoadedFileSetting);
+            var webAddress = Normalized(WebAddress);
+            var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
+
+            // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded
+            if (AppConfig == null)
+            {
+                if (!fileSettingChanged) return ShowAsSaved();
+                var error = FileSettingError(fileSetting);
+                return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
+            }
 
             PageChanges? changes = null;
             try
@@ -142,27 +250,85 @@ namespace FDR.Web.Pages
                 }
                 saving.Add(new ConfigChange(tab.Section, newName, copy, null));
             }
+            if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
+            if (fileSettingChanged)
+            {
+                var error = FileSettingError(fileSetting);
+                if (error != null) return NotSaved(error);
+            }
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0) return Page();
+            if (saving.Count == 0 && !webAddressChanged && !fileSettingChanged) return ShowAsSaved();
 
-            List<ConfigChange> changedMeanwhile;
+            if (saving.Count > 0 || webAddressChanged)
+            {
+                ConfigSaveOutcome outcome;
+                try
+                {
+                    outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return NotSaved($"Nothing was saved. {ex.Message}");
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException)
+                {
+                    return NotSaved($"The changes couldn't be saved: {ex.Message}");
+                }
+                var changedMeanwhile = outcome.ChangedMeanwhile.Select(change => change.Configuration == null
+                    ? $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\""
+                    : $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration").ToList();
+                if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
+                if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
+                Saved = true;
+                if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");
+            }
+            if (fileSettingChanged) return SaveFileSetting(fileSetting);
+
+            Saved = true;
+            return ShowAsSaved();
+        }
+
+        // Checked before anything is saved: the setting another program changed meanwhile, as the page's other changes
+        private string? FileSettingError(string fileSetting)
+        {
             try
             {
-                changedMeanwhile = ConfigService.Save(saving);
+                ConfigService.PathOfSetting(fileSetting);
+                if (Normalized(ConfigService.FileSettingValue) != Normalized(LoadedFileSetting))
+                    return "Nothing was saved, as another program meanwhile changed the configurations file. The page shows the settings as they are now: make the changes again.";
+                return null;
             }
-            catch (InvalidOperationException ex)
+            catch (ArgumentException ex)
             {
-                return NotSaved($"Nothing was saved. {ex.Message}");
+                return $"Nothing was saved. {ex.Message}";
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
-                return NotSaved($"The changes couldn't be saved: {ex.Message}");
+                return $"Nothing was saved: {ex.Message}";
             }
-            if (changedMeanwhile.Count > 0)
-                return NotSavedMeanwhile(changedMeanwhile.Select(change => change.Configuration == null
-                    ? $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\""
-                    : $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration").ToList());
+        }
 
+        // After the configurations' changes, so a copy of them has them
+        private IActionResult SaveFileSetting(string fileSetting)
+        {
+            string path;
+            bool wasThere;
+            try
+            {
+                path = ConfigService.PathOfSetting(fileSetting);
+                wasThere = System.IO.File.Exists(path);
+                ConfigService.ChangeFileSetting(fileSetting);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException)
+            {
+                return NotSaved(Saved ? $"The other changes were saved, but not the configurations file: {ex.Message}" : $"Nothing was saved: {ex.Message}");
+            }
+            if (wasThere)
+                SavedNotes.Add($"The configurations file is {path} now, with the configurations it had.");
+            else if (System.IO.File.Exists(path))
+                SavedNotes.Add($"The configurations were copied to {path}, the configurations file now. The old file stays as it was.");
+            else
+                SavedNotes.Add($"The configurations file is {path} now.");
             Saved = true;
             return ShowAsSaved();
         }
@@ -181,7 +347,7 @@ namespace FDR.Web.Pages
         private IActionResult NotSavedMeanwhile(List<string> what)
         {
             var whatText = what.Count == 1 ? what[0] : $"{string.Join(", ", what.Take(what.Count - 1))} and {what[^1]}";
-            return NotSaved($"Nothing was saved, as another program meanwhile {whatText}. The page shows the configurations as they are now: make the changes again.");
+            return NotSaved($"Nothing was saved, as another program meanwhile {whatText}. The page shows the settings as they are now: make the changes again.");
         }
 
         // The page shows the configurations as they are in the file now, without its changes
@@ -196,6 +362,7 @@ namespace FDR.Web.Pages
             AppConfig = this.LoadSettings(ConfigService);
             ModelState.Remove(nameof(Changes));
             Changes = null;
+            LoadGeneral();
             return Page();
         }
 

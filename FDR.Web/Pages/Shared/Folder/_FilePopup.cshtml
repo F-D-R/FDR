@@ -1,0 +1,128 @@
+@model string
+
+@using System.Runtime.InteropServices;
+
+@* A file selector as the folder selector (see _FolderPopup), with the folder's JSON files and the file's name, which can be a new one *@
+<script>
+
+    // Opened at the file's folder, or the nearest folder above it that's there, with its name or the default name
+    function @Html.Raw(Model)SelectFileClick(path, defaultName) {
+        const name = (path || '').split(/[\\/]/).pop();
+        $('#@Html.Raw(Model)FileName').val(name || defaultName);
+        $('#@Html.Raw(Model)Drives').load(`/Folder/Drives?folder=${encodeURIComponent(path || '')}`);
+        $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(path || '')}`, type: 'GET', complete: function (res) { @Html.Raw(Model)OpenFileFolder(res.responseText); } });
+    }
+
+    // As the folder selector: a folder that can't be opened leaves the selection and the lists as they were, with the reason
+    function @Html.Raw(Model)OpenFileFolder(folder) {
+        if (!folder) return;
+        $('#@Html.Raw(Model)FileFolderError').text("");
+        $.ajax({
+            url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}`, type: 'GET',
+            success: function (html) {
+                $('#@Html.Raw(Model)FileSubfolders').html(html);
+                $('#@Html.Raw(Model)FileFolder').text(folder);
+                $('#@Html.Raw(Model)Files').load(`/Folder/Files?folder=${encodeURIComponent(folder)}`);
+                @Html.Raw(Model)ShowSelectedFile();
+            },
+            error: function (res) { $('#@Html.Raw(Model)FileFolderError').text(res.responseText || `${folder} can't be opened.`); }
+        });
+    }
+
+    function @Html.Raw(Model)InFolder(name) {
+        const folder = $('#@Html.Raw(Model)FileFolder').text();
+        const separator = '@(System.IO.Path.DirectorySeparatorChar == '\\' ? "\\\\" : "/")';
+        return folder.endsWith(separator) ? folder + name : folder + separator + name;
+    }
+
+    // A name with a folder in it isn't taken: the folder is chosen in the lists
+    function @Html.Raw(Model)SelectedFile() {
+        const name = $('#@Html.Raw(Model)FileName').val().trim();
+        if (!$('#@Html.Raw(Model)FileFolder').text() || !name || /[\\/]/.test(name)) return '';
+        return @Html.Raw(Model)InFolder(name);
+    }
+
+    // Without a name the folder, so it's seen where the file goes
+    function @Html.Raw(Model)ShowSelectedFile() {
+        const file = @Html.Raw(Model)SelectedFile();
+        $('#@Html.Raw(Model)SelectedFile').text(file || ($('#@Html.Raw(Model)FileFolder').text() ? @Html.Raw(Model)InFolder('') : ''));
+        $('#@Html.Raw(Model)SaveFile').prop('disabled', !file);
+    }
+
+    // The field gets the selected file, and tells its page it changed
+    function @Html.Raw(Model)SaveFileClick() {
+        const file = @Html.Raw(Model)SelectedFile();
+        if (file) {
+            const field = document.getElementById('@Html.Raw(Model)');
+            field.value = file;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        @Html.Raw(Model)ClearFilePopup();
+    }
+
+    function @Html.Raw(Model)ClearFilePopup() {
+        $('#@Html.Raw(Model)FileFolder').text("");
+        $('#@Html.Raw(Model)SelectedFile').text("");
+        $('#@Html.Raw(Model)FileFolderError').text("");
+        $('#@Html.Raw(Model)FileSubfolders').empty();
+        $('#@Html.Raw(Model)Files').empty();
+    }
+
+    function @Html.Raw(Model)SelectFileDrive() {
+        @Html.Raw(Model)OpenFileFolder($('#@Html.Raw(Model)Drives').val());
+    }
+
+    function @Html.Raw(Model)SelectFileSubfolder() {
+        @Html.Raw(Model)OpenFileFolder($('#@Html.Raw(Model)FileSubfolders').val());
+    }
+
+    function @Html.Raw(Model)SelectFileOfFolder() {
+        const name = $('#@Html.Raw(Model)Files').val();
+        if (name) $('#@Html.Raw(Model)FileName').val(name);
+        @Html.Raw(Model)ShowSelectedFile();
+    }
+
+</script>
+
+<div id="@Html.Raw(Model)FilePopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Select file</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="@Html.Raw(Model)ClearFilePopup();"></button>
+            </div>
+            <div class="modal-body">
+                @* The folder open in the lists, shown as the start of the selected file *@
+                <span id="@Html.Raw(Model)FileFolder" class="d-none"></span>
+                <div>
+                    @if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                    {
+                        <label for="@Html.Raw(Model)Drives" class="col-sm-3 col-form-label">Drives</label>
+                        <select id="@Html.Raw(Model)Drives" class="form-control" onchange="@Html.Raw(Model)SelectFileDrive();"></select>
+                    }
+                </div>
+                <div>
+                    <label for="@Html.Raw(Model)FileSubfolders" class="col-sm-3 col-form-label">Subfolders</label>
+                    <select id="@Html.Raw(Model)FileSubfolders" class="form-control" size="4" ondblclick="@Html.Raw(Model)SelectFileSubfolder();"></select>
+                    <div id="@Html.Raw(Model)FileFolderError" class="text-danger small mt-1 text-break" role="alert"></div>
+                </div>
+                <div>
+                    <label for="@Html.Raw(Model)Files" class="col-sm-3 col-form-label">Files</label>
+                    <select id="@Html.Raw(Model)Files" class="form-control" size="4" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
+                </div>
+                <div>
+                    <label for="@Html.Raw(Model)FileName" class="col-form-label">File name, a new one too</label>
+                    <input id="@Html.Raw(Model)FileName" class="form-control" oninput="@Html.Raw(Model)ShowSelectedFile();">
+                </div>
+                <div>
+                    <div class="col-form-label">Selected file</div>
+                    <div id="@Html.Raw(Model)SelectedFile" class="fw-bold text-break" aria-live="polite"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)ClearFilePopup();">Cancel</button>
+                <button id="@Html.Raw(Model)SaveFile" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFileClick();" disabled>Save</button>
+            </div>
+        </div>
+    </div>
+</div>
