@@ -79,6 +79,15 @@
             </div>
         </div>
         <div class="row mb-3">
+            <label asp-for="NoActions" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                @* Always ticked, so not sent; the tooltip on a wrapper, as a disabled field gets no mouse events *@
+                <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.NoActions)">
+                    <input id="NoActions" type="checkbox" class="form-check-input va-mid" checked disabled>
+                </span>
+            </div>
+        </div>
+        <div class="row mb-3">
             <label asp-for="Force" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <input asp-for="Force" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Force)">

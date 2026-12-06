@@ -133,14 +133,11 @@ namespace FDR.Web
             // Without the configurations there's nothing to keep the settings the page doesn't send from; the error is shown
             if (AppConfig == null) return Page();
 
-            // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others
-            // stay as they were saved, and so do the settings a newer version wrote
-            var selected = Find(ConfigKey);
-            var config = selected == null ? new TConfig() : Copy(selected.Value.Value);
-            if (!await TryUpdateModelAsync(config, ConfigPropertyName) || !ModelState.IsValid) return Page();
+            if (await BindOntoSelectedAsync() is not TConfig config) return Page();
             Config = config;
 
             // Saving rewrites the file and its backup, which an unchanged configuration shouldn't cost
+            var selected = Find(ConfigKey);
             if (!isNewName && selected != null && ConfigService.Fingerprint(config) == ConfigService.Fingerprint(selected.Value.Value))
             {
                 NothingToSave = true;
@@ -201,6 +198,14 @@ namespace FDR.Web
             SaveAsName = null;
             SavedName = name;
             return Page();
+        }
+
+        // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others (e.g.
+        // an import's actions) stay as they were saved, and so do the settings a newer version wrote. Null if they aren't valid.
+        protected async Task<TConfig?> BindOntoSelectedAsync()
+        {
+            var config = Find(ConfigKey) is KeyValuePair<string, TConfig> selected ? Copy(selected.Value) : new TConfig();
+            return await TryUpdateModelAsync(config, ConfigPropertyName) && ModelState.IsValid ? config : null;
         }
 
         // Only the configuration's own fields count for a save, not e.g. the folder to run on

@@ -6,24 +6,27 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
 {
-    public class ImportModel : PageModel
+    public class ImportModel : ConfigPageModel<ImportConfig>
     {
         private readonly Runs Runs;
-        private readonly ConfigService ConfigService;
 
-        public ImportModel(Runs runs, ConfigService configService)
+        public ImportModel(Runs runs, ConfigService configService) : base(configService)
         {
             Runs = runs;
-            ConfigService = configService;
         }
-
-        public AppConfig? AppConfig { get; set; }
-
-        [BindProperty]
-        public string? ConfigKey { get; set; }
 
         [BindProperty]
         public ImportConfig ImportConfig { get; set; } = new ImportConfig();
+
+        protected override ImportConfig Config { get => ImportConfig; set => ImportConfig = value; }
+
+        public override string ConfigPropertyName => nameof(ImportConfig);
+
+        protected override Dictionary<string, ImportConfig> ConfigsOf(AppConfig appConfig) => appConfig.ImportConfigs;
+
+        public override string Section => nameof(AppConfig.ImportConfigs);
+
+        public override string TypeName => "import";
 
         [BindProperty]
         public Boolean IsDateFormatVisible => !(ImportConfig.DestStructure == FolderStructure.year_month_day || ImportConfig.DestStructure == FolderStructure.year_month);
@@ -32,9 +35,9 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool Force { get; set; } = false;
 
+        // Always: the web's import doesn't run the actions, and the page shows it ticked and greyed out
         [DisplayName("Run no actions")]
-        [BindProperty]
-        public bool NoActions { get; set; } = true;
+        public bool NoActions => true;
 
         [DisplayName("Verbose output")]
         [BindProperty]
@@ -48,14 +51,7 @@ namespace FDR.Web.Pages
         public void OnGet()
         {
             Console.WriteLine("ImportModel.OnGet...");
-            AppConfig = this.LoadSettings(ConfigService);
-
-            // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default config
-            ConfigKey = Request.Query["config"];
-            if (AppConfig != null && !string.IsNullOrWhiteSpace(ConfigKey))
-            {
-                ImportConfig = AppConfig.ImportConfigs.Where(d => string.Equals(d.Key, ConfigKey, StringComparison.OrdinalIgnoreCase)).FirstOrDefault().Value?.Clone() ?? new ImportConfig();
-            }
+            ImportConfig = LoadSelected(Request.Query["config"]);
         }
 
         public JsonResult OnPostValidateFolder()
@@ -64,15 +60,20 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        public IActionResult OnPost()
+        public async Task<IActionResult> OnPostAsync()
         {
             Console.WriteLine("ImportModel.OnPost...");
+            AppConfig = this.LoadSettings(ConfigService);
 
             if (!ModelState.IsValid)
             {
                 Console.WriteLine("ImportModel.OnPost ModelState is NOT valid!!!");
                 return Page();
             }
+
+            // With the selected configuration's rules and actions, which the page doesn't show
+            if (await BindOntoSelectedAsync() is not ImportConfig config) return Page();
+            ImportConfig = config;
 
             try { ImportConfig.Validate(); }
             catch (Exception ex)
@@ -104,14 +105,13 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Run no actions: {NoActions}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            // The import as FDR.exe -auto ran it with the edited configuration as its only one. The run takes the settings when it
+            // The import as FDR.exe -auto -noactions ran it with the edited configuration as its only one. The run takes the settings when it
             // starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
             var configs = new Dictionary<string, ImportConfig>() { { "web", ImportConfig } };
             var settings = ConfigService;
-            var noActions = NoActions;
             var force = Force;
             return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, ImportConfig.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportWizard(configs, folder, true, noActions, force, token));
+                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportWizard(configs, folder, true, NoActions, force, token));
         }
     }
 }
