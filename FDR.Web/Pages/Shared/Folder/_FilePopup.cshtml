@@ -2,8 +2,14 @@
 
 @using System.Runtime.InteropServices;
 
-@* A file selector as the folder selector (see _FolderPopup), with the folder's JSON files and the file's name, which can be a new one *@
+@* A file selector as the folder selector (see _FolderPopup), with the folder's JSON files and the file's name, which can be a new
+   one; when ViewData's FileToRead says it's a file to read, it's one of the folder's files, chosen in their list, without the name *@
+@{
+    var fileToRead = ViewData["FileToRead"] is true;
+}
 <script>
+
+    const @Html.Raw(Model)FileToRead = @(fileToRead ? "true" : "false");
 
     // Opened at the file's folder, or the nearest folder above it that's there, with its name or the default name
     function @Html.Raw(Model)SelectFileClick(path, defaultName) {
@@ -22,7 +28,11 @@
             success: function (html) {
                 $('#@Html.Raw(Model)FileSubfolders').html(html);
                 $('#@Html.Raw(Model)FileFolder').text(folder);
-                $('#@Html.Raw(Model)Files').load(`/Folder/Files?folder=${encodeURIComponent(folder)}`);
+                // A file to read is selected in the list, when the folder has the file asked for
+                $('#@Html.Raw(Model)Files').load(`/Folder/Files?folder=${encodeURIComponent(folder)}`, function () {
+                    if (@Html.Raw(Model)FileToRead) $(this).val($('#@Html.Raw(Model)FileName').val());
+                    @Html.Raw(Model)ShowSelectedFile();
+                });
                 @Html.Raw(Model)ShowSelectedFile();
             },
             error: function (res) { $('#@Html.Raw(Model)FileFolderError').text(res.responseText || `${folder} can't be opened.`); }
@@ -37,7 +47,7 @@
 
     // A name with a folder in it isn't taken: the folder is chosen in the lists
     function @Html.Raw(Model)SelectedFile() {
-        const name = $('#@Html.Raw(Model)FileName').val().trim();
+        const name = @Html.Raw(Model)FileToRead ? $('#@Html.Raw(Model)Files').val() || '' : $('#@Html.Raw(Model)FileName').val().trim();
         if (!$('#@Html.Raw(Model)FileFolder').text() || !name || /[\\/]/.test(name)) return '';
         return @Html.Raw(Model)InFolder(name);
     }
@@ -110,10 +120,18 @@
                     <label for="@Html.Raw(Model)Files" class="col-sm-3 col-form-label">Files</label>
                     <select id="@Html.Raw(Model)Files" class="form-control" size="4" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
                 </div>
-                <div>
-                    <label for="@Html.Raw(Model)FileName" class="col-form-label">File name, a new one too</label>
-                    <input id="@Html.Raw(Model)FileName" class="form-control" oninput="@Html.Raw(Model)ShowSelectedFile();">
-                </div>
+                @if (fileToRead)
+                {
+                    @* The name asked for, selected in the list once it's loaded *@
+                    <input id="@Html.Raw(Model)FileName" type="hidden">
+                }
+                else
+                {
+                    <div>
+                        <label for="@Html.Raw(Model)FileName" class="col-form-label">File name, a new one too</label>
+                        <input id="@Html.Raw(Model)FileName" class="form-control" oninput="@Html.Raw(Model)ShowSelectedFile();">
+                    </div>
+                }
                 <div>
                     <div class="col-form-label">Selected file</div>
                     <div id="@Html.Raw(Model)SelectedFile" class="fw-bold text-break" aria-live="polite"></div>
@@ -121,7 +139,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)ClearFilePopup();">Cancel</button>
-                <button id="@Html.Raw(Model)SaveFile" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFileClick();" disabled>Save</button>
+                <button id="@Html.Raw(Model)SaveFile" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFileClick();" disabled>@(fileToRead ? "Select" : "Save")</button>
             </div>
         </div>
     </div>

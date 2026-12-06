@@ -2,6 +2,7 @@ using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Web.Pages
 {
@@ -101,6 +102,9 @@ namespace FDR.Web.Pages
 
         public string? GivenFilePath => ConfigService.GivenFilePath;
 
+        // Where copying from a file starts: the program's initial configurations, e.g. a later version's
+        public string? InitialFilePath => System.IO.File.Exists(ConfigService.InitialFilePath) ? ConfigService.InitialFilePath : null;
+
         // A -configfile, or the setting's file when it was first needed, e.g. before another program changed the setting
         public string? PathInUse
         {
@@ -176,22 +180,10 @@ namespace FDR.Web.Pages
             return new JsonResult(new { Error = WebAddressSetting.ErrorOf(address), Reachable = WebAddressSetting.IsReachableFromOtherComputers(address) });
         }
 
-        public static IReadOnlyDictionary<string, ConfigPartBase> EntriesOf(AppConfig appConfig, string section)
-        {
-            return section switch
-            {
-                nameof(AppConfig.ImportConfigs) => appConfig.ImportConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
-                nameof(AppConfig.ConvertConfigs) => appConfig.ConvertConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
-                nameof(AppConfig.RenameConfigs) => appConfig.RenameConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
-                nameof(AppConfig.ResizeConfigs) => appConfig.ResizeConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
-                _ => throw new ArgumentException($"{section} isn't a section of configurations.", nameof(section))
-            };
-        }
-
         // E.g. "2 import and 1 rename configurations"
         public static string ContentsOf(AppConfig configurations)
         {
-            var counts = ConfigTabs.Select(tab => (Count: EntriesOf(configurations, tab.Section).Count, tab.TypeName)).Where(entry => entry.Count > 0).ToList();
+            var counts = ConfigTabs.Select(tab => (Count: configurations.EntriesOf(tab.Section).Count, tab.TypeName)).Where(entry => entry.Count > 0).ToList();
             if (counts.Count == 0) return "no configurations";
             var texts = counts.Select(entry => $"{entry.Count} {entry.TypeName}").ToList();
             var list = texts.Count == 1 ? texts[0] : $"{string.Join(", ", texts.Take(texts.Count - 1))} and {texts[^1]}";
@@ -249,6 +241,142 @@ namespace FDR.Web.Pages
             return ShowAsSaved();
         }
 
+        // The page's changes, or null when they can't be read
+        private PageChanges? ReadChanges()
+        {
+            PageChanges? changes;
+            try
+            {
+                changes = JsonConvert.DeserializeObject<PageChanges>(Changes ?? "");
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+            if (changes == null
+                || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
+                || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null))
+                return null;
+            return changes;
+        }
+
+        // The configurations as the page shows them, with its changes. A duplicate import configuration gets the Name a save
+        // gives it.
+        private static AppConfig PageStateOf(AppConfig appConfig, PageChanges changes)
+        {
+            var file = JObject.FromObject(appConfig);
+            JObject EntriesOf(string section)
+            {
+                if (file[section] is not JObject entries)
+                {
+                    entries = new JObject();
+                    file[section] = entries;
+                }
+                return entries;
+            }
+            foreach (var delete in changes.Deletes) EntriesOf(delete.Section!).Remove(delete.Name!);
+            var importNames = appConfig.ImportConfigs.Values.Select(import => import.Name).ToList();
+            foreach (var duplicate in changes.Duplicates)
+            {
+                if (string.IsNullOrWhiteSpace(duplicate.NewName) || EntriesOf(duplicate.Section!)[duplicate.Name!] is not JObject source) continue;
+                var copy = (JObject)source.DeepClone();
+                if (duplicate.Section == nameof(AppConfig.ImportConfigs))
+                {
+                    var name = ImportModel.NameOfCopy((string?)copy[nameof(ImportConfig.Name)], importNames);
+                    copy[nameof(ImportConfig.Name)] = name;
+                    importNames.Add(name);
+                }
+                EntriesOf(duplicate.Section!)[duplicate.NewName!.Trim()] = copy;
+            }
+            foreach (var copy in changes.Copies) EntriesOf(copy.Section!)[copy.Name!] = JObject.Parse(copy.Configuration!);
+            return file.ToObject<AppConfig>()!;
+        }
+
+        // The configurations of another configurations file that can be copied here: the ones missing on the page and the ones
+        // different there. The ones that can't be copied say why: a name taken in other capitals, or kept by a delete until
+        // Save, and an import configuration that needs one of them.
+        public IActionResult OnPostCompare(string? path)
+        {
+            AppConfig appConfig;
+            try
+            {
+                appConfig = ConfigService.Current;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
+            {
+                return new JsonResult(new { Error = SettingsPageExtensions.CantBeLoaded(ex) });
+            }
+            var changes = ReadChanges();
+            if (changes == null) return new JsonResult(new { Error = "The page's changes couldn't be read." });
+            if (string.IsNullOrWhiteSpace(path)) return new JsonResult(new { Error = "Choose the file to copy from." });
+            string filePath;
+            AppConfig file;
+            try
+            {
+                filePath = ConfigService.PathOfSetting(path.Trim());
+                file = ConfigCopy.LoadFile(filePath);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException || ex is NotSupportedException || ex is System.Security.SecurityException)
+            {
+                return new JsonResult(new { Error = ex.Message });
+            }
+            AppConfig pageState;
+            try
+            {
+                pageState = PageStateOf(appConfig, changes);
+            }
+            catch (JsonException)
+            {
+                return new JsonResult(new { Error = "The page's changes couldn't be read." });
+            }
+
+            // As a duplicate's, an import configuration's Name is its own, as the dropdown and the import wizard show it: given
+            // before comparing, so one copied before is the same
+            var importNames = pageState.ImportConfigs.Values.Select(import => import.Name).ToList();
+            foreach (var (name, import) in file.ImportConfigs)
+            {
+                var names = importNames.ToList();
+                if (pageState.ImportConfigs.TryGetValue(name, out var importHere)) names.Remove(importHere.Name);
+                import.Name = ImportModel.NameOfCopy(import.Name, names);
+                importNames.Add(import.Name);
+            }
+
+            var comparison = ConfigCopy.Compare(file, pageState);
+            var blocked = new Dictionary<(string Section, string Name), string>();
+            foreach (var offer in comparison.Offers.Where(offer => offer.Type == ConfigOfferType.New))
+            {
+                var typeName = TabOf(offer.Section)!.TypeName;
+                var taken = pageState.EntriesOf(offer.Section).Keys.FirstOrDefault(name => string.Equals(name, offer.Name, StringComparison.OrdinalIgnoreCase));
+                if (taken != null)
+                    blocked[(offer.Section, offer.Name)] = $"There's a {typeName} configuration named \"{taken}\" here already.";
+                else if (changes.Deletes.Any(delete => delete.Section == offer.Section && string.Equals(delete.Name, offer.Name, StringComparison.OrdinalIgnoreCase)))
+                    blocked[(offer.Section, offer.Name)] = $"The deleted {typeName} configuration \"{offer.Name}\" keeps its name until Save. Save first to copy this one.";
+                else if (offer.Name.Contains('|'))
+                    blocked[(offer.Section, offer.Name)] = "Its name has a \"|\", which names can't have.";
+            }
+            bool IsMissing(ConfigReference use) => !pageState.EntriesOf(use.Section).ContainsKey(use.Name);
+            foreach (var offer in comparison.Offers.Where(offer => !blocked.ContainsKey((offer.Section, offer.Name))))
+            {
+                var needed = offer.Uses.FirstOrDefault(use => IsMissing(use) && blocked.ContainsKey((use.Section, use.Name)));
+                if (needed != null) blocked[(offer.Section, offer.Name)] = $"It needs the {TabOf(needed.Section)!.TypeName} configuration \"{needed.Name}\", which can't be copied.";
+            }
+
+            var offers = comparison.Offers.Select(offer => new
+            {
+                offer.Section,
+                offer.Name,
+                IsNew = offer.Type == ConfigOfferType.New,
+                SecondColumn = TabOf(offer.Section)!.SecondColumnOf?.Invoke(offer.Configuration),
+                ImportName = (offer.Configuration as ImportConfig)?.Name,
+                Differences = offer.Differences.Select(difference => new { difference.Setting, Here = difference.ValueHere, InFile = difference.ValueInFile, difference.IsList }).ToList(),
+                Uses = offer.Uses.Select(use => new { use.Section, use.Name, Missing = IsMissing(use) }).ToList(),
+                UsedHere = offer.Section == nameof(AppConfig.ImportConfigs) ? [] : pageState.ImportConfigsUsing(offer.Section, offer.Name).ToList(),
+                Blocked = blocked.GetValueOrDefault((offer.Section, offer.Name)),
+                Configuration = JsonConvert.SerializeObject(offer.Configuration),
+            }).ToList();
+            return new JsonResult(new { Error = (string?)null, Path = filePath, comparison.SameCount, Offers = offers });
+        }
+
         public IActionResult OnPostSave()
         {
             // Its error is shown once, with the page as saved
@@ -264,27 +392,19 @@ namespace FDR.Web.Pages
             var fileSettingChanged = fileSetting != Normalized(LoadedFileSetting);
             var webAddress = Normalized(WebAddress);
             var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
-            PageChanges? changes = null;
-            try
-            {
-                changes = JsonConvert.DeserializeObject<PageChanges>(Changes ?? "");
-            }
-            catch (JsonException)
-            {
-            }
+            var changes = ReadChanges();
 
             // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded. Other
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
             }
 
-            if (changes == null || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null))
-                return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
+            if (changes == null) return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
 
             var saving = changes.Deletes.Select(delete => new ConfigChange(delete.Section!, delete.Name!, null, delete.Fingerprint)).ToList();
             var meanwhile = new List<string>();
@@ -293,7 +413,7 @@ namespace FDR.Web.Pages
             foreach (var duplicate in changes.Duplicates)
             {
                 var tab = TabOf(duplicate.Section)!;
-                var entries = EntriesOf(AppConfig, tab.Section);
+                var entries = AppConfig.EntriesOf(tab.Section);
                 var newName = duplicate.NewName?.Trim();
                 if (string.IsNullOrEmpty(newName) || newName.Contains('|') || newNames.Contains((tab.Section, newName), SameName))
                     return NotSaved($"Nothing was saved, as a copy of the {tab.TypeName} configuration \"{duplicate.Name}\" had no name it could get.");
@@ -323,6 +443,28 @@ namespace FDR.Web.Pages
                 }
                 saving.Add(new ConfigChange(tab.Section, newName, copy, null));
             }
+
+            // As the other file has them, with the fingerprint of the one they replace, so one another program changed meanwhile
+            // isn't overwritten. A new import configuration's Name is checked again, as a duplicate's.
+            foreach (var copied in changes.Copies)
+            {
+                ConfigPartBase? configuration;
+                try
+                {
+                    configuration = (ConfigPartBase?)JsonConvert.DeserializeObject(copied.Configuration!, FDR.Tools.Library.AppConfig.ConfigurationTypeOf(copied.Section!));
+                }
+                catch (JsonException)
+                {
+                    configuration = null;
+                }
+                if (configuration == null) return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
+                if (configuration is ImportConfig import && copied.Fingerprint == null)
+                {
+                    import.Name = ImportModel.NameOfCopy(import.Name, importNames);
+                    importNames.Add(import.Name);
+                }
+                saving.Add(new ConfigChange(copied.Section!, copied.Name!, configuration, copied.Fingerprint));
+            }
             if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
             if (fileSettingChanged)
             {
@@ -347,9 +489,9 @@ namespace FDR.Web.Pages
                 {
                     return NotSaved($"The changes couldn't be saved: {ex.Message}");
                 }
-                var changedMeanwhile = outcome.ChangedMeanwhile.Select(change => change.Configuration == null
-                    ? $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\""
-                    : $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration").ToList();
+                var changedMeanwhile = outcome.ChangedMeanwhile.Select(change => change.Configuration != null && change.LoadedFingerprint == null
+                    ? $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration"
+                    : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
@@ -446,6 +588,9 @@ namespace FDR.Web.Pages
 
             // Name and Fingerprint are of the configuration copied
             public List<PageChange> Duplicates { get; set; } = [];
+
+            // From another configurations file, as its JSON: with the Fingerprint of the one it replaces, none for a new one
+            public List<PageChange> Copies { get; set; } = [];
         }
 
         public sealed class PageChange
@@ -457,6 +602,8 @@ namespace FDR.Web.Pages
             public string? Fingerprint { get; set; }
 
             public string? NewName { get; set; }
+
+            public string? Configuration { get; set; }
         }
     }
 }

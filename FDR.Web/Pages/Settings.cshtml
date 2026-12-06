@@ -6,6 +6,16 @@
     var active = Model.ActiveTab;
     var savedWebAddress = string.IsNullOrWhiteSpace(Model.LoadedWebAddress) ? Model.DefaultWebAddress : Model.LoadedWebAddress;
     var runsElsewhere = Model.WebAddressCanBeChanged && !Model.RunningWebAddresses.Any(address => string.Equals(address.TrimEnd('/'), savedWebAddress.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
+
+    // A configuration's buttons, on the rows of the file and on the template of the new ones
+    void ButtonsCell()
+    {
+        <td class="text-end text-nowrap">
+            @* The tooltips on wrappers, as a disabled button gets no mouse events *@
+            <span class="d-inline-block settings-duplicate" tabindex="0"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
+            <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+        </td>
+    }
 }
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
@@ -114,20 +124,16 @@
         </div>
         @foreach (var tab in SettingsModel.ConfigTabs)
         {
-            var entries = Model.AppConfig == null ? new Dictionary<string, ConfigPartBase>() : SettingsModel.EntriesOf(Model.AppConfig, tab.Section);
-            var isImport = tab.Section == nameof(AppConfig.ImportConfigs);
+            var entries = Model.AppConfig == null ? new Dictionary<string, ConfigPartBase>() : Model.AppConfig.EntriesOf(tab.Section);
             <div id="@tab.TypeName" class="tab-pane @(active == tab.TypeName ? "active" : "")" role="tabpanel">
                 @if (Model.AppConfig == null)
                 {
                     <p class="text-muted mb-0">The configurations can't be shown, as they can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
                 }
-                else if (entries.Count == 0)
-                {
-                    <p class="text-muted mb-0">No @tab.TypeName configurations yet. Save one on the @tab.Title page with Save as.</p>
-                }
                 else
                 {
-                    <table class="table table-sm align-middle mb-0 settings-configs" data-section="@tab.Section" data-type-name="@tab.TypeName">
+                    @* There without rows too, for the ones copied from a file *@
+                    <table class="table table-sm align-middle mb-0 settings-configs @(entries.Count == 0 ? "d-none" : "")" data-section="@tab.Section" data-type-name="@tab.TypeName" data-title="@tab.Title">
                         <thead>
                             <tr>
                                 <th>Configuration</th>
@@ -141,32 +147,67 @@
                         <tbody>
                             @foreach (var entry in entries)
                             {
-                                var usedBy = isImport || Model.AppConfig == null ? new List<string>() : Model.AppConfig.ImportConfigsUsing(tab.Section, entry.Key).ToList();
-                                <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-used-by="@JsonConvert.SerializeObject(usedBy)" data-import-name="@((entry.Value as ImportConfig)?.Name)">
+                                <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-uses="@(entry.Value is ImportConfig import ? JsonConvert.SerializeObject(import.NamedConfigurations()) : null)" data-import-name="@((entry.Value as ImportConfig)?.Name)">
                                     <td class="settings-name">@entry.Key</td>
                                     @if (tab.SecondColumnOf != null)
                                     {
                                         <td class="settings-name">@tab.SecondColumnOf(entry.Value)</td>
                                     }
-                                    <td class="text-end text-nowrap">
-                                        @* The tooltips on wrappers, as a disabled button gets no mouse events *@
-                                        <span class="d-inline-block settings-duplicate" tabindex="0"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
-                                        <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
-                                    </td>
+                                    @{ ButtonsCell(); }
                                 </tr>
                             }
                         </tbody>
                     </table>
-                    <p class="text-muted mb-0 d-none settings-none">No @tab.TypeName configurations left.</p>
+                    <p class="text-muted mb-0 settings-none @(entries.Count == 0 ? "" : "d-none")">@(entries.Count == 0 ? $"No {tab.TypeName} configurations yet. Save one on the {tab.Title} page with Save as, or copy one from a file." : $"No {tab.TypeName} configurations left.")</p>
                 }
             </div>
         }
     </div>
-    <div class="mt-3 same-width-buttons">
-        <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
-        <button id="SettingsCancel" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-rotate-left"></span> Cancel</button>
+    <div class="mt-3 d-flex flex-wrap gap-2">
+        <button id="CopyFromFile" type="button" class="btn btn-outline-secondary" disabled="@(Model.AppConfig == null)"><span class="fa fa-file-import"></span> Copy from a file…</button>
+        <div class="ms-auto same-width-buttons">
+            <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
+            <button id="SettingsCancel" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-rotate-left"></span> Cancel</button>
+        </div>
     </div>
 </form>
+
+<template id="SettingsRowTemplate">
+    <tr>
+        <td class="settings-name"></td>
+        <td class="settings-name"></td>
+        @{ ButtonsCell(); }
+    </tr>
+</template>
+
+@* Copying from another configurations file: chosen in the file selector, then its configurations that differ from the page's
+   are offered *@
+<input id="CopyFile" type="hidden" value="@Model.InitialFilePath">
+<partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"CopyFile"' view-data='new ViewDataDictionary(ViewData) { ["FileToRead"] = true }' />
+<div id="CopyPopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Copy configurations from a file</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-start gap-2 mb-3">
+                    <div class="flex-grow-1 text-break">From <span id="CopyFrom" class="fw-semibold"></span></div>
+                    <button id="CopyChoose" type="button" class="btn btn-sm btn-outline-secondary text-nowrap"><span class="fa fa-ellipsis"></span> Choose another file</button>
+                </div>
+                <div id="CopyReading" class="text-muted d-none">Reading the file…</div>
+                <div id="CopyError" class="alert alert-danger text-break d-none mb-0" role="alert"></div>
+                <div id="CopyOffers"></div>
+                <div id="CopyNote" class="form-text"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button id="CopySubmit" type="button" class="btn btn-primary" disabled><span class="fa fa-copy"></span> Copy</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 @* Outside the form, so Enter in its name doesn't send the form *@
 <div id="DuplicatePopup" class="modal" tabindex="-1" role="dialog">
@@ -191,8 +232,9 @@
 
 @section Scripts {
     <script>
-        // The deletes and the duplicates stay on the page until Save sends them all, or Cancel drops them: a deleted row is
-        // hidden, a duplicate is a new row. A configuration an import configuration uses can't be deleted while that stays.
+        // The deletes, the duplicates and the copies from another file stay on the page until Save sends them all, or Cancel
+        // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
+        // import configuration uses can't be deleted while that stays.
         (function () {
             const form = document.getElementById('SettingsForm');
             const save = document.getElementById('SettingsSave');
@@ -207,7 +249,8 @@
             const tables = [...document.querySelectorAll('table.settings-configs')];
             const importTables = tables.filter(table => table.dataset.section === importSection);
             const rowsOf = table => [...table.tBodies[0].rows];
-            const isNew = row => row.dataset.source !== undefined;
+            const isNew = row => row.dataset.source !== undefined || row.dataset.added !== undefined;
+            const isCopied = row => row.dataset.copy !== undefined;
             const isDeleted = row => row.classList.contains('settings-deleted');
             const listed = names => names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
             const fileField = form.elements['FileSetting'];
@@ -221,10 +264,11 @@
                 bootstrap.Tooltip.getOrCreateInstance(wrapper, { title: text }).setContent({ '.tooltip-inner': text });
             }
 
-            // The import configurations that use a configuration: the ones left, and the new copies of the ones that use it
+            // The import configurations left whose actions name a configuration: the new ones and the changed ones with theirs
             function usersOf(row) {
-                const usedBy = JSON.parse(row.dataset.usedBy || '[]');
-                return importTables.flatMap(rowsOf).filter(user => !isDeleted(user) && usedBy.includes(isNew(user) ? user.dataset.source : user.dataset.name)).map(user => `"${user.dataset.name}"`);
+                const section = row.closest('table').dataset.section;
+                return importTables.flatMap(rowsOf).filter(user => !isDeleted(user) && JSON.parse(user.dataset.uses || '[]').some(use => use.Section === section && use.Name === row.dataset.name))
+                    .map(user => `"${user.dataset.name}"`);
             }
 
             function refresh() {
@@ -233,8 +277,9 @@
                     for (const row of rowsOf(table).filter(row => !isDeleted(row))) {
                         const duplicateTip = row.querySelector('.settings-duplicate');
                         const deleteTip = row.querySelector('.settings-delete');
-                        duplicateTip.querySelector('button').disabled = isNew(row);
-                        setTip(duplicateTip, isNew(row) ? 'Save it first to duplicate it' : 'Duplicate');
+                        // A duplicate is made of the saved configuration
+                        duplicateTip.querySelector('button').disabled = isNew(row) || isCopied(row);
+                        setTip(duplicateTip, isNew(row) || isCopied(row) ? 'Save it first to duplicate it' : 'Duplicate');
                         const users = isImport ? [] : usersOf(row);
                         deleteTip.querySelector('button').disabled = users.length > 0;
                         setTip(deleteTip, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
@@ -243,7 +288,7 @@
                     table.classList.toggle('d-none', empty);
                     table.nextElementSibling.classList.toggle('d-none', !empty);
                 }
-                changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isDeleted(row)))
+                changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)))
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
                 save.disabled = !changed || errors.file || errors.address;
@@ -336,7 +381,6 @@
                 copy.dataset.name = name;
                 copy.dataset.source = row.dataset.name;
                 copy.dataset.sourceFingerprint = row.dataset.fingerprint;
-                copy.dataset.usedBy = '[]';
                 copy.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
                 const cells = copy.querySelectorAll('.settings-name');
                 cells[0].textContent = name + ' ';
@@ -364,12 +408,237 @@
                         popup.show();
                         return;
                     }
-                    row.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
+                    disposeTips(row);
+                    // A changed one is deleted as it's saved
                     if (isNew(row)) row.remove();
                     else row.classList.add('settings-deleted', 'd-none');
                     refresh();
                 });
             }
+
+            function disposeTips(row) {
+                row.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
+            }
+
+            const copyField = document.getElementById('CopyFile');
+            const copyPopupElement = document.getElementById('CopyPopup');
+            const copyPopup = new bootstrap.Modal(copyPopupElement);
+            const pickerElement = document.getElementById('CopyFileFilePopup');
+            const picker = bootstrap.Modal.getOrCreateInstance(pickerElement);
+            const copySubmit = document.getElementById('CopySubmit');
+            const offerList = document.getElementById('CopyOffers');
+            let offers = [];
+            let fileChosen = false;
+            let choosingAgain = false;
+            let copyAsked = 0;
+
+            function chooseFile() {
+                fileChosen = false;
+                CopyFileSelectFileClick(copyField.value, '@ConfigService.InitialFileName');
+                picker.show();
+            }
+
+            // One dialog at a time, so each opens once the other is gone. Bootstrap closes the selector before its Select sets
+            // the field, so that's looked at afterwards.
+            document.getElementById('CopyFromFile').addEventListener('click', chooseFile);
+            copyField.addEventListener('input', () => fileChosen = true);
+            pickerElement.addEventListener('hidden.bs.modal', () => setTimeout(() => {
+                if (!fileChosen) return;
+                fileChosen = false;
+                readFile();
+            }));
+            document.getElementById('CopyChoose').addEventListener('click', () => {
+                choosingAgain = true;
+                copyPopup.hide();
+            });
+            copyPopupElement.addEventListener('hidden.bs.modal', () => {
+                if (!choosingAgain) return;
+                choosingAgain = false;
+                chooseFile();
+            });
+
+            function showCopyError(error) {
+                const box = document.getElementById('CopyError');
+                box.textContent = error ?? '';
+                box.classList.toggle('d-none', !error);
+            }
+
+            // Compared with the page's configurations, its changes too
+            async function readFile() {
+                const question = ++copyAsked;
+                offers = [];
+                offerList.replaceChildren();
+                document.getElementById('CopyNote').textContent = '';
+                document.getElementById('CopyFrom').textContent = copyField.value;
+                showCopyError(null);
+                copySubmit.disabled = true;
+                const reading = document.getElementById('CopyReading');
+                reading.classList.remove('d-none');
+                copyPopup.show();
+                const data = new FormData();
+                data.append('__RequestVerificationToken', form.elements['__RequestVerificationToken'].value);
+                data.append('path', copyField.value);
+                data.append('Changes', JSON.stringify(pageChanges()));
+                let answer;
+                try {
+                    const response = await fetch('?handler=Compare', { method: 'POST', body: data });
+                    answer = response.ok ? await response.json() : { error: `The file couldn't be read: the web answered ${response.status}.` };
+                } catch {
+                    answer = { error: 'The file couldn\'t be read, as the web didn\'t answer.' };
+                }
+                if (question !== copyAsked) return;
+                reading.classList.add('d-none');
+                if (answer.error) {
+                    showCopyError(answer.error);
+                    return;
+                }
+                document.getElementById('CopyFrom').textContent = answer.path;
+                offers = answer.offers;
+                showOffers(answer.sameCount);
+            }
+
+            const typeNameOf = section => tables.find(table => table.dataset.section === section).dataset.typeName;
+            const offerOf = use => offers.find(offer => offer.section === use.section && offer.name === use.name);
+            const valueText = value => value === null ? 'not set' : value === '' ? 'empty' : value;
+
+            function note(text, className) {
+                const item = document.createElement('li');
+                item.textContent = text;
+                if (className) item.className = className;
+                return item;
+            }
+
+            function badge(text, className) {
+                const element = document.createElement('span');
+                element.className = `badge ${className}`;
+                element.textContent = text;
+                return element;
+            }
+
+            // Grouped as the tabs, each with what's different here
+            function showOffers(sameCount) {
+                const notShown = sameCount === 0 ? '' : sameCount === 1 ? 'Not shown: 1 configuration that\'s the same here.' : `Not shown: ${sameCount} configurations that are the same here.`;
+                if (offers.length === 0) {
+                    document.getElementById('CopyNote').textContent = 'Everything in this file is already here.';
+                    return;
+                }
+                document.getElementById('CopyNote').textContent = notShown;
+                if (offers.some(offer => !offer.isNew)) {
+                    const intro = document.createElement('p');
+                    intro.className = 'form-text mt-0';
+                    intro.textContent = 'A changed one shows the settings that differ, as here → in the file.';
+                    offerList.append(intro);
+                }
+                offers.forEach((offer, index) => offer.index = index);
+                for (const table of tables) {
+                    const group = offers.filter(offer => offer.section === table.dataset.section);
+                    if (group.length === 0) continue;
+                    const heading = document.createElement('h6');
+                    heading.className = 'mt-3';
+                    heading.textContent = table.dataset.title;
+                    offerList.append(heading);
+                    for (const offer of group) offerList.append(offerElement(offer));
+                }
+                updateOffers();
+            }
+
+            function offerElement(offer) {
+                const item = document.createElement('div');
+                item.className = 'form-check mb-2';
+                const box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'form-check-input';
+                box.id = `CopyOffer${offer.index}`;
+                box.addEventListener('change', () => {
+                    offer.ticked = box.checked;
+                    updateOffers();
+                });
+                const label = document.createElement('label');
+                label.className = 'form-check-label';
+                label.htmlFor = box.id;
+                const name = document.createElement('span');
+                name.className = 'fw-semibold';
+                name.textContent = offer.name;
+                label.append(name);
+                if (offer.secondColumn) {
+                    const second = document.createElement('span');
+                    second.className = 'text-muted ms-2';
+                    second.textContent = offer.secondColumn;
+                    label.append(second);
+                }
+                label.append(' ', offer.isNew ? badge('new', 'text-bg-success') : badge('changed', 'text-bg-warning'));
+                const notes = document.createElement('ul');
+                notes.className = 'small text-muted mb-0 ps-3';
+                for (const difference of offer.differences)
+                    notes.append(note(difference.isList ? `${difference.setting}: changed` : `${difference.setting}: ${valueText(difference.here)} → ${valueText(difference.inFile)}`));
+                for (const use of offer.uses) {
+                    const typeName = typeNameOf(use.section);
+                    if (use.missing) notes.append(note(`It needs the ${typeName} configuration "${use.name}", which comes with it.`));
+                    else if (offerOf(use)) notes.append(note(`It uses the ${typeName} configuration "${use.name}", which is different here: tick that too to update it, or it uses the one here.`));
+                }
+                if (offer.usedHere.length > 0) {
+                    const users = offer.usedHere.map(user => `"${user}"`);
+                    notes.append(note(users.length === 1 ? `The import configuration ${users[0]} uses it here: updating it changes that too.` : `The import configurations ${listed(users)} use it here: updating it changes them too.`, 'text-warning-emphasis'));
+                }
+                offer.neededNote = note('', 'd-none');
+                notes.append(offer.neededNote);
+                if (offer.blocked) {
+                    box.disabled = true;
+                    notes.append(note(offer.blocked, 'text-danger'));
+                }
+                offer.box = box;
+                item.append(box, label, notes);
+                return item;
+            }
+
+            // A configuration a ticked import configuration needs is ticked with it, and stays while that's ticked
+            function updateOffers() {
+                for (const offer of offers) offer.neededBy = [];
+                for (const offer of offers.filter(offer => offer.ticked && !offer.blocked))
+                    for (const use of offer.uses.filter(use => use.missing)) offerOf(use)?.neededBy.push(`"${offer.name}"`);
+                for (const offer of offers.filter(offer => !offer.blocked)) {
+                    const needed = offer.neededBy.length > 0;
+                    offer.box.checked = !!offer.ticked || needed;
+                    offer.box.disabled = needed;
+                    offer.neededNote.textContent = !needed ? '' : offer.neededBy.length === 1 ? `It comes with the import configuration ${offer.neededBy[0]}.` : `It comes with the import configurations ${listed(offer.neededBy)}.`;
+                    offer.neededNote.classList.toggle('d-none', !needed);
+                }
+                copySubmit.disabled = !offers.some(offer => !offer.blocked && offer.box.checked);
+            }
+
+            // A new row, or the row it changes; a new row on the page (a duplicate, or a copy) gives its place to it
+            function copyIntoTab(offer) {
+                const table = tables.find(table => table.dataset.section === offer.section);
+                let row = rowsOf(table).find(row => !isDeleted(row) && row.dataset.name === offer.name);
+                if (row && isNew(row)) {
+                    disposeTips(row);
+                    row.remove();
+                    row = null;
+                }
+                const changes = !!row;
+                if (!row) {
+                    row = document.getElementById('SettingsRowTemplate').content.firstElementChild.cloneNode(true);
+                    if (table.tHead.rows[0].cells.length < 3) row.cells[1].remove();
+                    row.dataset.name = offer.name;
+                    row.dataset.added = '';
+                    table.tBodies[0].appendChild(row);
+                }
+                row.dataset.copy = offer.configuration;
+                if (offer.section === importSection) {
+                    row.dataset.importName = offer.importName ?? '';
+                    row.dataset.uses = JSON.stringify(offer.uses.map(use => ({ Section: use.section, Name: use.name })));
+                }
+                const cells = row.querySelectorAll('.settings-name');
+                cells[0].textContent = `${offer.name} `;
+                cells[0].append(changes ? badge('changed', 'text-bg-warning') : badge('new', 'text-bg-success'));
+                if (cells.length > 1) cells[1].textContent = offer.secondColumn ?? '';
+            }
+
+            copySubmit.addEventListener('click', () => {
+                for (const offer of offers.filter(offer => !offer.blocked && offer.box.checked)) copyIntoTab(offer);
+                copyPopup.hide();
+                refresh();
+            });
             document.getElementById('DuplicatePopup').addEventListener('shown.bs.modal', () => nameField.focus());
             document.getElementById('DuplicateSubmit').addEventListener('click', duplicate);
             nameField.addEventListener('keydown', event => {
@@ -384,14 +653,20 @@
                 history.replaceState(null, '', `?tab=${button.dataset.tab}`);
             }));
 
-            form.addEventListener('submit', () => {
-                const changes = { Deletes: [], Duplicates: [] };
+            // A copy that changes a row has the fingerprint of the configuration it replaces
+            function pageChanges() {
+                const changes = { Deletes: [], Duplicates: [], Copies: [] };
                 for (const table of tables)
                     for (const row of rowsOf(table)) {
                         if (isDeleted(row)) changes.Deletes.push({ Section: table.dataset.section, Name: row.dataset.name, Fingerprint: row.dataset.fingerprint });
-                        if (isNew(row)) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
+                        else if (row.dataset.source !== undefined) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
+                        else if (isCopied(row)) changes.Copies.push({ Section: table.dataset.section, Name: row.dataset.name, Configuration: row.dataset.copy, Fingerprint: isNew(row) ? null : row.dataset.fingerprint });
                     }
-                form.elements['Changes'].value = JSON.stringify(changes);
+                return changes;
+            }
+
+            form.addEventListener('submit', () => {
+                form.elements['Changes'].value = JSON.stringify(pageChanges());
                 leaving = true;
             });
             cancel.addEventListener('click', () => {

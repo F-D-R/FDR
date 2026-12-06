@@ -153,6 +153,12 @@ namespace FDR.Tools.Library
             }
         }
 
+        // The configurations its actions name, each once, e.g. to copy them with it
+        public List<ConfigReference> NamedConfigurations()
+        {
+            return Actions.Where(action => action.Section != null && action.Config != null).Select(action => new ConfigReference(action.Section!, action.Config!)).Distinct().ToList();
+        }
+
         // A deep copy: the rules and actions are copied too, so changing the copy never changes the original. It goes through JSON,
         // so it copies exactly what the configurations file holds, including properties added later.
         public ImportConfig Clone()

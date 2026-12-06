@@ -94,6 +94,29 @@ namespace FDR.Tools.Library
             return ImportConfigs.Where(import => import.Value.Actions.Any(action => action.Section == section && action.Config == name)).Select(import => import.Key);
         }
 
+        // The sections of configurations, in the order the Settings page's tabs show them
+        public static readonly IReadOnlyList<string> Sections = [nameof(ImportConfigs), nameof(ConvertConfigs), nameof(RenameConfigs), nameof(ResizeConfigs)];
+
+        // E.g. RenameConfig for RenameConfigs
+        public static Type ConfigurationTypeOf(string section)
+        {
+            var type = typeof(AppConfig).GetProperty(section)?.PropertyType;
+            if (type == null || !type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Dictionary<,>)) throw new ArgumentException($"{section} isn't a section of configurations.", nameof(section));
+            return type.GetGenericArguments()[1];
+        }
+
+        public IReadOnlyDictionary<string, ConfigPartBase> EntriesOf(string section)
+        {
+            return section switch
+            {
+                nameof(ImportConfigs) => ImportConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
+                nameof(ConvertConfigs) => ConvertConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
+                nameof(RenameConfigs) => RenameConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
+                nameof(ResizeConfigs) => ResizeConfigs.ToDictionary(entry => entry.Key, entry => (ConfigPartBase)entry.Value),
+                _ => throw new ArgumentException($"{section} isn't a section of configurations.", nameof(section))
+            };
+        }
+
         public void Validate()
         {
             ValidateSection(RenameConfigs, nameof(RenameConfigs));

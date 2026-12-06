@@ -68,6 +68,9 @@ namespace FDR.Tools.Library
             }
         }
 
+        // The program's, which a first start copies, and other installs can copy configurations from
+        public string InitialFilePath => Path.Combine(appFolderPath, InitialFileName);
+
         // A -configfile, which the setting doesn't change
         public string? GivenFilePath => configFilePath;
 
@@ -270,9 +273,12 @@ namespace FDR.Tools.Library
         // Of a configuration as it was loaded, to tell at its save whether another program changed it meanwhile
         public static string Fingerprint(ConfigPartBase configuration)
         {
-            var text = JObject.FromObject(configuration, writer).ToString(Formatting.None);
+            var text = JsonOf(configuration).ToString(Formatting.None);
             return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
         }
+
+        // As the configurations file holds it
+        internal static JObject JsonOf(ConfigPartBase configuration) => JObject.FromObject(configuration, writer);
 
         // Replaces only the given entry, so the others and what the program doesn't know stay as they are. A new name is saved
         // with no fingerprint, and only while it's free.
@@ -296,7 +302,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(changes);
             foreach (var change in changes)
             {
-                var type = ConfigurationTypeOf(change.Section);
+                var type = AppConfig.ConfigurationTypeOf(change.Section);
                 if (change.Configuration == null && change.LoadedFingerprint == null) throw new ArgumentException($"Deleting {change.Name} needs its fingerprint as it was loaded.", nameof(changes));
                 if (change.Configuration != null && change.Configuration.GetType() != type) throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be saved into {change.Section}.", nameof(changes));
             }
@@ -319,7 +325,7 @@ namespace FDR.Tools.Library
                     var entries = file[change.Section] as JObject;
                     var entry = entries?[change.Name];
                     if (change.Configuration == null && entry == null) continue;
-                    if (FingerprintOf(entry, ConfigurationTypeOf(change.Section)) != change.LoadedFingerprint)
+                    if (FingerprintOf(entry, AppConfig.ConfigurationTypeOf(change.Section)) != change.LoadedFingerprint)
                     {
                         changedMeanwhile.Add(change);
                         continue;
@@ -436,13 +442,6 @@ namespace FDR.Tools.Library
             {
                 return entry.ToString(Formatting.None);
             }
-        }
-
-        private static Type ConfigurationTypeOf(string section)
-        {
-            var type = typeof(AppConfig).GetProperty(section)?.PropertyType;
-            if (type == null || !type.IsGenericType || type.GetGenericTypeDefinition() != typeof(Dictionary<,>)) throw new ArgumentException($"{section} isn't a section of configurations.", nameof(section));
-            return type.GetGenericArguments()[1];
         }
 
         private static string TemporaryPathOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
@@ -562,7 +561,7 @@ namespace FDR.Tools.Library
         // Under the lock, looking again: a save's swap can leave the name free for a moment, which is no first start
         private void CopyInitialFile(string path)
         {
-            var initialPath = Path.Combine(appFolderPath, ConfigService.InitialFileName);
+            var initialPath = InitialFilePath;
             if (!File.Exists(initialPath)) throw new FileNotFoundException($"There's no configurations file {path}, and no initial file {initialPath} to start it from!", path);
 
             using (ConfigLock.Take(path, ConfigLock.LeftoverAge))
