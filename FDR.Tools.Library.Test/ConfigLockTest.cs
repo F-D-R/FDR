@@ -1,8 +1,11 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 using NUnit.Framework;
 using AwesomeAssertions;
 using Newtonsoft.Json.Linq;
@@ -65,7 +68,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheLockIsGivenBackWhileAWaitingSaveReadsIt()
+        public void TheLockIsGivenBackWhileAnotherProgramReadsIt()
         {
             var configLock = ConfigLock.Take(ConfigPath, Long);
             using var reading = new FileStream(LockPath, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -77,6 +80,79 @@ namespace FDR.Tools.Library.Test
             givingBack.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
             File.Exists(LockPath).Should().BeFalse();
         }
+
+        [Test]
+        public void TheLockIsGivenBackAtOnceWhileAWaitingSaveReadsIt()
+        {
+            var configLock = ConfigLock.Take(ConfigPath, Long);
+            using var reading = ConfigLock.OpenForReading(LockPath);
+            var watch = Stopwatch.StartNew();
+
+            configLock.Dispose();
+
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromMilliseconds(500));
+            File.Exists(LockPath).Should().BeFalse();
+        }
+
+        [Test]
+        public void ALockBeingDeletedIsTakenOnceItsGone()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows refuses to open a file being deleted");
+            File.WriteAllText(LockPath, """{ "Computer": "another computer", "ProcessId": 1, "Id": "other" }""");
+            using var deleting = BeingDeleted(LockPath);
+
+            var taking = Task.Run(() => ConfigLock.Take(ConfigPath, Long));
+            taking.Wait(TimeSpan.FromMilliseconds(300)).Should().BeFalse();
+            deleting.Dispose();
+
+            taking.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            taking.Result.IsStillOwn().Should().BeTrue();
+            taking.Result.Dispose();
+        }
+
+        [Test]
+        public void ALockBeingDeletedIsntOwnOnceItsGone()
+        {
+            // Another save deleting it, e.g. as a leftover
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows refuses to open a file being deleted");
+            var configLock = ConfigLock.Take(ConfigPath, Long);
+            using var deleting = BeingDeleted(LockPath);
+
+            var asking = Task.Run(configLock.IsStillOwn);
+            asking.Wait(TimeSpan.FromMilliseconds(300)).Should().BeFalse();
+            deleting.Dispose();
+
+            asking.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            asking.Result.Should().BeFalse();
+        }
+
+        [Test]
+        public void ALockThatCantBeOpenedForAWhileIsAnError()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows refuses to open a file being deleted");
+            File.WriteAllText(LockPath, """{ "Computer": "another computer", "ProcessId": 1, "Id": "other" }""");
+            using var deleting = BeingDeleted(LockPath);
+            var watch = Stopwatch.StartNew();
+
+            var taking = Task.Run(() => ConfigLock.Take(ConfigPath, Long));
+
+            Assert.Throws<AggregateException>(() => taking.Wait(TimeSpan.FromSeconds(10)))!.InnerException.Should().BeOfType<UnauthorizedAccessException>();
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        }
+
+        // Marks the file for deletion, which Windows does once the handle is closed, saying until then that access is denied
+        private static SafeFileHandle BeingDeleted(string path)
+        {
+            var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, FileOptions.DeleteOnClose);
+            byte delete = 1;
+            if (!SetFileInformationByHandle(handle, FileDispositionInfo, ref delete, sizeof(byte))) throw new Win32Exception();
+            return handle;
+        }
+
+        private const int FileDispositionInfo = 4;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, ref byte information, int size);
 
         [Test]
         public void ALeftoverOfAProcessGoneOnThisComputerIsTakenOverAtOnce()

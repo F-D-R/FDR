@@ -19,6 +19,8 @@ namespace FDR.Tools.Library
 
         private const int ReleaseAttempts = 40;
 
+        private const int BeingDeletedAttempts = 40;
+
         private readonly string lockPath;
         private readonly string id;
 
@@ -65,7 +67,7 @@ namespace FDR.Tools.Library
             return TryRead(lockPath) is string content && IdOf(content) == id;
         }
 
-        // A waiting save reading the lock keeps it from being deleted for a moment. Given up after a while, it's taken over as
+        // Another program reading the lock keeps it from being deleted for a moment. Given up after a while, it's taken over as
         // a leftover, rather than failing a save that's done.
         public void Dispose()
         {
@@ -96,7 +98,7 @@ namespace FDR.Tools.Library
             {
                 try
                 {
-                    using var stream = new FileStream(lockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    using var stream = WhileBeingDeleted(() => new FileStream(lockPath, FileMode.CreateNew, FileAccess.Write, FileShare.None));
                     using var writer = new StreamWriter(stream, new UTF8Encoding(false));
                     writer.Write(content);
                     return true;
@@ -112,11 +114,22 @@ namespace FDR.Tools.Library
             }
         }
 
+        // Letting the lock be deleted meanwhile: a waiting save reads it every pause, and on Windows on the same timer ticks as the
+        // save giving it back tries to delete it, so a read that kept the delete out could do so on every try
+        internal static FileStream OpenForReading(string lockPath)
+        {
+            return new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+
         private static string? TryRead(string lockPath)
         {
             try
             {
-                return File.ReadAllText(lockPath);
+                return WhileBeingDeleted(() =>
+                {
+                    using var reader = new StreamReader(OpenForReading(lockPath));
+                    return reader.ReadToEnd();
+                });
             }
             catch (IOException)
             {
@@ -128,12 +141,31 @@ namespace FDR.Tools.Library
         {
             try
             {
-                File.Delete(lockPath);
-                return true;
+                return WhileBeingDeleted(() =>
+                {
+                    File.Delete(lockPath);
+                    return true;
+                });
             }
             catch (IOException)
             {
                 return false;
+            }
+        }
+
+        // Windows refuses to open a file being deleted until it's gone, saying access is denied, so that's tried again for a while
+        private static T WhileBeingDeleted<T>(Func<T> action)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return action();
+                }
+                catch (UnauthorizedAccessException) when (attempt < BeingDeletedAttempts)
+                {
+                    Thread.Sleep(Pause);
+                }
             }
         }
 
