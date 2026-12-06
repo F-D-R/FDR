@@ -51,6 +51,14 @@ body {
     margin-bottom: 60px;
 }
 
+/* From 992 to 1199 pixels of window width the menu has 840 pixels, too few for its items with their usual room between them,
+   which then put their icons above their labels */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    .navbar {
+        --bs-navbar-nav-link-padding-x: 0.25rem;
+    }
+}
+
 .va-mid {
     vertical-align: middle;
 }
