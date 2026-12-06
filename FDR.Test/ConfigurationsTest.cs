@@ -121,7 +121,8 @@ namespace FDR.Test
             load.Should().NotThrow();
             var initialFile = JObject.Parse(File.ReadAllText(initial));
             ((int?)initialFile["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
-            initialFile.Properties().Select(property => property.Name).Should().Contain("Kestrel");
+            // The web at ASP.NET Core's default address until one is set on the Settings page
+            initialFile.Properties().Select(property => property.Name).Should().NotContain(new[] { "Kestrel", "AllowedHosts" });
 
             var settings = JObject.Parse(File.ReadAllText(Path.Combine(BuildFolderPath, "appsettings.json")));
             settings.Properties().Select(property => property.Name).Should().NotContain(new[] { "RenameConfigs", "ResizeConfigs", "ConvertConfigs", "ImportConfigs", "PublishConfigs", "Kestrel" });

@@ -1,12 +1,5 @@
 {
   "FormatVersion": 1,
-  "Kestrel": {
-    "Endpoints": {
-      "Https": {
-        "Url": "https://localhost:7241"
-      }
-    }
-  },
   "ResizeConfigs": {
     "web": {
       "ResizeMethod": "fit_in",
