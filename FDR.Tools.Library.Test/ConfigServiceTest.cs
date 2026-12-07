@@ -607,16 +607,18 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AnOrderNeedsASectionOfConfigurationsAndEachNameOnce()
+        public void AnOrderNeedsConfigurationsOrTheVariablesAndEachNameOnce()
         {
             var service = WithSavedFile(Saved);
 
             System.Action notASection = () => service.Save([], null, [], null, [new ConfigOrderChange("Kestrel", ["first"], ["first"])]);
             System.Action nameTwice = () => service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["second", "first", "second"], ["first", "second"])]);
+            System.Action variableTwice = () => service.Save([], null, [], null, [new ConfigOrderChange(nameof(AppConfig.Variables), ["year", "YEAR"], ["year"])]);
             System.Action sectionTwice = () => service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["second", "first"], ["first", "second"]), new ConfigOrderChange(Rename, ["first", "second"], ["first", "second"])]);
 
             notASection.Should().Throw<ArgumentException>();
             nameTwice.Should().Throw<ArgumentException>();
+            variableTwice.Should().Throw<ArgumentException>();
             sectionTwice.Should().Throw<ArgumentException>();
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
@@ -844,6 +846,34 @@ namespace FDR.Tools.Library.Test
             outcome.ChangedMeanwhile.Should().BeEmpty();
             File.ReadAllText(PlaceFilePath).Should().Be(others);
             File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        private const string Variables = nameof(AppConfig.Variables);
+
+        // The variables' order set by hand, their names in any letter case, as everywhere
+        [Test]
+        public void TheVariablesOrderIsSavedWithTheirChanges()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            var outcome = service.Save([], null, [new VariableChange("month", "03", null)], null, [new ConfigOrderChange(Variables, ["month", "YEAR", "library"], ["Library", "year"])]);
+
+            outcome.OrdersChangedMeanwhile.Should().BeEmpty();
+            SavedVariablesText.Should().Equal("month=03", "year=2024", "library=F:/photos");
+        }
+
+        [Test]
+        public void AVariablesOrderChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(SavedWithVariables);
+            var others = SavedWithVariables.Replace("\"library\": \"F:/photos\", \"year\": \"2024\"", "\"year\": \"2024\", \"library\": \"F:/photos\"");
+            File.WriteAllText(PlaceFilePath, others);
+            var order = new ConfigOrderChange(Variables, ["month", "library", "Year"], ["library", "year"]);
+
+            var outcome = service.Save([], null, [new VariableChange("month", "03", null)], null, [order]);
+
+            outcome.OrdersChangedMeanwhile.Should().Equal(order);
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
         }
 
         [TestCase("month")]

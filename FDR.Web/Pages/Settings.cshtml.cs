@@ -290,7 +290,7 @@ namespace FDR.Web.Pages
                 || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
                 || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null)
                 || changes.Variables.Any(variable => variable.Name == null)
-                || changes.Orders.Any(order => TabOf(order.Section) == null || order.Names == null || order.LoadedNames == null || order.Names.Contains(null) || order.LoadedNames.Contains(null)))
+                || changes.Orders.Any(order => (order.Section != nameof(AppConfig.Variables) && TabOf(order.Section) == null) || order.Names == null || order.LoadedNames == null || order.Names.Contains(null) || order.LoadedNames.Contains(null)))
                 return null;
             return changes;
         }
@@ -536,7 +536,7 @@ namespace FDR.Web.Pages
                     : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
                 var newVariables = changes.Variables.Where(variable => variable.New).Select(variable => variable.Name).ToList();
                 changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => newVariables.Contains(change.Name, StringComparer.OrdinalIgnoreCase) ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
-                changedMeanwhile.AddRange(outcome.OrdersChangedMeanwhile.Select(order => $"changed the order of the {TabOf(order.Section)!.TypeName} configurations"));
+                changedMeanwhile.AddRange(outcome.OrdersChangedMeanwhile.Select(order => order.Section == nameof(AppConfig.Variables) ? "changed the order of the variables" : $"changed the order of the {TabOf(order.Section)!.TypeName} configurations"));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
@@ -646,7 +646,8 @@ namespace FDR.Web.Pages
             public List<PageOrder> Orders { get; set; } = [];
         }
 
-        // The configurations' names as the tab shows them, the new ones too, with the names in the order the page loaded them
+        // The names of a tab's configurations, or of the variables, as the tab shows them, the new ones too, with the names in the
+        // order the page loaded them
         public sealed class PageOrder
         {
             public string? Section { get; set; }

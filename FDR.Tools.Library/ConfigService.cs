@@ -26,7 +26,7 @@ namespace FDR.Tools.Library
     // The central configurations file to name, none to stop syncing, saved over the one loaded
     public sealed record CentralConfigurationsFileChange(string? Path, string? LoadedPath);
 
-    // A section's configurations in the order to save, saved over the order they were loaded in
+    // A section's configurations, or the variables, in the order to save, saved over the order they were loaded in
     public sealed record ConfigOrderChange(string Section, IReadOnlyList<string> Names, IReadOnlyList<string> LoadedNames);
 
     public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile, bool CentralConfigurationsFileChangedMeanwhile)
@@ -352,8 +352,8 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(orders);
             foreach (var order in orders)
             {
-                if (!AppConfig.Sections.Contains(order.Section, StringComparer.Ordinal)) throw new ArgumentException($"{order.Section} isn't a section of configurations.", nameof(orders));
-                if (order.Names.Distinct(StringComparer.Ordinal).Count() != order.Names.Count) throw new ArgumentException($"An order of {order.Section} names a configuration more than once.", nameof(orders));
+                if (order.Section != nameof(AppConfig.Variables) && !AppConfig.Sections.Contains(order.Section, StringComparer.Ordinal)) throw new ArgumentException($"{order.Section} isn't a section of configurations, nor the variables.", nameof(orders));
+                if (order.Names.Distinct(StringComparer.FromComparison(NameComparisonOf(order.Section))).Count() != order.Names.Count) throw new ArgumentException($"An order of {order.Section} names one more than once.", nameof(orders));
             }
             if (orders.GroupBy(order => order.Section).Any(same => same.Count() > 1)) throw new ArgumentException("A save can order a section only once.", nameof(orders));
             foreach (var change in changes)
@@ -449,7 +449,7 @@ namespace FDR.Tools.Library
                     }
                 }
                 foreach (var order in orders)
-                    if (file[order.Section] is JObject entries && Ordered(entries, order.Names)) anyChange = true;
+                    if (file[order.Section] is JObject entries && Ordered(entries, order.Names, NameComparisonOf(order.Section))) anyChange = true;
                 if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || !anyChange)
                     return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile };
                 RefuseDeletingUsed(file, changes, variables, path);
@@ -469,17 +469,21 @@ namespace FDR.Tools.Library
 
         internal static string TextOf(JObject file) => file.ToString(Formatting.Indented);
 
-        // Of the configurations both know, as one added or deleted meanwhile changes no order
+        // Configurations named exactly, as actions name them; variables in any letter case, as the runs fill them in
+        private static StringComparison NameComparisonOf(string section) => section == nameof(AppConfig.Variables) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        // Of the ones both know, as one added or deleted meanwhile changes no order
         private static bool OrderChangedMeanwhile(JObject? entries, ConfigOrderChange order)
         {
+            var comparer = StringComparer.FromComparison(NameComparisonOf(order.Section));
             var names = entries?.Properties().Select(entry => entry.Name).ToList() ?? [];
-            return !names.Where(order.LoadedNames.Contains).SequenceEqual(order.LoadedNames.Where(names.Contains));
+            return !names.Where(name => order.LoadedNames.Contains(name, comparer)).SequenceEqual(order.LoadedNames.Where(name => names.Contains(name, comparer)), comparer);
         }
 
         // The ones named in that order, the others after them as they were; whether that moved any
-        private static bool Ordered(JObject entries, IReadOnlyList<string> names)
+        private static bool Ordered(JObject entries, IReadOnlyList<string> names, StringComparison comparison)
         {
-            var ordered = names.Select(name => entries.Property(name, StringComparison.Ordinal)).OfType<JProperty>().Concat(entries.Properties()).Distinct().ToList();
+            var ordered = names.Select(name => entries.Property(name, comparison)).OfType<JProperty>().Concat(entries.Properties()).Distinct().ToList();
             if (ordered.SequenceEqual(entries.Properties())) return false;
             entries.RemoveAll();
             foreach (var entry in ordered) entries.Add(entry);

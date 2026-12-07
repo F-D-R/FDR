@@ -193,11 +193,11 @@ h1+hr, h1+small+hr {
 
 /* The same columns on every Settings tab: the configuration 30%, the grip and the buttons as narrow as they fit, and long
    texts broken anywhere, so they can't widen their column */
-.settings-configs th:nth-child(2), .settings-variables th:first-child {
+.settings-configs th:nth-child(2), .settings-variables th:nth-child(2) {
     width: 30%;
 }
 
-.settings-configs th:first-child, .settings-configs th:last-child, .settings-variables th:last-child {
+.settings-configs th:first-child, .settings-configs th:last-child, .settings-variables th:first-child, .settings-variables th:last-child {
     width: 1%;
 }
 
@@ -205,7 +205,7 @@ h1+hr, h1+small+hr {
     overflow-wrap: anywhere;
 }
 
-/* A configuration's grip moves it up or down its list; the row is shaded while it's dragged */
+/* A configuration's or a variable's grip moves it up or down its list; the row is shaded while it's dragged */
 .settings-grip {
     color: var(--bs-secondary-color);
     cursor: grab;
@@ -225,9 +225,8 @@ h1+hr, h1+small+hr {
    than hidden, as the page's help, so the keyboard can still reach them. Only where there's a mouse: a touch screen shows
    them always, so a tap can't hit a button it doesn't see. While a row is dragged, only its own show. */
 @media (hover: hover) {
-    .settings-configs tr:not(:hover, :focus-within, .settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete),
-    .settings-variables tr:not(:hover, :focus-within) .settings-delete,
-    .settings-moving .settings-configs tr:not(.settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete) {
+    :is(.settings-configs, .settings-variables) tr:not(:hover, :focus-within, .settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete),
+    .settings-moving :is(.settings-configs, .settings-variables) tr:not(.settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete) {
         opacity: 0;
     }
 }

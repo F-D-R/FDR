@@ -7,7 +7,7 @@
     var savedWebAddress = string.IsNullOrWhiteSpace(Model.LoadedWebAddress) ? Model.DefaultWebAddress : Model.LoadedWebAddress;
     var runsElsewhere = Model.WebAddressCanBeChanged && !Model.RunningWebAddresses.Any(address => string.Equals(address.TrimEnd('/'), savedWebAddress.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 
-    // A configuration's grip, which moves it up or down its list, on the rows of the file and on the template of the new ones
+    // A row's grip, which moves it up or down its list, on the rows of the file and on the templates of the new ones
     void GripCell()
     {
         <td class="settings-grip-cell"><span class="fa fa-grip-vertical settings-grip" tabindex="0"></span></td>
@@ -178,9 +178,10 @@
             else
             {
                 <p class="form-text mt-0">A variable names a value that can differ from computer to computer, e.g. the folder this computer reaches the photos at. An import configuration's destination root can have it, written as &lt;library&gt;/phone, and a run fills in its value set here. With a central configurations file, a variable added on one computer reaches the others with its value, a folder's full path only with its name; from then on each computer keeps its own value.</p>
-                <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")">
+                <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")" data-section="@nameof(AppConfig.Variables)">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Variable</th>
                             <th>Value</th>
                             <th></th>
@@ -190,6 +191,7 @@
                         @foreach (var (name, value) in Model.AppConfig.Variables)
                         {
                             <tr class="@(value == null ? "settings-without-value" : null)" data-name="@name" data-loaded="@(value ?? "")">
+                                @{ GripCell(); }
                                 <td class="settings-name">@name <span class="badge text-bg-warning settings-changed d-none">changed</span></td>
                                 @{ VariableCells(value); }
                             </tr>
@@ -264,6 +266,7 @@
 
 <template id="VariableRowTemplate">
     <tr>
+        @{ GripCell(); }
         <td>
             <input class="form-control form-control-sm settings-variable-name" autocomplete="off" aria-label="Variable">
             <div class="invalid-feedback settings-variable-error"></div>
@@ -332,7 +335,8 @@
         // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
         // import configuration uses can't be deleted while that stays. So do the variables' changes, their new values, new
         // variables and deleted ones, a variable an import configuration has kept as a configuration it uses. And so does an
-        // order set by hand: a row's grip moves it up or down its list, and Save saves the configurations in that order.
+        // order set by hand: a row's grip moves it up or down its list, and Save saves the configurations or the variables in
+        // that order.
         (function () {
             const form = document.getElementById('SettingsForm');
             const save = document.getElementById('SettingsSave');
@@ -365,15 +369,20 @@
             const valueOf = row => row.querySelector('.settings-value').value;
             const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
 
-            const loadedOrders = new Map(tables.map(table => [table, rowsOf(table).map(row => row.dataset.name)]));
+            // The lists a row's grip moves it in: the configuration tabs' and the variables'. A new variable's name is in its field.
+            const sortables = variablesTable ? [...tables, variablesTable] : tables;
+            const isVariableRow = row => row.closest('table') === variablesTable;
+            const listedNameOf = row => isVariableRow(row) ? nameOf(row) : row.dataset.name;
+            const isNewInList = row => isVariableRow(row) ? isNewVariable(row) : isNew(row);
+            const loadedOrders = new Map(sortables.map(table => [table, rowsOf(table).map(listedNameOf)]));
             const shownRowsOf = table => rowsOf(table).filter(row => !isDeleted(row));
-            const orderOf = table => shownRowsOf(table).map(row => row.dataset.name);
+            const orderOf = table => shownRowsOf(table).map(listedNameOf);
 
             // What Save gives without an order: the loaded ones where they were, the new ones after them
             function orderSavedOf(table) {
                 const shown = shownRowsOf(table);
-                return loadedOrders.get(table).filter(name => shown.some(row => !isNew(row) && row.dataset.name === name))
-                    .concat(shown.filter(isNew).map(row => row.dataset.name));
+                return loadedOrders.get(table).filter(name => shown.some(row => !isNewInList(row) && listedNameOf(row) === name))
+                    .concat(shown.filter(isNewInList).map(listedNameOf));
             }
 
             const isOrderChanged = table => JSON.stringify(orderOf(table)) !== JSON.stringify(orderSavedOf(table));
@@ -435,6 +444,7 @@
                 }
                 let variableError = false;
                 for (const row of variableRows().filter(row => !isDeleted(row))) {
+                    setTip(row.querySelector('.settings-grip'), 'Drag it up or down, or use the arrow keys');
                     // A new one's name can still change, so it can always be dropped; the save's check then finds an import
                     // configuration left without it
                     const users = isNewVariable(row) ? [] : variableUsersOf(row.dataset.name);
@@ -454,7 +464,7 @@
                     variablesTable.nextElementSibling.classList.toggle('d-none', !empty);
                 }
                 changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)) || isOrderChanged(table))
-                    || variableRows().some(isChangedVariable)
+                    || variableRows().some(isChangedVariable) || (variablesTable !== null && isOrderChanged(variablesTable))
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
@@ -612,7 +622,7 @@
             // A dragged row moves as the pointer passes the middle of another row. Its moves are followed on the whole page, as
             // moving the row in the page takes the pointer from its grip.
             let moving = null;
-            for (const table of tables) {
+            for (const table of sortables) {
                 table.addEventListener('pointerdown', event => {
                     const grip = event.target.closest('.settings-grip');
                     if (!grip || event.button !== 0) return;
@@ -949,7 +959,7 @@
                         else if (row.dataset.source !== undefined) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
                         else if (isCopied(row)) changes.Copies.push({ Section: table.dataset.section, Name: row.dataset.name, Configuration: row.dataset.copy, Fingerprint: isNew(row) ? null : row.dataset.fingerprint });
                     }
-                for (const table of tables.filter(isOrderChanged))
+                for (const table of sortables.filter(isOrderChanged))
                     changes.Orders.push({ Section: table.dataset.section, Names: orderOf(table), LoadedNames: loadedOrders.get(table) });
                 for (const row of variableRows().filter(isChangedVariable))
                     changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) || row.classList.contains('settings-without-value') ? null : row.dataset.loaded, New: isNewVariable(row) });
