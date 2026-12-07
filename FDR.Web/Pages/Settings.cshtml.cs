@@ -289,7 +289,7 @@ namespace FDR.Web.Pages
             if (changes == null
                 || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
                 || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null)
-                || changes.Variables.Any(variable => variable.Name == null || variable.Value == null && variable.LoadedValue == null))
+                || changes.Variables.Any(variable => variable.Name == null))
                 return null;
             return changes;
         }
@@ -532,7 +532,8 @@ namespace FDR.Web.Pages
                 var changedMeanwhile = outcome.ChangedMeanwhile.Select(change => change.Configuration != null && change.LoadedFingerprint == null
                     ? $"took the name \"{change.Name}\" for a {TabOf(change.Section)!.TypeName} configuration"
                     : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
-                changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => change.LoadedValue == null ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
+                var newVariables = changes.Variables.Where(variable => variable.New).Select(variable => variable.Name).ToList();
+                changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => newVariables.Contains(change.Name, StringComparer.OrdinalIgnoreCase) ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
@@ -639,7 +640,8 @@ namespace FDR.Web.Pages
             public List<PageVariable> Variables { get; set; } = [];
         }
 
-        // A variable's new value, none to delete it, with its value as the page loaded it, none for a new one
+        // A variable's new value, none to delete it, with its value as the page loaded it, none for a new one or one loaded
+        // without a value
         public sealed class PageVariable
         {
             public string? Name { get; set; }
@@ -647,6 +649,8 @@ namespace FDR.Web.Pages
             public string? Value { get; set; }
 
             public string? LoadedValue { get; set; }
+
+            public bool New { get; set; }
         }
 
         public sealed class PageChange

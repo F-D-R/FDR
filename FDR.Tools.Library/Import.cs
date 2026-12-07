@@ -695,6 +695,9 @@ namespace FDR.Tools.Library
         // -noactions imports a copy without actions; the configuration itself keeps them
         private ImportConfig Prepare(ImportConfig config, bool noactions)
         {
+            // One that kept its variables, as one has no value on this computer (see AppConfig.ImportConfigsForRun), stops here
+            // with why, before anything is copied
+            if (config.DestRoot != null && AppConfig.VariablesIn(config.DestRoot).Count > 0) config = actionRunner.CopyForRun(config);
             if (noactions)
             {
                 config = config.Clone();

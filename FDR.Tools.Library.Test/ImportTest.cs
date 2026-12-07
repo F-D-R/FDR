@@ -291,6 +291,30 @@ namespace FDR.Tools.Library.Test
             reporter.Messages.Select(m => m.Message).Should().Contain("Select source:").And.NotContain("Select configuration:");
         }
 
+        // E.g. one a sync brought: only a run with the configuration that has it stops, before copying anything
+        [Test]
+        public void AConfigurationWithAVariableWithoutAValueStopsTheImportWhenChosen()
+        {
+            var withVariable = new AppConfig();
+            withVariable.Variables.Add("library", null);
+            var first = NewImportConfig("100CANON");
+            first.DestRoot = Path.Combine(destinationRoot, "<library>");
+            withVariable.ImportConfigs.Add("first", first);
+            withVariable.ImportConfigs.Add("second", NewImportConfig("nothing"));
+            var import = new Import(reporter, new ActionRunner(withVariable, reporter));
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220306"), "100CANON_01.cr3", new DateTime(2022, 03, 06));
+            files.CreateFiles();
+
+            System.Action byItsRules = () => import.ImportWizard(withVariable.ImportConfigsForRun(), new DirectoryInfo(dcim1), true, false, false, token);
+
+            byItsRules.Should().Throw<InvalidDataException>().WithMessage($"The destination root folder \"{first.DestRoot}\" has the variable \"library\", which has no value on this computer: set it on the Settings page's Variables tab.");
+            Directory.Exists(Path.Combine(destinationRoot, "20220306")).Should().BeFalse("nothing was copied");
+
+            Answer(0, 1, 1);    // the source, the second configuration, no more cards
+            import.ImportWizard(withVariable.ImportConfigsForRun(), new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+            files.Validate();
+        }
+
         [Test]
         public void ImportWizardStopsWhenTheUserAborts()
         {

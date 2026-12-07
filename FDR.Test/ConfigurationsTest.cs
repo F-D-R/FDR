@@ -197,7 +197,7 @@ namespace FDR.Test
             System.Action load = () => AppConfig.Load(initial);
             load.Should().NotThrow();
             var initialFile = JObject.Parse(File.ReadAllText(initial));
-            ((int?)initialFile["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
+            ((int?)initialFile["FormatVersion"]).Should().Be(1, "the lowest format that has what it holds, so older versions read it too");
             // The web at ASP.NET Core's default address until one is set on the Settings page
             initialFile.Properties().Select(property => property.Name).Should().NotContain(new[] { "Kestrel", "AllowedHosts" });
 

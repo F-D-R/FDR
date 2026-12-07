@@ -237,12 +237,38 @@ namespace FDR.Tools.Library.Test
             appConfig.ImportConfigs["camera"].DestRoot.Should().Be("<library>/<sub>");
         }
 
+        // E.g. a folder's, which a sync brings without its value: only a run that fills it in stops
         [Test]
-        public void AVariableHasAValue()
+        public void AVariableWithoutAValueIsLoaded()
         {
-            var file = FileWith("""{ "Variables": { "library": null } }""");
+            var file = FileWith("""{ "Variables": { "library": null }, "ImportConfigs": { "camera": { "DestRoot": "<library>/phone" } } }""");
+            var appConfig = AppConfig.Load(file);
+            appConfig.Variables.Should().ContainKey("library").WhoseValue.Should().BeNull();
+            appConfig.ImportConfigs["camera"].DestRoot.Should().Be("<library>/phone");
+        }
+
+        [Test]
+        public void AVariableWithoutAValueStopsWhatFillsItIn()
+        {
+            var appConfig = WithVariables();
+            appConfig.Variables.Add("phone", null);
+
+            System.Action fillIn = () => appConfig.FillInVariables("<library>/<Phone>");
+            System.Action copy = () => new ImportConfig() { DestRoot = "<phone>/2024" }.CopyForRun(appConfig);
+            System.Action unknown = () => appConfig.FillInVariables("<librry>");
+
+            AppConfig.IsVariableWithoutValue(fillIn.Should().Throw<InvalidDataException>().WithMessage("\"<library>/<Phone>\" has the variable \"phone\", which has no value on this computer: set it on the Settings page's Variables tab.").Which).Should().BeTrue();
+            AppConfig.IsVariableWithoutValue(copy.Should().Throw<InvalidDataException>().WithMessage("The destination root folder \"<phone>/2024\" has the variable \"phone\", which has no value on this computer: set it on the Settings page's Variables tab.").Which).Should().BeTrue();
+            AppConfig.IsVariableWithoutValue(unknown.Should().Throw<InvalidDataException>().Which).Should().BeFalse();
+        }
+
+        // As the file's check takes a variable without a value for none
+        [Test]
+        public void ATextsOtherErrorsAreFoundBeforeAVariableWithoutAValue()
+        {
+            var file = FileWith("""{ "Variables": { "library": null }, "ImportConfigs": { "camera": { "DestRoot": "<library>/<librry>" } } }""");
             System.Action load = () => AppConfig.Load(file);
-            load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in Variables \"library\": It has no value.");
+            load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": The destination root folder \"<library>/<librry>\" has the variable \"librry\", which isn't one of the Variables! Add it there, or correct the name.");
         }
 
         [Test]
@@ -288,6 +314,21 @@ namespace FDR.Tools.Library.Test
             forRun["camera"].Actions.Should().ContainSingle().Which.Type.Should().Be(ActionType.hash);
             forRun["other"].DestRoot.Should().Be(tempFolderPath);
             camera.DestRoot.Should().Be("<library>/phone", "the configuration keeps its variables, e.g. to be saved");
+        }
+
+        // So only a run with it stops, when it's chosen
+        [Test]
+        public void ARunsImportConfigurationWithAVariableWithoutAValueKeepsItsVariables()
+        {
+            var appConfig = WithVariables();
+            appConfig.Variables.Add("phone", null);
+            appConfig.ImportConfigs.Add("camera", new ImportConfig() { DestRoot = "<library>/camera" });
+            appConfig.ImportConfigs.Add("phone", new ImportConfig() { DestRoot = "<phone>/<year>" });
+
+            var forRun = appConfig.ImportConfigsForRun();
+
+            forRun["camera"].DestRoot.Should().Be(Path.Combine(library, "camera"));
+            forRun["phone"].DestRoot.Should().Be("<phone>/<year>");
         }
 
         [Test]

@@ -10,9 +10,12 @@ namespace FDR.Tools.Library
 {
     public enum ConfigSyncType { NotSet, UpToDate, Synced, Created, Joined, Unreachable, Failed }
 
-    // What a sync did, for its messages: what the merge kept twice and which deletes it dropped, the copy of this computer's
-    // configurations a joining kept, or why the central file wasn't used
-    public sealed record ConfigSyncOutcome(ConfigSyncType Type, string? CentralPath, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped, string? OwnCopyPath, string? Error);
+    // What a sync did, for its messages: what the merge kept twice and which deletes it dropped, the variables this computer got
+    // without a value, the copy of this computer's configurations a joining kept, or why the central file wasn't used
+    public sealed record ConfigSyncOutcome(ConfigSyncType Type, string? CentralPath, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped, string? OwnCopyPath, string? Error)
+    {
+        public List<string> VariablesWithoutValue { get; init; } = [];
+    }
 
     // What a run or a page tells of a sync
     public sealed record ConfigSyncMessage(MessageType Type, string Text);
@@ -92,7 +95,7 @@ namespace FDR.Tools.Library
             {
                 File.Delete(unreachablePath);
                 var lastSynced = LastSyncedWith(LastSyncedPathOf(localPath), centralPath);
-                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced))
+                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced) && HaveTheSameVariables(local, lastSynced))
                     return new ConfigSyncOutcome(ConfigSyncType.UpToDate, centralPath, [], [], null, null);
                 using var localLock = ConfigLock.Take(localPath, ConfigLock.LeftoverAge);
                 using var centralLock = ConfigLock.Take(centralPath, ConfigLock.LeftoverAge);
@@ -113,10 +116,12 @@ namespace FDR.Tools.Library
             var lastSyncedPath = LastSyncedPathOf(localPath);
             if (!File.Exists(centralPath))
             {
-                // Only the configurations, in this computer's format
+                // Only the configurations and the variables' starting values, in this computer's format, or the one they need
                 var created = new JObject(new JProperty("FormatVersion", formatVersion));
+                if (ConfigMerge.StartingVariablesOf(local) is JObject variables) created.Add(nameof(AppConfig.Variables), variables);
                 foreach (var section in local.Properties().Where(setting => AppConfig.Sections.Contains(setting.Name, StringComparer.OrdinalIgnoreCase)))
                     created.Add(section.Name, section.Value.DeepClone());
+                AppConfig.RaiseFormatVersion(created);
                 CheckAsThisComputerReadsIt(created, local, centralPath, $"Made of this computer's configurations, the central configurations file {centralPath} would have an error");
                 ConfigService.WriteUnderLock(ConfigService.TextOf(created), centralPath, centralLock, true);
                 WriteLastSynced(lastSyncedPath, created, centralPath);
@@ -130,26 +135,37 @@ namespace FDR.Tools.Library
             var localErrorStart = $"With the central configurations, the configurations file {localPath} would have an error";
             if (lastSynced == null)
             {
-                // Taken as it is: merged without a base, a new install's initial configurations would look new and bring back
-                // to the central file what was deleted there
-                var joined = ConfigMerge.Merge(local, local, central, computer).Local;
+                // Taken as it is, its variables too: merged without a base, a new install's initial configurations would look new
+                // and bring back to the central file what was deleted there. Only a variable its import configurations have and it
+                // hasn't, e.g. in a central file made before the variables were synced, goes into it.
+                var joining = ConfigMerge.Merge(local, local, central, computer);
+                var (joined, joinedCentral) = (joining.Local, joining.Central);
+                AppConfig.RaiseFormatVersion(joined);
+                AppConfig.RaiseFormatVersion(joinedCentral);
                 AppConfig.Parse(ConfigService.TextOf(joined), localPath, localErrorStart);
+                CheckAsThisComputerReadsIt(joinedCentral, joined, centralPath, $"With this computer's configurations, the central configurations file {centralPath} would have an error");
                 string? ownCopyPath = null;
-                if (!HaveTheSameConfigurations(local, joined))
+                if (!JToken.DeepEquals(local, joined))
                 {
-                    ownCopyPath = OwnCopyPathOf(localPath);
-                    File.Copy(localPath, ownCopyPath);
+                    if (!HaveTheSameConfigurations(local, joined) || !HasTheVariablesOf(joined, local))
+                    {
+                        ownCopyPath = OwnCopyPathOf(localPath);
+                        File.Copy(localPath, ownCopyPath);
+                    }
                     ConfigService.WriteUnderLock(ConfigService.TextOf(joined), localPath, localLock, false);
                 }
+                if (!JToken.DeepEquals(central, joinedCentral)) ConfigService.WriteUnderLock(ConfigService.TextOf(joinedCentral), centralPath, centralLock, true);
                 // Brought back, the file before it would take every central configuration it hasn't for one deleted here; one that
                 // can't be loaded can't, e.g. the file with the error that bringing back kept
                 var backupPath = ConfigService.BackupPathOf(localPath);
                 if (File.Exists(backupPath) && CanBeLoaded(backupPath)) File.Delete(backupPath);
-                WriteLastSynced(lastSyncedPath, central, centralPath);
-                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null);
+                WriteLastSynced(lastSyncedPath, joinedCentral, centralPath);
+                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null) { VariablesWithoutValue = joining.VariablesWithoutValue };
             }
 
             var merged = ConfigMerge.Merge(local, lastSynced, central, computer);
+            AppConfig.RaiseFormatVersion(merged.Local);
+            AppConfig.RaiseFormatVersion(merged.Central);
             AppConfig.Parse(ConfigService.TextOf(merged.Local), localPath, localErrorStart);
             CheckAsThisComputerReadsIt(merged.Central, merged.Local, centralPath, $"With this computer's configurations, the central configurations file {centralPath} would have an error");
             var localChanged = !JToken.DeepEquals(merged.Local, local);
@@ -159,7 +175,7 @@ namespace FDR.Tools.Library
             if (localChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Local), localPath, localLock, true);
             if (centralChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Central), centralPath, centralLock, true);
             WriteLastSynced(lastSyncedPath, merged.Central, centralPath);
-            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null);
+            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null) { VariablesWithoutValue = merged.VariablesWithoutValue };
         }
 
         private static bool CanBeLoaded(string path)
@@ -262,15 +278,24 @@ namespace FDR.Tools.Library
             return new CentralLook(Directory.Exists(file.DirectoryName), false, default, 0, Directory.Exists(centralPath));
         }
 
-        // Until the variables are synced, a central file is checked with this computer's values of them, the only ones a check
-        // here can know
+        // With the values this computer fills in: its own, else the central file's, which a sync gives it with the variable
         private static void CheckAsThisComputerReadsIt(JObject central, JObject local, string centralPath, string errorStart)
         {
             var checkedFile = (JObject)central.DeepClone();
-            foreach (var variables in checkedFile.Properties().Where(setting => string.Equals(setting.Name, nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase)).ToList())
-                variables.Remove();
-            if (local.GetValue(nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase) is JToken localVariables)
-                checkedFile[nameof(AppConfig.Variables)] = localVariables.DeepClone();
+            var variables = new JObject();
+            foreach (var setting in checkedFile.Properties().Where(setting => string.Equals(setting.Name, nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                if (setting.Value is JObject centralVariables)
+                    foreach (var variable in centralVariables.Properties()) variables[variable.Name] = variable.Value.DeepClone();
+                setting.Remove();
+            }
+            if (local.GetValue(nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase) is JObject localVariables)
+                foreach (var variable in localVariables.Properties())
+                {
+                    variables.Properties().FirstOrDefault(other => string.Equals(other.Name, variable.Name, StringComparison.OrdinalIgnoreCase))?.Remove();
+                    variables.Add(variable.Name, variable.Value.DeepClone());
+                }
+            checkedFile[nameof(AppConfig.Variables)] = variables;
             AppConfig.Parse(ConfigService.TextOf(checkedFile), centralPath, errorStart);
         }
 
@@ -278,6 +303,16 @@ namespace FDR.Tools.Library
         {
             return AppConfig.Sections.All(section => JToken.DeepEquals(SectionOf(file, section), SectionOf(other, section)));
             static JObject SectionOf(JObject file, string section) => file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject ?? new JObject();
+        }
+
+        // Only the variables' names are synced
+        private static bool HaveTheSameVariables(JObject file, JObject other) => HasTheVariablesOf(file, other) && HasTheVariablesOf(other, file);
+
+        private static bool HasTheVariablesOf(JObject file, JObject other)
+        {
+            var names = NamesOf(file);
+            return NamesOf(other).All(names.Contains);
+            static HashSet<string> NamesOf(JObject file) => new((file.GetValue(nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Select(variable => variable.Name) ?? [], StringComparer.OrdinalIgnoreCase);
         }
 
         // Null without one, or with one of another central file, e.g. after the setting changed
@@ -374,7 +409,11 @@ namespace FDR.Tools.Library
             foreach (var kept in outcome.KeptBoth)
                 messages.Add(new(MessageType.Warning, $"The {TypeNameOf(kept.Section)} configuration \"{kept.Name}\" was changed both on this computer and in the central configurations file: the central one is kept as \"{kept.Name}\", this computer's as \"{kept.NameOfThisComputers}\"."));
             foreach (var dropped in outcome.DeletesDropped)
-                messages.Add(new(MessageType.Warning, $"The {TypeNameOf(dropped.Section)} configuration \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."));
+                messages.Add(new(MessageType.Warning, dropped.Section == nameof(AppConfig.Variables)
+                    ? $"The variable \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."
+                    : $"The {TypeNameOf(dropped.Section)} configuration \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."));
+            foreach (var name in outcome.VariablesWithoutValue)
+                messages.Add(new(MessageType.Warning, $"The variable \"{name}\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."));
             return messages;
         }
 

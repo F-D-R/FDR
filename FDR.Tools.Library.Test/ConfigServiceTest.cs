@@ -835,6 +835,36 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(SavedWithVariables);
         }
 
+        private static readonly string SavedWithAVariableWithoutAValue = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 2, \"Variables\": { \"library\": null, \"year\": \"2024\" },");
+
+        // E.g. one a sync brought: it was loaded without a value
+        [Test]
+        public void AVariableWithoutAValueGetsOneOrIsDeleted()
+        {
+            var service = WithSavedFile(SavedWithAVariableWithoutAValue);
+            service.Save([], null, [new VariableChange("library", "F:/photos", null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+            SavedVariablesText.Should().Equal("library=F:/photos", "year=2024");
+
+            service = WithSavedFile(SavedWithAVariableWithoutAValue);
+            service.Save([], null, [new VariableChange("library", null, null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+            SavedVariablesText.Should().Equal("year=2024");
+
+            var meanwhile = new VariableChange("library", null, null);
+            service = WithSavedFile(SavedWithAVariableWithoutAValue.Replace("\"library\": null", "\"library\": \"G:/photos\""));
+            service.Save([], null, [meanwhile]).VariablesChangedMeanwhile.Should().Equal(meanwhile);
+        }
+
+        // An older version would take one with a variable without a value for a broken file, and offer its previous version
+        [Test]
+        public void AFileWithAVariableWithoutAValueIsSavedInFormat2()
+        {
+            var withoutFormat = Saved.Replace("\"FormatVersion\": 1,", "");
+            var service = WithSavedFile(withoutFormat.Replace("\"Other\":", "\"Variables\": { \"library\": null }, \"Other\":"));
+            service.Save([], null, [new VariableChange("year", "2024", null)]);
+            ((int?)SavedFile["FormatVersion"]).Should().Be(2);
+            SavedFile.Properties().First().Name.Should().Be("FormatVersion");
+        }
+
         [Test]
         public void ANewImportIsSavedWithTheVariableItUses()
         {
@@ -857,15 +887,13 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void AVariableChangeNeedsAValueAndAVariableOnlyOnce()
+        public void AVariableIsChangedOnlyOnceInASave()
         {
             var service = WithSavedFile(SavedWithVariables);
 
-            System.Action withoutValues = () => service.Save([], null, [new VariableChange("month", null, null)]);
             System.Action twice = () => service.Save([], null, [new VariableChange("year", "2025", "2024"), new VariableChange("year", null, "2024")]);
             System.Action otherCapitals = () => service.Save([], null, [new VariableChange("year", null, "2024"), new VariableChange("Year", "2025", null)]);
 
-            withoutValues.Should().Throw<ArgumentException>();
             twice.Should().Throw<ArgumentException>();
             otherCapitals.Should().Throw<ArgumentException>();
             File.ReadAllText(PlaceFilePath).Should().Be(SavedWithVariables);
@@ -1111,7 +1139,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AFileInANewerFormatIsntSavedInto()
         {
-            var newer = """{ "FormatVersion": 2, "RenameConfigs": { } }""";
+            var newer = $$"""{ "FormatVersion": {{AppConfig.CurrentFormatVersion + 1}}, "RenameConfigs": { } }""";
             var service = WithSavedFile(newer);
 
             System.Action save = () => service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
@@ -1241,10 +1269,10 @@ namespace FDR.Tools.Library.Test
 
         // Only a file with an error points to it: a newer version's file is read by a newer program
         [TestCase(Saved)]
-        [TestCase("""{ "FormatVersion": 2 }""")]
+        [TestCase("""{ "FormatVersion": {newer} }""")]
         public void AFileWithoutAnErrorDoesntPointToItsPreviousVersion(string content)
         {
-            var service = WithSavedFile(content);
+            var service = WithSavedFile(content.Replace("{newer}", (AppConfig.CurrentFormatVersion + 1).ToString()));
             File.WriteAllText(PlaceFilePath + ".bak", Saved);
 
             service.NoteOnPreviousVersion().Should().BeNull();
@@ -1344,7 +1372,7 @@ namespace FDR.Tools.Library.Test
 
             service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null);
 
-            ((int?)SavedFile["FormatVersion"]).Should().Be(AppConfig.CurrentFormatVersion);
+            ((int?)SavedFile["FormatVersion"]).Should().Be(1, "the lowest format that has what the file holds");
         }
 
         [Test]

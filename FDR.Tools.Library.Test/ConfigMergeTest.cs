@@ -13,6 +13,7 @@ namespace FDR.Tools.Library.Test
         private const string Computer = "NOTEBOOK";
         private const string Renames = nameof(AppConfig.RenameConfigs);
         private const string Imports = nameof(AppConfig.ImportConfigs);
+        private const string Variables = nameof(AppConfig.Variables);
 
         private const string Raw = """{ "FilenamePattern": "RAW/{name}" }""";
         private const string RawChanged = """{ "FilenamePattern": "RAW/{name}_x" }""";
@@ -33,6 +34,11 @@ namespace FDR.Tools.Library.Test
         private static List<string> NamesIn(JObject file, string section) => ((JObject)file[section]!).Properties().Select(entry => entry.Name).ToList();
 
         private static string? PatternOf(JObject file, string name) => (string?)file[Renames]?[name]?["FilenamePattern"];
+
+        private static string WithVariables(string variables, string imports = "{}") => $$"""{ "FormatVersion": 1, "Variables": {{variables}}, "ImportConfigs": {{imports}} }""";
+
+        // Each as name=value, or its name alone without a value
+        private static List<string> VariablesIn(JObject file) => ((JObject?)file[Variables])?.Properties().Select(entry => entry.Value.Type == JTokenType.Null ? entry.Name : $"{entry.Name}={entry.Value}").ToList() ?? [];
 
         [Test]
         public void AChangeOnOneSideIsTakenByBoth()
@@ -199,7 +205,7 @@ namespace FDR.Tools.Library.Test
         {
             var local = """{ "FormatVersion": 1, "Variables": { "library": "F:" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://notebook:5000" } } }, "AllowedHosts": "notebook;localhost", "Logging": { "LogLevel": { "Default": "Debug" } }, "CentralConfigurationsFile": "F:/fdr/configurations.json", "FutureSetting": 2, "FutureConfigs": { "new": { "a": 1 } }, "RenameConfigs": {} }""";
             var lastSynced = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": {} }""";
-            var central = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo", "site": "https://example.com" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://desktop:6000" } } }, "AllowedHosts": "desktop;localhost", "Logging": { "LogLevel": { "Default": "Warning" } }, "CentralConfigurationsFile": "G:/fdr/configurations.json", "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""";
+            var central = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://desktop:6000" } } }, "AllowedHosts": "desktop;localhost", "Logging": { "LogLevel": { "Default": "Warning" } }, "CentralConfigurationsFile": "G:/fdr/configurations.json", "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""";
             string[] notShared = ["FormatVersion", "Variables", "Kestrel", "AllowedHosts", "Logging", "CentralConfigurationsFile", "FutureSetting", "FutureConfigs"];
 
             var outcome = Merge(local, lastSynced, central);
@@ -213,6 +219,93 @@ namespace FDR.Tools.Library.Test
 
             var withoutThem = Merge(local, lastSynced, """{ "RenameConfigs": {} }""");
             withoutThem.Central.Properties().Select(property => property.Name).Should().Equal("RenameConfigs");
+        }
+
+        // Only its name is synced, and the value a computer that hasn't it starts with (the user's call): a folder's full path, as
+        // any system writes it, starts without one there, as each computer reaches its folders by its own
+        [TestCase("F:", false)]
+        [TestCase(@"F:\photos", false)]
+        [TestCase("f:/photos", false)]
+        [TestCase(@"\\nas\photo", false)]
+        [TestCase("//nas/photo", false)]
+        [TestCase("/volume2/photo", false)]
+        [TestCase("phone", true)]
+        [TestCase("photos/2024", true)]
+        [TestCase("https://example.com", true)]
+        [TestCase("", true)]
+        public void AVariableAddedOnOneSideReachesTheOther(string value, bool valueReachesIt)
+        {
+            var year = WithVariables("""{ "year": "2024" }""");
+            var withNew = WithVariables($$"""{ "year": "2024", "new": {{JsonConvert.ToString(value)}} }""");
+
+            var addedHere = Merge(withNew, year, year);
+            var addedThere = Merge(year, year, withNew);
+
+            VariablesIn(addedHere.Central).Should().Equal("year=2024", valueReachesIt ? $"new={value}" : "new");
+            VariablesIn(addedHere.Local).Should().Equal("year=2024", $"new={value}");
+            VariablesIn(addedThere.Local).Should().Equal(["year=2024", $"new={value}"], "a value the central file has is taken as it is");
+            addedHere.VariablesWithoutValue.Should().BeEmpty();
+            addedThere.VariablesWithoutValue.Should().BeEmpty();
+        }
+
+        // The same name in other capitals is the same variable, as the runs fill it in
+        [Test]
+        public void AVariableWithoutAValueThatReachesThisComputerIsTold()
+        {
+            var outcome = Merge(WithVariables("""{ "Year": "2024" }"""), """{ "FormatVersion": 1 }""", WithVariables("""{ "library": null, "year": "2023" }"""));
+
+            VariablesIn(outcome.Local).Should().Equal("Year=2024", "library");
+            VariablesIn(outcome.Central).Should().Equal("library", "year=2023");
+            outcome.VariablesWithoutValue.Should().Equal("library");
+        }
+
+        [Test]
+        public void AVariablesValueIsntSynced()
+        {
+            var outcome = Merge(WithVariables("""{ "library": "G:/photos", "year": "2025" }"""), WithVariables("""{ "library": null, "year": "2024" }"""), WithVariables("""{ "library": "/volume2/photo", "year": "2023" }"""));
+
+            VariablesIn(outcome.Local).Should().Equal("library=G:/photos", "year=2025");
+            VariablesIn(outcome.Central).Should().Equal("library=/volume2/photo", "year=2023");
+        }
+
+        [Test]
+        public void AVariableDeletedOnOneSideIsDeletedOnTheOther()
+        {
+            var both = WithVariables("""{ "library": null, "year": "2024" }""");
+
+            var deletedHere = Merge(WithVariables("""{ "library": "F:" }"""), both, both);
+            var deletedThere = Merge(WithVariables("""{ "library": "F:", "year": "2025" }"""), both, WithVariables("""{ "library": null }"""));
+
+            foreach (var outcome in new[] { deletedHere, deletedThere })
+            {
+                VariablesIn(outcome.Local).Should().Equal("library=F:");
+                VariablesIn(outcome.Central).Should().Equal("library");
+                outcome.DeletesDropped.Should().BeEmpty();
+            }
+        }
+
+        // So the merged file loads, e.g. when the import configuration was changed on one side, and deleted with the variable on the
+        // other. One deleted with its import configuration is deleted, also where the import configuration was there till now.
+        [Test]
+        public void AVariableAnImportConfigurationKeptHasIsntDeleted()
+        {
+            const string card = """{ "card": { "Name": "Card", "DestRoot": "<Year>/card" } }""";
+            const string cardChanged = """{ "card": { "Name": "Card", "DestRoot": "<Year>/card2" } }""";
+            var both = WithVariables("""{ "library": null, "year": "2024" }""", card);
+
+            var deletedHere = Merge(WithVariables("""{ "library": "F:" }"""), both, WithVariables("""{ "library": null, "year": "2024" }""", cardChanged));
+            var deletedThere = Merge(WithVariables("""{ "library": "F:", "year": "2025" }""", cardChanged), both, WithVariables("""{ "library": null }"""));
+            var deletedTogether = Merge(WithVariables("""{ "library": "F:" }"""), both, both);
+
+            VariablesIn(deletedHere.Local).Should().Equal("library=F:", "year=2024");
+            VariablesIn(deletedHere.Central).Should().Equal("library", "year=2024");
+            VariablesIn(deletedThere.Local).Should().Equal("library=F:", "year=2025");
+            VariablesIn(deletedThere.Central).Should().Equal("library", "year=2024");
+            foreach (var outcome in new[] { deletedHere, deletedThere })
+                outcome.DeletesDropped.Should().ContainSingle().Which.Should().BeEquivalentTo(new DeleteDropped(Variables, "year", ["card"]));
+            VariablesIn(deletedTogether.Local).Should().Equal("library=F:");
+            VariablesIn(deletedTogether.Central).Should().Equal("library");
+            deletedTogether.DeletesDropped.Should().BeEmpty();
         }
 
         [Test]

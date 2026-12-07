@@ -47,7 +47,11 @@ namespace FDR.Tools.Library.Test
 
         private void WriteLocal(string renames, string imports = "{}") => File.WriteAllText(LocalPath, Local(renames, CentralPath, imports));
 
-        private static string Central(string renames, string imports = "{}") => $$"""{ "FormatVersion": 1, "RenameConfigs": {{renames}}, "ImportConfigs": {{imports}} }""";
+        // The variable's name only, as a folder's value isn't shared
+        private static string Central(string renames, string imports = "{}") => $$"""{ "FormatVersion": 2, "Variables": { "library": null }, "RenameConfigs": {{renames}}, "ImportConfigs": {{imports}} }""";
+
+        // Each as name=value, or its name alone without a value
+        private static List<string> VariablesIn(string path) => ((JObject?)Read(path)[nameof(AppConfig.Variables)])?.Properties().Select(entry => entry.Value.Type == JTokenType.Null ? entry.Name : $"{entry.Name}={entry.Value}").ToList() ?? [];
 
         private ConfigSyncOutcome Sync() => ConfigSync.Run(LocalPath, Computer, TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(5), path => { looks++; return ConfigSync.LookAt(path); });
 
@@ -85,7 +89,9 @@ namespace FDR.Tools.Library.Test
 
             outcome.Type.Should().Be(ConfigSyncType.Created);
             outcome.CentralPath.Should().Be(CentralPath);
-            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", Renames, nameof(AppConfig.ImportConfigs));
+            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", nameof(AppConfig.Variables), Renames, nameof(AppConfig.ImportConfigs));
+            ((int?)Read(CentralPath)["FormatVersion"]).Should().Be(2, "an older version would take a file with a variable without a value for a broken one");
+            VariablesIn(CentralPath).Should().Equal(["library"], "a folder's value isn't shared");
             RenamesIn(CentralPath).Should().Equal("raw");
             File.ReadAllBytes(LocalPath).Should().Equal(before);
             RenamesIn(LastSyncedPath).Should().Equal("raw");
@@ -184,7 +190,7 @@ namespace FDR.Tools.Library.Test
 
             outcome.Type.Should().Be(ConfigSyncType.Synced);
             RenamesIn(CentralPath).Should().Equal("raw", "plain");
-            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", Renames, nameof(AppConfig.ImportConfigs));
+            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", nameof(AppConfig.Variables), Renames, nameof(AppConfig.ImportConfigs));
             File.Exists(ConfigService.BackupPathOf(CentralPath)).Should().BeTrue("any change keeps the file before it");
             RenamesIn(LastSyncedPath).Should().Equal("raw", "plain");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
@@ -228,10 +234,78 @@ namespace FDR.Tools.Library.Test
         {
             Joined(Raw);
             var central = File.ReadAllBytes(CentralPath);
-            File.WriteAllText(LocalPath, Local(Raw, CentralPath).Replace("notebook;localhost", "laptop;localhost"));
+            File.WriteAllText(LocalPath, Local(Raw, CentralPath).Replace("notebook;localhost", "laptop;localhost").Replace("\"F:\"", "\"G:\""));
 
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
             File.ReadAllBytes(CentralPath).Should().Equal(central);
+        }
+
+        [Test]
+        public void AVariableAddedHereReachesTheCentralFile()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, Local(Raw, CentralPath).Replace("\"library\": \"F:\"", $"\"library\": \"F:\", \"phone\": {JsonConvert.ToString(folder)}, \"year\": \"2024\""));
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Synced);
+            VariablesIn(CentralPath).Should().Equal(["library", "phone", "year=2024"], "a folder's value isn't shared");
+            VariablesIn(LastSyncedPath).Should().Equal("library", "phone", "year=2024");
+        }
+
+        // A file with one has format 2, as an older version would take it for a broken file
+        [Test]
+        public void AVariableWithoutAValueFromTheCentralFileIsTold()
+        {
+            WriteLocal(Raw);
+            File.WriteAllText(CentralPath, Central(Raw).Replace("\"FormatVersion\": 2, \"Variables\": { \"library\": null }", "\"FormatVersion\": 1, \"Variables\": { \"library\": \"F:\" }"));
+            Sync().Type.Should().Be(ConfigSyncType.Joined);
+            ((int?)Read(LocalPath)["FormatVersion"]).Should().Be(1);
+            File.WriteAllText(CentralPath, Central(Raw).Replace("\"library\": null", "\"library\": \"F:\", \"nas\": null"));
+
+            var outcome = Sync();
+
+            outcome.VariablesWithoutValue.Should().Equal("nas");
+            VariablesIn(LocalPath).Should().Equal("library=F:", "nas");
+            ((int?)Read(LocalPath)["FormatVersion"]).Should().Be(2);
+        }
+
+        // As its configurations: this computer's own variables it hasn't are kept in the copy
+        [Test]
+        public void JoiningTakesTheCentralFilesVariables()
+        {
+            File.WriteAllText(CentralPath, Central(Raw).Replace("\"library\": null", "\"library\": null, \"nas\": null, \"year\": \"2024\""));
+            File.WriteAllText(LocalPath, Local(Raw, CentralPath).Replace("\"library\": \"F:\"", "\"library\": \"F:\", \"own\": \"x\""));
+            var central = File.ReadAllBytes(CentralPath);
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            VariablesIn(LocalPath).Should().Equal("library=F:", "nas", "year=2024");
+            outcome.VariablesWithoutValue.Should().Equal("nas");
+            outcome.OwnCopyPath.Should().NotBeNull();
+            VariablesIn(outcome.OwnCopyPath!).Should().Equal("library=F:", "own=x");
+            File.ReadAllBytes(CentralPath).Should().Equal(central);
+        }
+
+        // E.g. one made before the variables were synced
+        [Test]
+        public void JoiningGivesTheCentralFileTheVariablesItsImportConfigurationsHave()
+        {
+            const string card = """{ "card": { "Name": "Card", "DestRoot": "<library>/card" } }""";
+            File.WriteAllText(CentralPath, $$"""{ "FormatVersion": 1, "RenameConfigs": {{Raw}}, "ImportConfigs": {{card}} }""");
+            File.WriteAllText(LocalPath, Local(Raw, CentralPath, card).Replace("\"F:\"", JsonConvert.ToString(folder)));
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            outcome.DeletesDropped.Should().BeEmpty();
+            outcome.OwnCopyPath.Should().BeNull();
+            VariablesIn(CentralPath).Should().Equal("library");
+            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal(["FormatVersion", nameof(AppConfig.Variables), Renames, nameof(AppConfig.ImportConfigs)], "the settings that use them come after");
+            ((int?)Read(CentralPath)["FormatVersion"]).Should().Be(2);
+            VariablesIn(LastSyncedPath).Should().Equal("library");
+            VariablesIn(LocalPath).Should().Equal($"library={folder}");
         }
 
         [Test]
@@ -469,7 +543,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ACentralFileOfANewerVersionIsLeftAlone()
         {
-            File.WriteAllText(CentralPath, """{ "FormatVersion": 2, "RenameConfigs": {} }""");
+            File.WriteAllText(CentralPath, $$"""{ "FormatVersion": {{AppConfig.CurrentFormatVersion + 1}}, "RenameConfigs": {} }""");
             WriteLocal(Raw);
             var local = File.ReadAllBytes(LocalPath);
             var joining = Sync();
@@ -480,7 +554,7 @@ namespace FDR.Tools.Library.Test
 
             File.Delete(CentralPath);
             Joined(Raw);
-            File.WriteAllText(CentralPath, """{ "FormatVersion": 2, "RenameConfigs": {} }""");
+            File.WriteAllText(CentralPath, $$"""{ "FormatVersion": {{AppConfig.CurrentFormatVersion + 1}}, "RenameConfigs": {} }""");
             WriteLocal(RawAndPlain);
             var before = new[] { LocalPath, CentralPath, LastSyncedPath }.Select(File.ReadAllBytes).ToList();
 
@@ -495,7 +569,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ALocalFileOfANewerVersionIsntSynced()
         {
-            var newer = Local(Raw, CentralPath).Replace("\"FormatVersion\": 1", "\"FormatVersion\": 2");
+            var newer = Local(Raw, CentralPath).Replace("\"FormatVersion\": 1", $"\"FormatVersion\": {AppConfig.CurrentFormatVersion + 1}");
             File.WriteAllText(LocalPath, newer);
             var creating = Sync();
             creating.Type.Should().Be(ConfigSyncType.Failed);
@@ -555,17 +629,18 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        // Until the variables are synced, the central file has none, and this computer's values fill in its import configurations
+        // With this computer's values, else the central file's, which this computer gets with the variable
         [Test]
-        public void TheCentralFileIsCheckedWithThisComputersVariables()
+        public void TheCentralFileIsCheckedWithTheValuesThisComputerFillsIn()
         {
-            File.WriteAllText(CentralPath, Central(Raw, """{ "card": { "Name": "Card", "DestRoot": "<library>/photos" } }"""));
+            File.WriteAllText(CentralPath, Central(Raw, """{ "card": { "Name": "Card", "DestRoot": "<library>/photos" }, "phone": { "Name": "Phone", "DestRoot": "<nas>/phone" } }""").Replace("\"library\": null", "\"library\": null, \"nas\": null"));
             File.WriteAllText(LocalPath, Local(Raw, CentralPath).Replace("\"F:\"", JsonConvert.ToString(folder)));
 
             var outcome = Sync();
 
             outcome.Type.Should().Be(ConfigSyncType.Joined);
             ((string?)Read(LocalPath)[nameof(AppConfig.ImportConfigs)]!["card"]!["DestRoot"]).Should().Be("<library>/photos");
+            VariablesIn(LocalPath).Should().Equal($"library={folder}", "nas");
         }
 
         // E.g. an import configuration with a variable this computer hasn't
@@ -611,13 +686,17 @@ namespace FDR.Tools.Library.Test
             var synced = Outcome(ConfigSyncType.Synced) with
             {
                 KeptBoth = [new KeptBoth(Renames, "raw", "raw (NOTEBOOK)")],
-                DeletesDropped = [new DeleteDropped(Renames, "plain", ["card"]), new DeleteDropped(nameof(AppConfig.ConvertConfigs), "jpg", ["card", "phone"])]
+                DeletesDropped = [new DeleteDropped(Renames, "plain", ["card"]), new DeleteDropped(nameof(AppConfig.ConvertConfigs), "jpg", ["card", "phone"]), new DeleteDropped(nameof(AppConfig.Variables), "year", ["card"])],
+                VariablesWithoutValue = ["library", "nas"]
             };
 
             ConfigSync.MessagesOf(synced).Should().Equal(
                 new ConfigSyncMessage(MessageType.Warning, "The rename configuration \"raw\" was changed both on this computer and in the central configurations file: the central one is kept as \"raw\", this computer's as \"raw (NOTEBOOK)\"."),
                 new ConfigSyncMessage(MessageType.Warning, "The rename configuration \"plain\" was deleted, but it's kept, as the import configuration \"card\" uses it."),
-                new ConfigSyncMessage(MessageType.Warning, "The convert configuration \"jpg\" was deleted, but it's kept, as the import configurations \"card\" and \"phone\" use it."));
+                new ConfigSyncMessage(MessageType.Warning, "The convert configuration \"jpg\" was deleted, but it's kept, as the import configurations \"card\" and \"phone\" use it."),
+                new ConfigSyncMessage(MessageType.Warning, "The variable \"year\" was deleted, but it's kept, as the import configuration \"card\" uses it."),
+                new ConfigSyncMessage(MessageType.Warning, "The variable \"library\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."),
+                new ConfigSyncMessage(MessageType.Warning, "The variable \"nas\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."));
         }
 
         // For a run's heading with -verbose: whether it used the central configurations

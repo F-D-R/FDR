@@ -9,13 +9,17 @@ namespace FDR.Tools.Library
     // A configuration both sides changed differently: the central one keeps the name, this computer's is kept beside it
     public sealed record KeptBoth(string Section, string Name, string NameOfThisComputers);
 
-    // A configuration one side deleted, kept as import configurations kept use it
+    // A configuration or a variable (its section Variables) one side deleted, kept as import configurations kept use it
     public sealed record DeleteDropped(string Section, string Name, List<string> UsedBy);
 
-    public sealed record ConfigMergeOutcome(JObject Local, JObject Central, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped);
+    public sealed record ConfigMergeOutcome(JObject Local, JObject Central, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped)
+    {
+        // The variables this computer got without a value, which it needs before a run that fills them in
+        public List<string> VariablesWithoutValue { get; init; } = [];
+    }
 
     // This computer's configurations file and the central one, each compared with the central file as of the last sync,
-    // configuration by configuration, so what one side changed reaches the other
+    // configuration by configuration, so what one side changed reaches the other; and variable by variable, but only their names
     public static class ConfigMerge
     {
         public static ConfigMergeOutcome Merge(JObject local, JObject lastSynced, JObject central, string computer)
@@ -26,9 +30,9 @@ namespace FDR.Tools.Library
             ArgumentException.ThrowIfNullOrWhiteSpace(computer);
             var keptBoth = new List<KeptBoth>();
             var namesInOtherCapitals = new List<NameInOtherCapitals>();
-            // Only the configurations are shared. The rest belongs to the computer: ASP.NET Core's settings (the web's address,
-            // its allowed hosts, its logging), the variables' values, the central file's place, the format its program writes;
-            // and a newer version's settings are shared by the newer versions, which know them.
+            // Only the configurations and the variables' names are shared. The rest belongs to the computer: ASP.NET Core's
+            // settings (the web's address, its allowed hosts, its logging), the variables' values, the central file's place, the
+            // format its program writes; and a newer version's settings are shared by the newer versions, which know them.
             var merged = new OrderedDictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             foreach (var section in AppConfig.Sections)
             {
@@ -38,7 +42,94 @@ namespace FDR.Tools.Library
             }
             UseCentralNames(merged, namesInOtherCapitals);
             var deletesDropped = KeepWhatImportsUse(merged, lastSynced);
-            return new ConfigMergeOutcome(Assembled(local, merged), Assembled(central, merged), keptBoth, deletesDropped);
+            var (localVariables, centralVariables, withoutValue) = MergeVariables(local, lastSynced, central, merged, deletesDropped);
+            return new ConfigMergeOutcome(Assembled(local, merged, localVariables), Assembled(central, merged, centralVariables), keptBoth, deletesDropped) { VariablesWithoutValue = withoutValue };
+        }
+
+        // The value a computer that hasn't the variable starts with; a value is never synced after (the user's call). A folder's
+        // full path, as any system writes it, starts without one, as each computer reaches its folders by its own.
+        internal static JToken StartingValueOf(JToken value)
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            return value.Type == JTokenType.String && IsFullPath((string)value!) ? JValue.CreateNull() : value.DeepClone();
+
+            static bool IsFullPath(string text) => text.StartsWith('\\') || text.StartsWith('/') || text.Length >= 2 && char.IsAsciiLetter(text[0]) && text[1] == ':';
+        }
+
+        // The variables a new central file starts with; null without any
+        internal static JObject? StartingVariablesOf(JObject file)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            if (VariablesIn(file) is not JObject variables) return null;
+            var starting = new JObject();
+            foreach (var variable in variables.Properties()) starting.Add(variable.Name, StartingValueOf(variable.Value));
+            return starting;
+        }
+
+        private static JObject? VariablesIn(JObject file) => ValueOf(file, nameof(AppConfig.Variables)) as JObject;
+
+        private static JProperty? VariableOf(JObject? variables, string name) => variables?.Properties().FirstOrDefault(variable => string.Equals(variable.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        // Names in any letter case, as the runs fill them in. One added on one side reaches the other, with the value it starts
+        // with there, and one deleted on one side is deleted on the other, unless a merged import configuration has it; a
+        // variable both sides have keeps each side's value. Null for a file that has none and gets none.
+        private static (JObject? Local, JObject? Central, List<string> WithoutValue) MergeVariables(JObject local, JObject lastSynced, JObject central, OrderedDictionary<string, JObject> merged, List<DeleteDropped> deletesDropped)
+        {
+            var (localVariables, lastSyncedVariables, centralVariables) = (VariablesIn(local), VariablesIn(lastSynced), VariablesIn(central));
+            var mergedLocal = (JObject?)localVariables?.DeepClone() ?? new JObject();
+            var mergedCentral = (JObject?)centralVariables?.DeepClone() ?? new JObject();
+            var withoutValue = new List<string>();
+            var names = new[] { localVariables, centralVariables, lastSyncedVariables }.SelectMany(variables => variables?.Properties() ?? []).Select(variable => variable.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var name in names)
+            {
+                var (here, before, there) = (VariableOf(localVariables, name), VariableOf(lastSyncedVariables, name), VariableOf(centralVariables, name));
+                // On both sides each keeps its value; deleted on both, it's gone
+                if ((here == null) == (there == null)) continue;
+                List<string> usedBy = before == null ? [] : ImportsHaving(merged, name);
+                if (here != null)
+                {
+                    if (before != null && usedBy.Count == 0)
+                    {
+                        mergedLocal.Remove(here.Name);
+                        continue;
+                    }
+                    var added = before ?? here;
+                    mergedCentral.Add(added.Name, StartingValueOf(added.Value));
+                    if (before != null) deletesDropped.Add(new DeleteDropped(nameof(AppConfig.Variables), before.Name, usedBy));
+                }
+                else
+                {
+                    if (before != null && usedBy.Count == 0)
+                    {
+                        mergedCentral.Remove(there!.Name);
+                        continue;
+                    }
+                    mergedLocal.Add(there!.Name, there.Value.DeepClone());
+                    if (there.Value.Type == JTokenType.Null) withoutValue.Add(there.Name);
+                    if (before != null) deletesDropped.Add(new DeleteDropped(nameof(AppConfig.Variables), there.Name, usedBy));
+                }
+            }
+            return (localVariables != null || mergedLocal.Count > 0 ? mergedLocal : null, centralVariables != null || mergedCentral.Count > 0 ? mergedCentral : null, withoutValue);
+        }
+
+        // The merged import configurations that have the variable; one the program can't read has none, as the whole file's check
+        // tells what's wrong with it
+        private static List<string> ImportsHaving(OrderedDictionary<string, JObject> merged, string name)
+        {
+            var imports = new List<string>();
+            if (!merged.TryGetValue(nameof(AppConfig.ImportConfigs), out var importConfigs)) return imports;
+            foreach (var import in importConfigs.Properties())
+            {
+                try
+                {
+                    if (import.Value.ToObject<ImportConfig>()?.VariablesUsed().Contains(name, StringComparer.OrdinalIgnoreCase) == true) imports.Add(import.Name);
+                }
+                catch (Exception error) when (error is JsonException or NotImplementedException or ArgumentException)
+                {
+                    // Not an import configuration this version can read
+                }
+            }
+            return imports;
         }
 
         // Settings are read in any letter case, as the program reads them
@@ -169,15 +260,27 @@ namespace FDR.Tools.Library
             return deletesDropped;
         }
 
-        // The file with the merged configurations, each section under the file's own spelling, and its own other settings
-        private static JObject Assembled(JObject file, OrderedDictionary<string, JObject> merged)
+        // The file with the merged configurations and variables, each section under the file's own spelling, and its own other
+        // settings; new variables after the format version, before the settings that use them
+        private static JObject Assembled(JObject file, OrderedDictionary<string, JObject> merged, JObject? variables)
         {
             var assembled = new JObject();
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var property in file.Properties())
             {
-                if (!merged.TryGetValue(property.Name, out var section)) assembled.Add(property.Name, property.Value.DeepClone());
+                if (variables != null && string.Equals(property.Name, nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (written.Add(property.Name)) assembled.Add(property.Name, variables.DeepClone());
+                }
+                else if (!merged.TryGetValue(property.Name, out var section)) assembled.Add(property.Name, property.Value.DeepClone());
                 else if (written.Add(property.Name)) assembled.Add(property.Name, section.DeepClone());
+            }
+            if (variables != null && !written.Contains(nameof(AppConfig.Variables)))
+            {
+                if (assembled.Property("FormatVersion") is JProperty formatVersion)
+                    formatVersion.AddAfterSelf(new JProperty(nameof(AppConfig.Variables), variables.DeepClone()));
+                else
+                    assembled.AddFirst(new JProperty(nameof(AppConfig.Variables), variables.DeepClone()));
             }
             foreach (var (name, section) in merged)
                 if (!written.Contains(name)) assembled.Add(name, section.DeepClone());

@@ -19,7 +19,8 @@ namespace FDR.Tools.Library
 
     public sealed record WebAddressChange(string? Address, string? LoadedAddress);
 
-    // A variable's new value, none to delete it, saved over its value as it was loaded, none for a new variable
+    // A variable's new value, none to delete it, saved over its value as it was loaded, none for a new variable or one loaded
+    // without a value
     public sealed record VariableChange(string Name, string? Value, string? LoadedValue);
 
     // The central configurations file to name, none to stop syncing, saved over the one loaded
@@ -343,7 +344,6 @@ namespace FDR.Tools.Library
                 if (change.Configuration != null && change.Configuration.GetType() != type) throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be saved into {change.Section}.", nameof(changes));
             }
             if (changes.GroupBy(change => (change.Section, change.Name)).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change an entry only once.", nameof(changes));
-            if (variables.Any(change => change.Value == null && change.LoadedValue == null)) throw new ArgumentException("A variable's change needs its new value, its value as it was loaded, or both.", nameof(variables));
             if (variables.GroupBy(change => change.Name, StringComparer.OrdinalIgnoreCase).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a variable only once, in any letter case.", nameof(variables));
             var address = string.IsNullOrWhiteSpace(webAddress?.Address) ? null : webAddress.Address.Trim();
             var error = WebAddressSetting.ErrorOf(address);
@@ -393,7 +393,8 @@ namespace FDR.Tools.Library
                         variablesChangedMeanwhile.Add(change);
                         continue;
                     }
-                    if (change.Value == change.LoadedValue) continue;
+                    // Both none deletes one loaded without a value
+                    if (change.Value != null && change.Value == change.LoadedValue) continue;
                     if (change.Value == null)
                         entry!.Remove();
                     else if (entry != null)
@@ -431,7 +432,8 @@ namespace FDR.Tools.Library
                     return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile);
                 RefuseDeletingUsed(file, changes, variables, path);
 
-                if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
+                AppConfig.RaiseFormatVersion(file);
+                if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", 1));
 
                 // Checked whole as it's loaded, so no save leaves a file that can't be loaded, nor makes it the backup
                 var text = TextOf(file);

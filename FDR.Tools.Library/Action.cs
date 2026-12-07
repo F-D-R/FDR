@@ -92,6 +92,13 @@ namespace FDR.Tools.Library
             this.reporter = reporter;
         }
 
+        // With this computer's values of its destination root's variables
+        public ImportConfig CopyForRun(ImportConfig config)
+        {
+            ArgumentNullException.ThrowIfNull(config);
+            return config.CopyForRun(appConfig);
+        }
+
         // Checks an import configuration with the configurations its actions name, so the import can stop before copying anything
         public void Validate(ImportConfig config)
         {

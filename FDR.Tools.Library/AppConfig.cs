@@ -16,8 +16,9 @@ namespace FDR.Tools.Library
 
     public sealed class AppConfig : IValidatable
     {
-        // Raised only for a change an older program would misread, not for a new optional setting
-        public const int CurrentFormatVersion = 1;
+        // Raised only for a change an older program would misread, not for a new optional setting. Format 2: a variable can be
+        // without a value, e.g. a folder's a sync brought, which an older program takes for an error of the file.
+        public const int CurrentFormatVersion = 2;
 
         public static AppConfig Load(string configPath)
         {
@@ -92,6 +93,21 @@ namespace FDR.Tools.Library
             public int? FormatVersion { get; set; }
         }
 
+        // To the lowest format that has what the file holds, so the older programs still read one that needs no newer format. A
+        // file without a format version is of format 1.
+        internal static void RaiseFormatVersion(JObject file)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            var needed = (file.GetValue(nameof(Variables), StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Any(variable => variable.Value.Type == JTokenType.Null) == true ? 2 : 1;
+            var formatVersion = file.Property("FormatVersion");
+            if (formatVersion == null)
+            {
+                if (needed > 1) file.AddFirst(new JProperty("FormatVersion", needed));
+            }
+            else if (formatVersion.Value.Type == JTokenType.Integer && (int)formatVersion.Value < needed)
+                formatVersion.Value = needed;
+        }
+
         // The configurations are plain data: none of them knows the AppConfig it's in. Whatever runs an import's actions gets
         // the AppConfig and looks up the configurations the actions name (see ActionRunner).
         public Dictionary<string, RenameConfig> RenameConfigs { get; } = new();
@@ -106,22 +122,46 @@ namespace FDR.Tools.Library
         // <library> filled in with it, so the configurations can be the same on computers that differ in such values
         public Dictionary<string, string?> Variables { get; } = new();
 
+        private const string WithoutValueMark = "VariableWithoutValue";
+
         // The variables found in any letter case. "<" and ">" are only a variable's: Windows file names can't have them, so no
         // folder's name is taken for one.
         public string FillInVariables(string text)
         {
             ArgumentNullException.ThrowIfNull(text);
-            var filledIn = new StringBuilder();
-            var position = 0;
+            var found = new List<(int Start, int End, KeyValuePair<string, string?> Variable)>();
             foreach (var (start, end, name) in BracketsOf(text))
             {
                 if (name == null) throw new InvalidDataException($"\"{text}\" has a \"<\" or \">\" that isn't part of a variable, written as <variable>.");
                 var variable = Variables.FirstOrDefault(entry => string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase));
                 if (variable.Key == null) throw new InvalidDataException($"\"{text}\" has the variable \"{name}\", which isn't one of the Variables! Add it there, or correct the name.");
+                found.Add((start, end, variable));
+            }
+            // After the text's other errors, as the file's check passes a variable without a value
+            var withoutValue = found.Select(bracket => bracket.Variable).FirstOrDefault(variable => variable.Value == null).Key;
+            if (withoutValue != null)
+            {
+                var error = new InvalidDataException($"\"{text}\" has the variable \"{withoutValue}\", which has no value on this computer: set it on the Settings page's Variables tab.");
+                error.Data[WithoutValueMark] = withoutValue;
+                throw error;
+            }
+            var filledIn = new StringBuilder();
+            var position = 0;
+            foreach (var (start, end, variable) in found)
+            {
                 filledIn.Append(text, position, start - position).Append(variable.Value);
                 position = end;
             }
             return filledIn.Append(text, position, text.Length - position).ToString();
+        }
+
+        // Also where another error has it inside: a variable without a value stops only what fills it in, e.g. a run of the
+        // import that has it, not the file's check
+        public static bool IsVariableWithoutValue(Exception exception)
+        {
+            for (var error = exception; error != null; error = error.InnerException)
+                if (error is InvalidDataException && error.Data.Contains(WithoutValueMark)) return true;
+            return false;
         }
 
         // The variables the text has, each once in any letter case, its errors left out
@@ -182,10 +222,23 @@ namespace FDR.Tools.Library
         private static bool IsVariableName(string name) => name.Length > 0 && name.All(character => char.IsLetterOrDigit(character) || character == '-' || character == '_');
 
         // The import configurations as a run takes them when it starts: copies with their destination roots in this computer's
-        // folders
+        // folders. One with a variable that has no value on this computer keeps its variables, so only a run with it stops (see
+        // Import).
         public Dictionary<string, ImportConfig> ImportConfigsForRun()
         {
-            return ImportConfigs.ToDictionary(entry => entry.Key, entry => entry.Value.CopyForRun(this), ImportConfigs.Comparer);
+            return ImportConfigs.ToDictionary(entry => entry.Key, entry => CopyForRun(entry.Value), ImportConfigs.Comparer);
+
+            ImportConfig CopyForRun(ImportConfig import)
+            {
+                try
+                {
+                    return import.CopyForRun(this);
+                }
+                catch (InvalidDataException error) when (IsVariableWithoutValue(error))
+                {
+                    return import.Clone();
+                }
+            }
         }
 
         public IEnumerable<string> ImportConfigsUsingVariable(string name)
@@ -231,7 +284,8 @@ namespace FDR.Tools.Library
             ValidateSection(ImportConfigs, nameof(ImportConfigs));
         }
 
-        // A variable's value is checked where it's filled in, as each setting checks its own
+        // A variable's value is checked where it's filled in, as each setting checks its own; one without a value stops only what
+        // fills it in
         private void ValidateVariables()
         {
             var names = new List<string>();
@@ -242,7 +296,6 @@ namespace FDR.Tools.Library
                     if (!IsVariableName(name)) throw new InvalidDataException(VariableNameRule);
                     var same = names.FirstOrDefault(other => string.Equals(other, name, StringComparison.OrdinalIgnoreCase));
                     if (same != null) throw new InvalidDataException($"It's the variable \"{same}\" in other capitals.");
-                    if (value == null) throw new InvalidDataException("It has no value.");
                 }
                 catch (InvalidDataException ex)
                 {

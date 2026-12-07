@@ -17,12 +17,13 @@
         </td>
     }
 
-    // A variable's value with its folder selector, and its delete button, on the rows of the file and on the template of the new ones
-    void VariableCells(string value)
+    // A variable's value with its folder selector, and its delete button, on the rows of the file and on the template of the new
+    // ones; none for one without a value on this computer, e.g. a folder's a sync brought
+    void VariableCells(string? value)
     {
         <td>
             <div class="input-group input-group-sm">
-                <input class="form-control settings-value" value="@value" autocomplete="off" aria-label="Value">
+                <input class="form-control settings-value @(value == null ? "border-warning" : "")" value="@value" placeholder="@(value == null ? "No value on this computer yet" : null)" autocomplete="off" aria-label="Value">
                 <button type="button" class="btn btn-outline-secondary settings-folder" aria-label="Choose a folder"><span class="fa fa-ellipsis"></span></button>
             </div>
         </td>
@@ -169,7 +170,7 @@
             }
             else
             {
-                <p class="form-text mt-0">A variable names a value that can differ from computer to computer, e.g. the folder this computer reaches the photos at. An import configuration's destination root can have it, written as &lt;library&gt;/phone, and a run fills in its value set here.</p>
+                <p class="form-text mt-0">A variable names a value that can differ from computer to computer, e.g. the folder this computer reaches the photos at. An import configuration's destination root can have it, written as &lt;library&gt;/phone, and a run fills in its value set here. With a central configurations file, a variable added on one computer reaches the others with its value, a folder's full path only with its name; from then on each computer keeps its own value.</p>
                 <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")">
                     <thead>
                         <tr>
@@ -181,9 +182,9 @@
                     <tbody>
                         @foreach (var (name, value) in Model.AppConfig.Variables)
                         {
-                            <tr data-name="@name" data-loaded="@value">
+                            <tr class="@(value == null ? "settings-without-value" : null)" data-name="@name" data-loaded="@(value ?? "")">
                                 <td class="settings-name">@name <span class="badge text-bg-warning settings-changed d-none">changed</span></td>
-                                @{ VariableCells(value ?? ""); }
+                                @{ VariableCells(value); }
                             </tr>
                         }
                     </tbody>
@@ -868,7 +869,7 @@
                         else if (isCopied(row)) changes.Copies.push({ Section: table.dataset.section, Name: row.dataset.name, Configuration: row.dataset.copy, Fingerprint: isNew(row) ? null : row.dataset.fingerprint });
                     }
                 for (const row of variableRows().filter(isChangedVariable))
-                    changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) ? null : row.dataset.loaded });
+                    changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) || row.classList.contains('settings-without-value') ? null : row.dataset.loaded, New: isNewVariable(row) });
                 return changes;
             }
 

@@ -222,10 +222,16 @@ namespace FDR.Tools.Library
         }
 
         // That the variables the destination root has and the configurations the actions name exist in the AppConfig the import
-        // runs with
+        // runs with. A variable without a value on this computer stops only a run with the import.
         protected override void ValidateNamedConfigurations(AppConfig appConfig)
         {
-            DestRootFilledIn(appConfig);
+            try
+            {
+                DestRootFilledIn(appConfig);
+            }
+            catch (InvalidDataException error) when (AppConfig.IsVariableWithoutValue(error))
+            {
+            }
             Actions.ForEach(a => a.Validate(appConfig));
         }
     }
