@@ -119,6 +119,41 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ProgressIsWrittenEveryFiveSecondsWhileThePercentStays()
+        {
+            // A file a second, of 1000: a percent takes 10 seconds, so the counts are written every 5 seconds in between,
+            // but not for every file
+            var clock = new ManualClock();
+            var reporter = new ConsoleReporter(clock);
+            for (int done = 0; done <= 30; done++)
+            {
+                reporter.Progress(done, 1000);
+                clock.Advance(1);
+            }
+
+            output.ToString().Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal(
+                "0 / 1000 = 0%", "5 / 1000 = 0%", "10 / 1000 = 1%", "15 / 1000 = 1%", "20 / 1000 = 2%", "25 / 1000 = 2%", "30 / 1000 = 3%");
+        }
+
+        [Test]
+        public void ProgressIsWrittenAgainOnlyWithMoreDone()
+        {
+            // A large file keeps the counts still, so the same line isn't written again, and a thread that reports late
+            // doesn't move it back
+            var clock = new ManualClock();
+            var reporter = new ConsoleReporter(clock);
+            reporter.Progress(0, 1000);
+            clock.Advance(60);
+            reporter.Progress(4, 1000);
+            clock.Advance(60);
+            reporter.Progress(4, 1000);
+            reporter.Progress(3, 1000);
+            reporter.Progress(5, 1000);
+
+            output.ToString().Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal("0 / 1000 = 0%", "4 / 1000 = 0%", "5 / 1000 = 0%");
+        }
+
+        [Test]
         public void WhatComesAfterTheProgressCoversIt()
         {
             // The next progress line and a message after it start on the line, and both are shorter than what they overwrite

@@ -14,9 +14,23 @@ namespace FDR.Tools.Library
 
         private int lastTotal = -1;
         private int lastPercent = -1;
+        private int lastDone;
+        private long lastWritten;
+
+        // How long the progress waits for the percent to grow before it shows the counts anyway, so a slow card or large files
+        // still show them going on
+        public static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(5);
 
         // The length of the progress line on the console; it's overwritten by what comes next, which has to cover it all
         private int progressLength;
+
+        // The clock of the progress's writes; a test gives its own
+        private readonly TimeProvider time;
+
+        public ConsoleReporter(TimeProvider? time = null)
+        {
+            this.time = time ?? TimeProvider.System;
+        }
 
         // Whether the Verbose details are shown (-verbose)
         public bool ShowVerbose { get; set; }
@@ -53,18 +67,23 @@ namespace FDR.Tools.Library
             Write(CoverProgress(message), ColorOf(type), true);
         }
 
-        // The counts and the percent, as on the web: "56 / 300 = 18%". Written when the percent grows, so a loop over many
-        // files writes about a hundred lines at most, and a thread that reports late doesn't move it back; a new loop (nothing
-        // done yet, or another total) starts again. The line is overwritten by the next one, so it covers the previous one,
-        // which may be longer.
+        // The counts and the percent, as on the web: "56 / 300 = 18%". Written when the percent grows, or when more is done
+        // and the line is ProgressEvery old, so a loop over many files writes about a hundred lines, a few more while files go
+        // slowly, but not one for every file; a thread that reports late doesn't move it back, and a new loop (nothing done
+        // yet, or another total) starts again. The line is overwritten by the next one, so it covers the previous one, which
+        // may be longer.
         public void Progress(int done, int total)
         {
             var percent = ProgressPercent.Of(done, total);
             lock (consoleLock)
             {
-                if (done != 0 && total == lastTotal && percent <= lastPercent) return;
+                var newLoop = done == 0 || total != lastTotal;
+                var showCounts = done > lastDone && time.GetElapsedTime(lastWritten) >= ProgressEvery;
+                if (!newLoop && percent <= lastPercent && !showCounts) return;
                 lastTotal = total;
                 lastPercent = percent;
+                lastDone = done;
+                lastWritten = time.GetTimestamp();
                 var text = $"    {done} / {total} = {percent}%";
                 Write(text.PadRight(progressLength) + "\r", ColorOf(MessageType.Status), false);
                 progressLength = text.Length;
