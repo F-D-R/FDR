@@ -187,7 +187,7 @@ namespace FDR.Tools.Library
                 try
                 {
                     File.WriteAllText(temporaryPath, settings.ToString(Formatting.Indented), new UTF8Encoding(false));
-                    File.Move(temporaryPath, settingsPath, true);
+                    MoveOver(temporaryPath, settingsPath);
                 }
                 finally
                 {
@@ -516,6 +516,24 @@ namespace FDR.Tools.Library
                     return;
                 }
                 catch (IOException) when (attempt < busyAttempts && File.Exists(path))
+                {
+                    Thread.Sleep(busyPause);
+                }
+            }
+        }
+
+        // Windows doesn't write a file over one another program has open, e.g. a reader, or a virus scanner for a moment after
+        // it was written
+        internal static void MoveOver(string temporaryPath, string path)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temporaryPath, path, true);
+                    return;
+                }
+                catch (Exception error) when ((error is IOException or UnauthorizedAccessException) && attempt < busyAttempts && File.Exists(path))
                 {
                     Thread.Sleep(busyPause);
                 }

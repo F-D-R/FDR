@@ -206,6 +206,23 @@ namespace FDR.Tools.Library.Test
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 
+        // e.g. another program's sync, which reads it before it takes the locks
+        [Test]
+        public void ASyncWaitsForAReaderOfTheLastSyncedFile()
+        {
+            Joined(Raw);
+            WriteLocal(RawAndPlain);
+            using var reading = new FileStream(LastSyncedPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            var syncing = System.Threading.Tasks.Task.Run(Sync);
+
+            syncing.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse();
+            reading.Dispose();
+            syncing.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            syncing.Result.Type.Should().Be(ConfigSyncType.Synced);
+            RenamesIn(LastSyncedPath).Should().Equal("raw", "plain");
+        }
+
         [Test]
         public void AChangeOfThisComputersOwnSettingsStaysHere()
         {

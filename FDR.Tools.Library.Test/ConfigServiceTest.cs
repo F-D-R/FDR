@@ -888,6 +888,22 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(otherPath).Should().Be(Saved, "the copy is of the setting's file");
         }
 
+        // Windows doesn't write a file over one another program has open, e.g. a virus scanner for a moment after it was written
+        [Test]
+        public void ChangingThePlaceWaitsForAReaderOfTheSettingsFile()
+        {
+            var service = WithSavedFile(Saved);
+            var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
+            using var reading = new FileStream(AppSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+            var changing = Task.Run(() => service.ChangeFileSetting(otherPath));
+
+            changing.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse();
+            reading.Dispose();
+            changing.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            service.ConfigPath.Should().Be(otherPath);
+        }
+
         [Test]
         public void ASaveWaitsForAnotherSavesLock()
         {

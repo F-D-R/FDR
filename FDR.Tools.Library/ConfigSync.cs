@@ -220,7 +220,7 @@ namespace FDR.Tools.Library
             lastSynced[LastSyncSetting] = new JObject() { [CentralFileSetting] = centralPath, ["WriteTime"] = written.LastWriteTimeUtc, ["Length"] = written.Length };
             var temporaryPath = lastSyncedPath + ".tmp";
             File.WriteAllText(temporaryPath, ConfigService.TextOf(lastSynced), new UTF8Encoding(false));
-            File.Move(temporaryPath, lastSyncedPath, true);
+            ConfigService.MoveOver(temporaryPath, lastSyncedPath);
         }
 
         // A note on another central file, or one no sync wrote, e.g. edited by hand, is none
