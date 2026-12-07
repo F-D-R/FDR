@@ -32,14 +32,10 @@ namespace FDR.Tools.Library
         // errors start with words of their own
         internal static AppConfig Parse(string text, string configPath, string errorStart)
         {
+            FormatVersionOf(text, configPath, errorStart);
             AppConfig? appConfig;
             try
             {
-                // A newer format may be shaped differently, so reading the rest would fail without saying why
-                var formatVersion = JsonConvert.DeserializeObject<FormatVersionOnly>(text)?.FormatVersion ?? 1;
-                if (formatVersion > CurrentFormatVersion) throw NewerFormat(configPath, formatVersion);
-                if (formatVersion < 1)
-                    throw new InvalidDataException($"{errorStart}: FormatVersion is {formatVersion}, but the formats start at 1.");
                 appConfig = JsonConvert.DeserializeObject<AppConfig>(text);
             }
             catch (JsonException ex)
@@ -56,6 +52,24 @@ namespace FDR.Tools.Library
                 throw new InvalidDataException($"{errorStart} in {ex.Message}", ex);
             }
             return appConfig;
+        }
+
+        // Checked first, as a newer format may be shaped differently, so reading the rest would fail without saying why
+        internal static int FormatVersionOf(string text, string configPath, string errorStart)
+        {
+            int formatVersion;
+            try
+            {
+                formatVersion = JsonConvert.DeserializeObject<FormatVersionOnly>(text)?.FormatVersion ?? 1;
+            }
+            catch (JsonException ex)
+            {
+                throw new InvalidDataException($"{errorStart}: {ex.Message}", ex);
+            }
+            if (formatVersion > CurrentFormatVersion) throw NewerFormat(configPath, formatVersion);
+            if (formatVersion < 1)
+                throw new InvalidDataException($"{errorStart}: FormatVersion is {formatVersion}, but the formats start at 1.");
+            return formatVersion;
         }
 
         private const string NewerFormatMark = "NewerFormat";

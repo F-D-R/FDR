@@ -200,7 +200,7 @@ namespace FDR.Tools.Library
         }
 
         // Linux's file names differ in letter case, Windows' don't
-        private static bool PathsAreSame(string first, string second)
+        internal static bool PathsAreSame(string first, string second)
         {
             return string.Equals(first, second, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
         }
@@ -391,23 +391,38 @@ namespace FDR.Tools.Library
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
 
                 // Checked whole as it's loaded, so no save leaves a file that can't be loaded, nor makes it the backup
-                var text = file.ToString(Formatting.Indented);
+                var text = TextOf(file);
                 AppConfig.Parse(text, path, $"With the changes, the configurations file {path} would have an error");
-                var temporaryPath = TemporaryPathOf(path);
-                try
-                {
-                    File.WriteAllText(temporaryPath, text, new UTF8Encoding(false));
-                    Swap(temporaryPath, path, fileLock);
-                }
-                finally
-                {
-                    if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-                }
+                WriteUnderLock(text, path, fileLock, true);
             }
             return new ConfigSaveOutcome([], false, []);
         }
 
-        private static JObject ParseFile(string path)
+        internal static string TextOf(JObject file) => file.ToString(Formatting.Indented);
+
+        // Written beside it and swapped in, so no reader sees half a file, under the lock the caller holds; the file before it
+        // kept as the backup unless it's to be left without one
+        internal static void WriteUnderLock(string text, string path, ConfigLock fileLock, bool keepBackup)
+        {
+            var temporaryPath = TemporaryPathOf(path);
+            try
+            {
+                File.WriteAllText(temporaryPath, text, new UTF8Encoding(false));
+                if (File.Exists(path))
+                    Swap(temporaryPath, path, fileLock, keepBackup);
+                else
+                {
+                    if (!fileLock.IsStillOwn()) throw new IOException($"Another program took over saving {path} meanwhile, so this save gave up.");
+                    File.Move(temporaryPath, path, false);
+                }
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+        }
+
+        internal static JObject ParseFile(string path)
         {
             try
             {
@@ -472,14 +487,14 @@ namespace FDR.Tools.Library
         }
 
         // One step, so the name always points to a whole file. A reader keeps it from being replaced for a moment.
-        private static void Swap(string temporaryPath, string path, ConfigLock fileLock)
+        private static void Swap(string temporaryPath, string path, ConfigLock fileLock, bool keepBackup)
         {
             for (var attempt = 1; ; attempt++)
             {
                 if (!fileLock.IsStillOwn()) throw new IOException($"Another program took over saving {path} meanwhile, so this save gave up.");
                 try
                 {
-                    File.Replace(temporaryPath, path, BackupPathOf(path));
+                    File.Replace(temporaryPath, path, keepBackup ? BackupPathOf(path) : null);
                     return;
                 }
                 catch (IOException) when (attempt < busyAttempts && File.Exists(path))
@@ -505,7 +520,7 @@ namespace FDR.Tools.Library
         private static string TemporaryPathOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
 
         // A save's swap can catch a reader, and the lock file tells it's a save
-        private static T ReadWhenNotBusy<T>(string path, Func<string, T> read)
+        internal static T ReadWhenNotBusy<T>(string path, Func<string, T> read)
         {
             for (var attempt = 1; ; attempt++)
             {
@@ -606,7 +621,7 @@ namespace FDR.Tools.Library
                 try
                 {
                     File.WriteAllBytes(temporaryPath, backup);
-                    Swap(temporaryPath, path, fileLock);
+                    Swap(temporaryPath, path, fileLock, true);
                 }
                 finally
                 {

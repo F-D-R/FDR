@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace FDR.Tools.Library
+{
+    public enum ConfigSyncType { NotSet, UpToDate, Synced, Created, Joined, Unreachable, Failed }
+
+    // What a sync did, for its messages: what the merge kept twice and which deletes it dropped, the copy of this computer's
+    // configurations a joining kept, or why the central file wasn't used
+    public sealed record ConfigSyncOutcome(ConfigSyncType Type, string? CentralPath, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped, string? OwnCopyPath, string? Error);
+
+    internal sealed record CentralLook(bool FolderExists, bool FileExists, DateTime WriteTime, long Length);
+
+    // Shares the configurations of this computer's configurations file with a central file, e.g. on the NAS, which other
+    // computers share them with. The local file stays the one every run and page reads.
+    public static class ConfigSync
+    {
+        public const string CentralFileSetting = "CentralConfigurationsFile";
+
+        // The look at the central file is given up after it, as a network path that can't be reached can keep Windows waiting
+        // for tens of seconds
+        public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(1);
+
+        // No look for a while after one given up, so the command line's next runs don't wait either
+        public static readonly TimeSpan Pause = TimeSpan.FromMinutes(5);
+
+        // In the central file's copy: which central file it is, and its date and size as written, which a look compares
+        private const string LastSyncSetting = "LastSync";
+
+        // The central file as of the last sync, which tells which side changed what
+        public static string LastSyncedPathOf(string path) => path + ".central";
+
+        // There while no look is made, saying until when and why
+        public static string UnreachablePathOf(string path) => path + ".unreachable";
+
+        // Beside the file and named after it, e.g. configurations.own.json, then configurations.own 2.json
+        internal static string OwnCopyPathOf(string path)
+        {
+            var start = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + ".own");
+            var extension = Path.GetExtension(path);
+            var copyPath = start + extension;
+            for (var number = 2; File.Exists(copyPath); number++) copyPath = $"{start} {number}{extension}";
+            return copyPath;
+        }
+
+        public static ConfigSyncOutcome Run(string localPath)
+        {
+            return Run(localPath, Environment.MachineName, TimeLimit, Pause, LookAt);
+        }
+
+        internal static ConfigSyncOutcome Run(string localPath, string computer, TimeSpan timeLimit, TimeSpan pause, Func<string, CentralLook> look)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(localPath);
+            localPath = Path.GetFullPath(localPath);
+            JObject local;
+            try
+            {
+                local = ConfigService.ReadWhenNotBusy(localPath, ConfigService.ParseFile);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return Failed(null, error.Message);
+            }
+            if ((local.GetValue(CentralFileSetting, StringComparison.OrdinalIgnoreCase) as JValue)?.Value is not string setting || string.IsNullOrWhiteSpace(setting))
+                return new ConfigSyncOutcome(ConfigSyncType.NotSet, null, [], [], null, null);
+            var centralPath = setting.Trim();
+            if (!Path.IsPathFullyQualified(centralPath))
+                return Failed(centralPath, $"The central configurations file \"{centralPath}\" isn't a full path: write it with its drive or share.");
+            centralPath = Path.GetFullPath(centralPath);
+            if (ConfigService.PathsAreSame(centralPath, localPath))
+                return Failed(centralPath, $"The central configurations file can't be this computer's own configurations file, {localPath}.");
+
+            var unreachablePath = UnreachablePathOf(localPath);
+            if (NoteOn(unreachablePath, centralPath) is { } note && note.LookAgain > DateTime.UtcNow)
+                return Unreachable(centralPath, note.Reason);
+            CentralLook seen;
+            try
+            {
+                // On a thread of its own, so busy pool threads don't count against the time limit
+                var looking = Task.Factory.StartNew(() => look(centralPath), TaskCreationOptions.LongRunning);
+                if (!looking.Wait(timeLimit)) return NoteUnreachable(unreachablePath, centralPath, pause, $"it didn't answer within {timeLimit.TotalSeconds:0.#} s");
+                seen = looking.Result;
+            }
+            catch (AggregateException error)
+            {
+                return NoteUnreachable(unreachablePath, centralPath, pause, error.InnerException?.Message ?? error.Message);
+            }
+            if (!seen.FolderExists) return NoteUnreachable(unreachablePath, centralPath, pause, $"the folder {Path.GetDirectoryName(centralPath)} isn't there");
+
+            try
+            {
+                File.Delete(unreachablePath);
+                var lastSynced = LastSyncedWith(LastSyncedPathOf(localPath), centralPath);
+                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced))
+                    return new ConfigSyncOutcome(ConfigSyncType.UpToDate, centralPath, [], [], null, null);
+                using var localLock = ConfigLock.Take(localPath, ConfigLock.LeftoverAge);
+                using var centralLock = ConfigLock.Take(centralPath, ConfigLock.LeftoverAge);
+                return SyncUnderLocks(localPath, centralPath, computer, localLock, centralLock);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return Failed(centralPath, error.Message);
+            }
+        }
+
+        // Each file read again under its lock, as a save may have come meanwhile
+        private static ConfigSyncOutcome SyncUnderLocks(string localPath, string centralPath, string computer, ConfigLock localLock, ConfigLock centralLock)
+        {
+            var local = ConfigService.ParseFile(localPath);
+            // A newer version's configurations may mean something else to the other computers' versions
+            var formatVersion = AppConfig.FormatVersionOf(ConfigService.TextOf(local), localPath, AppConfig.ErrorStartOf(localPath));
+            var lastSyncedPath = LastSyncedPathOf(localPath);
+            if (!File.Exists(centralPath))
+            {
+                // Only the configurations, in this computer's format
+                var created = new JObject(new JProperty("FormatVersion", formatVersion));
+                foreach (var section in local.Properties().Where(setting => AppConfig.Sections.Contains(setting.Name, StringComparer.OrdinalIgnoreCase)))
+                    created.Add(section.Name, section.Value.DeepClone());
+                CheckAsThisComputerReadsIt(created, local, centralPath, $"Made of this computer's configurations, the central configurations file {centralPath} would have an error");
+                ConfigService.WriteUnderLock(ConfigService.TextOf(created), centralPath, centralLock, true);
+                WriteLastSynced(lastSyncedPath, created, centralPath);
+                return new ConfigSyncOutcome(ConfigSyncType.Created, centralPath, [], [], null, null);
+            }
+
+            var central = ConfigService.ParseFile(centralPath);
+            CheckAsThisComputerReadsIt(central, local, centralPath, AppConfig.ErrorStartOf(centralPath));
+            var lastSynced = LastSyncedWith(lastSyncedPath, centralPath);
+            var localErrorStart = $"With the central configurations, the configurations file {localPath} would have an error";
+            if (lastSynced == null)
+            {
+                // Taken as it is: merged without a base, a new install's initial configurations would look new and bring back
+                // to the central file what was deleted there
+                var joined = ConfigMerge.Merge(local, local, central, computer).Local;
+                AppConfig.Parse(ConfigService.TextOf(joined), localPath, localErrorStart);
+                string? ownCopyPath = null;
+                if (!HaveTheSameConfigurations(local, joined))
+                {
+                    ownCopyPath = OwnCopyPathOf(localPath);
+                    File.Copy(localPath, ownCopyPath);
+                    ConfigService.WriteUnderLock(ConfigService.TextOf(joined), localPath, localLock, false);
+                }
+                // Brought back, the file before it would take every central configuration it hasn't for one deleted here
+                File.Delete(ConfigService.BackupPathOf(localPath));
+                WriteLastSynced(lastSyncedPath, central, centralPath);
+                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null);
+            }
+
+            var merged = ConfigMerge.Merge(local, lastSynced, central, computer);
+            AppConfig.Parse(ConfigService.TextOf(merged.Local), localPath, localErrorStart);
+            CheckAsThisComputerReadsIt(merged.Central, merged.Local, centralPath, $"With this computer's configurations, the central configurations file {centralPath} would have an error");
+            var localChanged = !JToken.DeepEquals(merged.Local, local);
+            var centralChanged = !JToken.DeepEquals(merged.Central, central);
+            // This computer's file first: if writing the central file fails then, the next sync takes the changes for this
+            // computer's own, rather than taking the old ones here for changes
+            if (localChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Local), localPath, localLock, true);
+            if (centralChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Central), centralPath, centralLock, true);
+            WriteLastSynced(lastSyncedPath, merged.Central, centralPath);
+            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null);
+        }
+
+        internal static CentralLook LookAt(string centralPath)
+        {
+            var file = new FileInfo(centralPath);
+            if (file.Exists) return new CentralLook(true, true, file.LastWriteTimeUtc, file.Length);
+            return new CentralLook(Directory.Exists(file.DirectoryName), false, default, 0);
+        }
+
+        // Until the variables are synced, a central file is checked with this computer's values of them, the only ones a check
+        // here can know
+        private static void CheckAsThisComputerReadsIt(JObject central, JObject local, string centralPath, string errorStart)
+        {
+            var checkedFile = (JObject)central.DeepClone();
+            foreach (var variables in checkedFile.Properties().Where(setting => string.Equals(setting.Name, nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase)).ToList())
+                variables.Remove();
+            if (local.GetValue(nameof(AppConfig.Variables), StringComparison.OrdinalIgnoreCase) is JToken localVariables)
+                checkedFile[nameof(AppConfig.Variables)] = localVariables.DeepClone();
+            AppConfig.Parse(ConfigService.TextOf(checkedFile), centralPath, errorStart);
+        }
+
+        private static bool HaveTheSameConfigurations(JObject file, JObject other)
+        {
+            return AppConfig.Sections.All(section => JToken.DeepEquals(SectionOf(file, section), SectionOf(other, section)));
+            static JObject SectionOf(JObject file, string section) => file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject ?? new JObject();
+        }
+
+        // Null without one, or with one of another central file, e.g. after the setting changed
+        private static JObject? LastSyncedWith(string lastSyncedPath, string centralPath)
+        {
+            if (!File.Exists(lastSyncedPath)) return null;
+            try
+            {
+                var lastSynced = ConfigService.ParseFile(lastSyncedPath);
+                return (lastSynced[LastSyncSetting]?[CentralFileSetting] as JValue)?.Value is string path && ConfigService.PathsAreSame(path, centralPath) ? lastSynced : null;
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        private static bool IsAsWritten(JObject lastSynced, DateTime writeTime, long length)
+        {
+            return (DateTime?)lastSynced[LastSyncSetting]?["WriteTime"] == writeTime && (long?)lastSynced[LastSyncSetting]?["Length"] == length;
+        }
+
+        // With the central file's date and size as read or written under its lock
+        private static void WriteLastSynced(string lastSyncedPath, JObject central, string centralPath)
+        {
+            var written = new FileInfo(centralPath);
+            var lastSynced = (JObject)central.DeepClone();
+            lastSynced[LastSyncSetting] = new JObject() { [CentralFileSetting] = centralPath, ["WriteTime"] = written.LastWriteTimeUtc, ["Length"] = written.Length };
+            var temporaryPath = lastSyncedPath + ".tmp";
+            File.WriteAllText(temporaryPath, ConfigService.TextOf(lastSynced), new UTF8Encoding(false));
+            File.Move(temporaryPath, lastSyncedPath, true);
+        }
+
+        // A note on another central file, or one no sync wrote, e.g. edited by hand, is none
+        private static (DateTime LookAgain, string? Reason)? NoteOn(string unreachablePath, string centralPath)
+        {
+            try
+            {
+                var note = JObject.Parse(File.ReadAllText(unreachablePath));
+                if ((note[CentralFileSetting] as JValue)?.Value is not string path || !ConfigService.PathsAreSame(path, centralPath)) return null;
+                if ((note["LookAgain"] as JValue)?.Value is not DateTime lookAgain) return null;
+                return (lookAgain, (note["Reason"] as JValue)?.Value as string);
+            }
+            catch (Exception error) when (error is IOException or Newtonsoft.Json.JsonException)
+            {
+                return null;
+            }
+        }
+
+        private static ConfigSyncOutcome NoteUnreachable(string unreachablePath, string centralPath, TimeSpan pause, string reason)
+        {
+            var now = DateTime.UtcNow;
+            var note = new JObject() { [CentralFileSetting] = centralPath, ["Looked"] = now, ["LookAgain"] = now + pause, ["Reason"] = reason };
+            try
+            {
+                File.WriteAllText(unreachablePath, note.ToString(), new UTF8Encoding(false));
+            }
+            catch (IOException)
+            {
+                // Then simply no pause
+            }
+            return Unreachable(centralPath, reason);
+        }
+
+        private static ConfigSyncOutcome Unreachable(string centralPath, string? reason)
+        {
+            return new ConfigSyncOutcome(ConfigSyncType.Unreachable, centralPath, [], [], null, $"The central configurations file {centralPath} couldn't be reached: {reason}.");
+        }
+
+        private static ConfigSyncOutcome Failed(string? centralPath, string error) => new(ConfigSyncType.Failed, centralPath, [], [], null, error);
+    }
+}
