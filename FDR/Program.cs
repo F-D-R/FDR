@@ -305,10 +305,12 @@ namespace FDR
         // The options given that the command doesn't use (see CommandLine.IsUsedBy)
         private static List<CommandLineOption> ignoredOptions = new();
 
-        // The program and its configurations file tell which copy runs, as several may be installed
+        // The program and its configurations file tell which copy runs, as several may be installed. A run that uses the
+        // configurations syncs them with the central file first, if there's one; the others don't, so they never wait for the NAS.
         private static void ShowTitle(string name, ConfigService settings)
         {
             reporter.Title($"FDR Tools {version} - {name}");
+            var sync = CommandLine.IsUsedBy(CommandLineOption.Config, operation) ? settings.Sync() : null;
 
             if (operation == Operation.Help || verbose)
             {
@@ -323,10 +325,13 @@ namespace FDR
                     configurations = ex.Message;
                 }
                 reporter.Info($"Configurations: {configurations}");
+                if (sync != null && ConfigSync.StateOf(sync) is string state) reporter.Info(state);
             }
 
             foreach (var option in ignoredOptions)
                 reporter.Warning($"{CommandLine.NameOf(option)} has no effect with {CommandLine.NameOf(operation)}, it's ignored.");
+            if (sync != null)
+                foreach (var message in ConfigSync.MessagesOf(sync)) reporter.Report(message.Text, message.Type);
 
             reporter.Info("");
         }

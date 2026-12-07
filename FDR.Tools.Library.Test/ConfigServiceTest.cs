@@ -112,6 +112,33 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheSyncIsOfTheConfigurationsFileInUse()
+        {
+            SetConfigurationsFile(PlaceFilePath);
+            var centralPath = Path.Combine(tempFolderPath, "nas", "configurations.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(centralPath)!);
+            Directory.CreateDirectory(PlacePath);
+            File.WriteAllText(PlaceFilePath, $$"""{ "FormatVersion": 1, "{{ConfigSync.CentralFileSetting}}": {{JsonConvert.ToString(centralPath)}}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""");
+
+            new ConfigService(AppFolderPath, null).Sync().Type.Should().Be(ConfigSyncType.Created);
+
+            File.Exists(centralPath).Should().BeTrue();
+        }
+
+        // Reading the configurations tells it
+        [Test]
+        public void WithoutAConfigurationsFileThereIsNothingToSync()
+        {
+            Directory.CreateDirectory(AppFolderPath);
+
+            var outcome = new ConfigService(AppFolderPath, null).Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Failed);
+            outcome.Error.Should().Contain(AppSettingsPath);
+            ConfigSync.MessagesOf(outcome).Should().BeEmpty();
+        }
+
+        [Test]
         public void WithoutTheAppsSettingsFileThereIsNoConfigurationsFile()
         {
             Directory.CreateDirectory(AppFolderPath);

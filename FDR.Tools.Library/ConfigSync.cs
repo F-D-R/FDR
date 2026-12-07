@@ -14,6 +14,9 @@ namespace FDR.Tools.Library
     // configurations a joining kept, or why the central file wasn't used
     public sealed record ConfigSyncOutcome(ConfigSyncType Type, string? CentralPath, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped, string? OwnCopyPath, string? Error);
 
+    // What a run or a page tells of a sync
+    public sealed record ConfigSyncMessage(MessageType Type, string Text);
+
     internal sealed record CentralLook(bool FolderExists, bool FileExists, DateTime WriteTime, long Length);
 
     // Shares the configurations of this computer's configurations file with a central file, e.g. on the NAS, which other
@@ -127,8 +130,9 @@ namespace FDR.Tools.Library
                 return new ConfigSyncOutcome(ConfigSyncType.Created, centralPath, [], [], null, null);
             }
 
-            var central = ConfigService.ParseFile(centralPath);
-            CheckAsThisComputerReadsIt(central, local, centralPath, AppConfig.ErrorStartOf(centralPath));
+            var centralErrorStart = $"The central configurations file {centralPath} has an error";
+            var central = ConfigService.ParseFile(centralPath, centralErrorStart);
+            CheckAsThisComputerReadsIt(central, local, centralPath, centralErrorStart);
             var lastSynced = LastSyncedWith(lastSyncedPath, centralPath);
             var localErrorStart = $"With the central configurations, the configurations file {localPath} would have an error";
             if (lastSynced == null)
@@ -256,5 +260,55 @@ namespace FDR.Tools.Library
         }
 
         private static ConfigSyncOutcome Failed(string? centralPath, string error) => new(ConfigSyncType.Failed, centralPath, [], [], null, error);
+
+        // Nothing when there was nothing to tell, nor when this computer's file couldn't be read, which reading it tells
+        public static List<ConfigSyncMessage> MessagesOf(ConfigSyncOutcome outcome)
+        {
+            ArgumentNullException.ThrowIfNull(outcome);
+            var messages = new List<ConfigSyncMessage>();
+            switch (outcome.Type)
+            {
+                case ConfigSyncType.Created:
+                    messages.Add(new(MessageType.Info, $"Made the central configurations file {outcome.CentralPath} of this computer's configurations."));
+                    break;
+                case ConfigSyncType.Joined:
+                    messages.Add(new(MessageType.Info, outcome.OwnCopyPath == null
+                        ? $"This computer now uses the configurations of the central configurations file {outcome.CentralPath}, the same as its own."
+                        : $"This computer now uses the configurations of the central configurations file {outcome.CentralPath}. Its own are kept in {outcome.OwnCopyPath}, from which \"Copy from a file…\" on the web's Settings page brings any back."));
+                    break;
+                case ConfigSyncType.Unreachable:
+                    messages.Add(new(MessageType.Warning, $"{outcome.Error} This computer's configurations are used."));
+                    break;
+                case ConfigSyncType.Failed when outcome.CentralPath != null:
+                    messages.Add(new(MessageType.Warning, $"{outcome.Error} So the configurations weren't synced, and this computer's are used."));
+                    break;
+            }
+            foreach (var kept in outcome.KeptBoth)
+                messages.Add(new(MessageType.Warning, $"The {TypeNameOf(kept.Section)} configuration \"{kept.Name}\" was changed both on this computer and in the central configurations file: the central one is kept as \"{kept.Name}\", this computer's as \"{kept.NameOfThisComputers}\"."));
+            foreach (var dropped in outcome.DeletesDropped)
+                messages.Add(new(MessageType.Warning, $"The {TypeNameOf(dropped.Section)} configuration \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."));
+            return messages;
+        }
+
+        // e.g. "rename" for RenameConfigs
+        private static string TypeNameOf(string section) => section[..^"Configs".Length].ToLowerInvariant();
+
+        // For a run's heading with -verbose: whether it used the central configurations; null without a central file
+        public static string? StateOf(ConfigSyncOutcome outcome)
+        {
+            ArgumentNullException.ThrowIfNull(outcome);
+            var state = outcome.Type switch
+            {
+                ConfigSyncType.NotSet => null,
+                ConfigSyncType.UpToDate => "up to date",
+                ConfigSyncType.Synced => "synced",
+                ConfigSyncType.Created => "made now",
+                ConfigSyncType.Joined => "joined now",
+                ConfigSyncType.Unreachable => "not reached",
+                _ => "not synced"
+            };
+            if (state == null) return null;
+            return outcome.CentralPath == null ? $"Central configurations: {state}" : $"Central configurations: {outcome.CentralPath}, {state}";
+        }
     }
 }

@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
 using FDR.Tools.Library;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace FDR.Test
@@ -117,6 +118,64 @@ namespace FDR.Test
             Run("-web", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + configFile, "");
             Run("-hash", workFolderPath).Lines.Should().NotContain(line => line.StartsWith("Program: ") || line.StartsWith("Configurations: "));
             Run("-help", "-verbose").Lines.Where(line => line.StartsWith("Program: ")).Should().ContainSingle();
+        }
+
+        private string CopyWithACentralFile(string name, string centralPath)
+        {
+            var copy = Path.Combine(tempFolderPath, name);
+            CopyFdr(copy, $$"""{ "FormatVersion": 1, "{{ConfigSync.CentralFileSetting}}": {{JsonConvert.ToString(centralPath)}}, "RenameConfigs": { "x": { "FilenamePattern": "{name}_x" } } }""");
+            return copy;
+        }
+
+        // Only the runs that use the configurations, so the others never wait for the NAS
+        [Test]
+        public void ARunThatUsesTheConfigurationsSyncsThemFirst()
+        {
+            var central = Path.Combine(tempFolderPath, "nas-sync", "configurations.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(central)!);
+            var copy = CopyWithACentralFile("fdr-sync", central);
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+
+            RunFdr(copy, "-folderinfo", workFolderPath).ExitCode.Should().Be(0);
+            File.Exists(central).Should().BeFalse();
+
+            var making = RunFdr(copy, "-rename", workFolderPath, "-config", "x");
+            making.ExitCode.Should().Be(0);
+            making.Lines.Should().Contain($"Made the central configurations file {central} of this computer's configurations.");
+
+            // Another computer's new configuration
+            var file = JObject.Parse(File.ReadAllText(central));
+            file["RenameConfigs"]!["y"] = new JObject() { ["FilenamePattern"] = "{name}_y" };
+            File.WriteAllText(central, file.ToString());
+
+            var taking = RunFdr(copy, "-rename", workFolderPath, "-config", "y", "-verbose");
+            taking.ExitCode.Should().Be(0);
+            taking.Lines.Skip(1).Take(4).Should().Equal("Program: " + Path.Combine(copy, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(copy), $"Central configurations: {central}, synced", "");
+            Directory.GetFiles(workFolderPath).Select(path => Path.GetFileName(path)).Should().Equal("a_x_y.cr3");
+
+            RunFdr(copy, "-rename", workFolderPath, "-config", "x", "-verbose").Lines.Should().Contain($"Central configurations: {central}, up to date");
+        }
+
+        // The run goes on with this computer's configurations
+        [Test]
+        public void ACentralFileThatCantBeReachedOrSyncedIsWarnedAbout()
+        {
+            var central = Path.Combine(tempFolderPath, "nas-away", "configurations.json");
+            var copy = CopyWithACentralFile("fdr-away", central);
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+
+            var away = RunFdr(copy, "-rename", workFolderPath, "-config", "x");
+            away.ExitCode.Should().Be(0);
+            away.Lines.Should().Contain($"The central configurations file {central} couldn't be reached: the folder {Path.GetDirectoryName(central)} isn't there. This computer's configurations are used.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(central)!);
+            File.WriteAllText(central, "{ broken");
+            File.Delete(ConfigSync.UnreachablePathOf(ConfigurationsFileOf(copy)));
+            var broken = RunFdr(copy, "-rename", workFolderPath, "-config", "x");
+            broken.ExitCode.Should().Be(0);
+            broken.Lines.Should().Contain(line => line.StartsWith($"The central configurations file {central} has an error: ") && line.EndsWith(" So the configurations weren't synced, and this computer's are used."));
+
+            Directory.GetFiles(workFolderPath).Select(path => Path.GetFileName(path)).Should().Equal("a_x_x.cr3");
         }
 
         [Test]

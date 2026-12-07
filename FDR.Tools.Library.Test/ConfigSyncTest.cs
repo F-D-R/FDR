@@ -434,17 +434,20 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ABrokenCentralFileIsLeftAlone()
         {
-            File.WriteAllText(CentralPath, "{ broken");
             WriteLocal(Raw);
             var before = File.ReadAllBytes(LocalPath);
+            foreach (var broken in new[] { "{ broken", """{ "FormatVersion": 1, "RenameConfigs": [ "not a configuration" ] }""" })
+            {
+                File.WriteAllText(CentralPath, broken);
 
-            var outcome = Sync();
+                var outcome = Sync();
 
-            outcome.Type.Should().Be(ConfigSyncType.Failed);
-            outcome.Error.Should().Contain(CentralPath);
-            File.ReadAllBytes(LocalPath).Should().Equal(before);
-            File.ReadAllText(CentralPath).Should().Be("{ broken");
-            Directory.GetFiles(folder).Should().Equal(LocalPath);
+                outcome.Type.Should().Be(ConfigSyncType.Failed);
+                outcome.Error.Should().StartWith($"The central configurations file {CentralPath} has an error");
+                File.ReadAllBytes(LocalPath).Should().Equal(before);
+                File.ReadAllText(CentralPath).Should().Be(broken);
+                Directory.GetFiles(folder).Should().Equal(LocalPath);
+            }
         }
 
         // Until the variables are synced, the central file has none, and this computer's values fill in its import configurations
@@ -473,6 +476,57 @@ namespace FDR.Tools.Library.Test
             outcome.Type.Should().Be(ConfigSyncType.Failed);
             outcome.Error.Should().Contain("nowhere");
             new[] { LocalPath, LastSyncedPath }.Select(File.ReadAllBytes).Should().BeEquivalentTo(before, options => options.WithStrictOrdering());
+        }
+
+        private ConfigSyncOutcome Outcome(ConfigSyncType type, string? error = null) => new(type, CentralPath, [], [], null, error);
+
+        // Nothing when there was nothing to tell, or when reading this computer's file tells it
+        [Test]
+        public void TheMessagesTellWhatASyncDid()
+        {
+            var own = ConfigSync.OwnCopyPathOf(LocalPath);
+            var unreachable = $"The central configurations file {CentralPath} couldn't be reached: the folder {NasPath} isn't there.";
+            var broken = $"The configurations file {CentralPath} has an error: it isn't JSON.";
+
+            ConfigSync.MessagesOf(new ConfigSyncOutcome(ConfigSyncType.NotSet, null, [], [], null, null)).Should().BeEmpty();
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.UpToDate)).Should().BeEmpty();
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Synced)).Should().BeEmpty();
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Created)).Should().Equal(new ConfigSyncMessage(MessageType.Info, $"Made the central configurations file {CentralPath} of this computer's configurations."));
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Joined)).Should().Equal(new ConfigSyncMessage(MessageType.Info, $"This computer now uses the configurations of the central configurations file {CentralPath}, the same as its own."));
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Joined) with { OwnCopyPath = own }).Should().Equal(
+                new ConfigSyncMessage(MessageType.Info, $"This computer now uses the configurations of the central configurations file {CentralPath}. Its own are kept in {own}, from which \"Copy from a file…\" on the web's Settings page brings any back."));
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Unreachable, unreachable)).Should().Equal(new ConfigSyncMessage(MessageType.Warning, $"{unreachable} This computer's configurations are used."));
+            ConfigSync.MessagesOf(Outcome(ConfigSyncType.Failed, broken)).Should().Equal(new ConfigSyncMessage(MessageType.Warning, $"{broken} So the configurations weren't synced, and this computer's are used."));
+            ConfigSync.MessagesOf(new ConfigSyncOutcome(ConfigSyncType.Failed, null, [], [], null, $"Could not find file '{LocalPath}'.")).Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheMessagesTellWhatTheMergeKeptTwiceAndTheDeletesItDropped()
+        {
+            var synced = Outcome(ConfigSyncType.Synced) with
+            {
+                KeptBoth = [new KeptBoth(Renames, "raw", "raw (NOTEBOOK)")],
+                DeletesDropped = [new DeleteDropped(Renames, "plain", ["card"]), new DeleteDropped(nameof(AppConfig.ConvertConfigs), "jpg", ["card", "phone"])]
+            };
+
+            ConfigSync.MessagesOf(synced).Should().Equal(
+                new ConfigSyncMessage(MessageType.Warning, "The rename configuration \"raw\" was changed both on this computer and in the central configurations file: the central one is kept as \"raw\", this computer's as \"raw (NOTEBOOK)\"."),
+                new ConfigSyncMessage(MessageType.Warning, "The rename configuration \"plain\" was deleted, but it's kept, as the import configuration \"card\" uses it."),
+                new ConfigSyncMessage(MessageType.Warning, "The convert configuration \"jpg\" was deleted, but it's kept, as the import configurations \"card\" and \"phone\" use it."));
+        }
+
+        // For a run's heading with -verbose: whether it used the central configurations
+        [Test]
+        public void TheStateTellsWhetherTheCentralConfigurationsWereUsed()
+        {
+            ConfigSync.StateOf(new ConfigSyncOutcome(ConfigSyncType.NotSet, null, [], [], null, null)).Should().BeNull();
+            ConfigSync.StateOf(Outcome(ConfigSyncType.UpToDate)).Should().Be($"Central configurations: {CentralPath}, up to date");
+            ConfigSync.StateOf(Outcome(ConfigSyncType.Synced)).Should().Be($"Central configurations: {CentralPath}, synced");
+            ConfigSync.StateOf(Outcome(ConfigSyncType.Created)).Should().Be($"Central configurations: {CentralPath}, made now");
+            ConfigSync.StateOf(Outcome(ConfigSyncType.Joined)).Should().Be($"Central configurations: {CentralPath}, joined now");
+            ConfigSync.StateOf(Outcome(ConfigSyncType.Unreachable, "x")).Should().Be($"Central configurations: {CentralPath}, not reached");
+            ConfigSync.StateOf(Outcome(ConfigSyncType.Failed, "x")).Should().Be($"Central configurations: {CentralPath}, not synced");
+            ConfigSync.StateOf(new ConfigSyncOutcome(ConfigSyncType.Failed, null, [], [], null, "x")).Should().Be("Central configurations: not synced");
         }
     }
 }

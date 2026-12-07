@@ -267,6 +267,22 @@ namespace FDR.Tools.Library
             }
         }
 
+        // With the central file the configurations file names, if it names one
+        public ConfigSyncOutcome Sync()
+        {
+            string path;
+            try
+            {
+                path = EnsureConfigFile();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                // Reading the configurations tells it
+                return new ConfigSyncOutcome(ConfigSyncType.Failed, null, [], [], null, error.Message);
+            }
+            return ConfigSync.Run(path);
+        }
+
         // Nulls left out, so a setting gone from the program (kept private for its message) isn't written
         private static readonly JsonSerializer writer = JsonSerializer.Create(new JsonSerializerSettings() { NullValueHandling = NullValueHandling.Ignore });
 
@@ -422,7 +438,9 @@ namespace FDR.Tools.Library
             }
         }
 
-        internal static JObject ParseFile(string path)
+        internal static JObject ParseFile(string path) => ParseFile(path, AppConfig.ErrorStartOf(path));
+
+        internal static JObject ParseFile(string path, string errorStart)
         {
             try
             {
@@ -430,7 +448,7 @@ namespace FDR.Tools.Library
             }
             catch (JsonException ex)
             {
-                throw new InvalidDataException($"The configurations file {path} has an error: {ex.Message}", ex);
+                throw new InvalidDataException($"{errorStart}: {ex.Message}", ex);
             }
         }
 
@@ -480,7 +498,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        private static string UsedBy(List<string> imports)
+        internal static string UsedBy(List<string> imports)
         {
             var names = imports.Select(name => $"\"{name}\"").ToList();
             return names.Count == 1 ? $"the import configuration {names[0]} uses it" : $"the import configurations {string.Join(", ", names.Take(names.Count - 1))} and {names[^1]} use it";
