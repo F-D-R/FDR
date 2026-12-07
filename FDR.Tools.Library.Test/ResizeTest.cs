@@ -81,7 +81,7 @@ namespace FDR.Tools.Library.Test
             else
             {
                 exifProfile.Should().NotBeNull();
-                IExifValue<string> exif;
+                IExifValue<string>? exif;
                 exifProfile.TryGetValue<string>(ExifTag.DateTimeOriginal, out exif).Should().BeTrue();
                 exif.Should().NotBeNull();
             }
@@ -514,7 +514,7 @@ namespace FDR.Tools.Library.Test
             files.Add(tempFolderPath, "bbb.jpg", Path.Combine(tempFolderPath, "resized7"), "bbb.jpg", null, null, null, 200, 100);
             files.CreateFiles();
             var existingOutput = Path.Combine(tempFolderPath, "resized7", "aaa.jpg");
-            Directory.CreateDirectory(Path.GetDirectoryName(existingOutput));
+            Directory.CreateDirectory(Path.GetDirectoryName(existingOutput)!);
             File.WriteAllText(existingOutput, "earlier output");
 
             var config = new ResizeConfig();

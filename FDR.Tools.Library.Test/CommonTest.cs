@@ -21,7 +21,7 @@ namespace FDR.Tools.Library.Test
             folder.Should().NotBeNullOrWhiteSpace();
             Common.IsFolderValid(folder, reporter).Should().BeTrue();
             Common.IsFolderValid(Path.Combine(folder, Guid.NewGuid().ToString()), reporter).Should().BeFalse();
-            Common.IsFolderValid(null, reporter).Should().BeFalse();
+            Common.IsFolderValid(null!, reporter).Should().BeFalse();
             Common.IsFolderValid("  ", reporter).Should().BeFalse();
             reporter.Of(MessageType.Error).Should().Equal("Folder doesn't exist!", "Folder name is missing!", "Folder name is missing!");
         }
@@ -50,7 +50,7 @@ namespace FDR.Tools.Library.Test
             Common.NearestExistingFolder(year + other + "260401" + other + "RAW").Should().Be(year);
             Common.NearestExistingFolder(year + other).Should().Be(year);
             // At worst the drive, which keeps its separator
-            var root = Path.GetPathRoot(year);
+            var root = Path.GetPathRoot(year)!;
             Common.NearestExistingFolder(Path.Combine(root, Guid.NewGuid().ToString(), "2026")).Should().Be(root);
         }
 
@@ -312,16 +312,16 @@ namespace FDR.Tools.Library.Test
         [TestCase(".", "  ", typeof(ArgumentException))]
         [TestCase(null, "*.*", typeof(ArgumentNullException))]
         [TestCase("xxxxxxxxxxxx", "*.*", typeof(DirectoryNotFoundException))]
-        public void GetFilesValidationTests(string folder, string filter, Type ex = null)
+        public void GetFilesValidationTests(string? folder, string? filter, Type? ex = null)
         {
-            DirectoryInfo di = null;
+            DirectoryInfo? di = null;
             if (!string.IsNullOrWhiteSpace(folder))
                 di = new DirectoryInfo(folder);
 
             if (ex != null)
-                Assert.Throws(ex, delegate { Common.GetFiles(di, filter, false); });
+                Assert.Throws(ex, delegate { Common.GetFiles(di!, filter!, false); });
             else
-                Assert.That(Common.GetFiles(di, filter, false), Is.Not.Null);
+                Assert.That(Common.GetFiles(di!, filter!, false), Is.Not.Null);
         }
 
         [TestCase(".", true)]
@@ -329,13 +329,13 @@ namespace FDR.Tools.Library.Test
         [TestCase(".", false, typeof(InvalidDataException))]
         [TestCase(null, true, typeof(ArgumentNullException))]
         [TestCase("xxxxxxxxxxxx", true, typeof(DirectoryNotFoundException))]
-        public void GetFilesWithImportConfigValidationTests(string folder, bool? validConfig, Type ex = null)
+        public void GetFilesWithImportConfigValidationTests(string? folder, bool? validConfig, Type? ex = null)
         {
-            DirectoryInfo di = null;
+            DirectoryInfo? di = null;
             if (!string.IsNullOrWhiteSpace(folder))
                 di = new DirectoryInfo(folder);
 
-            var config = new ImportConfig();
+            ImportConfig? config = new ImportConfig();
             if (validConfig == null)
                 config = null;
             else if (validConfig == true)
@@ -344,9 +344,9 @@ namespace FDR.Tools.Library.Test
                 config.DestRoot = null;
 
             if (ex != null)
-                Assert.Throws(ex, delegate { Common.GetFiles(di, config); });
+                Assert.Throws(ex, delegate { Common.GetFiles(di!, config!); });
             else
-                Assert.That(Common.GetFiles(di, config), Is.Not.Null);
+                Assert.That(Common.GetFiles(di!, config!), Is.Not.Null);
         }
 
         [Test]

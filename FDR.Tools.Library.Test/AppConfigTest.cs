@@ -166,7 +166,7 @@ namespace FDR.Tools.Library.Test
 
             [Obsolete("Old is gone: use New.", true)]
             [JsonProperty]
-            private string Old { get; set; }
+            private string? Old { get; set; }
 
             public bool FailOwnCheck { get; set; }
 

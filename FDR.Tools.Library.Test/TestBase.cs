@@ -6,7 +6,7 @@ namespace FDR.Tools.Library.Test
     public class TestBase
     {
         // A new one for each test: what the operations report, for the test to check (it shows it on the console too)
-        protected RecordingReporter reporter;
+        protected RecordingReporter reporter = null!;
 
         [OneTimeSetUp]
         public virtual void OneTimeSetUp()

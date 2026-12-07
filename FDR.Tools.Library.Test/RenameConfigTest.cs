@@ -19,7 +19,7 @@ namespace FDR.Tools.Library.Test
             config.FileFilter.Should().NotBeNullOrWhiteSpace("Default FileFilter");
             validate.Should().NotThrow();
 
-            config.FileFilter = null;
+            config.FileFilter = null!;
             config.FileFilter.Should().NotBeNullOrWhiteSpace("FileFilter must have default");
             validate.Should().NotThrow();
 

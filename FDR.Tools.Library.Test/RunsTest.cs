@@ -12,8 +12,8 @@ namespace FDR.Tools.Library.Test
     {
         private static readonly TimeSpan wait = TimeSpan.FromSeconds(30);
 
-        private string folderA;
-        private string folderB;
+        private string folderA = null!;
+        private string folderB = null!;
 
         public override void SetUp()
         {

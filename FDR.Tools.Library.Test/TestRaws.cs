@@ -264,7 +264,7 @@ namespace FDR.Tools.Library.Test
         public sealed record LengthOf(string Name);
 
         private readonly bool littleEndian;
-        private readonly List<(string Name, (ushort Tag, ushort Type, object Value)[] Entries, string Next)> directories = new();
+        private readonly List<(string Name, (ushort Tag, ushort Type, object Value)[] Entries, string? Next)> directories = new();
         private readonly List<(string Name, byte[] Bytes)> blocks = new();
 
         public TestTiff(bool littleEndian)
@@ -272,7 +272,7 @@ namespace FDR.Tools.Library.Test
             this.littleEndian = littleEndian;
         }
 
-        public TestTiff Directory(string name, string next, params (ushort Tag, ushort Type, object Value)[] entries)
+        public TestTiff Directory(string name, string? next, params (ushort Tag, ushort Type, object Value)[] entries)
         {
             directories.Add((name, entries.OrderBy(entry => entry.Tag).ToArray(), next));
             return this;

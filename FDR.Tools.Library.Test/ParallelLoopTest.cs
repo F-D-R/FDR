@@ -186,7 +186,7 @@ namespace FDR.Tools.Library.Test
         {
             var folder = Directory.CreateTempSubdirectory();
             var failed = 0;
-            Exception thrown = null;
+            Exception? thrown = null;
 
             RunWithin(() =>
             {

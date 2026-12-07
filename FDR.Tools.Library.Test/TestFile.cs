@@ -20,10 +20,10 @@ namespace FDR.Tools.Library.Test
         public DateTime Created;
         public DateTime Modified;
         public DateTime Exif;
-        public string SourceFolder;
-        public string SourceName;
-        public string DestFolder;
-        public string DestName;
+        public string SourceFolder = null!;
+        public string SourceName = null!;
+        public string DestFolder = null!;
+        public string DestName = null!;
         public int Width = 200;
         public int Height = 200;
 
@@ -62,7 +62,7 @@ namespace FDR.Tools.Library.Test
 
         public void CreateFile()
         {
-            if (!Directory.Exists(Path.GetDirectoryName(GetSourcePath()))) Directory.CreateDirectory(Path.GetDirectoryName(GetSourcePath()));
+            if (!Directory.Exists(Path.GetDirectoryName(GetSourcePath()))) Directory.CreateDirectory(Path.GetDirectoryName(GetSourcePath())!);
             if (IsJpg(GetSourcePath()))
                 CreateJpgFile();
             else

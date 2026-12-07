@@ -9,8 +9,8 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class ConsoleReporterTest
     {
-        private StringWriter output;
-        private TextWriter originalOutput;
+        private StringWriter output = null!;
+        private TextWriter originalOutput = null!;
 
         [SetUp]
         public void SetUp()

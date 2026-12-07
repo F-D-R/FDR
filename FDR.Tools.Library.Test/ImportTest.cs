@@ -17,19 +17,19 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class ImportTest : TempFolderTestBase
     {
-        private string dcim0;
-        private string dcim1;
-        private string dcim2;
-        private string dcim3;
-        private string dcim4;
-        private string source1;
-        private string source101;
-        private string source2;
-        private string destinationRoot;
-        private string dest1;
-        private string dest2;
-        private string raw1;
-        private string raw2;
+        private string dcim0 = null!;
+        private string dcim1 = null!;
+        private string dcim2 = null!;
+        private string dcim3 = null!;
+        private string dcim4 = null!;
+        private string source1 = null!;
+        private string source101 = null!;
+        private string source2 = null!;
+        private string destinationRoot = null!;
+        private string dest1 = null!;
+        private string dest2 = null!;
+        private string raw1 = null!;
+        private string raw2 = null!;
 
         private CancellationToken token = new();
         private ActionRunner EmptyRunner => new(new AppConfig(), reporter);     // for imports without actions
@@ -68,10 +68,10 @@ namespace FDR.Tools.Library.Test
 }
 """;
 
-        AppConfig appConfig;
-        RenameConfig renameConfig;
-        RenameConfig rawConfig;
-        ImportConfig importConfig;
+        AppConfig appConfig = null!;
+        RenameConfig renameConfig = null!;
+        RenameConfig rawConfig = null!;
+        ImportConfig importConfig = null!;
 
 
         [SetUp]
@@ -194,7 +194,7 @@ namespace FDR.Tools.Library.Test
                 Import.GetAbsoluteDestFolder("C:\\dummy\\", destStruct, date, "yyyyMMdd").Should().Be(result);
         }
 
-        private ImportConfig NewImportConfig(string rule)
+        private ImportConfig NewImportConfig(string? rule)
         {
             var config = new ImportConfig() { DestRoot = destinationRoot, DestStructure = FolderStructure.date, DateFormat = "yyyyMMdd" };
             if (rule != null) config.Rules.Add(new ImportRule() { Type = ImportRuleType.contains_folder, Param = rule });
@@ -488,7 +488,7 @@ namespace FDR.Tools.Library.Test
             config.Actions.Add(new Action() { Type = ActionType.rename, Config = "missing" });
 
             // Actions, but nothing to run them with
-            System.Action withoutRunner = () => new Import(reporter, null).ImportFiles(new DirectoryInfo(source1), config, false, token);
+            System.Action withoutRunner = () => new Import(reporter, null!).ImportFiles(new DirectoryInfo(source1), config, false, token);
             withoutRunner.Should().Throw<ArgumentNullException>();
 
             // An action that names a configuration the AppConfig doesn't have

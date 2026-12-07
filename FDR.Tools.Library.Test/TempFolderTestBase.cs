@@ -7,8 +7,8 @@ namespace FDR.Tools.Library.Test
 {
     public class TempFolderTestBase : TestBase
     {
-        protected string tempFolderPath;
-        protected DirectoryInfo tempFolder;
+        protected string tempFolderPath = null!;
+        protected DirectoryInfo tempFolder = null!;
         protected readonly TestFiles files = new();
 
         public override void OneTimeSetUp()

@@ -138,8 +138,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AValueInBracketsCanBeLeftOut()
         {
-            CommandLine.IsOptional(CommandLine.ValueOf(Operation.Import)).Should().BeTrue();
-            CommandLine.IsOptional(CommandLine.ValueOf(Operation.Hash)).Should().BeFalse();
+            CommandLine.IsOptional(CommandLine.ValueOf(Operation.Import)!).Should().BeTrue();
+            CommandLine.IsOptional(CommandLine.ValueOf(Operation.Hash)!).Should().BeFalse();
             CommandLine.ValueOf(Operation.Web).Should().BeNull("-web takes no value");
         }
     }

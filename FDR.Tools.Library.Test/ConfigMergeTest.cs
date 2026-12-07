@@ -32,7 +32,7 @@ namespace FDR.Tools.Library.Test
 
         private static List<string> NamesIn(JObject file, string section) => ((JObject)file[section]!).Properties().Select(entry => entry.Name).ToList();
 
-        private static string PatternOf(JObject file, string name) => (string)file[Renames]?[name]?["FilenamePattern"];
+        private static string? PatternOf(JObject file, string name) => (string?)file[Renames]?[name]?["FilenamePattern"];
 
         [Test]
         public void AChangeOnOneSideIsTakenByBoth()
@@ -83,9 +83,9 @@ namespace FDR.Tools.Library.Test
             var outcome = Merge(With("F:/here"), With("F:/photos"), With("F:/there"));
 
             NamesIn(outcome.Central, Imports).Should().Equal("card", "card (NOTEBOOK)");
-            ((string)outcome.Central[Imports]!["card"]!["Name"]).Should().Be("Card");
-            ((string)outcome.Central[Imports]!["card (NOTEBOOK)"]!["Name"]).Should().Be("Card (NOTEBOOK)");
-            ((string)outcome.Central[Imports]!["card (NOTEBOOK)"]!["DestRoot"]).Should().Be("F:/here");
+            ((string?)outcome.Central[Imports]!["card"]!["Name"]).Should().Be("Card");
+            ((string?)outcome.Central[Imports]!["card (NOTEBOOK)"]!["Name"]).Should().Be("Card (NOTEBOOK)");
+            ((string?)outcome.Central[Imports]!["card (NOTEBOOK)"]!["DestRoot"]).Should().Be("F:/here");
         }
 
         [Test]
@@ -138,7 +138,7 @@ namespace FDR.Tools.Library.Test
             foreach (var file in new[] { outcome.Local, outcome.Central })
             {
                 NamesIn(file, Renames).Should().Equal("raw", "Raw (NOTEBOOK)");
-                ((string)file[Imports]!["card"]!["Actions"]![0]!["Config"]).Should().Be("raw");
+                ((string?)file[Imports]!["card"]!["Actions"]![0]!["Config"]).Should().Be("raw");
                 AppConfig.Parse(file.ToString(), "merged", "The merged file has an error").ImportConfigs.Should().ContainKey("card");
             }
             outcome.DeletesDropped.Should().BeEmpty();
@@ -176,7 +176,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ADeleteIsDroppedWhileAnImportConfigurationUsesIt()
         {
-            static string With(string destRoot) => destRoot == null
+            static string With(string? destRoot) => destRoot == null
                 ? """{ "FormatVersion": 1, "RenameConfigs": { "plain": { "FilenamePattern": "{name}" } }, "ImportConfigs": {} }"""
                 : $$"""{ "FormatVersion": 1, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" }, "plain": { "FilenamePattern": "{name}" } }, "ImportConfigs": { "card": { "Name": "Card", "DestRoot": "{{destRoot}}", "Actions": [ { "Type": "rename", "Config": "raw" } ] }, "phone": { "Name": "Phone", "DestRoot": "{{destRoot}}", "Actions": [ { "Type": "rename", "Config": "raw" } ] } } }""";
 
@@ -231,11 +231,11 @@ namespace FDR.Tools.Library.Test
             var withAGoneType = Merge(With("""[ { "Type": "move", "Config": "raw" } ]"""), With("[]"), With("[]"));
             var withAnUnknownType = Merge(With("""[ { "Type": "publish", "Config": "raw" } ]"""), With("[]"), With("[]"));
 
-            ((int)outcome.Central[Imports]!["card"]!["Actions"]).Should().Be(5);
+            ((int)outcome.Central[Imports]!["card"]!["Actions"]!).Should().Be(5);
             outcome.DeletesDropped.Should().BeEmpty();
-            ((string)withAGoneType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("move");
+            ((string?)withAGoneType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("move");
             withAGoneType.DeletesDropped.Should().BeEmpty();
-            ((string)withAnUnknownType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("publish");
+            ((string?)withAnUnknownType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("publish");
             withAnUnknownType.DeletesDropped.Should().BeEmpty();
         }
 

@@ -15,13 +15,13 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class VerifyTest : TempFolderTestBase
     {
-        private string filePath;
-        private string md5Path;
-        private string errPath;
+        private string filePath = null!;
+        private string md5Path = null!;
+        private string errPath = null!;
         // Where a damaged test.mov goes, with its hash and error files
-        private string markedPath;
-        private string markedMd5Path;
-        private string markedErrPath;
+        private string markedPath = null!;
+        private string markedMd5Path = null!;
+        private string markedErrPath = null!;
         private const string fileContent = "1234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890";
         private const string hash = "Scs2COKzP61rZd+MuPSWaA==";
 

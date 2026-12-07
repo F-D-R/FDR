@@ -9,12 +9,12 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class RenameIntoAnotherFolderTest : TempFolderTestBase
     {
-        private string parentFolderPath;
-        private string sourceFolderPath;
-        private string childFolderPath;
-        private string grandChildFolderPath;
-        private string parallelFolderPath;
-        private DirectoryInfo sourceFolder;
+        private string parentFolderPath = null!;
+        private string sourceFolderPath = null!;
+        private string childFolderPath = null!;
+        private string grandChildFolderPath = null!;
+        private string parallelFolderPath = null!;
+        private DirectoryInfo sourceFolder = null!;
 
         public override void OneTimeSetUp()
         {

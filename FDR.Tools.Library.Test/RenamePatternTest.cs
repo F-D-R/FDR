@@ -9,11 +9,11 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class RenamePatternTest : TempFolderTestBase
     {
-        private string folderPath;
-        private DirectoryInfo folder;
-        private string filePath;
-        private FileInfo file;
-        private ExifFile exifFile;
+        private string folderPath = null!;
+        private DirectoryInfo folder = null!;
+        private string filePath = null!;
+        private FileInfo file = null!;
+        private ExifFile exifFile = null!;
 
         public override void SetUp()
         {
@@ -49,7 +49,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("abc{COUNTER:2}def", "counter", "2")]
         [TestCase("{COUNTER:2:edate}", "counter", "2", "EDATE")]
         [TestCase("abc{COUNTER:2:edate}def", "counter", "2", "EDATE")]
-        public void RegexPatternTest(string pattern, string first, string second = null, string third = null)
+        public void RegexPatternTest(string pattern, string first, string? second = null, string? third = null)
         {
             Console.WriteLine("Regex: " + Rename.REGEX + " Pattern: " + pattern);
 
@@ -121,15 +121,15 @@ namespace FDR.Tools.Library.Test
                 .Should().Be($"pre_2010_11_12_post");
 
             var date = DateTime.Now;
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (FileInfo)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (FileInfo)null!, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (FileInfo)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (FileInfo)null!, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
 
             Rename.EvaluateFileNamePattern("pre_{pfolder:0,2}_{pfolder:2,2}_post", file, 1)
                 .Should().Be($"pre_te_st_post");
 
-            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (FileInfo)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (FileInfo)null!, 1)
                 .Should().Be($"pre_1_001_post");
         }
 
@@ -150,15 +150,15 @@ namespace FDR.Tools.Library.Test
                 .Should().Be($"pre_2010_11_12_post");
 
             var date = DateTime.Now;
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (ExifFile)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (ExifFile)null!, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (ExifFile)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (ExifFile)null!, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
 
             Rename.EvaluateFileNamePattern("pre_{pfolder:0,2}_{pfolder:2,2}_post", exifFile, 1)
                 .Should().Be($"pre_te_st_post");
 
-            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (ExifFile)null, 1)
+            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (ExifFile)null!, 1)
                 .Should().Be($"pre_1_001_post");
         }
 
@@ -262,20 +262,20 @@ namespace FDR.Tools.Library.Test
         [TestCase("abcdef.txt", null, typeof(ArgumentNullException))]
         [TestCase(null, true, typeof(ArgumentNullException))]
         [TestCase("xxxxxxxxxxxx", true, typeof(FileNotFoundException))]
-        public void CalculateFileNameValidationTests(string fileName, bool? validConfig, Type ex = null)
+        public void CalculateFileNameValidationTests(string? fileName, bool? validConfig, Type? ex = null)
         {
-            ExifFile ef = null;
+            ExifFile? ef = null;
             if (!string.IsNullOrWhiteSpace(fileName))
                 ef = new ExifFile(new FileInfo(Path.Combine(folderPath, fileName)));
 
-            var config = new RenameConfig();
+            RenameConfig? config = new RenameConfig();
             if (validConfig == null)
                 config = null;
 
             if (ex != null)
-                Assert.Throws(ex, delegate { Rename.CalculateFileName(ef, config); });
+                Assert.Throws(ex, delegate { Rename.CalculateFileName(ef!, config!); });
             else
-                Assert.That(Rename.CalculateFileName(ef, config), Is.Not.Null);
+                Assert.That(Rename.CalculateFileName(ef!, config!), Is.Not.Null);
         }
 
     }

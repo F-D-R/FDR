@@ -105,7 +105,7 @@ namespace FDR.Tools.Library.Test
         // A QuickTime movie as a phone writes it, with no media: the file type, and the movie box with its header (the moment in
         // UTC) and, with a creation date, the metadata box: its handler, the keys and the items (each item's type is its key's
         // number, from 1). The metadata box is QuickTime's, without a version, or with one (isoMeta), as in an MP4.
-        internal static byte[] Movie(DateTime headerUtc, string creationDate, bool isoMeta = false, string key = QuickTimeDate.CreationDateKey)
+        internal static byte[] Movie(DateTime headerUtc, string? creationDate, bool isoMeta = false, string key = QuickTimeDate.CreationDateKey)
         {
             var ftyp = Box("ftyp", Ascii("qt  "), U32(0), Ascii("qt  "));
             var seconds = (uint)(headerUtc - new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;

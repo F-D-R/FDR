@@ -9,7 +9,7 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class WebAddressSettingTest
     {
-        private static JObject SetInto(string configurations, string address)
+        private static JObject SetInto(string configurations, string? address)
         {
             var file = JObject.Parse(configurations);
             WebAddressSetting.SetInto(file, address);
@@ -68,11 +68,11 @@ namespace FDR.Tools.Library.Test
         [TestCase("https://192.168.1.10:7241", "192.168.1.10;localhost")]
         [TestCase("http://127.0.0.1:5000", "127.0.0.1;localhost")]
         [TestCase("http://LocalHost:5000", null)]
-        public void TheAddressesComputerIsAllowedBesideLocalhost(string address, string allowedHosts)
+        public void TheAddressesComputerIsAllowedBesideLocalhost(string address, string? allowedHosts)
         {
             var file = SetInto("""{ "allowedHosts": "other", "RenameConfigs": { } }""", address);
 
-            ((string)file.GetValue("AllowedHosts", StringComparison.OrdinalIgnoreCase)).Should().Be(allowedHosts);
+            ((string?)file.GetValue("AllowedHosts", StringComparison.OrdinalIgnoreCase)).Should().Be(allowedHosts);
             file.Properties().Count(property => string.Equals(property.Name, "AllowedHosts", StringComparison.OrdinalIgnoreCase)).Should().Be(allowedHosts == null ? 0 : 1);
         }
 

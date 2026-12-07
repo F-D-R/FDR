@@ -20,7 +20,7 @@ namespace FDR.Tools.Library.Test
     {
         private static readonly DateTime RawDate = new(2024, 5, 17, 4, 12, 34, DateTimeKind.Utc);
 
-        private string WriteRaw(string name, byte[] bytes, string folderPath = null)
+        private string WriteRaw(string name, byte[] bytes, string? folderPath = null)
         {
             var path = Path.Combine(folderPath ?? tempFolderPath, name);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

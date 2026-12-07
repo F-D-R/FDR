@@ -11,7 +11,7 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class ActionsTest : TempFolderTestBase
     {
-        private string rawFolderPath;
+        private string rawFolderPath = null!;
         private CancellationToken token = new();
 
         [OneTimeSetUp]

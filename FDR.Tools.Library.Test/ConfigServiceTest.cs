@@ -284,7 +284,7 @@ namespace FDR.Tools.Library.Test
 
             var before = JObject.Parse(Saved);
             var after = SavedFile;
-            ((string)after["RenameConfigs"]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            ((string?)after["RenameConfigs"]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
             JToken.DeepEquals(after["RenameConfigs"]!["first"]!["Future"], before["RenameConfigs"]!["first"]!["Future"]).Should().BeTrue();
             JToken.DeepEquals(after["RenameConfigs"]!["second"], before["RenameConfigs"]!["second"]).Should().BeTrue();
             JToken.DeepEquals(after["ImportConfigs"], before["ImportConfigs"]).Should().BeTrue();
@@ -302,7 +302,7 @@ namespace FDR.Tools.Library.Test
 
             service.Save(nameof(AppConfig.ImportConfigs), "phone", phone, fingerprint).Should().Be(ConfigSaveResult.Saved);
 
-            ((string)SavedFile["ImportConfigs"]!["phone"]!["Actions"]![0]!["Future"]).Should().Be("kept");
+            ((string?)SavedFile["ImportConfigs"]!["phone"]!["Actions"]![0]!["Future"]).Should().Be("kept");
         }
 
         [Test]
@@ -385,9 +385,9 @@ namespace FDR.Tools.Library.Test
             var before = JObject.Parse(Saved);
             var after = SavedFile;
             ((JObject)after[Rename]!).Properties().Select(entry => entry.Name).Should().Equal("first", "third");
-            ((string)after[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            ((string?)after[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
             JToken.DeepEquals(after[Rename]!["first"]!["Future"], before[Rename]!["first"]!["Future"]).Should().BeTrue();
-            ((string)after[Rename]!["third"]!["FilenamePattern"]).Should().Be("{name}_3");
+            ((string?)after[Rename]!["third"]!["FilenamePattern"]).Should().Be("{name}_3");
             JToken.DeepEquals(after[Import], before[Import]).Should().BeTrue();
             JToken.DeepEquals(after["Other"], before["Other"]).Should().BeTrue();
             File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "one write keeps the file as it was before all of them");
@@ -440,7 +440,7 @@ namespace FDR.Tools.Library.Test
             service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"]), new(Rename, "first", first, fingerprint)]).Should().BeEmpty();
 
             ((JObject)SavedFile[Rename]!).Properties().Select(entry => entry.Name).Should().Equal("first");
-            ((string)SavedFile[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
+            ((string?)SavedFile[Rename]!["first"]!["FilenamePattern"]).Should().Be("{name}_changed");
         }
 
         [Test]
@@ -524,8 +524,8 @@ namespace FDR.Tools.Library.Test
             outcome.ChangedMeanwhile.Should().BeEmpty();
             outcome.WebAddressChangedMeanwhile.Should().BeFalse();
             var file = SavedFile;
-            ((string)file["Kestrel"]!["Endpoints"]!["Http"]!["Url"]).Should().Be("http://mypc:5100");
-            ((string)file["AllowedHosts"]).Should().Be("mypc;localhost");
+            ((string?)file["Kestrel"]!["Endpoints"]!["Http"]!["Url"]).Should().Be("http://mypc:5100");
+            ((string?)file["AllowedHosts"]).Should().Be("mypc;localhost");
             ((JObject)file["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
             File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
             service.WebAddress.Should().Be("http://mypc:5100");
@@ -788,8 +788,8 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved, "the old file stays");
             Directory.GetFiles(Path.GetDirectoryName(otherPath)!).Should().Equal(otherPath);
             var settings = JObject.Parse(File.ReadAllText(AppSettingsPath));
-            ((string)settings["ConfigurationsFile"]).Should().Be(otherPath);
-            ((string)settings["Logging"]!["LogLevel"]!["Default"]).Should().Be("Information");
+            ((string?)settings["ConfigurationsFile"]).Should().Be(otherPath);
+            ((string?)settings["Logging"]!["LogLevel"]!["Default"]).Should().Be("Information");
             service.ConfigPath.Should().Be(otherPath);
             new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(otherPath);
         }
@@ -816,7 +816,7 @@ namespace FDR.Tools.Library.Test
 
             service.ChangeFileSetting("settings/other.json");
 
-            ((string)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be("settings/other.json");
+            ((string?)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be("settings/other.json");
             File.ReadAllText(Path.Combine(AppFolderPath, "settings", "other.json")).Should().Be(Saved);
         }
 
@@ -842,7 +842,7 @@ namespace FDR.Tools.Library.Test
             service.ChangeFileSetting(otherPath);
 
             File.Exists(otherPath).Should().BeFalse();
-            ((string)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be(otherPath);
+            ((string?)JObject.Parse(File.ReadAllText(AppSettingsPath))["ConfigurationsFile"]).Should().Be(otherPath);
         }
 
         [Test]

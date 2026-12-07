@@ -13,7 +13,7 @@ namespace FDR.Tools.Library.Test
         private readonly ConsoleReporter console = new() { ShowVerbose = true };
         private readonly List<(MessageType Type, string Message)> messages = new();
 
-        private CancellationTokenSource cancelSource;
+        private CancellationTokenSource? cancelSource;
         private string cancelStart = "";
         private int cancelOccurrence;
         private MessageType cancelType;
@@ -42,7 +42,7 @@ namespace FDR.Tools.Library.Test
 
         private void RunHookIfAt(string message, MessageType type)
         {
-            System.Action action = null;
+            System.Action? action = null;
             lock (sync)
             {
                 if (hook is var (hookType, start, hookAction) && type == hookType && message.StartsWith(start))

@@ -11,10 +11,10 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class CleanupFolderTest : TempFolderTestBase
     {
-        private string folderPath;
-        private DirectoryInfo folder;
-        private string rawFolderPath;
-        private string panoramaFolderPath;
+        private string folderPath = null!;
+        private DirectoryInfo folder = null!;
+        private string rawFolderPath = null!;
+        private string panoramaFolderPath = null!;
         private CancellationToken token = new();
 
         [OneTimeSetUp]

@@ -35,16 +35,16 @@ namespace FDR.Tools.Library.Test
             config.DestRoot = "dummy";
             validate.Should().NotThrow();
 
-            config.DateFormat = null;
+            config.DateFormat = null!;
             validate.Should().Throw<InvalidDataException>("Invalid DateFormat");
             config.DateFormat = "yyMMdd";
             validate.Should().NotThrow();
 
-            config.FileFilter = null;
+            config.FileFilter = null!;
             config.FileFilter.Should().NotBeNullOrWhiteSpace();
 
             config.Rules.Should().HaveCount(0);
-            config.Rules.Add(null);
+            config.Rules.Add(null!);
             config.Rules.Should().HaveCount(1);
             validate.Should().Throw<NullReferenceException>("Rules with null item");
             config.Rules.Clear();
