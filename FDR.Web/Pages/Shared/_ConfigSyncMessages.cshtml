@@ -1,0 +1,10 @@
+@model IReadOnlyList<ConfigSyncMessage>
+@* What the sync with the central configurations file did that's worth telling, under the page's title *@
+@foreach (var message in Model)
+{
+    var isWarning = message.Type == MessageType.Warning;
+    <div class="alert @(isWarning ? "alert-warning" : "alert-info") alert-dismissible text-break" role="alert">
+        <span class="fa @(isWarning ? "fa-triangle-exclamation" : "fa-circle-info")"></span> @message.Text
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}

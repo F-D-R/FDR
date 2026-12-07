@@ -33,6 +33,7 @@
 }
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
+<partial name="_ConfigSyncMessages" model="Model.SyncMessages" />
 
 <form id="SettingsForm" method="post" asp-page="Settings" asp-page-handler="Save">
     <div asp-validation-summary="All" class="text-danger"></div>

@@ -18,6 +18,10 @@ namespace FDR.Web
 
         public AppConfig? AppConfig { get; set; }
 
+        // What the sync with the central configurations file did, on a page load or right after a save; not before a run,
+        // which runs the configuration the page loaded (the user's call)
+        public List<ConfigSyncMessage> SyncMessages { get; protected set; } = [];
+
         [BindProperty]
         public string? ConfigKey { get; set; }
 
@@ -87,9 +91,11 @@ namespace FDR.Web
             return ConfigService.Fingerprint(config) != ConfigService.Fingerprint(selected.Value);
         }
 
-        // A copy of the configuration the URL names, for the page to change; the default one for none or an unknown name
+        // A copy of the configuration the URL names, for the page to change; the default one for none or an unknown name. The
+        // page's load, so the configurations are synced first.
         protected TConfig LoadSelected(string? key)
         {
+            SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             AppConfig = this.LoadSettings(ConfigService);
             var selected = Find(key);
             ConfigKey = selected?.Key;
@@ -168,6 +174,8 @@ namespace FDR.Web
                 return Page();
             }
 
+            // So the change reaches the central file at once
+            if (result == ConfigSaveResult.Saved) SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             AppConfig = this.LoadSettings(ConfigService);
             if (result == ConfigSaveResult.ChangedMeanwhile && isNewName)
             {

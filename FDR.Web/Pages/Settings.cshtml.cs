@@ -53,6 +53,9 @@ namespace FDR.Web.Pages
         // What the save did beside saving, e.g. where the configurations are now
         public List<string> SavedNotes { get; } = [];
 
+        // What the sync with the central configurations file did, on the page's load or right after a save
+        public List<ConfigSyncMessage> SyncMessages { get; private set; } = [];
+
         // The configurations file has an error, not a newer version's format: its previous version, if there's one, is shown
         // with it, and brought back only here (the user's call)
         public bool FileHasError { get; private set; }
@@ -221,6 +224,7 @@ namespace FDR.Web.Pages
 
         public void OnGet()
         {
+            SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             LoadConfigurations();
             LoadGeneral();
         }
@@ -580,6 +584,8 @@ namespace FDR.Web.Pages
 
         private IActionResult ShowAsSaved()
         {
+            // So what was saved reaches the central file at once
+            if (Saved) SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             LoadConfigurations();
             ModelState.Remove(nameof(Changes));
             Changes = null;
