@@ -153,10 +153,10 @@ namespace FDR.Tools.Library
             }
         }
 
-        // The configurations its actions name, each once, e.g. to copy them with it
         // The variables of its settings that take them
         public List<string> VariablesUsed() => DestRoot == null ? [] : AppConfig.VariablesIn(DestRoot);
 
+        // The configurations its actions name, each once, e.g. to copy them with it
         public List<ConfigReference> NamedConfigurations()
         {
             return Actions.Where(action => action.Section != null && action.Config != null).Select(action => new ConfigReference(action.Section!, action.Config!)).Distinct().ToList();
