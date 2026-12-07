@@ -1403,6 +1403,30 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AReadThatFindsTheNameFreeTriesAgainOnceTheFileIsBack()
+        {
+            // Another save's swap left the name free for a moment, and gave its lock back before the reader looked
+            WithSavedFile(Saved);
+            var reads = 0;
+
+            var read = ConfigService.ReadWhenNotBusy(PlaceFilePath, path => ++reads == 1 ? throw new FileNotFoundException("The swap left the name free.", path) : AppConfig.Load(path));
+
+            read.RenameConfigs.Should().ContainKey("first");
+            reads.Should().Be(2);
+        }
+
+        [Test]
+        public void AReadOfAFileThatIsntThereIsAnErrorAtOnce()
+        {
+            var watch = Stopwatch.StartNew();
+
+            var reading = () => ConfigService.ReadWhenNotBusy(Path.Combine(PlacePath, "missing.json"), AppConfig.Load);
+
+            reading.Should().Throw<FileNotFoundException>();
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+        }
+
+        [Test]
         public void TheInitialFileIsCopiedOnlyUnderTheLockAfterLookingAgain()
         {
             // Another save's swap can leave the name free for a moment: that's no first start

@@ -586,7 +586,8 @@ namespace FDR.Tools.Library
 
         private static string TemporaryPathOf(string path) => $"{path}.{Guid.NewGuid():N}.tmp";
 
-        // A save's swap can catch a reader, and the lock file tells it's a save
+        // A save's swap can catch a reader, and the lock file tells it's a save. Windows' swap leaves the name free for a moment,
+        // and the save may have given its lock back by the time the reader looks, so a file that's back is read again.
         internal static T ReadWhenNotBusy<T>(string path, Func<string, T> read)
         {
             for (var attempt = 1; ; attempt++)
@@ -595,7 +596,7 @@ namespace FDR.Tools.Library
                 {
                     return read(path);
                 }
-                catch (IOException) when (attempt < busyAttempts && File.Exists(ConfigLock.PathOf(path)))
+                catch (IOException error) when (attempt < busyAttempts && (File.Exists(ConfigLock.PathOf(path)) || (error is FileNotFoundException && File.Exists(path))))
                 {
                     Thread.Sleep(busyPause);
                 }
