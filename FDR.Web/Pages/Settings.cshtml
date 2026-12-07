@@ -17,9 +17,10 @@
     void ButtonsCell()
     {
         <td class="text-end text-nowrap">
-            @* The tooltips on wrappers, as a disabled button gets no mouse events *@
-            <span class="d-inline-block settings-duplicate" tabindex="0"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
-            <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+            @* The tooltips on wrappers, as a disabled button gets no mouse events; a wrapper takes the keyboard's focus only while
+               its button is disabled (the page's script) *@
+            <span class="d-inline-block settings-duplicate"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
+            <span class="d-inline-block settings-delete"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
         </td>
     }
 
@@ -34,7 +35,7 @@
             </div>
         </td>
         <td class="text-end text-nowrap">
-            <span class="d-inline-block settings-delete" tabindex="0"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+            <span class="d-inline-block settings-delete"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
         </td>
     }
 }
@@ -382,6 +383,15 @@
                 bootstrap.Tooltip.getOrCreateInstance(wrapper, { title: text }).setContent({ '.tooltip-inner': text });
             }
 
+            // A disabled button's wrapper takes the keyboard's focus, so its tooltip tells why; an enabled button takes it
+            // itself, showing its wrapper's tooltip, so Tab stops once at each
+            function setButton(wrapper, enabled, tip) {
+                wrapper.querySelector('button').disabled = !enabled;
+                if (enabled) wrapper.removeAttribute('tabindex');
+                else wrapper.setAttribute('tabindex', '0');
+                setTip(wrapper, tip);
+            }
+
             // The import configurations left whose actions name a configuration: the new ones and the changed ones with theirs
             function usersOf(row) {
                 const section = row.closest('table').dataset.section;
@@ -413,14 +423,11 @@
                     const isImport = table.dataset.section === importSection;
                     for (const row of rowsOf(table).filter(row => !isDeleted(row))) {
                         setTip(row.querySelector('.settings-grip'), 'Drag it up or down, or use the arrow keys');
-                        const duplicateTip = row.querySelector('.settings-duplicate');
-                        const deleteTip = row.querySelector('.settings-delete');
                         // A duplicate is made of the saved configuration
-                        duplicateTip.querySelector('button').disabled = isNew(row) || isCopied(row);
-                        setTip(duplicateTip, isNew(row) || isCopied(row) ? 'Save it first to duplicate it' : 'Duplicate');
+                        const saved = !isNew(row) && !isCopied(row);
+                        setButton(row.querySelector('.settings-duplicate'), saved, saved ? 'Duplicate' : 'Save it first to duplicate it');
                         const users = isImport ? [] : usersOf(row);
-                        deleteTip.querySelector('button').disabled = users.length > 0;
-                        setTip(deleteTip, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
+                        setButton(row.querySelector('.settings-delete'), users.length === 0, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
                     }
                     const empty = rowsOf(table).every(isDeleted);
                     table.classList.toggle('d-none', empty);
@@ -431,9 +438,7 @@
                     // A new one's name can still change, so it can always be dropped; the save's check then finds an import
                     // configuration left without it
                     const users = isNewVariable(row) ? [] : variableUsersOf(row.dataset.name);
-                    const deleteTip = row.querySelector('.settings-delete');
-                    deleteTip.querySelector('button').disabled = users.length > 0;
-                    setTip(deleteTip, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
+                    setButton(row.querySelector('.settings-delete'), users.length === 0, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
                     if (isNewVariable(row)) {
                         // Shown once it's typed in, so a new row doesn't start with an error
                         const error = variableNameError(row);
