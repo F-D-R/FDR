@@ -191,19 +191,24 @@ namespace FDR.Tools.Library.Test
             outcome.DeletesDropped.Should().ContainSingle().Which.Should().BeEquivalentTo(new DeleteDropped(Renames, "raw", ["card", "phone"]));
         }
 
+        // The rest belongs to the computer: ASP.NET Core's settings (the web's address, its allowed hosts, its logging), the
+        // variables' values, the central file's place, the format the program writes; and a newer version's settings are
+        // shared by the newer versions
         [Test]
-        public void TheSettingsNeverSyncedStayEachFilesOwn()
+        public void OnlyTheConfigurationsAreShared()
         {
-            var local = """{ "FormatVersion": 1, "Variables": { "library": "F:" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5000" } } }, "RenameConfigs": {} }""";
-            var lastSynced = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "RenameConfigs": {} }""";
-            var central = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo", "site": "https://example.com" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:6000" } } }, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""";
+            var local = """{ "FormatVersion": 1, "Variables": { "library": "F:" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://notebook:5000" } } }, "AllowedHosts": "notebook;localhost", "Logging": { "LogLevel": { "Default": "Debug" } }, "CentralConfigurationsFile": "F:/fdr/configurations.json", "FutureSetting": 2, "FutureConfigs": { "new": { "a": 1 } }, "RenameConfigs": {} }""";
+            var lastSynced = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": {} }""";
+            var central = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo", "site": "https://example.com" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://desktop:6000" } } }, "AllowedHosts": "desktop;localhost", "Logging": { "LogLevel": { "Default": "Warning" } }, "CentralConfigurationsFile": "G:/fdr/configurations.json", "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""";
+            string[] notShared = ["FormatVersion", "Variables", "Kestrel", "AllowedHosts", "Logging", "CentralConfigurationsFile", "FutureSetting", "FutureConfigs"];
 
             var outcome = Merge(local, lastSynced, central);
 
-            JToken.DeepEquals(outcome.Local["Variables"], JObject.Parse(local)["Variables"]).Should().BeTrue();
-            JToken.DeepEquals(outcome.Local["Kestrel"], JObject.Parse(local)["Kestrel"]).Should().BeTrue();
-            JToken.DeepEquals(outcome.Central["Variables"], JObject.Parse(central)["Variables"]).Should().BeTrue();
-            JToken.DeepEquals(outcome.Central["Kestrel"], JObject.Parse(central)["Kestrel"]).Should().BeTrue();
+            foreach (var name in notShared)
+            {
+                JToken.DeepEquals(outcome.Local[name], JObject.Parse(local)[name]).Should().BeTrue(name + " stays this computer's own");
+                JToken.DeepEquals(outcome.Central[name], JObject.Parse(central)[name]).Should().BeTrue(name + " stays the central file's own");
+            }
             NamesIn(outcome.Local, Renames).Should().Equal("raw");
 
             var withoutThem = Merge(local, lastSynced, """{ "RenameConfigs": {} }""");
@@ -240,20 +245,12 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void WhatThisVersionDoesntKnowIsMergedToo()
+        public void ASettingOfAConfigurationThisVersionDoesntKnowIsMergedToo()
         {
-            var local = """{ "FormatVersion": 1, "FutureSetting": 2, "FutureConfigs": { "new": { "a": 1 } }, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 1 } } }""";
-            var lastSynced = """{ "FormatVersion": 1, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 1 } } }""";
-            var central = """{ "FormatVersion": 1, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 2 } } }""";
-
-            var outcome = Merge(local, lastSynced, central);
+            var outcome = Merge(WithRenames(("raw", """{ "FilenamePattern": "RAW/{name}", "Future": 1 }""")), WithRenames(("raw", """{ "FilenamePattern": "RAW/{name}", "Future": 1 }""")), WithRenames(("raw", """{ "FilenamePattern": "RAW/{name}", "Future": 2 }""")));
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
-            {
-                ((int?)file["RenameConfigs"]!["raw"]!["Future"]).Should().Be(2);
-                ((int?)file["FutureSetting"]).Should().Be(2);
-                NamesIn(file, "FutureConfigs").Should().Equal("new");
-            }
+                ((int?)file[Renames]!["raw"]!["Future"]).Should().Be(2);
             outcome.KeptBoth.Should().BeEmpty();
         }
 
