@@ -698,7 +698,7 @@ namespace FDR.Tools.Library.Test
 
             service.Save([new(Import, "copy", new ImportConfig() { DestRoot = "<library>/copy" }, null)], null, [new VariableChange("library", "F:/photos", null)]).VariablesChangedMeanwhile.Should().BeEmpty();
 
-            service.Current.ImportConfigsForRun()["copy"].DestRoot.Should().Be("F:/photos/copy");
+            service.Current.ImportConfigsForRun()["copy"].DestRoot.Should().Be(OperatingSystem.IsWindows() ? @"F:\photos\copy" : "F:/photos/copy");
         }
 
         [Test]

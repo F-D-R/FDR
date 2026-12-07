@@ -117,6 +117,39 @@ namespace FDR.Tools.Library
             return BracketsOf(text).Select(bracket => bracket.Name).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        // A picked folder written with the variable whose folder holds it, e.g. <library>/2024, so the setting works on every computer
+        // with its own value: the variable the setting had before, if it holds the folder, else the closest one, then "/", which
+        // Windows takes too. Folders are compared by whole names, in any letter case where the file system ignores it; a folder no
+        // variable holds is written as it is.
+        public string FolderWrittenWithVariable(string folder, string? before)
+        {
+            ArgumentNullException.ThrowIfNull(folder);
+            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var names = NamesOf(folder);
+            var hadBefore = before == null ? [] : VariablesIn(before);
+            var holding = Variables.Where(variable => variable.Value != null && (Path.IsPathFullyQualified(variable.Value) || IsDrive(variable.Value)))
+                .Select(variable => (variable.Key, variable.Value, Names: NamesOf(variable.Value!)))
+                .Where(variable => variable.Names.Count <= names.Count && variable.Names.Select((name, index) => string.Equals(name, names[index], comparison)).All(same => same))
+                .OrderByDescending(variable => hadBefore.Contains(variable.Key, StringComparer.OrdinalIgnoreCase))
+                .ThenByDescending(variable => variable.Names.Count)
+                .FirstOrDefault();
+            if (holding.Key == null) return folder;
+            var rest = names.Skip(holding.Names.Count).ToList();
+            // F: alone is the drive's current folder, so its root gets the "/"
+            if (rest.Count == 0 && IsDrive(holding.Value!)) rest.Add("");
+            return string.Join("/", rest.Prepend($"<{holding.Key}>"));
+
+            // A drive written without its "\", e.g. F:, which has its folders as F:\ has
+            static bool IsDrive(string value) => OperatingSystem.IsWindows() && value.Length == 2 && char.IsAsciiLetter(value[0]) && value[1] == ':';
+
+            // The names of a path's folders, a final separator, also a root's (C:\ or /), adding none
+            static List<string> NamesOf(string path)
+            {
+                char[] separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
+                return path.TrimEnd(separators).Split(separators).ToList();
+            }
+        }
+
         // Each "<" or ">" of the text: a variable's, from its "<" to after its ">", with its name, or another, with none
         private static IEnumerable<(int Start, int End, string? Name)> BracketsOf(string text)
         {

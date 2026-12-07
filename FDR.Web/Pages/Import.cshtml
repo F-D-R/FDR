@@ -40,12 +40,19 @@
             </div>
         </div>
         <div class="row mb-3">
-            <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"ImportConfig_DestRoot"' />
+            @* The selector has a field of its own, so the destination root keeps its variables: it opens at their folder, and the
+               picked folder is written with the variable that holds it *@
+            <input id="DestRootFolder" type="hidden">
+            <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"DestRootFolder"' />
             <label asp-for="ImportConfig.DestRoot" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="ImportConfig.DestRoot" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestRoot)))">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ImportConfig_DestRootFolderPopup" onclick="ImportConfig_DestRootSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
+                    <input asp-for="ImportConfig.DestRoot" class="form-control" aria-describedby="DestRootOnThisComputer" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestRoot)))">
+                    <button id="SelectDestRoot" type="button" class="btn btn-outline-secondary"><span class="fa fa-ellipsis"></span></button>
+                </div>
+                @{ var onThisComputer = Model.DestRootOnThisComputer(Model.ImportConfig.DestRoot); }
+                <div id="DestRootOnThisComputer" class="form-text text-break@(onThisComputer == null ? " d-none" : "")@(onThisComputer?.Error != null ? " text-danger" : "")" aria-live="polite">
+                    <span id="DestRootOnThisComputerLabel" class="@(onThisComputer?.Error != null ? "d-none" : "")">On this computer: </span><span id="DestRootOnThisComputerText">@(onThisComputer?.Folder ?? onThisComputer?.Error)</span>
                 </div>
             </div>
         </div>
@@ -130,5 +137,57 @@
         }
 
         SelectDestStructure();
+
+        // The destination root's folder on this computer, under the field, for one with variables; only the latest answer is
+        // shown, as answers can come back out of order while it's typed
+        const destRootField = document.getElementById('ImportConfig_DestRoot');
+        const onThisComputer = document.getElementById('DestRootOnThisComputer');
+        let destRootAsked = 0;
+        let destRootTimer = null;
+
+        function destRootOnThisComputer(destRoot) {
+            return fetch('@Url.Page(Model.PageName, "DestRootOnThisComputer")&destRoot=' + encodeURIComponent(destRoot))
+                .then(response => response.ok ? response.json() : null)
+                .catch(() => null);
+        }
+
+        async function showDestRootOnThisComputer() {
+            const asked = ++destRootAsked;
+            const shown = await destRootOnThisComputer(destRootField.value);
+            if (asked !== destRootAsked) return;
+            onThisComputer.classList.toggle('d-none', !shown);
+            onThisComputer.classList.toggle('text-danger', !!shown?.error);
+            document.getElementById('DestRootOnThisComputerLabel').classList.toggle('d-none', !!shown?.error);
+            document.getElementById('DestRootOnThisComputerText').textContent = shown?.folder ?? shown?.error ?? '';
+        }
+
+        destRootField.addEventListener('input', () => {
+            clearTimeout(destRootTimer);
+            destRootTimer = setTimeout(showDestRootOnThisComputer, 300);
+        });
+
+        // Bootstrap closes the selector before its Save fills the selector's field, so the field is looked at afterwards
+        const destRootFolder = document.getElementById('DestRootFolder');
+        const destRootPopup = document.getElementById('DestRootFolderFolderPopup');
+        let destRootSaved = false;
+        document.getElementById('SelectDestRoot').addEventListener('click', async () => {
+            const shown = await destRootOnThisComputer(destRootField.value);
+            destRootFolder.value = shown?.folder ?? destRootField.value;
+            DestRootFolderSelectFolderClick();
+            bootstrap.Modal.getOrCreateInstance(destRootPopup).show();
+        });
+        document.getElementById('DestRootFolderSaveFolder').addEventListener('click', () => destRootSaved = true);
+        destRootPopup.addEventListener('hidden.bs.modal', () => setTimeout(async () => {
+            if (!destRootSaved) return;
+            destRootSaved = false;
+            if (!destRootFolder.value) return;
+            const picked = destRootFolder.value;
+            const written = await fetch('@Url.Page(Model.PageName, "DestRootPicked")&folder=' + encodeURIComponent(picked) + '&destRoot=' + encodeURIComponent(destRootField.value))
+                .then(response => response.ok ? response.text() : picked)
+                .catch(() => picked);
+            // As typed, so the line under it and the configuration's Save see it
+            destRootField.value = written;
+            destRootField.dispatchEvent(new Event('input', { bubbles: true }));
+        }));
     </script>
 }

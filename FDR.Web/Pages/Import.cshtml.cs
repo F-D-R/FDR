@@ -70,6 +70,36 @@ namespace FDR.Web.Pages
             ImportConfig = LoadSelected(Request.Query["config"]);
         }
 
+        // What the line under the destination root shows: its folder on this computer, or why a run can't fill in its variables
+        public sealed record FolderOnThisComputer(string? Folder, string? Error);
+
+        // None for a destination root without variables, which is its own folder
+        public FolderOnThisComputer? DestRootOnThisComputer(string? destRoot)
+        {
+            if (destRoot == null || destRoot.IndexOfAny(['<', '>']) < 0) return null;
+            try
+            {
+                return new FolderOnThisComputer(new ImportConfig() { DestRoot = destRoot }.CopyForRun(AppConfig ?? new AppConfig()).DestRoot, null);
+            }
+            catch (InvalidDataException ex)
+            {
+                return new FolderOnThisComputer(null, ex.Message);
+            }
+        }
+
+        public JsonResult OnGetDestRootOnThisComputer(string? destRoot)
+        {
+            AppConfig = this.LoadSettings(ConfigService);
+            return new JsonResult(DestRootOnThisComputer(destRoot));
+        }
+
+        // The folder picked for the destination root, written with the variable whose folder holds it
+        public ContentResult OnGetDestRootPicked(string folder, string? destRoot)
+        {
+            AppConfig = this.LoadSettings(ConfigService);
+            return Content((AppConfig ?? new AppConfig()).FolderWrittenWithVariable(folder, destRoot));
+        }
+
         public JsonResult OnPostValidateFolder()
         {
             var folder = new DirectoryInfo(Folder!);

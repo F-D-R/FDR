@@ -82,6 +82,109 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AFolderInAVariablesFolderIsWrittenWithIt()
+        {
+            var appConfig = WithVariables();
+            var folder = Path.Combine(library, "2024", "phone");
+
+            var written = appConfig.FolderWrittenWithVariable(folder, null);
+
+            written.Should().Be("<library>/2024/phone", "\"/\" works on every system");
+            Path.GetFullPath(appConfig.FillInVariables(written)).Should().Be(folder);
+            appConfig.FolderWrittenWithVariable(library, "").Should().Be("<library>");
+            appConfig.FolderWrittenWithVariable(library + Path.DirectorySeparatorChar, null).Should().Be("<library>");
+        }
+
+        [Test]
+        public void AFolderNoVariableHoldsIsWrittenAsItIs()
+        {
+            var appConfig = WithVariables();
+            var other = Path.Combine(tempFolderPath, "other");
+
+            appConfig.FolderWrittenWithVariable(other, "<library>/phone").Should().Be(other);
+            appConfig.FolderWrittenWithVariable(tempFolderPath, null).Should().Be(tempFolderPath);
+            appConfig.FolderWrittenWithVariable(library + "2", null).Should().Be(library + "2", "only whole folder names count");
+        }
+
+        [Test]
+        public void TheVariableTheSettingHadIsKeptElseTheClosestOneIsTaken()
+        {
+            var phone = Path.Combine(library, "phone");
+            var folder = Path.Combine(phone, "2024");
+            var libraryFirst = WithVariables();
+            libraryFirst.Variables.Add("phone", phone);
+            var phoneFirst = new AppConfig();
+            phoneFirst.Variables.Add("phone", phone);
+            phoneFirst.Variables.Add("library", library);
+
+            libraryFirst.FolderWrittenWithVariable(folder, null).Should().Be("<phone>/2024");
+            phoneFirst.FolderWrittenWithVariable(folder, null).Should().Be("<phone>/2024");
+            libraryFirst.FolderWrittenWithVariable(folder, "<library>/phone").Should().Be("<library>/phone/2024");
+            phoneFirst.FolderWrittenWithVariable(folder, "<LIBRARY>/older").Should().Be("<library>/phone/2024", "the variable is found in any letter case, and written as the Variables name it");
+            phoneFirst.FolderWrittenWithVariable(Path.Combine(library, "2024"), "<phone>").Should().Be("<library>/2024", "the setting's variable doesn't hold the folder");
+        }
+
+        [Test]
+        public void AValueThatIsntAFullFolderPathHoldsNoFolder()
+        {
+            var appConfig = new AppConfig();
+            appConfig.Variables.Add("site", "https://example.com/photos");
+            appConfig.Variables.Add("photos", "photos");
+            appConfig.Variables.Add("empty", "");
+            appConfig.Variables.Add("none", null);
+            var share = OperatingSystem.IsWindows() ? @"\\server\photos\2024" : "/mnt/photos/2024";
+
+            appConfig.FolderWrittenWithVariable(share, null).Should().Be(share);
+            appConfig.FolderWrittenWithVariable("photos/2024", null).Should().Be("photos/2024");
+        }
+
+        [Test]
+        public void ADriveOrTheRootHoldsAllItsFolders()
+        {
+            var root = Path.GetPathRoot(library)!;
+            var appConfig = new AppConfig();
+            appConfig.Variables.Add("drive", root);
+
+            var written = appConfig.FolderWrittenWithVariable(library, null);
+
+            written.Should().Be("<drive>/" + Path.GetRelativePath(root, library).Replace(Path.DirectorySeparatorChar, '/'));
+            Path.GetFullPath(appConfig.FillInVariables(written)).Should().Be(library);
+        }
+
+        [Test]
+        public void ADriveWrittenWithoutItsSeparatorHoldsItsFolders()
+        {
+            var appConfig = new AppConfig();
+            appConfig.Variables.Add("photo-root", "F:");
+            var folder = @"F:\FDR\2026";
+
+            var written = appConfig.FolderWrittenWithVariable(folder, null);
+
+            written.Should().Be(OperatingSystem.IsWindows() ? "<photo-root>/FDR/2026" : folder, "a drive is one on Windows only");
+            if (OperatingSystem.IsWindows()) Path.GetFullPath(appConfig.FillInVariables(written)).Should().Be(folder);
+            appConfig.FolderWrittenWithVariable(@"F:\", null).Should().Be(OperatingSystem.IsWindows() ? "<photo-root>/" : @"F:\", "F: alone is the drive's current folder, not its root");
+        }
+
+        [Test]
+        public void AValueWrittenWithSlashesHoldsItsFolders()
+        {
+            var appConfig = new AppConfig();
+            appConfig.Variables.Add("library", library.Replace(Path.DirectorySeparatorChar, '/'));
+
+            appConfig.FolderWrittenWithVariable(Path.Combine(library, "2024"), null).Should().Be("<library>/2024");
+        }
+
+        [Test]
+        public void FoldersDifferInLetterCaseOnLinuxOnly()
+        {
+            var folder = Path.Combine(library.ToUpperInvariant(), "Phone");
+
+            var written = WithVariables().FolderWrittenWithVariable(folder, null);
+
+            written.Should().Be(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? "<library>/Phone" : folder);
+        }
+
+        [Test]
         public void AVariableIsFoundInAnyLetterCase()
         {
             WithVariables().FillInVariables("<Library>/phone").Should().Be(library + "/phone");
@@ -181,7 +284,7 @@ namespace FDR.Tools.Library.Test
             var forRun = appConfig.ImportConfigsForRun();
 
             forRun.Keys.Should().Equal("camera", "other");
-            forRun["camera"].DestRoot.Should().Be(library + "/phone");
+            forRun["camera"].DestRoot.Should().Be(Path.Combine(library, "phone"));
             forRun["camera"].Actions.Should().ContainSingle().Which.Type.Should().Be(ActionType.hash);
             forRun["other"].DestRoot.Should().Be(tempFolderPath);
             camera.DestRoot.Should().Be("<library>/phone", "the configuration keeps its variables, e.g. to be saved");
@@ -193,6 +296,15 @@ namespace FDR.Tools.Library.Test
             var page = new ImportConfig() { DestRoot = "<library>" };
             page.CopyForRun(WithVariables()).DestRoot.Should().Be(library);
             page.DestRoot.Should().Be("<library>");
+        }
+
+        // So the run's messages don't show F:\photos/2024\2022
+        [Test]
+        public void ARunsDestinationRootIsWrittenAsTheSystemWritesFolders()
+        {
+            var forRun = new ImportConfig() { DestRoot = "<library>/2024/phone" }.CopyForRun(WithVariables());
+            forRun.DestRoot.Should().Be(Path.Combine(library, "2024", "phone"));
+            new ImportConfig() { DestRoot = "photos/<year>" }.CopyForRun(WithVariables()).DestRoot.Should().Be("photos/2024", "a folder that isn't a full path isn't made one with the program's folder");
         }
 
         [Test]
