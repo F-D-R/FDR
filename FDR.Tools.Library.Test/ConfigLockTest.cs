@@ -183,16 +183,39 @@ namespace FDR.Tools.Library.Test
             configLock.IsStillOwn().Should().BeTrue();
         }
 
-        [Test]
-        public void ALeftoverWhoseProcessIdIsUsedAgainIsTakenOverAtOnce()
+        private static void WriteLockOfThisProcess(string lockPath, TimeSpan startedOff)
         {
-            // The id is this process's now, but the lock's process started long before
-            File.WriteAllText(LockPath, new JObject() { ["Computer"] = Environment.MachineName, ["ProcessId"] = Environment.ProcessId, ["ProcessStarted"] = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc), ["Id"] = "leftover" }.ToString());
+            using var process = Process.GetCurrentProcess();
+            File.WriteAllText(lockPath, new JObject() { ["Computer"] = Environment.MachineName, ["ProcessId"] = Environment.ProcessId, ["ProcessStarted"] = process.StartTime.ToUniversalTime() + startedOff, ["Id"] = "other" }.ToString());
+        }
+
+        [TestCase(-1500)]
+        [TestCase(1500)]
+        [TestCase(-24 * 60 * 60 * 1000)]
+        public void ALeftoverWhoseProcessIdIsUsedAgainIsTakenOverAtOnce(int startedOffMilliseconds)
+        {
+            // The id is this process's now, but the lock's process started more than a second before or after
+            WriteLockOfThisProcess(LockPath, TimeSpan.FromMilliseconds(startedOffMilliseconds));
             var watch = Stopwatch.StartNew();
 
             using var configLock = ConfigLock.Take(ConfigPath, Long);
 
             watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        [TestCase(-5)]
+        [TestCase(5)]
+        [TestCase(-900)]
+        [TestCase(900)]
+        public void ALockOfAProcessStillRunningIsntTakenOverAtOnceThoughItsStartTimeIsReadALittleOff(int startedOffMilliseconds)
+        {
+            // On Linux another program reads a process's start time a few milliseconds off the one the process itself reads
+            WriteLockOfThisProcess(LockPath, TimeSpan.FromMilliseconds(startedOffMilliseconds));
+            var watch = Stopwatch.StartNew();
+
+            using var configLock = ConfigLock.Take(ConfigPath, TimeSpan.FromSeconds(1));
+
+            watch.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromSeconds(1), "it's taken over only as a leftover that has stood for the leftover age");
         }
 
         [Test]

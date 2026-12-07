@@ -189,7 +189,10 @@ namespace FDR.Tools.Library
             }
         }
 
-        // A process id can be used again, so its start time tells whether it's still the same process
+        // A process id can be used again, so its start time tells whether it's still the same process: to within a second, as on
+        // Linux each program works the start time out from its own look at the clock, a few milliseconds off another's
+        private static readonly TimeSpan StartTimeTolerance = TimeSpan.FromSeconds(1);
+
         private static bool IsLeftByAProcessGone(string content)
         {
             try
@@ -200,7 +203,7 @@ namespace FDR.Tools.Library
                 try
                 {
                     using var process = Process.GetProcessById(processId);
-                    return process.StartTime.ToUniversalTime() != started.ToUniversalTime();
+                    return (process.StartTime.ToUniversalTime() - started.ToUniversalTime()).Duration() > StartTimeTolerance;
                 }
                 catch (ArgumentException)
                 {
