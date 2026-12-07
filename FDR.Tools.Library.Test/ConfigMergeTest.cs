@@ -109,7 +109,48 @@ namespace FDR.Tools.Library.Test
             var outcome = Merge(WithRenames(("raw", Raw), ("small", Plain)), WithRenames(("raw", Raw)), WithRenames(("big", Plain), ("raw", Raw)));
 
             NamesIn(outcome.Central, Renames).Should().Equal("big", "raw", "small");
-            NamesIn(outcome.Local, Renames).Should().Equal("big", "raw", "small");
+            NamesIn(outcome.Local, Renames).Should().Equal("raw", "small", "big");
+        }
+
+        // Each file keeps its own order (the user's call): a configuration stays where it stands, a new one comes at the end
+        [Test]
+        public void EachFileKeepsItsOwnOrder()
+        {
+            var outcome = Merge(
+                WithRenames(("d", Plain), ("y", Plain), ("c", Raw), ("b", Plain), ("a", Plain)),
+                WithRenames(("a", Plain), ("b", Plain), ("c", Raw), ("d", Plain)),
+                WithRenames(("a", Plain), ("c", RawChanged), ("w", Plain), ("d", Plain), ("x", Plain)));
+
+            NamesIn(outcome.Local, Renames).Should().Equal("d", "y", "c", "a", "w", "x");
+            PatternOf(outcome.Local, "c").Should().Be("RAW/{name}_x");
+            NamesIn(outcome.Central, Renames).Should().Equal("a", "c", "w", "d", "x", "y");
+        }
+
+        [Test]
+        public void AConfigurationKeptTwiceStandsWhereThisComputerHasIt()
+        {
+            var outcome = Merge(WithRenames(("plain", Plain), ("raw", RawChanged)), WithRenames(("raw", Raw), ("plain", Plain)), WithRenames(("raw", RawOther), ("plain", Plain)));
+
+            NamesIn(outcome.Local, Renames).Should().Equal("plain", "raw", "raw (NOTEBOOK)");
+            NamesIn(outcome.Central, Renames).Should().Equal("raw", "raw (NOTEBOOK)", "plain");
+        }
+
+        [Test]
+        public void ANameTakenOnTheOtherSideInOtherCapitalsStandsWhereThisComputerHasIt()
+        {
+            var outcome = Merge(WithRenames(("plain", Plain), ("Raw", RawChanged)), WithRenames(("plain", Plain)), WithRenames(("raw", RawOther), ("plain", Plain)));
+
+            NamesIn(outcome.Local, Renames).Should().Equal("plain", "raw", "Raw (NOTEBOOK)");
+            NamesIn(outcome.Central, Renames).Should().Equal("raw", "plain", "Raw (NOTEBOOK)");
+        }
+
+        // A first sync takes the central file as it is, its order too (the user's call)
+        [Test]
+        public void AJoiningTakesTheCentralFilesOrder()
+        {
+            var outcome = ConfigMerge.Join(JObject.Parse(WithRenames(("raw", Raw), ("plain", Plain))), JObject.Parse(WithRenames(("plain", Plain), ("raw", Raw), ("big", Plain))), Computer);
+
+            NamesIn(outcome.Local, Renames).Should().Equal("plain", "raw", "big");
         }
 
         [Test]
@@ -315,7 +356,7 @@ namespace FDR.Tools.Library.Test
             var notCentral = Merge(WithRenames(("small", Plain)), """{ "FormatVersion": 1 }""", """{ "FormatVersion": 1 }""");
 
             NamesIn(newOnBothSides.Central, Renames).Should().Equal("big", "small");
-            NamesIn(newOnBothSides.Local, Renames).Should().Equal("big", "small");
+            NamesIn(newOnBothSides.Local, Renames).Should().Equal("small", "big");
             NamesIn(notCentral.Central, Renames).Should().Equal("small");
         }
 

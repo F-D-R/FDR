@@ -138,14 +138,14 @@ namespace FDR.Tools.Library
                 // Taken as it is, its variables too: merged without a base, a new install's initial configurations would look new
                 // and bring back to the central file what was deleted there. Only a variable its import configurations have and it
                 // hasn't, e.g. in a central file made before the variables were synced, goes into it.
-                var joining = ConfigMerge.Merge(local, local, central, computer);
+                var joining = ConfigMerge.Join(local, central, computer);
                 var (joined, joinedCentral) = (joining.Local, joining.Central);
                 AppConfig.RaiseFormatVersion(joined);
                 AppConfig.RaiseFormatVersion(joinedCentral);
                 AppConfig.Parse(ConfigService.TextOf(joined), localPath, localErrorStart);
                 CheckAsThisComputerReadsIt(joinedCentral, joined, centralPath, $"With this computer's configurations, the central configurations file {centralPath} would have an error");
                 string? ownCopyPath = null;
-                if (!JToken.DeepEquals(local, joined))
+                if (!JToken.DeepEquals(local, joined) || !HaveTheSameOrder(local, joined))
                 {
                     if (!HaveTheSameConfigurations(local, joined) || !HasTheVariablesOf(joined, local))
                     {
@@ -303,6 +303,13 @@ namespace FDR.Tools.Library
         {
             return AppConfig.Sections.All(section => JToken.DeepEquals(SectionOf(file, section), SectionOf(other, section)));
             static JObject SectionOf(JObject file, string section) => file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject ?? new JObject();
+        }
+
+        // Configurations compare the same in any order, but a joining takes the central file's
+        private static bool HaveTheSameOrder(JObject file, JObject other)
+        {
+            return AppConfig.Sections.All(section => NamesIn(file, section).SequenceEqual(NamesIn(other, section)));
+            static IEnumerable<string> NamesIn(JObject file, string section) => (file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Select(config => config.Name) ?? [];
         }
 
         // Only the variables' names are synced

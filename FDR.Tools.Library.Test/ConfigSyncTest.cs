@@ -20,6 +20,7 @@ namespace FDR.Tools.Library.Test
         private const string Raw = """{ "raw": { "FilenamePattern": "RAW/{name}" } }""";
         private const string Plain = """{ "plain": { "FilenamePattern": "{name}" } }""";
         private const string RawAndPlain = """{ "raw": { "FilenamePattern": "RAW/{name}" }, "plain": { "FilenamePattern": "{name}" } }""";
+        private const string PlainAndRaw = """{ "plain": { "FilenamePattern": "{name}" }, "raw": { "FilenamePattern": "RAW/{name}" } }""";
 
         // Each test's own computer and NAS
         private string folder = null!;
@@ -150,6 +151,20 @@ namespace FDR.Tools.Library.Test
             File.Exists(Path.Combine(folder, "configurations.own.json")).Should().BeFalse();
         }
 
+        // A first sync takes the central file as it is, its order too (the user's call)
+        [Test]
+        public void JoiningTakesTheCentralFilesOrder()
+        {
+            File.WriteAllText(CentralPath, Central(PlainAndRaw));
+            WriteLocal(RawAndPlain);
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            outcome.OwnCopyPath.Should().BeNull("only the order was different");
+            RenamesIn(LocalPath).Should().Equal("plain", "raw");
+        }
+
         [Test]
         public void AnotherCentralFileIsJoined()
         {
@@ -210,6 +225,23 @@ namespace FDR.Tools.Library.Test
             File.Exists(ConfigService.BackupPathOf(LocalPath)).Should().BeTrue("any change keeps the file before it");
             RenamesIn(LastSyncedPath).Should().Equal("raw", "plain");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+        }
+
+        // Each file keeps its own order (the user's call), so a change of it here isn't synced, and a new configuration from
+        // there comes at the end
+        [Test]
+        public void ThisComputersOrderStaysHere()
+        {
+            Joined(RawAndPlain);
+            WriteLocal(PlainAndRaw);
+
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+            File.WriteAllText(CentralPath, Central("""{ "raw": { "FilenamePattern": "RAW/{name}" }, "plain": { "FilenamePattern": "{name}" }, "big": { "FilenamePattern": "{name}_big" } }"""));
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Synced);
+            RenamesIn(LocalPath).Should().Equal("plain", "raw", "big");
+            RenamesIn(CentralPath).Should().Equal("raw", "plain", "big");
         }
 
         // e.g. another program's sync, which reads it before it takes the locks

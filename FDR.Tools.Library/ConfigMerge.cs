@@ -19,10 +19,17 @@ namespace FDR.Tools.Library
     }
 
     // This computer's configurations file and the central one, each compared with the central file as of the last sync,
-    // configuration by configuration, so what one side changed reaches the other; and variable by variable, but only their names
+    // configuration by configuration, so what one side changed reaches the other; and variable by variable, but only their names.
+    // Each file keeps its own order (the user's call), a new configuration at its end.
     public static class ConfigMerge
     {
-        public static ConfigMergeOutcome Merge(JObject local, JObject lastSynced, JObject central, string computer)
+        public static ConfigMergeOutcome Merge(JObject local, JObject lastSynced, JObject central, string computer) => Merge(local, lastSynced, central, computer, true);
+
+        // A first sync takes the central file as it is, its order too (the user's call): this computer's file as of the last sync
+        // is the file itself, so what it has the central file hasn't is deleted, which the caller keeps aside
+        public static ConfigMergeOutcome Join(JObject local, JObject central, string computer) => Merge(local, local, central, computer, false);
+
+        private static ConfigMergeOutcome Merge(JObject local, JObject lastSynced, JObject central, string computer, bool keepLocalOrder)
         {
             ArgumentNullException.ThrowIfNull(local);
             ArgumentNullException.ThrowIfNull(lastSynced);
@@ -43,7 +50,36 @@ namespace FDR.Tools.Library
             UseCentralNames(merged, namesInOtherCapitals);
             var deletesDropped = KeepWhatImportsUse(merged, lastSynced);
             var (localVariables, centralVariables, withoutValue) = MergeVariables(local, lastSynced, central, merged, deletesDropped);
-            return new ConfigMergeOutcome(Assembled(local, merged, localVariables), Assembled(central, merged, centralVariables), keptBoth, deletesDropped) { VariablesWithoutValue = withoutValue };
+            var mergedLocal = keepLocalOrder ? InOrderOf(local, merged, keptBoth, namesInOtherCapitals) : merged;
+            return new ConfigMergeOutcome(Assembled(local, mergedLocal, localVariables), Assembled(central, merged, centralVariables), keptBoth, deletesDropped) { VariablesWithoutValue = withoutValue };
+        }
+
+        // The merged configurations in the file's order: each where the file has it, one kept twice with the central one first,
+        // then the rest as merged, i.e. the new ones in the central file's order
+        private static OrderedDictionary<string, JObject> InOrderOf(JObject file, OrderedDictionary<string, JObject> merged, List<KeptBoth> keptBoth, List<NameInOtherCapitals> namesInOtherCapitals)
+        {
+            var ordered = new OrderedDictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (section, configs) in merged)
+            {
+                var sectionOrdered = new JObject();
+                foreach (var name in (ValueOf(file, section) as JObject)?.Properties().Select(config => config.Name) ?? [])
+                {
+                    if (keptBoth.Find(kept => kept.Section == section && kept.Name == name) is KeptBoth kept)
+                    {
+                        Take(namesInOtherCapitals.Find(other => other.Section == section && other.Name == name)?.CentralName ?? name);
+                        Take(kept.NameOfThisComputers);
+                    }
+                    else Take(name);
+                }
+                foreach (var config in configs.Properties()) Take(config.Name);
+                ordered[section] = sectionOrdered;
+
+                void Take(string name)
+                {
+                    if (sectionOrdered.Property(name) == null && configs.Property(name) is JProperty config) sectionOrdered.Add(name, config.Value.DeepClone());
+                }
+            }
+            return ordered;
         }
 
         // The value a computer that hasn't the variable starts with; a value is never synced after (the user's call). A folder's
