@@ -41,7 +41,7 @@ namespace FDR.Tools.Library.Test
             config.MaxHeight = 600;
             validate.Should().NotThrow();
 
-            config.FileFilter = null!;
+            config.FileFilter = null;
             config.FileFilter.Should().NotBeNullOrWhiteSpace();
 
             config.FileFilter = "*.JPG";

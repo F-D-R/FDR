@@ -6,6 +6,7 @@ using System;
 using System.Linq;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FDR.Tools.Library
 {
@@ -119,6 +120,7 @@ namespace FDR.Tools.Library
         private string? filter;
         [DisplayName("File filter")]
         [SettingDescription("Filter condition for the files to import. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\".")]
+        [AllowNull]
         public string FileFilter
         {
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }

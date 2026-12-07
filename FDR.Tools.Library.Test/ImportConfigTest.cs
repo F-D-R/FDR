@@ -40,7 +40,7 @@ namespace FDR.Tools.Library.Test
             config.DateFormat = "yyMMdd";
             validate.Should().NotThrow();
 
-            config.FileFilter = null!;
+            config.FileFilter = null;
             config.FileFilter.Should().NotBeNullOrWhiteSpace();
 
             config.Rules.Should().HaveCount(0);

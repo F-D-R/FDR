@@ -54,7 +54,7 @@ namespace FDR.Tools.Library
         }
 
         // Reports why the folder can't be used
-        public static bool IsFolderValid(string folder, IReporter reporter)
+        public static bool IsFolderValid(string? folder, IReporter reporter)
         {
             ArgumentNullException.ThrowIfNull(reporter);
             if (string.IsNullOrWhiteSpace(folder))

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FDR.Tools.Library
 {
@@ -17,6 +18,7 @@ namespace FDR.Tools.Library
         [SettingDescription("Defines if each JPG should get its hash file as it's made (true), from the bytes it's written of, as Hash would make it, so a later Hash (e.g. the import's hash action) doesn't read the JPG back, or not (false). A JPG that isn't whole gets none, with a warning, and is left to Hash, which marks it.")]
         public bool Hash { get; set; } = true;
 
+        [AllowNull]
         public override string FileFilter
         {
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }

@@ -21,7 +21,7 @@ namespace FDR.Tools.Library.Test
             folder.Should().NotBeNullOrWhiteSpace();
             Common.IsFolderValid(folder, reporter).Should().BeTrue();
             Common.IsFolderValid(Path.Combine(folder, Guid.NewGuid().ToString()), reporter).Should().BeFalse();
-            Common.IsFolderValid(null!, reporter).Should().BeFalse();
+            Common.IsFolderValid(null, reporter).Should().BeFalse();
             Common.IsFolderValid("  ", reporter).Should().BeFalse();
             reporter.Of(MessageType.Error).Should().Equal("Folder doesn't exist!", "Folder name is missing!", "Folder name is missing!");
         }

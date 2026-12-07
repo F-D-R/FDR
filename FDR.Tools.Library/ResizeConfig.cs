@@ -6,6 +6,7 @@ using System.IO;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using SixLabors.ImageSharp.Processing.Processors.Convolution;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FDR.Tools.Library
 {
@@ -174,6 +175,7 @@ namespace FDR.Tools.Library
         [SettingDescription("What happens to the photo's color (ICC) profile when it's read: preserve keeps the profile and the colors as they are, compact removes a standard sRGB profile (as sRGB is what's assumed without one), convert turns the colors into sRGB and drops the profile. With ClearMetadata the profile is always converted, as the profile is cleared, and a photo in another color space (e.g. Adobe RGB) would show wrong colors without it.")]
         public ColorProfileHandling ColorProfileHandling { get; set; } = ColorProfileHandling.preserve;
 
+        [AllowNull]
         public override string FileFilter
         {
             get { return string.IsNullOrWhiteSpace(filter) ? DEFAULT_FILTER : filter; }

@@ -121,15 +121,15 @@ namespace FDR.Tools.Library.Test
                 .Should().Be($"pre_2010_11_12_post");
 
             var date = DateTime.Now;
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (FileInfo)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (FileInfo?)null, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (FileInfo)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (FileInfo?)null, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
 
             Rename.EvaluateFileNamePattern("pre_{pfolder:0,2}_{pfolder:2,2}_post", file, 1)
                 .Should().Be($"pre_te_st_post");
 
-            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (FileInfo)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (FileInfo?)null, 1)
                 .Should().Be($"pre_1_001_post");
         }
 
@@ -150,15 +150,15 @@ namespace FDR.Tools.Library.Test
                 .Should().Be($"pre_2010_11_12_post");
 
             var date = DateTime.Now;
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (ExifFile)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy}_{now:MM}_{now:dd}_post", (ExifFile?)null, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
-            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (ExifFile)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{now:yyyy_MM_dd}_post", (ExifFile?)null, 1)
                 .Should().Be($"pre_{date:yyyy}_{date:MM}_{date:dd}_post");
 
             Rename.EvaluateFileNamePattern("pre_{pfolder:0,2}_{pfolder:2,2}_post", exifFile, 1)
                 .Should().Be($"pre_te_st_post");
 
-            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (ExifFile)null!, 1)
+            Rename.EvaluateFileNamePattern("pre_{counter}_{counter:3}_post", (ExifFile?)null, 1)
                 .Should().Be($"pre_1_001_post");
         }
 

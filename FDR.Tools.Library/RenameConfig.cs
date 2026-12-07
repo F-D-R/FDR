@@ -5,6 +5,7 @@ using Newtonsoft.Json.Converters;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel;
 using System;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FDR.Tools.Library
 {
@@ -33,6 +34,7 @@ namespace FDR.Tools.Library
         protected string? filter;
         [DisplayName("File filter")]
         [SettingDescription("Filter condition for the files to process. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\".")]
+        [AllowNull]
         public virtual string FileFilter
         {
             get { return !string.IsNullOrWhiteSpace(filter) ? filter : DEFAULT_FILTER; }
