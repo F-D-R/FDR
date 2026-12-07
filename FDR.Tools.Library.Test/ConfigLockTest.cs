@@ -126,6 +126,20 @@ namespace FDR.Tools.Library.Test
             asking.Result.Should().BeFalse();
         }
 
+        // Asking whether the lock is there can be answered from a share's cache, which can still say "not found"
+        [Test]
+        public void ALockThatsThereIsToldByTheErrorOfCreatingIt()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Told by the error on Windows only; elsewhere it's asked");
+            File.WriteAllText(LockPath, "another save's");
+
+            var there = Assert.Throws<IOException>(() => new FileStream(LockPath, FileMode.CreateNew).Dispose())!;
+            var noFolder = Assert.Throws<DirectoryNotFoundException>(() => new FileStream(Path.Combine(tempFolderPath, "missing", "configurations.json.lock"), FileMode.CreateNew).Dispose())!;
+
+            ConfigLock.IsFileExistsError(there).Should().BeTrue();
+            ConfigLock.IsFileExistsError(noFolder).Should().BeFalse();
+        }
+
         [Test]
         public void ALockThatCantBeOpenedForAWhileIsAnError()
         {

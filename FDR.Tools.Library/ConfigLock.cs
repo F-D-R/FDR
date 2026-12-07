@@ -103,7 +103,9 @@ namespace FDR.Tools.Library
                     writer.Write(content);
                     return true;
                 }
-                catch (IOException) when (File.Exists(lockPath))
+                // Told by the error where it can be: asked afterwards, whether the lock is there can be answered from a share's
+                // cache, which may still say "not found" while another computer holds it
+                catch (IOException error) when (IsFileExistsError(error) || File.Exists(lockPath))
                 {
                     return false;
                 }
@@ -112,6 +114,12 @@ namespace FDR.Tools.Library
                     // Taken and given back meanwhile
                 }
             }
+        }
+
+        // Windows' ERROR_FILE_EXISTS, in the low word of its HRESULT
+        internal static bool IsFileExistsError(IOException error)
+        {
+            return OperatingSystem.IsWindows() && (error.HResult & 0xFFFF) == 80;
         }
 
         // Letting the lock be deleted meanwhile: a waiting save reads it every pause, and on Windows on the same timer ticks as the
