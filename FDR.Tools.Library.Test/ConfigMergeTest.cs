@@ -1,0 +1,275 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using AwesomeAssertions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace FDR.Tools.Library.Test
+{
+    [TestFixture]
+    public class ConfigMergeTest
+    {
+        private const string Computer = "NOTEBOOK";
+        private const string Renames = nameof(AppConfig.RenameConfigs);
+        private const string Imports = nameof(AppConfig.ImportConfigs);
+
+        private const string Raw = """{ "FilenamePattern": "RAW/{name}" }""";
+        private const string RawChanged = """{ "FilenamePattern": "RAW/{name}_x" }""";
+        private const string RawOther = """{ "FilenamePattern": "{name}_raw" }""";
+        private const string Plain = """{ "FilenamePattern": "{name}" }""";
+
+        // A configurations file with the rename configurations given
+        private static string WithRenames(params (string Name, string Json)[] entries)
+        {
+            return $$"""{ "FormatVersion": 1, "RenameConfigs": { {{string.Join(", ", entries.Select(entry => $"{JsonConvert.ToString(entry.Name)}: {entry.Json}"))}} } }""";
+        }
+
+        private static ConfigMergeOutcome Merge(string local, string lastSynced, string central)
+        {
+            return ConfigMerge.Merge(JObject.Parse(local), JObject.Parse(lastSynced), JObject.Parse(central), Computer);
+        }
+
+        private static List<string> NamesIn(JObject file, string section) => ((JObject)file[section]!).Properties().Select(entry => entry.Name).ToList();
+
+        private static string PatternOf(JObject file, string name) => (string)file[Renames]?[name]?["FilenamePattern"];
+
+        [Test]
+        public void AChangeOnOneSideIsTakenByBoth()
+        {
+            var changedHere = Merge(WithRenames(("raw", RawChanged)), WithRenames(("raw", Raw)), WithRenames(("raw", Raw)));
+            var changedThere = Merge(WithRenames(("raw", Raw)), WithRenames(("raw", Raw)), WithRenames(("raw", RawChanged)));
+
+            foreach (var outcome in new[] { changedHere, changedThere })
+            {
+                PatternOf(outcome.Local, "raw").Should().Be("RAW/{name}_x");
+                PatternOf(outcome.Central, "raw").Should().Be("RAW/{name}_x");
+                outcome.KeptBoth.Should().BeEmpty();
+            }
+        }
+
+        [Test]
+        public void TheSameChangeOnBothSidesIsTakenOnce()
+        {
+            var here = """{ "FilenamePattern": "RAW/{name}_x", "AdditionalFiles": false }""";
+            var there = """{ "AdditionalFiles": false, "FilenamePattern": "RAW/{name}_x" }""";
+
+            var outcome = Merge(WithRenames(("raw", here)), WithRenames(("raw", Raw)), WithRenames(("raw", there)));
+
+            NamesIn(outcome.Central, Renames).Should().Equal("raw");
+            NamesIn(outcome.Local, Renames).Should().Equal("raw");
+            outcome.KeptBoth.Should().BeEmpty();
+        }
+
+        [Test]
+        public void DifferentChangesOnBothSidesAreBothKept()
+        {
+            var outcome = Merge(WithRenames(("raw", RawChanged), ("plain", Plain)), WithRenames(("raw", Raw), ("plain", Plain)), WithRenames(("raw", RawOther), ("plain", Plain)));
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+            {
+                NamesIn(file, Renames).Should().Equal("raw", "raw (NOTEBOOK)", "plain");
+                PatternOf(file, "raw").Should().Be("{name}_raw", "the central one keeps the name, so the import configurations using it still have it");
+                PatternOf(file, "raw (NOTEBOOK)").Should().Be("RAW/{name}_x");
+            }
+            outcome.KeptBoth.Should().Equal(new KeptBoth(Renames, "raw", "raw (NOTEBOOK)"));
+        }
+
+        [Test]
+        public void AnImportConfigurationKeptTwiceGetsTheComputerInItsNameToo()
+        {
+            static string With(string destRoot) => $$"""{ "FormatVersion": 1, "ImportConfigs": { "card": { "Name": "Card", "DestRoot": "{{destRoot}}" } } }""";
+
+            var outcome = Merge(With("F:/here"), With("F:/photos"), With("F:/there"));
+
+            NamesIn(outcome.Central, Imports).Should().Equal("card", "card (NOTEBOOK)");
+            ((string)outcome.Central[Imports]!["card"]!["Name"]).Should().Be("Card");
+            ((string)outcome.Central[Imports]!["card (NOTEBOOK)"]!["Name"]).Should().Be("Card (NOTEBOOK)");
+            ((string)outcome.Central[Imports]!["card (NOTEBOOK)"]!["DestRoot"]).Should().Be("F:/here");
+        }
+
+        [Test]
+        public void TheCopyGetsANameThatsFreeInAnyLetterCase()
+        {
+            var outcome = Merge(WithRenames(("raw", RawChanged)), WithRenames(("raw", Raw)), WithRenames(("raw", RawOther), ("raw (notebook)", Plain)));
+
+            NamesIn(outcome.Central, Renames).Should().Equal("raw", "raw (NOTEBOOK 2)", "raw (notebook)");
+            outcome.KeptBoth.Should().Equal(new KeptBoth(Renames, "raw", "raw (NOTEBOOK 2)"));
+        }
+
+        [Test]
+        public void ANewConfigurationReachesTheOtherSide()
+        {
+            var outcome = Merge(WithRenames(("raw", Raw), ("small", Plain)), WithRenames(("raw", Raw)), WithRenames(("big", Plain), ("raw", Raw)));
+
+            NamesIn(outcome.Central, Renames).Should().Equal("big", "raw", "small");
+            NamesIn(outcome.Local, Renames).Should().Equal("big", "raw", "small");
+        }
+
+        [Test]
+        public void TheSameNewConfigurationOnBothSidesIsOneAndDifferentOnesAreBothKept()
+        {
+            var same = Merge(WithRenames(("raw", Raw)), WithRenames(), WithRenames(("raw", Raw)));
+            var different = Merge(WithRenames(("raw", Raw)), WithRenames(), WithRenames(("raw", RawOther)));
+
+            NamesIn(same.Central, Renames).Should().Equal("raw");
+            same.KeptBoth.Should().BeEmpty();
+            NamesIn(different.Central, Renames).Should().Equal("raw", "raw (NOTEBOOK)");
+            different.KeptBoth.Should().Equal(new KeptBoth(Renames, "raw", "raw (NOTEBOOK)"));
+        }
+
+        [Test]
+        public void ANewNameTakenOnTheOtherSideInOtherCapitalsIsKeptUnderTheComputersName()
+        {
+            var outcome = Merge(WithRenames(("Raw", RawChanged)), WithRenames(), WithRenames(("raw", RawOther)));
+
+            NamesIn(outcome.Central, Renames).Should().Equal("raw", "Raw (NOTEBOOK)");
+            outcome.KeptBoth.Should().Equal(new KeptBoth(Renames, "Raw", "Raw (NOTEBOOK)"));
+        }
+
+        // To the pages it's the same name, so the import configuration takes the central one, as when both sides changed it
+        [Test]
+        public void AnImportConfigurationUsingANameKeptUnderTheComputersNameTakesTheCentralOne()
+        {
+            var local = """{ "FormatVersion": 1, "RenameConfigs": { "Raw": { "FilenamePattern": "RAW/{name}_x" } }, "ImportConfigs": { "card": { "Name": "Card", "DestRoot": "F:/here", "Actions": [ { "Type": "rename", "Config": "Raw" } ] } } }""";
+
+            var outcome = Merge(local, WithRenames(), WithRenames(("raw", RawOther)));
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+            {
+                NamesIn(file, Renames).Should().Equal("raw", "Raw (NOTEBOOK)");
+                ((string)file[Imports]!["card"]!["Actions"]![0]!["Config"]).Should().Be("raw");
+                AppConfig.Parse(file.ToString(), "merged", "The merged file has an error").ImportConfigs.Should().ContainKey("card");
+            }
+            outcome.DeletesDropped.Should().BeEmpty();
+        }
+
+        [Test]
+        public void ADeleteOnOneSideIsTakenWhenTheOtherDidntChangeIt()
+        {
+            var deletedHere = Merge(WithRenames(("raw", Raw)), WithRenames(("raw", Raw), ("plain", Plain)), WithRenames(("raw", Raw), ("plain", Plain)));
+            var deletedThere = Merge(WithRenames(("raw", Raw), ("plain", Plain)), WithRenames(("raw", Raw), ("plain", Plain)), WithRenames(("raw", Raw)));
+
+            foreach (var outcome in new[] { deletedHere, deletedThere })
+            {
+                NamesIn(outcome.Local, Renames).Should().Equal("raw");
+                NamesIn(outcome.Central, Renames).Should().Equal("raw");
+                outcome.DeletesDropped.Should().BeEmpty();
+            }
+        }
+
+        [Test]
+        public void AChangeWinsOverADelete()
+        {
+            var deletedHere = Merge(WithRenames(), WithRenames(("raw", Raw)), WithRenames(("raw", RawChanged)));
+            var deletedThere = Merge(WithRenames(("raw", RawChanged)), WithRenames(("raw", Raw)), WithRenames());
+
+            foreach (var outcome in new[] { deletedHere, deletedThere })
+            {
+                PatternOf(outcome.Local, "raw").Should().Be("RAW/{name}_x");
+                PatternOf(outcome.Central, "raw").Should().Be("RAW/{name}_x");
+            }
+        }
+
+        // Another computer deleted the import configurations and their rename configuration, and this one changed the import
+        // configurations, which are kept, so their rename configuration is kept too and the merged file loads
+        [Test]
+        public void ADeleteIsDroppedWhileAnImportConfigurationUsesIt()
+        {
+            static string With(string destRoot) => destRoot == null
+                ? """{ "FormatVersion": 1, "RenameConfigs": { "plain": { "FilenamePattern": "{name}" } }, "ImportConfigs": {} }"""
+                : $$"""{ "FormatVersion": 1, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" }, "plain": { "FilenamePattern": "{name}" } }, "ImportConfigs": { "card": { "Name": "Card", "DestRoot": "{{destRoot}}", "Actions": [ { "Type": "rename", "Config": "raw" } ] }, "phone": { "Name": "Phone", "DestRoot": "{{destRoot}}", "Actions": [ { "Type": "rename", "Config": "raw" } ] } } }""";
+
+            var outcome = Merge(With("F:/here"), With("F:/photos"), With(null));
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+            {
+                NamesIn(file, Imports).Should().Equal("card", "phone");
+                NamesIn(file, Renames).Should().BeEquivalentTo("raw", "plain");
+                AppConfig.Parse(file.ToString(), "merged", "The merged file has an error").RenameConfigs.Should().ContainKey("raw");
+            }
+            outcome.DeletesDropped.Should().ContainSingle().Which.Should().BeEquivalentTo(new DeleteDropped(Renames, "raw", ["card", "phone"]));
+        }
+
+        [Test]
+        public void TheSettingsNeverSyncedStayEachFilesOwn()
+        {
+            var local = """{ "FormatVersion": 1, "Variables": { "library": "F:" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5000" } } }, "RenameConfigs": {} }""";
+            var lastSynced = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "RenameConfigs": {} }""";
+            var central = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo", "site": "https://example.com" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:6000" } } }, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""";
+
+            var outcome = Merge(local, lastSynced, central);
+
+            JToken.DeepEquals(outcome.Local["Variables"], JObject.Parse(local)["Variables"]).Should().BeTrue();
+            JToken.DeepEquals(outcome.Local["Kestrel"], JObject.Parse(local)["Kestrel"]).Should().BeTrue();
+            JToken.DeepEquals(outcome.Central["Variables"], JObject.Parse(central)["Variables"]).Should().BeTrue();
+            JToken.DeepEquals(outcome.Central["Kestrel"], JObject.Parse(central)["Kestrel"]).Should().BeTrue();
+            NamesIn(outcome.Local, Renames).Should().Equal("raw");
+
+            var withoutThem = Merge(local, lastSynced, """{ "RenameConfigs": {} }""");
+            withoutThem.Central.Properties().Select(property => property.Name).Should().Equal("RenameConfigs");
+        }
+
+        [Test]
+        public void ASectionAFileHasntIsMergedByItsConfigurations()
+        {
+            var newOnBothSides = Merge(WithRenames(("small", Plain)), """{ "FormatVersion": 1 }""", WithRenames(("big", Plain)));
+            var notCentral = Merge(WithRenames(("small", Plain)), """{ "FormatVersion": 1 }""", """{ "FormatVersion": 1 }""");
+
+            NamesIn(newOnBothSides.Central, Renames).Should().Equal("big", "small");
+            NamesIn(newOnBothSides.Local, Renames).Should().Equal("big", "small");
+            NamesIn(notCentral.Central, Renames).Should().Equal("small");
+        }
+
+        // Which configurations its actions use isn't known, so the whole file's check tells what's wrong with it
+        [Test]
+        public void AnImportConfigurationThatCantBeReadIsMergedAsItIs()
+        {
+            static string With(string actions) => $$"""{ "FormatVersion": 1, "ImportConfigs": { "card": { "Name": "Card", "Actions": {{actions}} } } }""";
+
+            var outcome = Merge(With("5"), With("[]"), With("[]"));
+            var withAGoneType = Merge(With("""[ { "Type": "move", "Config": "raw" } ]"""), With("[]"), With("[]"));
+            var withAnUnknownType = Merge(With("""[ { "Type": "publish", "Config": "raw" } ]"""), With("[]"), With("[]"));
+
+            ((int)outcome.Central[Imports]!["card"]!["Actions"]).Should().Be(5);
+            outcome.DeletesDropped.Should().BeEmpty();
+            ((string)withAGoneType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("move");
+            withAGoneType.DeletesDropped.Should().BeEmpty();
+            ((string)withAnUnknownType.Central[Imports]!["card"]!["Actions"]![0]!["Type"]).Should().Be("publish");
+            withAnUnknownType.DeletesDropped.Should().BeEmpty();
+        }
+
+        [Test]
+        public void WhatThisVersionDoesntKnowIsMergedToo()
+        {
+            var local = """{ "FormatVersion": 1, "FutureSetting": 2, "FutureConfigs": { "new": { "a": 1 } }, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 1 } } }""";
+            var lastSynced = """{ "FormatVersion": 1, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 1 } } }""";
+            var central = """{ "FormatVersion": 1, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}", "Future": 2 } } }""";
+
+            var outcome = Merge(local, lastSynced, central);
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+            {
+                ((int?)file["RenameConfigs"]!["raw"]!["Future"]).Should().Be(2);
+                ((int?)file["FutureSetting"]).Should().Be(2);
+                NamesIn(file, "FutureConfigs").Should().Equal("new");
+            }
+            outcome.KeptBoth.Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheGivenFilesArentChanged()
+        {
+            static JObject With(string renames, string destRoot) => JObject.Parse($$"""{ "FormatVersion": 1, "RenameConfigs": {{renames}}, "ImportConfigs": { "card": { "Name": "Card", "DestRoot": "{{destRoot}}" } } }""");
+
+            var local = With($$"""{ "raw": {{RawChanged}} }""", "F:/here");
+            var lastSynced = With($$"""{ "raw": {{Raw}}, "plain": {{Plain}} }""", "F:/photos");
+            var central = With($$"""{ "raw": {{RawOther}} }""", "F:/there");
+            var before = new[] { local, lastSynced, central }.Select(file => file.ToString()).ToList();
+
+            ConfigMerge.Merge(local, lastSynced, central, Computer);
+
+            new[] { local, lastSynced, central }.Select(file => file.ToString()).Should().Equal(before);
+        }
+    }
+}
