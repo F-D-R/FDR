@@ -129,6 +129,37 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        [TestCase("phone.heic")]
+        [TestCase("phone.HEIC")]
+        [TestCase("phone.heif")]
+        public void HashTakesAPhonesHeic(string name)
+        {
+            // A phone's photos (an iPhone's are HEICs) were left out, so the phone's backup on the NAS had no hash files. Their
+            // structure isn't checked, so they're hashed as they stream, as a video is.
+            var path = Path.Combine(tempFolderPath, name);
+            File.WriteAllText(path, "a phone's photo");
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(path))).Should().Be(Md5(File.ReadAllBytes(path)));
+            Verify.MemoryToCheck(new FileInfo(path)).Should().Be(0);
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
+
+        [TestCase("phone.heic", "phone_invalid.heic")]
+        [TestCase("phone.HEIF", "phone_invalid.HEIF")]
+        public void VerifyMarksADamagedHeic(string name, string markedName)
+        {
+            var path = HashedPhoto(name, Encoding.ASCII.GetBytes("a phone's photo"));
+            File.WriteAllBytes(path, Encoding.ASCII.GetBytes("a damaged photo"));
+            File.SetLastWriteTimeUtc(path, HashedDate);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.Exists(Path.Combine(tempFolderPath, markedName)).Should().BeTrue();
+            File.ReadAllText(Path.Combine(tempFolderPath, markedName + ".error")).Should().Contain("\tInvalid hash! ");
+        }
+
         [Test]
         public void HashGivesAnInvalidFileNoHashButAMarkedName()
         {

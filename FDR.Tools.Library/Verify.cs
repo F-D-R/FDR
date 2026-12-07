@@ -15,8 +15,8 @@ namespace FDR.Tools.Library
     {
         // The photos and videos Hash, Verify and Diff take (FolderInfo counts them too): the RAW formats Convert reads (see
         // RawContent.Extensions), a JPG as .jpg or .jpeg (see Raw.IsJpg) and a TIF as .tif or .tiff, as the structural check takes
-        // them, and the videos
-        internal static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Concat([".JPG", ".JPEG", ".TIF", ".TIFF", ".MP4", ".AVI", ".MOV"]).Select(extension => "*" + extension));
+        // them, a phone's HEIC (also written .heif), unchecked like the videos, and the videos
+        internal static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Concat([".JPG", ".JPEG", ".TIF", ".TIFF", ".HEIC", ".HEIF", ".MP4", ".AVI", ".MOV"]).Select(extension => "*" + extension));
 
         private readonly IReporter reporter;
 
