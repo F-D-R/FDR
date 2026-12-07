@@ -63,31 +63,29 @@
 
 </script>
 
-<div id="@Html.Raw(Model)FolderPopup" class="modal" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+@* The list is the body's own item, so it can take the height that's left (see .selector-dialog in site.css) *@
+<div id="@Html.Raw(Model)FolderPopup" class="modal selector-dialog" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fs-5">Select folder</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div id="@Html.Raw(Model)Body" class="modal-body">
-                <div>
-                    @if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                    {
-                        <label for="@Html.Raw(Model)Drives" class="col-sm-3 col-form-label">Drives</label>
-                        <select id="@Html.Raw(Model)Drives" class="form-control" onchange="@Html.Raw(Model)SelectDrive();"></select>
-                    }
-                </div>
-                <div id="SubfoldersDiv">
-                    <label for="@Html.Raw(Model)Subfolders" class="col-sm-3 col-form-label">Subfolders</label>
-                    <select id="@Html.Raw(Model)Subfolders" class="form-control" size="5" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
-                    <div id="@Html.Raw(Model)FolderError" class="text-danger small mt-1 text-break" role="alert"></div>
-                </div>
-                @* What Save takes, after the choosing above: the path as text, not a box, as it can't be typed in; bold, and broken
-                   anywhere when it's long. A screen reader says it when it changes. *@
-                <div>
-                    <div class="col-form-label">Selected folder</div>
-                    <div id="@Html.Raw(Model)SelectedFolder" class="fw-bold text-break" aria-live="polite"></div>
+                @if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    <div class="selector-line">
+                        <label for="@Html.Raw(Model)Drives" class="form-label">Drives</label>
+                        <select id="@Html.Raw(Model)Drives" class="form-select" onchange="@Html.Raw(Model)SelectDrive();"></select>
+                    </div>
+                }
+                <label for="@Html.Raw(Model)Subfolders" class="form-label">Subfolders</label>
+                <select id="@Html.Raw(Model)Subfolders" class="form-control selector-list" size="10" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
+                <div id="@Html.Raw(Model)FolderError" class="text-danger small mt-1 text-break" role="alert"></div>
+                @* What Save takes, after the choosing above: the path as text, not a box, as it can't be typed in; blue as Save, and
+                   broken anywhere when it's long. No label on the screen, but a screen reader says it with the path when it changes. *@
+                <div class="text-primary text-break" aria-live="polite" aria-atomic="true">
+                    <span class="visually-hidden">Selected folder: </span><span id="@Html.Raw(Model)SelectedFolder"></span>
                 </div>
             </div>
             @* Cancel, then Save, as in the pattern editor *@

@@ -94,32 +94,27 @@
 
 </script>
 
-<div id="@Html.Raw(Model)FilePopup" class="modal" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+@* The lists are the body's own items, so they can take the height that's left (see .selector-dialog in site.css) *@
+<div id="@Html.Raw(Model)FilePopup" class="modal selector-dialog" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fs-5">Select file</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="@Html.Raw(Model)ClearFilePopup();"></button>
             </div>
             <div class="modal-body">
-                @* The folder open in the lists, shown as the start of the selected file *@
-                <span id="@Html.Raw(Model)FileFolder" class="d-none"></span>
-                <div>
-                    @if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-                    {
-                        <label for="@Html.Raw(Model)Drives" class="col-sm-3 col-form-label">Drives</label>
-                        <select id="@Html.Raw(Model)Drives" class="form-control" onchange="@Html.Raw(Model)SelectFileDrive();"></select>
-                    }
-                </div>
-                <div>
-                    <label for="@Html.Raw(Model)FileSubfolders" class="col-sm-3 col-form-label">Subfolders</label>
-                    <select id="@Html.Raw(Model)FileSubfolders" class="form-control" size="4" ondblclick="@Html.Raw(Model)SelectFileSubfolder();"></select>
-                    <div id="@Html.Raw(Model)FileFolderError" class="text-danger small mt-1 text-break" role="alert"></div>
-                </div>
-                <div>
-                    <label for="@Html.Raw(Model)Files" class="col-sm-3 col-form-label">Files</label>
-                    <select id="@Html.Raw(Model)Files" class="form-control" size="4" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
-                </div>
+                @if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                {
+                    <div class="selector-line">
+                        <label for="@Html.Raw(Model)Drives" class="form-label">Drives</label>
+                        <select id="@Html.Raw(Model)Drives" class="form-select" onchange="@Html.Raw(Model)SelectFileDrive();"></select>
+                    </div>
+                }
+                <label for="@Html.Raw(Model)FileSubfolders" class="form-label">Subfolders</label>
+                <select id="@Html.Raw(Model)FileSubfolders" class="form-control selector-list" size="10" ondblclick="@Html.Raw(Model)SelectFileSubfolder();"></select>
+                <div id="@Html.Raw(Model)FileFolderError" class="text-danger small mt-1 text-break" role="alert"></div>
+                <label for="@Html.Raw(Model)Files" class="form-label">Files</label>
+                <select id="@Html.Raw(Model)Files" class="form-control selector-list" size="10" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
                 @if (fileToRead)
                 {
                     @* The name asked for, selected in the list once it's loaded *@
@@ -127,15 +122,17 @@
                 }
                 else
                 {
-                    <div>
-                        <label for="@Html.Raw(Model)FileName" class="col-form-label">File name, a new one too</label>
+                    <div class="selector-line">
+                        <label for="@Html.Raw(Model)FileName" class="form-label">Existing or new file name</label>
                         <input id="@Html.Raw(Model)FileName" class="form-control" oninput="@Html.Raw(Model)ShowSelectedFile();">
                     </div>
                 }
-                <div>
-                    <div class="col-form-label">Selected file</div>
-                    <div id="@Html.Raw(Model)SelectedFile" class="fw-bold text-break" aria-live="polite"></div>
+                @* As the folder selector's selected folder *@
+                <div class="text-primary text-break" aria-live="polite" aria-atomic="true">
+                    <span class="visually-hidden">Selected file: </span><span id="@Html.Raw(Model)SelectedFile"></span>
                 </div>
+                @* The folder open in the lists, shown as the start of the selected file *@
+                <span id="@Html.Raw(Model)FileFolder" class="d-none"></span>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)ClearFilePopup();">Cancel</button>

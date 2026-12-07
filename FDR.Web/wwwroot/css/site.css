@@ -204,3 +204,49 @@ h1+hr, h1+small+hr {
 .settings-configs th, .settings-configs .settings-name, .settings-variables th, .settings-variables .settings-name {
     overflow-wrap: anywhere;
 }
+
+/* The file and folder selectors fit the window: their lists take the height that's left, from the 10 rows they ask for down
+   to about 3, and only then does the dialog scroll; in a low window the dialog keeps less room above and below. A label is
+   closer to its field than to the field above it. */
+.selector-dialog .modal-body {
+    display: flex;
+    flex-direction: column;
+}
+
+.selector-dialog .modal-body > * + :not(.selector-list) {
+    margin-top: 0.5rem;
+}
+
+.selector-dialog .form-label {
+    margin-bottom: 0.25rem;
+}
+
+.selector-dialog .selector-list {
+    min-height: 5rem;
+}
+
+@media (max-height: 700px) {
+    .modal.selector-dialog {
+        --bs-modal-margin: 0.5rem;
+    }
+}
+
+/* A label beside its field, e.g. Drives, its dropdown as wide as its drives */
+.selector-line {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.selector-line > .form-label {
+    margin-bottom: 0;
+    white-space: nowrap;
+}
+
+.selector-line > .form-control {
+    min-width: 0;
+}
+
+.selector-line > .form-select {
+    width: auto;
+}
