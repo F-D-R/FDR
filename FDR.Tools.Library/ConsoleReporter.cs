@@ -19,7 +19,7 @@ namespace FDR.Tools.Library
 
         // How long the progress waits for the percent to grow before it shows the counts anyway, so a slow card or large files
         // still show them going on
-        public static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(5);
+        public static readonly TimeSpan ProgressEvery = TimeSpan.FromSeconds(1);
 
         // The length of the progress line on the console; it's overwritten by what comes next, which has to cover it all
         private int progressLength;
@@ -68,9 +68,9 @@ namespace FDR.Tools.Library
         }
 
         // The counts and the percent, as on the web: "56 / 300 = 18%". Written when the percent grows, or when more is done
-        // and the line is ProgressEvery old, so a loop over many files writes about a hundred lines, a few more while files go
-        // slowly, but not one for every file; a thread that reports late doesn't move it back, and a new loop (nothing done
-        // yet, or another total) starts again. The line is overwritten by the next one, so it covers the previous one, which
+        // and the line is ProgressEvery old, so a loop over many files writes about a hundred lines, and at most one a second
+        // more while files go slowly, but not one for every file; a thread that reports late doesn't move it back, and a new
+        // loop (nothing done yet, or another total) starts again. The line is overwritten by the next one, so it covers the previous one, which
         // may be longer.
         public void Progress(int done, int total)
         {

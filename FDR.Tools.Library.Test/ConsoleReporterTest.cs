@@ -119,20 +119,21 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void ProgressIsWrittenEveryFiveSecondsWhileThePercentStays()
+        public void ProgressIsWrittenEverySecondWhileThePercentStays()
         {
-            // A file a second, of 1000: a percent takes 10 seconds, so the counts are written every 5 seconds in between,
+            // 4 files a second, of 1000: a percent takes 2.5 seconds, so the counts are written every second in between,
             // but not for every file
             var clock = new ManualClock();
             var reporter = new ConsoleReporter(clock);
             for (int done = 0; done <= 30; done++)
             {
                 reporter.Progress(done, 1000);
-                clock.Advance(1);
+                clock.Advance(0.25);
             }
 
             output.ToString().Split('\r', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Should().Equal(
-                "0 / 1000 = 0%", "5 / 1000 = 0%", "10 / 1000 = 1%", "15 / 1000 = 1%", "20 / 1000 = 2%", "25 / 1000 = 2%", "30 / 1000 = 3%");
+                "0 / 1000 = 0%", "4 / 1000 = 0%", "8 / 1000 = 0%", "10 / 1000 = 1%", "14 / 1000 = 1%", "18 / 1000 = 1%", "20 / 1000 = 2%",
+                "24 / 1000 = 2%", "28 / 1000 = 2%", "30 / 1000 = 3%");
         }
 
         [Test]
