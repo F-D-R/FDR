@@ -212,9 +212,10 @@
     </div>
     <div class="mt-3 d-flex flex-wrap gap-2">
         <button id="CopyFromFile" type="button" class="btn btn-outline-secondary" disabled="@(Model.AppConfig == null)"><span class="fa fa-file-import"></span> Copy from a file…</button>
+        @* Cancel, then Save, as in every dialog: the main button last *@
         <div class="ms-auto same-width-buttons">
-            <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
             <button id="SettingsCancel" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-rotate-left"></span> Cancel</button>
+            <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
         </div>
     </div>
 </form>
