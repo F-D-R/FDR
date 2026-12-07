@@ -17,7 +17,13 @@ namespace FDR.Tools.Library
     // What a run or a page tells of a sync
     public sealed record ConfigSyncMessage(MessageType Type, string Text);
 
-    internal sealed record CentralLook(bool FolderExists, bool FileExists, DateTime WriteTime, long Length);
+    internal sealed record CentralLook(bool FolderExists, bool FileExists, DateTime WriteTime, long Length, bool IsFolder = false);
+
+    public enum CentralPlaceType { NotSet, Error, Existing, Missing, Unreachable }
+
+    // What the General tab tells of a central file's place while it's typed: why it can't be one, or a file there, which a save
+    // joins, none there, which the sync makes, or a place that can't be reached now, with the reason
+    public sealed record CentralPlace(CentralPlaceType Type, string? Text);
 
     // Shares the configurations of this computer's configurations file with a central file, e.g. on the NAS, which other
     // computers share them with. The local file stays the one every run and page reads.
@@ -69,31 +75,18 @@ namespace FDR.Tools.Library
             {
                 return Failed(null, error.Message);
             }
-            if ((local.GetValue(CentralFileSetting, StringComparison.OrdinalIgnoreCase) as JValue)?.Value is not string setting || string.IsNullOrWhiteSpace(setting))
+            if (SettingOf(local) is not string centralPath)
                 return new ConfigSyncOutcome(ConfigSyncType.NotSet, null, [], [], null, null);
-            var centralPath = setting.Trim();
-            if (!Path.IsPathFullyQualified(centralPath))
-                return Failed(centralPath, $"The central configurations file \"{centralPath}\" isn't a full path: write it with its drive or share.");
+            if (SettingErrorOf(centralPath, localPath) is string settingError)
+                return Failed(centralPath, settingError);
             centralPath = Path.GetFullPath(centralPath);
-            if (ConfigService.PathsAreSame(centralPath, localPath))
-                return Failed(centralPath, $"The central configurations file can't be this computer's own configurations file, {localPath}.");
 
             var unreachablePath = UnreachablePathOf(localPath);
             if (NoteOn(unreachablePath, centralPath) is { } note && note.LookAgain > DateTime.UtcNow)
                 return Unreachable(centralPath, note.Reason);
-            CentralLook seen;
-            try
-            {
-                // On a thread of its own, so busy pool threads don't count against the time limit
-                var looking = Task.Factory.StartNew(() => look(centralPath), TaskCreationOptions.LongRunning);
-                if (!looking.Wait(timeLimit)) return NoteUnreachable(unreachablePath, centralPath, pause, $"it didn't answer within {timeLimit.TotalSeconds:0.#} s");
-                seen = looking.Result;
-            }
-            catch (AggregateException error)
-            {
-                return NoteUnreachable(unreachablePath, centralPath, pause, error.InnerException?.Message ?? error.Message);
-            }
-            if (!seen.FolderExists) return NoteUnreachable(unreachablePath, centralPath, pause, $"the folder {Path.GetDirectoryName(centralPath)} isn't there");
+            var (seen, reason) = Look(centralPath, timeLimit, look);
+            if (seen == null) return NoteUnreachable(unreachablePath, centralPath, pause, reason!);
+            if (seen.IsFolder) return Failed(centralPath, FolderErrorOf(centralPath));
 
             try
             {
@@ -148,8 +141,10 @@ namespace FDR.Tools.Library
                     File.Copy(localPath, ownCopyPath);
                     ConfigService.WriteUnderLock(ConfigService.TextOf(joined), localPath, localLock, false);
                 }
-                // Brought back, the file before it would take every central configuration it hasn't for one deleted here
-                File.Delete(ConfigService.BackupPathOf(localPath));
+                // Brought back, the file before it would take every central configuration it hasn't for one deleted here; one that
+                // can't be loaded can't, e.g. the file with the error that bringing back kept
+                var backupPath = ConfigService.BackupPathOf(localPath);
+                if (File.Exists(backupPath) && CanBeLoaded(backupPath)) File.Delete(backupPath);
                 WriteLastSynced(lastSyncedPath, central, centralPath);
                 return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null);
             }
@@ -167,11 +162,104 @@ namespace FDR.Tools.Library
             return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null);
         }
 
+        private static bool CanBeLoaded(string path)
+        {
+            try
+            {
+                AppConfig.Parse(ConfigService.TextOf(File.ReadAllBytes(path)), path, AppConfig.ErrorStartOf(path));
+                return true;
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+        }
+
+        // As written, without the spaces around it; null without one
+        internal static string? SettingOf(JObject file)
+        {
+            return (file.GetValue(CentralFileSetting, StringComparison.OrdinalIgnoreCase) as JValue)?.Value is string setting && !string.IsNullOrWhiteSpace(setting) ? setting.Trim() : null;
+        }
+
+        // In any letter case, as it's read; a new one after the format version
+        internal static void SetInto(JObject file, string? setting)
+        {
+            var property = file.Properties().FirstOrDefault(found => string.Equals(found.Name, CentralFileSetting, StringComparison.OrdinalIgnoreCase));
+            if (setting == null)
+                property?.Remove();
+            else if (property != null)
+                property.Value = setting;
+            else if (file.Property("FormatVersion") is JProperty formatVersion)
+                formatVersion.AddAfterSelf(new JProperty(CentralFileSetting, setting));
+            else
+                file.AddFirst(new JProperty(CentralFileSetting, setting));
+        }
+
+        // Without a look at it, so it never waits for the NAS
+        public static string? SettingErrorOf(string setting, string localPath)
+        {
+            ArgumentNullException.ThrowIfNull(setting);
+            ArgumentException.ThrowIfNullOrWhiteSpace(localPath);
+            var centralPath = setting.Trim();
+            if (!Path.IsPathFullyQualified(centralPath)) return $"The central configurations file \"{centralPath}\" isn't a full path: write it with its drive or share.";
+            if (Path.EndsInDirectorySeparator(centralPath)) return FolderErrorOf(centralPath);
+            localPath = Path.GetFullPath(localPath);
+            if (ConfigService.PathsAreSame(Path.GetFullPath(centralPath), localPath)) return $"The central configurations file can't be this computer's own configurations file, {localPath}.";
+            return null;
+        }
+
+        private static string FolderErrorOf(string centralPath)
+        {
+            var folderPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(centralPath));
+            return $"{folderPath} is a folder, but it has to be the central configurations file itself, e.g. {Path.Combine(folderPath, ConfigService.FileName)}.";
+        }
+
+        // Once another central file is named, or none: naming one again joins it, as a merge with it as of the earlier sync would
+        // take everything changed here since for this computer's changes (the user's call)
+        internal static void ForgetLastSync(string localPath)
+        {
+            File.Delete(LastSyncedPathOf(localPath));
+            File.Delete(UnreachablePathOf(localPath));
+        }
+
+        public static CentralPlace PlaceOf(string? setting, string localPath) => PlaceOf(setting, localPath, TimeLimit, LookAt);
+
+        // Only a look, so no note keeps the sync's looks away
+        internal static CentralPlace PlaceOf(string? setting, string localPath, TimeSpan timeLimit, Func<string, CentralLook> look)
+        {
+            if (string.IsNullOrWhiteSpace(setting)) return new(CentralPlaceType.NotSet, null);
+            if (SettingErrorOf(setting, localPath) is string error) return new(CentralPlaceType.Error, error);
+            var centralPath = Path.GetFullPath(setting.Trim());
+            var (seen, reason) = Look(centralPath, timeLimit, look);
+            if (seen == null) return new(CentralPlaceType.Unreachable, reason);
+            if (seen.IsFolder) return new(CentralPlaceType.Error, FolderErrorOf(centralPath));
+            return new(seen.FileExists ? CentralPlaceType.Existing : CentralPlaceType.Missing, null);
+        }
+
+        // Null with the reason when it can't be reached. On a thread of its own, so busy pool threads don't count against the
+        // time limit.
+        private static (CentralLook? Seen, string? Reason) Look(string centralPath, TimeSpan timeLimit, Func<string, CentralLook> look)
+        {
+            CentralLook seen;
+            try
+            {
+                var looking = Task.Factory.StartNew(() => look(centralPath), TaskCreationOptions.LongRunning);
+                if (!looking.Wait(timeLimit)) return (null, $"it didn't answer within {timeLimit.TotalSeconds:0.#} s");
+                seen = looking.Result;
+            }
+            catch (AggregateException error)
+            {
+                return (null, error.InnerException?.Message ?? error.Message);
+            }
+            if (!seen.FolderExists && !seen.IsFolder) return (null, $"the folder {Path.GetDirectoryName(centralPath)} isn't there");
+            return (seen, null);
+        }
+
         internal static CentralLook LookAt(string centralPath)
         {
             var file = new FileInfo(centralPath);
             if (file.Exists) return new CentralLook(true, true, file.LastWriteTimeUtc, file.Length);
-            return new CentralLook(Directory.Exists(file.DirectoryName), false, default, 0);
+            return new CentralLook(Directory.Exists(file.DirectoryName), false, default, 0, Directory.Exists(centralPath));
         }
 
         // Until the variables are synced, a central file is checked with this computer's values of them, the only ones a check

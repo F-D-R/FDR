@@ -378,6 +378,94 @@ namespace FDR.Tools.Library.Test
             looks.Should().Be(0);
         }
 
+        // E.g. written by hand
+        [Test]
+        public void SpacesAroundTheSettingArentPartOfIt()
+        {
+            File.WriteAllText(LocalPath, Local(Raw, " " + CentralPath + " "));
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Created);
+            outcome.CentralPath.Should().Be(CentralPath);
+            RenamesIn(CentralPath).Should().Equal("raw");
+        }
+
+        [Test]
+        public void AFolderCantBeTheCentralFile()
+        {
+            File.WriteAllText(LocalPath, Local(Raw, NasPath + Path.DirectorySeparatorChar));
+            var writtenAsOne = Sync();
+            File.WriteAllText(LocalPath, Local(Raw, NasPath));
+            var there = Sync();
+
+            writtenAsOne.Type.Should().Be(ConfigSyncType.Failed);
+            writtenAsOne.Error.Should().Be($"{NasPath} is a folder, but it has to be the central configurations file itself, e.g. {CentralPath}.");
+            there.Type.Should().Be(ConfigSyncType.Failed);
+            there.Error.Should().Be(writtenAsOne.Error);
+            looks.Should().Be(1, "only a folder written as one is told without a look");
+            Directory.GetFileSystemEntries(NasPath).Should().BeEmpty();
+            File.Exists(UnreachablePath).Should().BeFalse();
+        }
+
+        // Brought back, a previous version that loads would take configurations from the NAS; one that can't be loaded can't, e.g.
+        // the file with the error that bringing back kept
+        [Test]
+        public void AJoiningKeepsAPreviousVersionThatCantBeLoaded()
+        {
+            File.WriteAllText(CentralPath, Central(Plain));
+            WriteLocal(Raw);
+            var backupPath = ConfigService.BackupPathOf(LocalPath);
+            File.WriteAllText(backupPath, "{ broken");
+
+            Sync().Type.Should().Be(ConfigSyncType.Joined);
+
+            File.ReadAllText(backupPath).Should().Be("{ broken");
+        }
+
+        private CentralPlace PlaceOf(string? setting) => ConfigSync.PlaceOf(setting, LocalPath, TimeSpan.FromSeconds(10), path => { looks++; return ConfigSync.LookAt(path); });
+
+        // For the General tab while it's typed
+        [Test]
+        public void ThePlaceOfACentralFileIsTold()
+        {
+            PlaceOf(null).Should().Be(new CentralPlace(CentralPlaceType.NotSet, null));
+            PlaceOf(" ").Should().Be(new CentralPlace(CentralPlaceType.NotSet, null));
+            var relative = Path.Combine("nas", "configurations.json");
+            PlaceOf(relative).Should().Be(new CentralPlace(CentralPlaceType.Error, $"The central configurations file \"{relative}\" isn't a full path: write it with its drive or share."));
+            PlaceOf(LocalPath).Should().Be(new CentralPlace(CentralPlaceType.Error, $"The central configurations file can't be this computer's own configurations file, {LocalPath}."));
+            var folderError = new CentralPlace(CentralPlaceType.Error, $"{NasPath} is a folder, but it has to be the central configurations file itself, e.g. {CentralPath}.");
+            PlaceOf(NasPath + Path.DirectorySeparatorChar).Should().Be(folderError);
+            looks.Should().Be(0);
+
+            PlaceOf(NasPath).Should().Be(folderError);
+            PlaceOf(" " + CentralPath + " ").Should().Be(new CentralPlace(CentralPlaceType.Missing, null));
+            File.WriteAllText(CentralPath, Central(Plain));
+            PlaceOf(CentralPath).Should().Be(new CentralPlace(CentralPlaceType.Existing, null));
+            var away = Path.Combine(folder, "away");
+            var unreachable = PlaceOf(Path.Combine(away, "configurations.json"));
+            unreachable.Type.Should().Be(CentralPlaceType.Unreachable);
+            unreachable.Text.Should().Be($"the folder {away} isn't there");
+            looks.Should().Be(4);
+
+            // Only looked at: nothing written, no note that would keep the sync's looks away
+            Directory.GetFiles(folder).Should().BeEmpty();
+            Directory.GetFiles(NasPath).Should().Equal(CentralPath);
+        }
+
+        [Test]
+        public void ALookAtAPlaceThatDoesntAnswerIsGivenUp()
+        {
+            var watch = Stopwatch.StartNew();
+
+            var place = ConfigSync.PlaceOf(CentralPath, LocalPath, TimeSpan.FromMilliseconds(200), path => { Thread.Sleep(5000); return ConfigSync.LookAt(path); });
+
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+            place.Type.Should().Be(CentralPlaceType.Unreachable);
+            place.Text.Should().StartWith("it didn't answer within");
+            File.Exists(UnreachablePath).Should().BeFalse();
+        }
+
         [Test]
         public void ACentralFileOfANewerVersionIsLeftAlone()
         {

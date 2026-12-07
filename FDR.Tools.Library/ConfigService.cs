@@ -22,7 +22,10 @@ namespace FDR.Tools.Library
     // A variable's new value, none to delete it, saved over its value as it was loaded, none for a new variable
     public sealed record VariableChange(string Name, string? Value, string? LoadedValue);
 
-    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile);
+    // The central configurations file to name, none to stop syncing, saved over the one loaded
+    public sealed record CentralConfigurationsFileChange(string? Path, string? LoadedPath);
+
+    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile, bool CentralConfigurationsFileChangedMeanwhile);
 
     // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
     // else its error, and the fingerprints of both files, to tell when bringing it back whether another program changed them
@@ -236,7 +239,7 @@ namespace FDR.Tools.Library
         }
 
         // As File.ReadAllText reads it, with or without a byte order mark
-        private static string TextOf(byte[] content)
+        internal static string TextOf(byte[] content)
         {
             using var reader = new StreamReader(new MemoryStream(content), Encoding.UTF8, true);
             return reader.ReadToEnd();
@@ -254,6 +257,9 @@ namespace FDR.Tools.Library
 
         // Without the configurations file's own
         public string DefaultWebAddress => WebStart.AddressOf(null, ReadSettings());
+
+        // The configurations file's own, as written; null without one
+        public string? CentralConfigurationsFile => ConfigSync.SettingOf(ReadWhenNotBusy(EnsureConfigFile(), ParseFile));
 
         // Copies the initial file on a first start, without reading the configurations (the web reads its settings from the
         // file too). A -configfile is never created, so a mistyped name stays an error.
@@ -317,11 +323,16 @@ namespace FDR.Tools.Library
             return Save(changes, webAddress, []);
         }
 
-        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
-        // (a new name taken) are returned then, and so is a web address changed meanwhile. An entry or variable deleted meanwhile
-        // needs no delete. A configuration an import's actions name, or a variable it has, isn't deleted unless the import goes
-        // too, so the file never names one it hasn't got.
         public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables)
+        {
+            return Save(changes, webAddress, variables, null);
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
+        // (a new name taken) are returned then, and so is a web address or a central configurations file changed meanwhile. An
+        // entry or variable deleted meanwhile needs no delete. A configuration an import's actions name, or a variable it has,
+        // isn't deleted unless the import goes too, so the file never names one it hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile)
         {
             ArgumentNullException.ThrowIfNull(changes);
             ArgumentNullException.ThrowIfNull(variables);
@@ -337,6 +348,8 @@ namespace FDR.Tools.Library
             var address = string.IsNullOrWhiteSpace(webAddress?.Address) ? null : webAddress.Address.Trim();
             var error = WebAddressSetting.ErrorOf(address);
             if (error != null) throw new ArgumentException(error);
+            var centralPath = string.IsNullOrWhiteSpace(centralFile?.Path) ? null : centralFile.Path.Trim();
+            if (centralPath != null && ConfigSync.SettingErrorOf(centralPath, ConfigPath) is string centralError) throw new ArgumentException(centralError);
 
             var path = EnsureConfigFile();
             using (var fileLock = ConfigLock.Take(path, ConfigLock.LeftoverAge))
@@ -401,7 +414,21 @@ namespace FDR.Tools.Library
                         anyChange = true;
                     }
                 }
-                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || !anyChange) return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile);
+                var centralFileChangedMeanwhile = false;
+                var centralFileChanged = false;
+                if (centralFile != null)
+                {
+                    var savedCentralPath = ConfigSync.SettingOf(file);
+                    if (savedCentralPath != (string.IsNullOrWhiteSpace(centralFile.LoadedPath) ? null : centralFile.LoadedPath.Trim()))
+                        centralFileChangedMeanwhile = true;
+                    else if (savedCentralPath != centralPath)
+                    {
+                        ConfigSync.SetInto(file, centralPath);
+                        centralFileChanged = anyChange = true;
+                    }
+                }
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || !anyChange)
+                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile);
                 RefuseDeletingUsed(file, changes, variables, path);
 
                 if (file["FormatVersion"] == null) file.AddFirst(new JProperty("FormatVersion", AppConfig.CurrentFormatVersion));
@@ -409,9 +436,11 @@ namespace FDR.Tools.Library
                 // Checked whole as it's loaded, so no save leaves a file that can't be loaded, nor makes it the backup
                 var text = TextOf(file);
                 AppConfig.Parse(text, path, $"With the changes, the configurations file {path} would have an error");
+                // Before the write, so a write that fails leaves the next sync joining rather than merging with the old base
+                if (centralFileChanged) ConfigSync.ForgetLastSync(path);
                 WriteUnderLock(text, path, fileLock, true);
             }
-            return new ConfigSaveOutcome([], false, []);
+            return new ConfigSaveOutcome([], false, [], false);
         }
 
         internal static string TextOf(JObject file) => file.ToString(Formatting.Indented);
@@ -642,7 +671,9 @@ namespace FDR.Tools.Library
         }
 
         // Under the lock, as a save: the previous version becomes the configurations file again, and the file before it the
-        // backup, so nothing is lost. Nothing is done when another program changed either file since they were found.
+        // backup, so nothing is lost. Nothing is done when another program changed either file since they were found. The next
+        // sync joins the central file again, as the previous version may be the file before a sync that brought the other
+        // computers' changes, which a merge would take back on the NAS too (the user's call).
         public ConfigSaveResult BringBackPreviousVersion(string fileFingerprint, string previousFingerprint)
         {
             var path = ConfigPath;
@@ -653,6 +684,7 @@ namespace FDR.Tools.Library
                 var backup = ContentIfThere(backupPath);
                 if (file == null || backup == null || FingerprintOf(file) != fileFingerprint || FingerprintOf(backup) != previousFingerprint) return ConfigSaveResult.ChangedMeanwhile;
                 AppConfig.Parse(TextOf(backup), backupPath, AppConfig.ErrorStartOf(backupPath));
+                File.Delete(ConfigSync.LastSyncedPathOf(path));
                 var temporaryPath = TemporaryPathOf(path);
                 try
                 {

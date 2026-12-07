@@ -33,7 +33,6 @@
 }
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
-<partial name="_ConfigSyncMessages" model="Model.SyncMessages" />
 
 <form id="SettingsForm" method="post" asp-page="Settings" asp-page-handler="Save">
     <div asp-validation-summary="All" class="text-danger"></div>
@@ -55,6 +54,8 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     }
+    @* After the save's own note, as it tells what the save then did *@
+    <partial name="_ConfigSyncMessages" model="Model.SyncMessages" />
     <input type="hidden" asp-for="Tab" value="@active">
     <input type="hidden" asp-for="Changes">
     <ul class="nav nav-tabs" role="tablist">
@@ -74,7 +75,9 @@
     <div class="tab-content border border-top-0 rounded-bottom p-3">
         <div id="@SettingsModel.GeneralTab" class="tab-pane @(active == SettingsModel.GeneralTab ? "active" : "")" role="tabpanel">
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"FileSetting"' />
+            <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"CentralFile"' />
             <input type="hidden" asp-for="LoadedFileSetting">
+            <input type="hidden" asp-for="LoadedCentralFile">
             <input type="hidden" asp-for="LoadedWebAddress">
             @if (Model.FileHasError)
             {
@@ -119,6 +122,25 @@
                     {
                         <div class="form-text text-break">This web uses @Model.PathInUse until it starts again.</div>
                     }
+                </div>
+            </div>
+            <div class="row mb-3">
+                <label asp-for="CentralFile" class="col-sm-3 col-form-label">Configurations file (central)</label>
+                <div class="col-sm-9">
+                    <div class="input-group has-validation">
+                        <input asp-for="CentralFile" class="form-control" autocomplete="off" disabled="@(!Model.CentralFileCanBeChanged)">
+                        <button id="CentralFileSelect" type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#CentralFileFilePopup" disabled="@(!Model.CentralFileCanBeChanged)"><span class="fa fa-ellipsis"></span></button>
+                        <div id="CentralFileError" class="invalid-feedback"></div>
+                    </div>
+                    @if (!Model.CentralFileCanBeChanged)
+                    {
+                        <div class="form-text">It can't be changed while the configurations can't be loaded.</div>
+                    }
+                    else
+                    {
+                        <div class="form-text">A file on the NAS, for example, that your computers share their configurations through: each one keeps working with its own copy, and syncs it whenever it reaches the file. Empty: the configurations stay on this computer only.</div>
+                    }
+                    <div id="CentralFileNote" class="form-text text-break"></div>
                 </div>
             </div>
             <div class="row mb-3">
@@ -318,8 +340,9 @@
             const isDeleted = row => row.classList.contains('settings-deleted');
             const listed = names => names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
             const fileField = form.elements['FileSetting'];
+            const centralField = form.elements['CentralFile'];
             const addressField = form.elements['WebAddress'];
-            const errors = { file: false, address: false };
+            const errors = { file: false, central: false, address: false };
             const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
@@ -403,8 +426,9 @@
                 changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)))
                     || variableRows().some(isChangedVariable)
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
+                    || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
-                save.disabled = !changed || errors.file || errors.address || variableError;
+                save.disabled = !changed || errors.file || errors.central || errors.address || variableError;
                 cancel.disabled = !changed;
             }
 
@@ -449,6 +473,26 @@
                 };
             }
 
+            // What Save does with it: a file there is joined, none there is made, one that can't be reached now is named all the
+            // same, and synced once it's reached
+            async function checkCentral(text) {
+                const place = await (await fetch(`?handler=CentralPlace&setting=${encodeURIComponent(text)}`)).json();
+                return () => {
+                    const isChanged = text.trim() !== form.elements['LoadedCentralFile'].value.trim();
+                    const error = place.type === 'Error' ? place.text : null;
+                    errors.central = !!error;
+                    showError(centralField, error);
+                    const note = document.getElementById('CentralFileNote');
+                    note.classList.toggle('text-warning-emphasis', place.type === 'Unreachable');
+                    note.textContent = error || !isChanged ? ''
+                        : place.type === 'NotSet' ? 'Save stops sharing the configurations: this computer keeps them as they are.'
+                        : place.type === 'Existing' ? 'There\'s a central configurations file there: Save makes this computer use its configurations, keeping its own in a copy when they differ.'
+                        : place.type === 'Missing' ? 'Save makes the central configurations file there of this computer\'s configurations.'
+                        : `It can't be reached now: ${place.text}. Save names it all the same, and the configurations are synced once it's reached.`;
+                    refresh();
+                };
+            }
+
             async function checkAddress(text) {
                 const address = await (await fetch(`?handler=WebAddress&address=${encodeURIComponent(text)}`)).json();
                 return () => {
@@ -461,8 +505,10 @@
             }
 
             checkWhileTyping(fileField, checkFile);
+            checkWhileTyping(centralField, checkCentral);
             checkWhileTyping(addressField, checkAddress);
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
+            document.getElementById('CentralFileSelect').addEventListener('click', () => CentralFileSelectFileClick(centralField.value.trim(), '@ConfigService.FileName'));
 
             // As the Import page names a copy: the dropdown and the import wizard show the Name
             function nameOfCopy(name) {

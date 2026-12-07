@@ -595,6 +595,123 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
+        private string CentralFilePath => Path.Combine(tempFolderPath, "nas", "configurations.json");
+
+        private static string SavedWithCentralFile(string path) => Saved.Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, \"{ConfigSync.CentralFileSetting}\": {JsonConvert.ToString(path)},");
+
+        private string LastSyncedPath => ConfigSync.LastSyncedPathOf(PlaceFilePath);
+
+        private string UnreachablePath => ConfigSync.UnreachablePathOf(PlaceFilePath);
+
+        [Test]
+        public void TheCentralConfigurationsFileIsSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], new CentralConfigurationsFileChange(CentralFilePath, null));
+
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            outcome.CentralConfigurationsFileChangedMeanwhile.Should().BeFalse();
+            ((string?)SavedFile[ConfigSync.CentralFileSetting]).Should().Be(CentralFilePath);
+            ((JObject)SavedFile["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
+            service.CentralConfigurationsFile.Should().Be(CentralFilePath);
+        }
+
+        [Test]
+        public void ACentralConfigurationsFileChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var changed = SavedWithCentralFile(Path.Combine(tempFolderPath, "other", "configurations.json"));
+            File.WriteAllText(PlaceFilePath, changed);
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], new CentralConfigurationsFileChange(CentralFilePath, null));
+
+            outcome.CentralConfigurationsFileChangedMeanwhile.Should().BeTrue();
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(changed);
+        }
+
+        [Test]
+        public void TheSameCentralConfigurationsFileWritesNothing()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CentralFilePath)!);
+            var content = SavedWithCentralFile(CentralFilePath);
+            var service = WithSavedFile(content);
+            service.Sync().Type.Should().Be(ConfigSyncType.Created);
+
+            var outcome = service.Save([], null, [], new CentralConfigurationsFileChange(" " + CentralFilePath + " ", CentralFilePath));
+
+            outcome.CentralConfigurationsFileChangedMeanwhile.Should().BeFalse();
+            File.ReadAllText(PlaceFilePath).Should().Be(content);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+            File.Exists(LastSyncedPath).Should().BeTrue("the sync goes on as it was");
+        }
+
+        [TestCase("relative")]
+        [TestCase("folder")]
+        [TestCase("this computer's own file")]
+        public void ACentralConfigurationsFileThatCantBeOneIsRefused(string setting)
+        {
+            var service = WithSavedFile(Saved);
+            var path = setting switch
+            {
+                "relative" => Path.Combine("nas", "configurations.json"),
+                "folder" => Path.Combine(tempFolderPath, "nas") + Path.DirectorySeparatorChar,
+                _ => PlaceFilePath
+            };
+
+            System.Action save = () => service.Save([], null, [], new CentralConfigurationsFileChange(path, null));
+
+            save.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
+        // Always joined, as a merge with the central file as of an earlier sync with it would take everything changed here since
+        // for this computer's changes, e.g. a fresh file's missing configurations for deletes (the user's call)
+        [Test]
+        public void NamingTheCentralConfigurationsFileAgainJoinsIt()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CentralFilePath)!);
+            var service = WithSavedFile(SavedWithCentralFile(CentralFilePath));
+            service.Sync().Type.Should().Be(ConfigSyncType.Created);
+            File.WriteAllText(UnreachablePath, "{}");
+            var central = File.ReadAllText(CentralFilePath);
+
+            service.Save([], null, [], new CentralConfigurationsFileChange(null, CentralFilePath)).CentralConfigurationsFileChangedMeanwhile.Should().BeFalse();
+            SavedFile.ContainsKey(ConfigSync.CentralFileSetting).Should().BeFalse();
+            File.Exists(LastSyncedPath).Should().BeFalse();
+            File.Exists(UnreachablePath).Should().BeFalse();
+            service.Save([Delete(Rename, "second", service.Current.RenameConfigs["second"])]).Should().BeEmpty();
+            File.WriteAllText(UnreachablePath, "{}");
+            service.Save([], null, [], new CentralConfigurationsFileChange(CentralFilePath, null));
+            File.Exists(UnreachablePath).Should().BeFalse();
+            var outcome = service.Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            File.ReadAllText(CentralFilePath).Should().Be(central, "the delete made meanwhile isn't taken for one to sync");
+            service.Current.RenameConfigs.Keys.Should().BeEquivalentTo(new[] { "first", "second" });
+            outcome.OwnCopyPath.Should().NotBeNull();
+        }
+
+        [Test]
+        public void AnotherCentralConfigurationsFileDropsTheLastSync()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CentralFilePath)!);
+            var service = WithSavedFile(SavedWithCentralFile(CentralFilePath));
+            service.Sync().Type.Should().Be(ConfigSyncType.Created);
+            File.WriteAllText(UnreachablePath, "{}");
+            var other = Path.Combine(tempFolderPath, "other", "configurations.json");
+
+            service.Save([], null, [], new CentralConfigurationsFileChange(other, CentralFilePath));
+
+            service.CentralConfigurationsFile.Should().Be(other);
+            File.Exists(LastSyncedPath).Should().BeFalse();
+            File.Exists(UnreachablePath).Should().BeFalse();
+        }
+
         private static readonly string SavedWithVariables = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"Variables\": { \"library\": \"F:/photos\", \"year\": \"2024\" },");
 
         private JObject SavedVariables => (JObject)SavedFile["Variables"]!;
@@ -1192,6 +1309,32 @@ namespace FDR.Tools.Library.Test
             other.Dispose();
             bringing.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
             bringing.Result.Should().Be(ConfigSaveResult.Saved);
+        }
+
+        // The previous version may be the file before a sync that brought another computer's changes, which the next sync would
+        // otherwise undo on the NAS (the user's call)
+        [Test]
+        public void BringingBackThePreviousVersionJoinsTheCentralFileAgain()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CentralFilePath)!);
+            var service = WithSavedFile(SavedWithCentralFile(CentralFilePath));
+            service.Sync().Type.Should().Be(ConfigSyncType.Created);
+            var fromAnother = JObject.Parse(File.ReadAllText(CentralFilePath));
+            fromAnother["RenameConfigs"]!["third"] = new JObject() { ["FilenamePattern"] = "{name}_3" };
+            File.WriteAllText(CentralFilePath, fromAnother.ToString());
+            service.Sync().Type.Should().Be(ConfigSyncType.Synced);
+            File.WriteAllText(PlaceFilePath, Broken);
+            var previous = service.FindPreviousVersion()!;
+            var central = File.ReadAllText(CentralFilePath);
+
+            service.BringBackPreviousVersion(previous.FileFingerprint, previous.Fingerprint).Should().Be(ConfigSaveResult.Saved);
+            var outcome = service.Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            File.ReadAllText(CentralFilePath).Should().Be(central, "nothing changes on the NAS");
+            service.Current.RenameConfigs.Keys.Should().BeEquivalentTo(new[] { "first", "second", "third" });
+            ((JObject)JObject.Parse(File.ReadAllText(outcome.OwnCopyPath!))["RenameConfigs"]!).ContainsKey("third").Should().BeFalse("it's the brought-back file");
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Broken, "the file with the error is still kept");
         }
 
         [Test]

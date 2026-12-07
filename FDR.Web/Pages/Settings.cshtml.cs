@@ -12,7 +12,7 @@ namespace FDR.Web.Pages
 
     // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted. The
     // changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
-    // appsettings.json's setting, the web address is the configurations file's.
+    // appsettings.json's setting, the central configurations file and the web address are the configurations file's.
     public class SettingsModel : PageModel
     {
         private readonly ConfigService ConfigService;
@@ -94,6 +94,15 @@ namespace FDR.Web.Pages
 
         public string DefaultWebAddress { get; private set; } = WebStart.DefaultAddress;
 
+        // The configurations file's own, as written, and as it was when the page was shown
+        [BindProperty]
+        public string? CentralFile { get; set; }
+
+        [BindProperty]
+        public string? LoadedCentralFile { get; set; }
+
+        public bool CentralFileCanBeChanged { get; private set; }
+
         // As the web took them when it started: the configurations file's Kestrel endpoints, else ASP.NET Core's default
         public IReadOnlyList<string> RunningWebAddresses
         {
@@ -129,7 +138,7 @@ namespace FDR.Web.Pages
         // The settings as they are in the files now; their errors are shown with the configurations'
         private void LoadGeneral()
         {
-            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(WebAddress), nameof(LoadedWebAddress) }) ModelState.Remove(field);
+            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress) }) ModelState.Remove(field);
             FilePath = null;
             FileSettingCanBeChanged = false;
             try
@@ -149,13 +158,15 @@ namespace FDR.Web.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
             }
-            WebAddressCanBeChanged = false;
-            WebAddress = LoadedWebAddress = "";
+            WebAddressCanBeChanged = CentralFileCanBeChanged = false;
+            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = "";
             if (AppConfig == null) return;
             try
             {
                 WebAddress = LoadedWebAddress = ConfigService.WebAddress ?? "";
                 WebAddressCanBeChanged = true;
+                CentralFile = LoadedCentralFile = ConfigService.CentralConfigurationsFile ?? "";
+                CentralFileCanBeChanged = true;
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
@@ -177,6 +188,20 @@ namespace FDR.Web.Pages
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is NotSupportedException || ex is System.Security.SecurityException)
             {
                 return new JsonResult(new { Path = (string?)null, Exists = false, Error = (string?)ex.Message });
+            }
+        }
+
+        // A look at the place within the sync's time limit, so a NAS that's away doesn't keep the page waiting
+        public JsonResult OnGetCentralPlace(string? setting)
+        {
+            try
+            {
+                var place = ConfigSync.PlaceOf(setting, ConfigService.ConfigPath);
+                return new JsonResult(new { Type = place.Type.ToString(), place.Text });
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is NotSupportedException)
+            {
+                return new JsonResult(new { Type = nameof(CentralPlaceType.Error), Text = (string?)ex.Message });
             }
         }
 
@@ -244,6 +269,8 @@ namespace FDR.Web.Pages
             }
             if (result == ConfigSaveResult.ChangedMeanwhile) return NotSaved("Nothing was brought back, as another program meanwhile changed the configurations file or its previous version. The page shows them as they are now.");
             BroughtBackNote = $"Brought back the previous version, from {previous!.SavedTimeText}. The file that had the error is kept as {previous.Path}, until the next save replaces it.";
+            // It joins the central file again, which the page shows at once
+            SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             return ShowAsSaved();
         }
 
@@ -400,13 +427,15 @@ namespace FDR.Web.Pages
             var fileSettingChanged = fileSetting != Normalized(LoadedFileSetting);
             var webAddress = Normalized(WebAddress);
             var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
+            var centralFile = Normalized(CentralFile);
+            var centralFileChanged = centralFile != Normalized(LoadedCentralFile);
             var changes = ReadChanges();
 
             // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded. Other
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -474,6 +503,7 @@ namespace FDR.Web.Pages
                 saving.Add(new ConfigChange(copied.Section!, copied.Name!, configuration, copied.Fingerprint));
             }
             if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
+            if (centralFileChanged && centralFile.Length > 0 && ConfigSync.SettingErrorOf(centralFile, ConfigService.ConfigPath) is string centralFileError) return NotSaved($"Nothing was saved. {centralFileError}");
             if (fileSettingChanged)
             {
                 var error = FileSettingError(fileSetting);
@@ -481,14 +511,15 @@ namespace FDR.Web.Pages
             }
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && !webAddressChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || webAddressChanged)
+            if (saving.Count > 0 || variables.Count > 0 || webAddressChanged || centralFileChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
-                    outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables);
+                    outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
+                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -503,6 +534,7 @@ namespace FDR.Web.Pages
                     : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
                 changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => change.LoadedValue == null ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
+                if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
                 if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");
