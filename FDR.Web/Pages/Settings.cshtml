@@ -7,6 +7,12 @@
     var savedWebAddress = string.IsNullOrWhiteSpace(Model.LoadedWebAddress) ? Model.DefaultWebAddress : Model.LoadedWebAddress;
     var runsElsewhere = Model.WebAddressCanBeChanged && !Model.RunningWebAddresses.Any(address => string.Equals(address.TrimEnd('/'), savedWebAddress.Trim().TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 
+    // A configuration's grip, which moves it up or down its list, on the rows of the file and on the template of the new ones
+    void GripCell()
+    {
+        <td class="settings-grip-cell"><span class="fa fa-grip-vertical settings-grip" tabindex="0"></span></td>
+    }
+
     // A configuration's buttons, on the rows of the file and on the template of the new ones
     void ButtonsCell()
     {
@@ -207,6 +213,7 @@
                     <table class="table table-sm align-middle mb-0 settings-configs @(entries.Count == 0 ? "d-none" : "")" data-section="@tab.Section" data-type-name="@tab.TypeName" data-title="@tab.Title">
                         <thead>
                             <tr>
+                                <th></th>
                                 <th>Configuration</th>
                                 @if (tab.SecondColumnOf != null)
                                 {
@@ -219,6 +226,7 @@
                             @foreach (var entry in entries)
                             {
                                 <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-uses="@(entry.Value is ImportConfig import ? JsonConvert.SerializeObject(import.NamedConfigurations()) : null)" data-import-name="@((entry.Value as ImportConfig)?.Name)" data-variables="@(entry.Value is ImportConfig ? JsonConvert.SerializeObject(((ImportConfig)entry.Value).VariablesUsed()) : null)">
+                                    @{ GripCell(); }
                                     <td class="settings-name">@entry.Key</td>
                                     @if (tab.SecondColumnOf != null)
                                     {
@@ -246,6 +254,7 @@
 
 <template id="SettingsRowTemplate">
     <tr>
+        @{ GripCell(); }
         <td class="settings-name"></td>
         <td class="settings-name"></td>
         @{ ButtonsCell(); }
@@ -321,7 +330,8 @@
         // The deletes, the duplicates and the copies from another file stay on the page until Save sends them all, or Cancel
         // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
         // import configuration uses can't be deleted while that stays. So do the variables' changes, their new values, new
-        // variables and deleted ones, a variable an import configuration has kept as a configuration it uses.
+        // variables and deleted ones, a variable an import configuration has kept as a configuration it uses. And so does an
+        // order set by hand: a row's grip moves it up or down its list, and Save saves the configurations in that order.
         (function () {
             const form = document.getElementById('SettingsForm');
             const save = document.getElementById('SettingsSave');
@@ -353,6 +363,19 @@
             const nameOf = row => isNewVariable(row) ? row.querySelector('.settings-variable-name').value.trim() : row.dataset.name;
             const valueOf = row => row.querySelector('.settings-value').value;
             const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
+
+            const loadedOrders = new Map(tables.map(table => [table, rowsOf(table).map(row => row.dataset.name)]));
+            const shownRowsOf = table => rowsOf(table).filter(row => !isDeleted(row));
+            const orderOf = table => shownRowsOf(table).map(row => row.dataset.name);
+
+            // What Save gives without an order: the loaded ones where they were, the new ones after them
+            function orderSavedOf(table) {
+                const shown = shownRowsOf(table);
+                return loadedOrders.get(table).filter(name => shown.some(row => !isNew(row) && row.dataset.name === name))
+                    .concat(shown.filter(isNew).map(row => row.dataset.name));
+            }
+
+            const isOrderChanged = table => JSON.stringify(orderOf(table)) !== JSON.stringify(orderSavedOf(table));
 
             function setTip(wrapper, text) {
                 wrapper.setAttribute('aria-label', text);
@@ -389,6 +412,7 @@
                 for (const table of tables) {
                     const isImport = table.dataset.section === importSection;
                     for (const row of rowsOf(table).filter(row => !isDeleted(row))) {
+                        setTip(row.querySelector('.settings-grip'), 'Drag it up or down, or use the arrow keys');
                         const duplicateTip = row.querySelector('.settings-duplicate');
                         const deleteTip = row.querySelector('.settings-delete');
                         // A duplicate is made of the saved configuration
@@ -424,7 +448,7 @@
                     variablesTable.classList.toggle('d-none', empty);
                     variablesTable.nextElementSibling.classList.toggle('d-none', !empty);
                 }
-                changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)))
+                changed = tables.some(table => rowsOf(table).some(row => isNew(row) || isCopied(row) || isDeleted(row)) || isOrderChanged(table))
                     || variableRows().some(isChangedVariable)
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
@@ -541,7 +565,7 @@
                 copy.dataset.name = name;
                 copy.dataset.source = row.dataset.name;
                 copy.dataset.sourceFingerprint = row.dataset.fingerprint;
-                copy.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
+                copy.querySelectorAll('.settings-grip, .settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
                 const cells = copy.querySelectorAll('.settings-name');
                 cells[0].textContent = name + ' ';
                 cells[0].insertAdjacentHTML('beforeend', '<span class="badge text-bg-success">new</span>');
@@ -577,8 +601,60 @@
             }
 
             function disposeTips(row) {
-                row.querySelectorAll('.settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
+                row.querySelectorAll('.settings-grip, .settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
             }
+
+            // A dragged row moves as the pointer passes the middle of another row. Its moves are followed on the whole page, as
+            // moving the row in the page takes the pointer from its grip.
+            let moving = null;
+            for (const table of tables) {
+                table.addEventListener('pointerdown', event => {
+                    const grip = event.target.closest('.settings-grip');
+                    if (!grip || event.button !== 0) return;
+                    event.preventDefault();
+                    bootstrap.Tooltip.getInstance(grip)?.hide();
+                    moving = { table, row: grip.closest('tr'), pointer: event.pointerId };
+                    moving.row.classList.add('settings-dragging');
+                    document.body.classList.add('settings-moving');
+                });
+                table.addEventListener('keydown', event => {
+                    const grip = event.target.closest('.settings-grip');
+                    if (!grip || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+                    event.preventDefault();
+                    const row = grip.closest('tr');
+                    const shown = shownRowsOf(table);
+                    const other = shown[shown.indexOf(row) + (event.key === 'ArrowUp' ? -1 : 1)];
+                    if (!other) return;
+                    bootstrap.Tooltip.getInstance(grip)?.hide();
+                    if (event.key === 'ArrowUp') other.before(row);
+                    else other.after(row);
+                    // Moved, it lost the focus
+                    grip.focus();
+                    refresh();
+                });
+            }
+            document.addEventListener('pointermove', event => {
+                if (!moving || event.pointerId !== moving.pointer) return;
+                const { table, row } = moving;
+                const shown = shownRowsOf(table);
+                const others = shown.filter(other => other !== row);
+                const before = others.find(other => {
+                    const box = other.getBoundingClientRect();
+                    return event.clientY < box.top + box.height / 2;
+                });
+                if (before === shown[shown.indexOf(row) + 1]) return;
+                if (before) before.before(row);
+                else others[others.length - 1].after(row);
+            });
+            function stopMoving(event) {
+                if (!moving || event.pointerId !== moving.pointer) return;
+                moving.row.classList.remove('settings-dragging');
+                document.body.classList.remove('settings-moving');
+                moving = null;
+                refresh();
+            }
+            document.addEventListener('pointerup', stopMoving);
+            document.addEventListener('pointercancel', stopMoving);
 
             // The folder selector fills its own field, which Bootstrap closes it before, so the field is looked at afterwards
             const folderField = document.getElementById('VariableFolder');
@@ -823,7 +899,7 @@
                 const changes = !!row;
                 if (!row) {
                     row = document.getElementById('SettingsRowTemplate').content.firstElementChild.cloneNode(true);
-                    if (table.tHead.rows[0].cells.length < 3) row.cells[1].remove();
+                    if (table.tHead.rows[0].cells.length < 4) row.cells[2].remove();
                     row.dataset.name = offer.name;
                     row.dataset.added = '';
                     table.tBodies[0].appendChild(row);
@@ -861,13 +937,15 @@
 
             // A copy that changes a row has the fingerprint of the configuration it replaces
             function pageChanges() {
-                const changes = { Deletes: [], Duplicates: [], Copies: [], Variables: [] };
+                const changes = { Deletes: [], Duplicates: [], Copies: [], Variables: [], Orders: [] };
                 for (const table of tables)
                     for (const row of rowsOf(table)) {
                         if (isDeleted(row)) changes.Deletes.push({ Section: table.dataset.section, Name: row.dataset.name, Fingerprint: row.dataset.fingerprint });
                         else if (row.dataset.source !== undefined) changes.Duplicates.push({ Section: table.dataset.section, Name: row.dataset.source, Fingerprint: row.dataset.sourceFingerprint, NewName: row.dataset.name });
                         else if (isCopied(row)) changes.Copies.push({ Section: table.dataset.section, Name: row.dataset.name, Configuration: row.dataset.copy, Fingerprint: isNew(row) ? null : row.dataset.fingerprint });
                     }
+                for (const table of tables.filter(isOrderChanged))
+                    changes.Orders.push({ Section: table.dataset.section, Names: orderOf(table), LoadedNames: loadedOrders.get(table) });
                 for (const row of variableRows().filter(isChangedVariable))
                     changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) || row.classList.contains('settings-without-value') ? null : row.dataset.loaded, New: isNewVariable(row) });
                 return changes;

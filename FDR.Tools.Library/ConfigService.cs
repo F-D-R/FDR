@@ -26,7 +26,13 @@ namespace FDR.Tools.Library
     // The central configurations file to name, none to stop syncing, saved over the one loaded
     public sealed record CentralConfigurationsFileChange(string? Path, string? LoadedPath);
 
-    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile, bool CentralConfigurationsFileChangedMeanwhile);
+    // A section's configurations in the order to save, saved over the order they were loaded in
+    public sealed record ConfigOrderChange(string Section, IReadOnlyList<string> Names, IReadOnlyList<string> LoadedNames);
+
+    public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile, bool CentralConfigurationsFileChangedMeanwhile)
+    {
+        public List<ConfigOrderChange> OrdersChangedMeanwhile { get; init; } = [];
+    }
 
     // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
     // else its error, and the fingerprints of both files, to tell when bringing it back whether another program changed them
@@ -329,14 +335,27 @@ namespace FDR.Tools.Library
             return Save(changes, webAddress, variables, null);
         }
 
-        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
-        // (a new name taken) are returned then, and so is a web address or a central configurations file changed meanwhile. An
-        // entry or variable deleted meanwhile needs no delete. A configuration an import's actions name, or a variable it has,
-        // isn't deleted unless the import goes too, so the file never names one it hasn't got.
         public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile)
+        {
+            return Save(changes, webAddress, variables, centralFile, []);
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
+        // (a new name taken) are returned then, and so is a web address or a central configurations file changed meanwhile, and
+        // an order of the configurations both know. An entry or variable deleted meanwhile needs no delete, and one added
+        // meanwhile comes after the ones ordered. A configuration an import's actions name, or a variable it has, isn't deleted
+        // unless the import goes too, so the file never names one it hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders)
         {
             ArgumentNullException.ThrowIfNull(changes);
             ArgumentNullException.ThrowIfNull(variables);
+            ArgumentNullException.ThrowIfNull(orders);
+            foreach (var order in orders)
+            {
+                if (!AppConfig.Sections.Contains(order.Section, StringComparer.Ordinal)) throw new ArgumentException($"{order.Section} isn't a section of configurations.", nameof(orders));
+                if (order.Names.Distinct(StringComparer.Ordinal).Count() != order.Names.Count) throw new ArgumentException($"An order of {order.Section} names a configuration more than once.", nameof(orders));
+            }
+            if (orders.GroupBy(order => order.Section).Any(same => same.Count() > 1)) throw new ArgumentException("A save can order a section only once.", nameof(orders));
             foreach (var change in changes)
             {
                 var type = AppConfig.ConfigurationTypeOf(change.Section);
@@ -358,6 +377,7 @@ namespace FDR.Tools.Library
                 var formatVersion = (int?)file["FormatVersion"] ?? 1;
                 if (formatVersion > AppConfig.CurrentFormatVersion) throw AppConfig.NewerFormat(path, formatVersion);
 
+                var ordersChangedMeanwhile = orders.Where(order => OrderChangedMeanwhile(file[order.Section] as JObject, order)).ToList();
                 var changedMeanwhile = new List<ConfigChange>();
                 var anyChange = false;
                 foreach (var change in changes)
@@ -428,8 +448,10 @@ namespace FDR.Tools.Library
                         centralFileChanged = anyChange = true;
                     }
                 }
-                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || !anyChange)
-                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile);
+                foreach (var order in orders)
+                    if (file[order.Section] is JObject entries && Ordered(entries, order.Names)) anyChange = true;
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || !anyChange)
+                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile };
                 RefuseDeletingUsed(file, changes, variables, path);
 
                 AppConfig.RaiseFormatVersion(file);
@@ -446,6 +468,23 @@ namespace FDR.Tools.Library
         }
 
         internal static string TextOf(JObject file) => file.ToString(Formatting.Indented);
+
+        // Of the configurations both know, as one added or deleted meanwhile changes no order
+        private static bool OrderChangedMeanwhile(JObject? entries, ConfigOrderChange order)
+        {
+            var names = entries?.Properties().Select(entry => entry.Name).ToList() ?? [];
+            return !names.Where(order.LoadedNames.Contains).SequenceEqual(order.LoadedNames.Where(names.Contains));
+        }
+
+        // The ones named in that order, the others after them as they were; whether that moved any
+        private static bool Ordered(JObject entries, IReadOnlyList<string> names)
+        {
+            var ordered = names.Select(name => entries.Property(name, StringComparison.Ordinal)).OfType<JProperty>().Concat(entries.Properties()).Distinct().ToList();
+            if (ordered.SequenceEqual(entries.Properties())) return false;
+            entries.RemoveAll();
+            foreach (var entry in ordered) entries.Add(entry);
+            return true;
+        }
 
         // Written beside it and swapped in, so no reader sees half a file, under the lock the caller holds; the file before it
         // kept as the backup unless it's to be left without one

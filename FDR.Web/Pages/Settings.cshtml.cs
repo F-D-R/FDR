@@ -289,7 +289,8 @@ namespace FDR.Web.Pages
             if (changes == null
                 || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
                 || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null)
-                || changes.Variables.Any(variable => variable.Name == null))
+                || changes.Variables.Any(variable => variable.Name == null)
+                || changes.Orders.Any(order => TabOf(order.Section) == null || order.Names == null || order.LoadedNames == null || order.Names.Contains(null) || order.LoadedNames.Contains(null)))
                 return null;
             return changes;
         }
@@ -435,7 +436,7 @@ namespace FDR.Web.Pages
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || centralFileChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -510,16 +511,17 @@ namespace FDR.Web.Pages
                 if (error != null) return NotSaved(error);
             }
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
+            var orders = changes.Orders.Select(order => new ConfigOrderChange(order.Section!, order.Names!.Select(name => name!).ToList(), order.LoadedNames!.Select(name => name!).ToList())).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || webAddressChanged || centralFileChanged)
+            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || webAddressChanged || centralFileChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
                     outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
-                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null);
+                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -534,6 +536,7 @@ namespace FDR.Web.Pages
                     : $"changed the {TabOf(change.Section)!.TypeName} configuration \"{change.Name}\"").ToList();
                 var newVariables = changes.Variables.Where(variable => variable.New).Select(variable => variable.Name).ToList();
                 changedMeanwhile.AddRange(outcome.VariablesChangedMeanwhile.Select(change => newVariables.Contains(change.Name, StringComparer.OrdinalIgnoreCase) ? $"took the name \"{change.Name}\" for a variable" : $"changed the variable \"{change.Name}\""));
+                changedMeanwhile.AddRange(outcome.OrdersChangedMeanwhile.Select(order => $"changed the order of the {TabOf(order.Section)!.TypeName} configurations"));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
@@ -638,6 +641,19 @@ namespace FDR.Web.Pages
             public List<PageChange> Copies { get; set; } = [];
 
             public List<PageVariable> Variables { get; set; } = [];
+
+            // A tab's order set by hand, sent only when it differs from the one Save would give anyway
+            public List<PageOrder> Orders { get; set; } = [];
+        }
+
+        // The configurations' names as the tab shows them, the new ones too, with the names in the order the page loaded them
+        public sealed class PageOrder
+        {
+            public string? Section { get; set; }
+
+            public List<string?>? Names { get; set; }
+
+            public List<string?>? LoadedNames { get; set; }
         }
 
         // A variable's new value, none to delete it, with its value as the page loaded it, none for a new one or one loaded

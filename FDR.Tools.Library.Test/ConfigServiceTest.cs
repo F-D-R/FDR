@@ -538,6 +538,89 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
+        private static readonly string SavedWithThird = Saved.Replace("\"second\": { \"FilenamePattern\": \"{name}_2\" }", "\"second\": { \"FilenamePattern\": \"{name}_2\" }, \"third\": { \"FilenamePattern\": \"{name}_3\" }");
+
+        private IEnumerable<string> SavedRenames => ((JObject)SavedFile[Rename]!).Properties().Select(entry => entry.Name);
+
+        // The order set by hand on the Settings page
+        [Test]
+        public void AnOrderIsSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+
+            var outcome = service.Save([new(Rename, "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null)], null, [], null, [new ConfigOrderChange(Rename, ["third", "second", "first"], ["first", "second"])]);
+
+            outcome.OrdersChangedMeanwhile.Should().BeEmpty();
+            SavedRenames.Should().Equal("third", "second", "first");
+            JToken.DeepEquals(SavedFile[Rename]!["first"], JObject.Parse(Saved)[Rename]!["first"]).Should().BeTrue("a move keeps what the program doesn't know");
+            JToken.DeepEquals(SavedFile[Import], JObject.Parse(Saved)[Import]).Should().BeTrue();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
+            service.Current.RenameConfigs.Keys.Should().Equal("third", "second", "first");
+        }
+
+        [Test]
+        public void AnOrderChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(SavedWithThird);
+            var file = JObject.Parse(SavedWithThird);
+            var renames = (JObject)file[Rename]!;
+            var first = renames.Property("first")!;
+            first.Remove();
+            renames.Add(first);
+            var others = file.ToString();
+            File.WriteAllText(PlaceFilePath, others);
+            var order = new ConfigOrderChange(Rename, ["third", "first", "second"], ["first", "second", "third"]);
+
+            var outcome = service.Save([new(Rename, "fourth", new RenameConfig() { FilenamePattern = "{name}_4" }, null)], null, [], null, [order]);
+
+            outcome.OrdersChangedMeanwhile.Should().Equal(order);
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(others);
+        }
+
+        // Only the order of the ones both know counts: one deleted meanwhile is gone, one added meanwhile comes after the others
+        [Test]
+        public void AConfigurationAddedOrDeletedMeanwhileDoesntChangeTheOrder()
+        {
+            var service = WithSavedFile(SavedWithThird);
+            var file = JObject.Parse(SavedWithThird);
+            var renames = (JObject)file[Rename]!;
+            renames.Remove("second");
+            renames.Add("fourth", new JObject() { ["FilenamePattern"] = "{name}_4" });
+            File.WriteAllText(PlaceFilePath, file.ToString());
+
+            var outcome = service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["third", "second", "first"], ["first", "second", "third"])]);
+
+            outcome.OrdersChangedMeanwhile.Should().BeEmpty();
+            SavedRenames.Should().Equal("third", "first", "fourth");
+        }
+
+        [Test]
+        public void TheSameOrderWritesNothing()
+        {
+            var service = WithSavedFile(Saved);
+
+            service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["first", "second"], ["first", "second"])]).OrdersChangedMeanwhile.Should().BeEmpty();
+
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void AnOrderNeedsASectionOfConfigurationsAndEachNameOnce()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action notASection = () => service.Save([], null, [], null, [new ConfigOrderChange("Kestrel", ["first"], ["first"])]);
+            System.Action nameTwice = () => service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["second", "first", "second"], ["first", "second"])]);
+            System.Action sectionTwice = () => service.Save([], null, [], null, [new ConfigOrderChange(Rename, ["second", "first"], ["first", "second"]), new ConfigOrderChange(Rename, ["first", "second"], ["first", "second"])]);
+
+            notASection.Should().Throw<ArgumentException>();
+            nameTwice.Should().Throw<ArgumentException>();
+            sectionTwice.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
         private static readonly string SavedWithAddress = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"Kestrel\": { \"Endpoints\": { \"Http\": { \"Url\": \"http://localhost:5200\" } } },");
 
         [Test]
