@@ -404,8 +404,8 @@ namespace FDR.Tools.Library
 
             FinishUnfinishedRename();
 
-            // FDR's own hash, error and marker files aren't renamed by the pattern (the selection leaves them out): a photo's own ones
-            // move with it (below)
+            // FDR's own hash, error and marker files and the hidden ones aren't renamed by the pattern (the selection leaves them
+            // out): a photo's own ones move with it (below)
             var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, config.Recursive);
             int fileCount = files.Count;
             var filesByNameStart = GroupsByNameStart(allFiles);

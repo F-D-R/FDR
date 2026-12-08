@@ -235,7 +235,7 @@ namespace FDR.Tools.Library
 
             public void CleanupRawFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, RawContent.FileFilter, true);
+                var files = Common.GetFiles(Files, Folder, RawContent.FileFilter, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
                 var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, WithFilesAbove);
                 var culledRaws = culled.ToHashSet();
                 var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
@@ -357,11 +357,11 @@ namespace FDR.Tools.Library
         {
             var withFilesAbove = files.Concat(FilesAboveRawFolder(folder, token)).ToList();
             var listed = new HashSet<string>(withFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
-            var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true);
+            var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
             var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true), withFilesAbove);
+            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList(), withFilesAbove);
             var orphans = withFilesAbove.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)

@@ -433,11 +433,11 @@ namespace FDR.Tools.Library.Test
         public void SelectingFromAListingSaysWhatWasTakenOfIt()
         {
             // The listing line counts every file; the selection says how many of them the command takes, by which filter. FDR's
-            // own files are never taken, not even with *.*, and then the line says so. The files of other folders in a shared
-            // list (an import's) don't count.
+            // own files and the hidden ones (a Mac's ._ files) are never taken, not even with *.*, and then the line says so. The
+            // files of other folders in a shared list (an import's) don't count.
             var sub = Path.Combine(tempFolderPath, "sub");
             Directory.CreateDirectory(sub);
-            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.CR3", "a.jpg.error", ".day.importing", "notes.txt" })
+            foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.CR3", "a.jpg.error", ".day.importing", "notes.txt", "._a.jpg" })
                 File.WriteAllText(Path.Combine(tempFolderPath, name), "x");
             File.WriteAllText(Path.Combine(sub, "c.jpg"), "x");
             var listing = Common.GetFiles(tempFolder, "*.*", true);
@@ -447,8 +447,8 @@ namespace FDR.Tools.Library.Test
             Common.GetFilesWithOutput(reporter, listing, tempFolder, "*.*", false).Select(f => f.Name).Should().BeEquivalentTo("a.jpg", "b.CR3", "notes.txt");
 
             reporter.Messages.Select(m => m.Message).Should().Equal(
-                "Selecting *.JPG|*.CR3 files...", "Selected 3 of the 7 files: *.JPG|*.CR3",
-                "Selecting *.* files...", "Selected 3 of the 6 files: *.* (without the 3 hash, error and marker files)");
+                "Selecting *.JPG|*.CR3 files...", "Selected 3 of the 8 files: *.JPG|*.CR3 (without the 1 hash, error, marker and hidden files)",
+                "Selecting *.* files...", "Selected 3 of the 7 files: *.* (without the 4 hash, error, marker and hidden files)");
             reporter.Messages.Should().OnlyContain(m => m.Type == MessageType.Detail);
         }
 

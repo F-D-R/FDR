@@ -156,7 +156,7 @@ namespace FDR.Tools.Library
         // Cleanup would take the hash file of another for one whose file is gone
         internal static bool HashTakesFileNamed(string fileName)
         {
-            return DEFAULT_FILTER.Split('|').Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fileName, true));
+            return !Common.IsHiddenByName(fileName) && DEFAULT_FILTER.Split('|').Any(pattern => FileSystemName.MatchesSimpleExpression(pattern, fileName, true));
         }
 
         // Whether a file is read whole into memory to be checked and hashed (see CheckedFileMaxLength); another is hashed as it
@@ -607,7 +607,7 @@ namespace FDR.Tools.Library
 
             var watch = Stopwatch.StartNew();
 
-            var files = Common.GetFilesWithOutput(reporter, folder, DEFAULT_FILTER, true, token);
+            var files = Common.GetFilesWithOutput(reporter, folder, DEFAULT_FILTER, true, token).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
             int fileCount = files.Count;
 
             var i = 0;

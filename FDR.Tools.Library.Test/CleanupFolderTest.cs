@@ -271,6 +271,28 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupLeavesAMacsDotFilesAlone()
+        {
+            // A Mac's ._ files (its notes on the files it copied) aren't RAWs, whatever their extension: the one of a culled RAW
+            // stays when the RAW goes, though no ._ JPG is there for it, and FolderInfo's status doesn't count it
+            files.Add(folderPath, "photo.jpg", true);
+            files.Add(folderPath, "._photo.jpg", true);
+            files.Add(rawFolderPath, "photo.cr3", true);
+            files.Add(rawFolderPath, "._photo.cr3", true);
+            files.Add(rawFolderPath, "gone.cr3", false);
+            files.Add(rawFolderPath, "._gone.cr3", true);
+            files.CreateFiles();
+
+            new Raw(reporter).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+
+            new Raw(reporter).CleanupFolder(folder, false, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(": 1 raw, 0 hash and 0 error files were deleted.");
+        }
+
+        [Test]
         public void AJpgMarkedInvalidKeepsItsRaw()
         {
             // The RAW is what the JPG can be extracted from again; the marker after the name reads as an edit's mark

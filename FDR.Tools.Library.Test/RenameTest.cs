@@ -1211,6 +1211,24 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AMacsDotFilesArentRenamed()
+        {
+            // A Mac's ._ files (its notes on the files it copied) aren't photos: they keep their names and take no number in the
+            // row. A Canon's Adobe RGB photo (_MG_) is a photo as any other.
+            var date = new DateTime(2000, 1, 1);
+            files.Add(tempFolderPath, "IMG_0001.pri", tempFolderPath, "p1.pri", date);
+            files.Add(tempFolderPath, "._IMG_0001.pri", tempFolderPath, "._IMG_0001.pri", date.AddSeconds(1));
+            files.Add(tempFolderPath, "_MG_0002.pri", tempFolderPath, "p2.pri", date.AddSeconds(2));
+            files.Add(tempFolderPath, ".__MG_0002.pri", tempFolderPath, ".__MG_0002.pri", date.AddSeconds(3));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "p{counter:1}" });
+
+            files.Validate();
+            Directory.GetFiles(tempFolderPath).Should().HaveCount(4);
+        }
+
+        [Test]
         public void APartOfTheNameIsTakenWithoutTheMarker()
         {
             // {name:1,3} counts in the name without the marker, and the marker isn't cut off with the rest; a range longer than

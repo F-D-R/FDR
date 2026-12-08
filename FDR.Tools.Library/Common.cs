@@ -124,6 +124,13 @@ namespace FDR.Tools.Library
             return false;
         }
 
+        // A name starting with a dot is hidden, as on Linux and a Mac: never a photo, whatever its extension, e.g. a Mac's ._ files
+        // (its notes on the files it copied to another system's drive). A camera's names don't start with one (Adobe RGB's: _MG_).
+        internal static bool IsHiddenByName(ReadOnlySpan<char> name)
+        {
+            return name.StartsWith('.');
+        }
+
         // A cancellation is checked for each file, because listing a large folder tree on a NAS takes a while
         public static List<ExifFile> GetFiles(DirectoryInfo folder, string filter, bool recursive, CancellationToken token = default)
         {
@@ -149,8 +156,8 @@ namespace FDR.Tools.Library
             var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = withHidden ? FileAttributes.System : FileAttributes.System | FileAttributes.Hidden };
             var listing = new FileSystemEnumerable<FileInfo>(folder.FullName, (ref FileSystemEntry entry) => (FileInfo)entry.ToFileSystemInfo(), options)
             {
-                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && (withHidden || !entry.FileName.StartsWith('.')),
-                ShouldRecursePredicate = (ref FileSystemEntry entry) => !IsSystemFolder(entry.FileName) && (withHidden || !entry.FileName.StartsWith('.'))
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && (withHidden || !IsHiddenByName(entry.FileName)),
+                ShouldRecursePredicate = (ref FileSystemEntry entry) => !IsSystemFolder(entry.FileName) && (withHidden || !IsHiddenByName(entry.FileName))
             };
             var files = new List<ExifFile>();
             ThrowIfCancelled();
@@ -189,19 +196,20 @@ namespace FDR.Tools.Library
 
         // Selects a command's own files from a listing already in memory, as a timed step: "Selecting <filter> files..." then
         // "Selected N of the M files: <filter>", M being the listing's files in the folder, so both the count of the listing
-        // line before it and the count the command works on are explained. FDR's own hash, error and marker files are never a
-        // command's files, not even with *.*; when the filter took some, the line says how many were left out.
+        // line before it and the count the command works on are explained. FDR's own hash, error and marker files and the hidden
+        // ones (see IsHiddenByName) are never a command's files, not even with *.*; when the filter took some, the line says how
+        // many were left out.
         public static List<ExifFile> GetFilesWithOutput(IReporter reporter, List<ExifFile> files, DirectoryInfo folder, string filter, bool recursive)
         {
             ArgumentNullException.ThrowIfNull(reporter);
             ArgumentNullException.ThrowIfNull(files);
             var selected = new List<ExifFile>();
             var listed = 0;
-            var helpers = 0;
-            var step = reporter.Step($"Selecting {filter} files...", () => $"Selected {selected.Count} of the {listed} files: {filter}" + (helpers > 0 ? $" (without the {helpers} hash, error and marker files)" : ""));
+            var leftOut = 0;
+            var step = reporter.Step($"Selecting {filter} files...", () => $"Selected {selected.Count} of the {listed} files: {filter}" + (leftOut > 0 ? $" (without the {leftOut} hash, error, marker and hidden files)" : ""));
             var matching = GetFiles(files, folder, filter, recursive);
-            selected = matching.Where(f => !Verify.IsHelperFile(f.Name)).ToList();
-            helpers = matching.Count - selected.Count;
+            selected = matching.Where(f => !Verify.IsHelperFile(f.Name) && !IsHiddenByName(f.Name)).ToList();
+            leftOut = matching.Count - selected.Count;
             listed = GetFiles(files, folder, "*", recursive).Count;
             step.Dispose();
             return selected;

@@ -186,6 +186,69 @@ namespace FDR.Tools.Library.Test
             again.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("0 new hash files were created for 3 files in ");
         }
 
+        [Test]
+        public void AMacsDotFilesArentPhotos()
+        {
+            // A Mac leaves a ._ file next to each file it copies to a drive of another system, its notes on it: Hash took the ones
+            // named like photos for photos, marked them _invalid with an error file each (6,799 on the backup drive), and hashed
+            // the ones of videos, which aren't checked. A name starting with a dot is hidden, as on Linux and a Mac, and never a
+            // photo; a Canon's Adobe RGB photo (_MG_) is a photo as any other. (test.mov has its hash file already.)
+            File.WriteAllBytes(Path.Combine(tempFolderPath, "IMG_0001.jpg"), Jpeg(50));
+            File.WriteAllBytes(Path.Combine(tempFolderPath, "_MG_0002.jpg"), Jpeg(60));
+            foreach (var name in new[] { "._IMG_0001.jpg", ".__MG_0002.jpg", "._test.mov" })
+                File.WriteAllBytes(Path.Combine(tempFolderPath, name), AppleDouble());
+
+            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            reporter.Of(MessageType.Info).Should().Contain("    Photos and videos: 3 (2 .jpg, 1 .mov)").And.Contain("    Without a hash file: 2 (Hash or Verify would check and hash them)");
+
+            new Verify(reporter).HashFolder(tempFolder);
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("2 new hash files were created for 3 files in ");
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+            reporter.Of(MessageType.Success).Should().Contain(m => m.StartsWith("Verification of 3 files in ") && m.EndsWith(" folder succeeded..."));
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            Directory.GetFiles(tempFolderPath).Select(path => Path.GetFileName(path)).Should().BeEquivalentTo(
+                "test.mov", ".test.mov.md5", "IMG_0001.jpg", ".IMG_0001.jpg.md5", "_MG_0002.jpg", "._MG_0002.jpg.md5",
+                "._IMG_0001.jpg", ".__MG_0002.jpg", "._test.mov");
+
+            Verify.HashTakesFileNamed("._IMG_0001.jpg").Should().BeFalse("the import hashes only what Hash takes");
+            Verify.HashTakesFileNamed("_MG_0002.jpg").Should().BeTrue();
+        }
+
+        [Test]
+        public void DiffLeavesAMacsDotFileOut()
+        {
+            // As Hash and Verify, even with the hash file an older Hash gave it (22 of the backup drive's ._ files of videos)
+            var referencePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(referencePath);
+            try
+            {
+                File.Copy(filePath, Path.Combine(referencePath, Path.GetFileName(filePath)));
+                File.Copy(md5Path, Path.Combine(referencePath, Path.GetFileName(md5Path)));
+                var dotFile = HashedPhoto("._test.mov", AppleDouble());
+
+                new Verify(reporter).DiffFolder(tempFolder, new DirectoryInfo(referencePath));
+
+                reporter.Of(MessageType.Info).Should().Contain(m => m.StartsWith("1 of 1 files in "));
+                reporter.Of(MessageType.Success).Should().Equal("All the checked files match...");
+                Directory.Exists(Path.Combine(tempFolderPath, "plus")).Should().BeFalse();
+                File.Exists(dotFile).Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(referencePath, true);
+            }
+        }
+
+        // What a Mac writes into a ._ file: the AppleDouble header ("Mac OS X") and its notes, 4 KB in all
+        private static byte[] AppleDouble()
+        {
+            var bytes = new byte[4096];
+            new byte[] { 0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00 }.CopyTo(bytes, 0);
+            Encoding.ASCII.GetBytes("Mac OS X        ").CopyTo(bytes, 8);
+            return bytes;
+        }
+
         [TestCase("jpeg", "2 .jpeg, 1 .mov")]
         [TestCase("tiff", "1 .mov, 2 .tiff")]
         public void TheLongExtensionsAreTakenAsTheShortOnes(string extension, string types)
