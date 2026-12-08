@@ -247,9 +247,10 @@
     </div>
     <div class="mt-3 d-flex flex-wrap gap-2">
         <button id="CopyFromFile" type="button" class="btn btn-outline-secondary" disabled="@(Model.AppConfig == null)"><span class="fa fa-file-import"></span> Copy from a file…</button>
-        @* Cancel, then Save, as in every dialog: the main button last *@
-        <div class="ms-auto same-width-buttons">
-            <button id="SettingsCancel" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-rotate-left"></span> Cancel</button>
+        @* Cancel, then Save, as in every dialog: the main button last. Hidden until something is changed, their place kept so
+           nothing moves when they show *@
+        <div id="SettingsButtons" class="ms-auto same-width-buttons invisible">
+            <button id="SettingsCancel" type="button" class="btn btn-outline-secondary"><span class="fa fa-rotate-left"></span> Cancel</button>
             <button id="SettingsSave" type="submit" class="btn btn-primary" disabled><span class="fa fa-floppy-disk"></span> Save</button>
         </div>
     </div>
@@ -341,6 +342,7 @@
             const form = document.getElementById('SettingsForm');
             const save = document.getElementById('SettingsSave');
             const cancel = document.getElementById('SettingsCancel');
+            const buttons = document.getElementById('SettingsButtons');
             const popup = new bootstrap.Modal(document.getElementById('DuplicatePopup'));
             const nameField = document.getElementById('DuplicateName');
             const nameError = document.getElementById('DuplicateError');
@@ -469,7 +471,7 @@
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
                 save.disabled = !changed || errors.file || errors.central || errors.address || variableError;
-                cancel.disabled = !changed;
+                buttons.classList.toggle('invisible', !changed);
             }
 
             // The fields are checked by the web as they're typed in; an answer to an older text is dropped
