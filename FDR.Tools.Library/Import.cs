@@ -412,7 +412,6 @@ namespace FDR.Tools.Library
             // Copy, in the order of the shooting times, with the card read ahead, across the days (see ReadAhead): every file that
             // fits in the read ahead, and a photo to check or to convert in any case, as CopyFile reads it whole
             i = 0;
-            reporter.Progress(0, fileCount);
             var days = copies.GroupBy(f => f.ExifTime.Date).OrderBy(g => g.Key).ToList();
             bool MustReadWhole(ExifFile file) => ((config.Hash && Verify.HashTakesFileNamed(file.Name)) || ToConvert(file)) && Verify.IsReadWholeToCheck(file.FileInfo);
             using (var ahead = new ReadAhead(days.SelectMany(day => day).ToList(), MustReadWhole, ReadCardFile, ReadAheadLength))
@@ -432,7 +431,9 @@ namespace FDR.Tools.Library
                             if (token.IsCancellationRequested)
                                 throw new OperationCanceledException($"Import cancelled after {i} of {copies.Count} files! Delete the imported folder(s) and import again.");
 
-                            reporter.Progress(i, fileCount);
+                            // The copies of all the days in one count, given before each file, so it shows from the start
+                            // of each day's step (a step's start clears it on the web)
+                            reporter.Progress(i, copies.Count);
                             if (CopyFile(file, destinations[file], config.Hash, ToConvert(file), ahead.Take(file)) is ExifFile jpg)
                             {
                                 jpgs.Add(jpg);

@@ -12,6 +12,7 @@ namespace FDR.Tools.Library.Test
         private readonly object sync = new();
         private readonly ConsoleReporter console = new() { ShowVerbose = true };
         private readonly List<(MessageType Type, string Message)> messages = new();
+        private readonly List<(int Done, int Total)> progress = new();
 
         private CancellationTokenSource? cancelSource;
         private string cancelStart = "";
@@ -63,6 +64,12 @@ namespace FDR.Tools.Library.Test
             get { lock (sync) return messages.ToList(); }
         }
 
+        // Every progress so far, in the order reported
+        public List<(int Done, int Total)> ReportedProgress
+        {
+            get { lock (sync) return progress.ToList(); }
+        }
+
         // The messages of one type, e.g. the warnings
         public List<string> Of(MessageType type)
         {
@@ -87,6 +94,7 @@ namespace FDR.Tools.Library.Test
 
         public void Progress(int done, int total)
         {
+            lock (sync) progress.Add((done, total));
             console.Progress(done, total);
         }
 

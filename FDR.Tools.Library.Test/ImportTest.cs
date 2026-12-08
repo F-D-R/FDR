@@ -547,6 +547,29 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheCopyCountsTheFilesItCopies()
+        {
+            // A card whose first day was imported before: the EXIF dates are loaded for its 4 files, but the copy counts the 2 it
+            // copies, across their days, in one count (it counted the 4, so it ended at 1 / 4 = 25%)
+            var existing = Path.Combine(destinationRoot, "20220309 Trip");
+            Directory.CreateDirectory(existing);
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220309"), "100CANON_01.cr3", new DateTime(2022, 03, 09, 10, 0, 1));
+            files.Add(source1, "02.cr3", Path.Combine(destinationRoot, "20220309"), "100CANON_02.cr3", new DateTime(2022, 03, 09, 10, 0, 2));
+            files.Add(source1, "03.cr3", Path.Combine(destinationRoot, "20220310"), "100CANON_03.cr3", new DateTime(2022, 03, 10, 10, 0, 3));
+            files.Add(source1, "04.cr3", Path.Combine(destinationRoot, "20220311"), "100CANON_04.cr3", new DateTime(2022, 03, 11, 10, 0, 4));
+            files.CreateFiles();
+            files[0].Keep = false;
+            files[1].Keep = false;
+
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(source1), NewImportConfig(null), false, token);
+
+            files.ValidateExistance();
+            var progress = reporter.ReportedProgress;
+            progress.Take(5).Should().BeEquivalentTo(new[] { (0, 4), (1, 4), (2, 4), (3, 4), (4, 4) }, "the EXIF dates of the card's files, 8 at a time");
+            progress.Skip(5).Should().Equal((0, 2), (1, 2));
+        }
+
+        [Test]
         public void ImportStopsBetweenTheCopyAndTheActions()
         {
             // Cancelled when the copy has finished: the photos are all copied, but neither renamed nor moved, and the folder
