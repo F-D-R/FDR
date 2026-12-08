@@ -283,10 +283,21 @@ namespace FDR.Tools.Library
             return Path.Combine(Path.GetDirectoryName(file.FullName)!, Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(file.Name)) + ".");
         }
 
-        // Whether a file is of the group whose names start so (see SameNameStart), by its name without the marker
-        private static bool IsOfGroup(ExifFile file, string start)
+        // The files of a listing by each start of their names up to a dot, by the names without the marker: a group is the
+        // files under its start (see SameNameStart), e.g. IMG_0001.CR3 and IMG_0001.CR3.xmp under IMG_0001., found without
+        // going through the whole list for each photo. Only the dots of the name count, not a folder's. Hash and error files
+        // aren't of a group.
+        internal static ILookup<string, ExifFile> GroupsByNameStart(List<ExifFile> files)
         {
-            return Path.Combine(Path.GetDirectoryName(file.FullName)!, Verify.WithoutInvalidMarker(file.Name)).StartsWith(start) && !Verify.IsHelperFile(file.Name);
+            return files.Where(f => !Verify.IsHelperFile(f.Name)).SelectMany(f => NameStarts(f).Select(start => (start, file: f))).ToLookup(entry => entry.start, entry => entry.file, StringComparer.Ordinal);
+
+            static IEnumerable<string> NameStarts(ExifFile file)
+            {
+                var name = Verify.WithoutInvalidMarker(file.Name);
+                var path = Path.Combine(Path.GetDirectoryName(file.FullName)!, name);
+                for (var dot = path.IndexOf('.', path.Length - name.Length); dot >= 0; dot = path.IndexOf('.', dot + 1))
+                    yield return path[..(dot + 1)];
+            }
         }
 
         // The new location of a file, or with the additional files of its group, named after the group's oldest file. The file
@@ -294,7 +305,7 @@ namespace FDR.Tools.Library
         // half-renamed folder gives each file the number it got the first time, so the renamed ones stay and the rest follow.
         // The files numbered so far in this run are skipped, as a group is numbered once, at its first file. The files that move
         // go into the run's plan with their targets, and the ones of a group that move with it into groups.
-        private void CalculateNewLocation(List<ExifFile> allFiles, ExifFile file, RenameConfig config, ref int counter, HashSet<ExifFile> numbered, Dictionary<ExifFile, string> plan, Dictionary<ExifFile, List<ExifFile>> groups, int progressDone, int progressTotal)
+        private void CalculateNewLocation(ILookup<string, ExifFile> filesByNameStart, ExifFile file, RenameConfig config, ref int counter, HashSet<ExifFile> numbered, Dictionary<ExifFile, string> plan, Dictionary<ExifFile, List<ExifFile>> groups, int progressDone, int progressTotal)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
@@ -306,7 +317,7 @@ namespace FDR.Tools.Library
             {
                 string fileStart = SameNameStart(file);
                 reporter.Verbose($"Look for additional files starting with: {fileStart}");
-                group = allFiles.Where(f => IsOfGroup(f, fileStart)).ToList();
+                group = filesByNameStart[fileStart].ToList();
                 if (!group.Contains(file)) group.Add(file);
             }
 
@@ -397,6 +408,7 @@ namespace FDR.Tools.Library
             // move with it (below)
             var files = Common.GetFilesWithOutput(reporter, allFiles, folder, filter, config.Recursive);
             int fileCount = files.Count;
+            var filesByNameStart = GroupsByNameStart(allFiles);
 
             string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far." + (markedFilesLeft ? $" Files moved out of the way of others may still have {MovingMarker} in front of their names: run it again to finish." : "");
 
@@ -408,11 +420,7 @@ namespace FDR.Tools.Library
             {
                 var datedFiles = files;
                 if (config.AdditionalFiles)
-                    datedFiles = files.SelectMany(f =>
-                    {
-                        var start = SameNameStart(f);
-                        return allFiles.Where(other => IsOfGroup(other, start));
-                    }).Distinct().ToList();
+                    datedFiles = files.SelectMany(f => filesByNameStart[SameNameStart(f)]).Distinct().ToList();
                 int datedCount = datedFiles.Count;
 
                 //Parallel exif loading; when it's cancelled, the step doesn't end with a "Loaded" message
@@ -475,7 +483,7 @@ namespace FDR.Tools.Library
                     if (token.IsCancellationRequested) throw new OperationCanceledException(Cancelled());
                     try
                     {
-                        CalculateNewLocation(allFiles, file, runConfig, ref counter, numbered, plan, groups, counter, fileCount);
+                        CalculateNewLocation(filesByNameStart, file, runConfig, ref counter, numbered, plan, groups, counter, fileCount);
                     }
                     catch (Exception ex)
                     {

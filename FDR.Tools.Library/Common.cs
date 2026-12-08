@@ -234,9 +234,12 @@ namespace FDR.Tools.Library
             }
         }
 
+        // Adds the files of a listing that aren't in the list yet, by their paths in the exact letter case, as on Linux two
+        // names that differ only in it are two files
         public static List<ExifFile> Merge(this List<ExifFile> files, List<ExifFile> filesToAdd)
         {
-            files.AddRange(filesToAdd.Where(df => !files.Where(af => string.Compare(af.FullName, df.FullName, false) == 0).Any()));
+            var listed = new HashSet<string>(files.Select(f => f.FullName), StringComparer.Ordinal);
+            files.AddRange(filesToAdd.Where(f => listed.Add(f.FullName)));
             return files;
         }
 

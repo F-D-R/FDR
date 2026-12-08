@@ -1241,6 +1241,58 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AGroupIsFoundQuicklyInAnImportsLongList()
+        {
+            // An import's list holds every file of the run: a rename that went through the whole list for each photo's group
+            // took about 2 minutes for the user's import of 8,788 files. Here 200 pairs among 100,000 files of other days.
+            for (int n = 1; n <= 200; n++)
+            {
+                files.Add(tempFolderPath, $"{n:000}.jpg", tempFolderPath, $"{n:000}_x.jpg", new DateTime(2000, 1, 1).AddSeconds(n));
+                files.Add(tempFolderPath, $"{n:000}.cr3", tempFolderPath, $"{n:000}_x.cr3", new DateTime(2000, 1, 1).AddSeconds(n));
+            }
+            files.CreateFiles();
+            var otherDays = Path.Combine(tempFolderPath, "other days");
+            var allFiles = Enumerable.Range(0, 100000).Select(n => new ExifFile(new FileInfo(Path.Combine(otherDays, $"{n:000000}.cr3")), new DateTime(2000, 1, 2), TimeSpan.Zero)).ToList();
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FileFilter = "*.jpg", FilenamePattern = "{name}_x" }, allFiles);
+            watch.Stop();
+
+            files.Validate();
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
+        }
+
+        [Test]
+        public void AFileInASubfolderNamedLikeAPhotoIsntOfItsGroup()
+        {
+            // A photo's group is the files of its name with any extension in its folder: a subfolder whose name starts so
+            // (a.old) holds other files, which keep their folder
+            var subfolder = Path.Combine(tempFolderPath, "a.old");
+            files.Add(tempFolderPath, "a.cr3", tempFolderPath, "a_x.cr3", new DateTime(2000, 1, 1));
+            files.Add(subfolder, "b.jpg", subfolder, "b_x.jpg", new DateTime(2000, 1, 2));
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x", Recursive = true });
+
+            files.Validate();
+        }
+
+        [Test]
+        public void TheGroupsAreFoundByEachStartOfTheirNamesUpToADot()
+        {
+            // As "the name starts with" finds them: a sidecar with two dots under both starts, a marked photo without its marker,
+            // not a hash or error file, nor a name in another letter case or a longer one
+            ExifFile Listed(string name) => new(new FileInfo(Path.Combine(tempFolderPath, name)));
+            var raw = Listed("IMG_0001.CR3");
+            var sidecar = Listed("IMG_0001.CR3.xmp");
+            var marked = Listed("IMG_0001_invalid.JPG");
+            var groups = Rename.GroupsByNameStart([raw, sidecar, marked, Listed("IMG_0001.CR3.error"), Listed(".IMG_0001.CR3.md5"), Listed("img_0001.jpg"), Listed("IMG_00012.CR3")]);
+
+            groups[Path.Combine(tempFolderPath, "IMG_0001.")].Should().Equal(raw, sidecar, marked);
+            groups[Path.Combine(tempFolderPath, "IMG_0001.CR3.")].Should().Equal(sidecar);
+        }
+
+        [Test]
         public void AMarkedPhotoStaysInItsGroup()
         {
             // The files of a group are found by their names without the marker, so a marked RAW stays with its JPG and a marked

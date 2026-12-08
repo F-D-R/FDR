@@ -42,6 +42,40 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AMergeAddsTheListedFilesThatArentInTheListYet()
+        {
+            // An import's list gets each action's listing of the folder: a file in it already stays as it is, with what's known of
+            // it, and a name that differs only in the letter case is another file (as on Linux)
+            var folder = Path.Combine(tempFolderPath, "merge");
+            ExifFile Listed(string name) => new(new FileInfo(Path.Combine(folder, name)));
+            var list = new List<ExifFile>() { Listed("a.cr3"), Listed("b.cr3") };
+            var known = list[1];
+
+            list.Merge([Listed("b.cr3"), Listed("c.cr3"), Listed("B.cr3")]);
+
+            list.Select(f => f.Name).Should().Equal("a.cr3", "b.cr3", "c.cr3", "B.cr3");
+            list[1].Should().BeSameAs(known);
+        }
+
+        [Test]
+        public void AMergeIntoAnImportsLongListIsQuick()
+        {
+            // An import's list holds every file of the run (18,000-35,000 in the user's import of 8,788 files): a merge that
+            // went through the whole list for each listed file took up to 78 s
+            var folder = Path.Combine(tempFolderPath, "long");
+            ExifFile Listed(int number) => new(new FileInfo(Path.Combine(folder, $"{number:00000}.cr3")));
+            var list = Enumerable.Range(0, 8000).Select(Listed).ToList();
+            var listing = Enumerable.Range(4000, 8000).Select(Listed).ToList();
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            list.Merge(listing);
+            watch.Stop();
+
+            list.Should().HaveCount(12000);
+            watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
+        }
+
+        [Test]
         public void TheNearestExistingFolderOfAFolderThatExistsIsTheFolder()
         {
             var folder = Directory.CreateDirectory(Path.Combine(tempFolderPath, "nearest", "day")).FullName;
