@@ -98,8 +98,8 @@ namespace FDR.Web.Pages
                     report.Progress.Done,
                     report.Progress.Total,
                     report.Progress.Percent,
-                    elapsed = ProgressTime.Format(report.Progress.Elapsed),
-                    remaining = report.Progress.Remaining == null ? null : ProgressTime.Format(report.Progress.Remaining.Value)
+                    elapsed = Common.GetTimeString(report.Progress.Elapsed),
+                    remaining = report.Progress.Remaining == null ? null : Common.GetTimeString(report.Progress.Remaining.Value)
                 },
                 report.Warnings,
                 report.Errors,

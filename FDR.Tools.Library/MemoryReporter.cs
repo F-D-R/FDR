@@ -53,13 +53,6 @@ namespace FDR.Tools.Library
             var seconds = Math.Max(0, total - done) * elapsed.TotalSeconds / (done - startDone);
             return TimeSpan.FromSeconds(Math.Ceiling(seconds));
         }
-
-        // As a clock shows it, so a countdown reads well: "0:05", "12:34", "1:02:03"; parts of a second are left out
-        public static string Format(TimeSpan time)
-        {
-            var hours = (int)time.TotalHours;
-            return hours > 0 ? $"{hours}:{time.Minutes:00}:{time.Seconds:00}" : $"{time.Minutes}:{time.Seconds:00}";
-        }
     }
 
     // What the web shows at one moment: the lines after the ones it already has, the progress of the running step (if it has

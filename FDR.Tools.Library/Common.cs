@@ -246,10 +246,18 @@ namespace FDR.Tools.Library
             return GetTimeString(stopwatch.Elapsed);
         }
 
+        // "43ms" under a second, otherwise to the second, without the parts that are 0: "12m 34s", "1h 5s"
         public static string GetTimeString(TimeSpan time)
         {
-            var ms = (long)time.TotalMilliseconds;
-            return (ms < 1000) ? $"{ms}ms" : $"{ms / 1000}s";
+            var ms = (long)Math.Round(time.TotalMilliseconds, MidpointRounding.AwayFromZero);
+            if (ms < 1000) return $"{ms}ms";
+
+            var seconds = (long)Math.Round(time.TotalSeconds, MidpointRounding.AwayFromZero);
+            var parts = new List<string>();
+            if (seconds >= 3600) parts.Add($"{seconds / 3600}h");
+            if (seconds % 3600 >= 60) parts.Add($"{seconds % 3600 / 60}m");
+            if (seconds % 60 > 0) parts.Add($"{seconds % 60}s");
+            return string.Join(" ", parts);
         }
 
         // Runs the body for each item, several at a time, handing them out one by one (so a few large files don't end up on

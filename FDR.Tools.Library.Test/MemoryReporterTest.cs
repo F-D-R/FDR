@@ -146,16 +146,6 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheTimesReadLikeAClock()
-        {
-            ProgressTime.Format(TimeSpan.Zero).Should().Be("0:00");
-            ProgressTime.Format(TimeSpan.FromSeconds(5.9)).Should().Be("0:05", "parts of a second are left out");
-            ProgressTime.Format(TimeSpan.FromSeconds(754)).Should().Be("12:34");
-            ProgressTime.Format(TimeSpan.FromSeconds(3723)).Should().Be("1:02:03");
-            ProgressTime.Format(TimeSpan.FromHours(27)).Should().Be("27:00:00");
-        }
-
-        [Test]
         public void ResultFollowsTheWarningsAndErrors()
         {
             static RunResult Finished(System.Action<MemoryReporter> report)

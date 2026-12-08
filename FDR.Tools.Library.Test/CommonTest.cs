@@ -27,6 +27,21 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ATimeIsShownInHoursMinutesAndSecondsOrUnderASecondInMilliseconds()
+        {
+            Common.GetTimeString(TimeSpan.Zero).Should().Be("0ms");
+            Common.GetTimeString(TimeSpan.FromMilliseconds(43)).Should().Be("43ms");
+            Common.GetTimeString(TimeSpan.FromMilliseconds(999.4)).Should().Be("999ms");
+            Common.GetTimeString(TimeSpan.FromMilliseconds(999.6)).Should().Be("1s", "it rounds to a second, so it isn't shown in milliseconds");
+            Common.GetTimeString(TimeSpan.FromSeconds(1.9)).Should().Be("2s", "it's rounded, not cut");
+            Common.GetTimeString(TimeSpan.FromSeconds(59.5)).Should().Be("1m", "the parts that are 0 are left out");
+            Common.GetTimeString(TimeSpan.FromSeconds(754)).Should().Be("12m 34s");
+            Common.GetTimeString(TimeSpan.FromSeconds(3605)).Should().Be("1h 5s");
+            Common.GetTimeString(TimeSpan.FromSeconds(6015.4)).Should().Be("1h 40m 15s");
+            Common.GetTimeString(TimeSpan.FromHours(26)).Should().Be("26h", "there are no days");
+        }
+
+        [Test]
         public void TheNearestExistingFolderOfAFolderThatExistsIsTheFolder()
         {
             var folder = Directory.CreateDirectory(Path.Combine(tempFolderPath, "nearest", "day")).FullName;

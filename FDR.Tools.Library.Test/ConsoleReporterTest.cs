@@ -79,9 +79,9 @@ namespace FDR.Tools.Library.Test
             // As the operations' summary lines always looked on the console
             var reporter = new ConsoleReporter();
             reporter.Success("Cleanup succeeded.", TimeSpan.FromMilliseconds(65));
-            reporter.Warning("Renaming succeeded with 1 warnings.", TimeSpan.FromSeconds(3.5));
+            reporter.Warning("Renaming succeeded with 1 warnings.", TimeSpan.FromSeconds(754.4));
 
-            output.ToString().Should().Be("Cleanup succeeded. (65ms)" + Environment.NewLine + "Renaming succeeded with 1 warnings. (3s)" + Environment.NewLine);
+            output.ToString().Should().Be("Cleanup succeeded. (65ms)" + Environment.NewLine + "Renaming succeeded with 1 warnings. (12m 34s)" + Environment.NewLine);
         }
 
         [Test]
