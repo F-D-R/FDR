@@ -61,6 +61,28 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ARunKeepsTheComputerAwakeUntilItEnds()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows is kept awake; elsewhere there's nothing to hold");
+            var runs = new Runs();
+            var before = KeepAwake.Held;
+            var held = new int[2];
+
+            var finishing = runs.Start(Operation.Hash, new[] { folderA }, false, (reporter, token) => held[0] = KeepAwake.Held);
+            finishing.Task.Wait(wait).Should().BeTrue();
+            KeepAwake.Held.Should().Be(before);
+            var failing = runs.Start(Operation.Verify, new[] { folderB }, false, (reporter, token) =>
+            {
+                held[1] = KeepAwake.Held;
+                throw new IOException("The disk is full.");
+            });
+            failing.Task.Wait(wait).Should().BeTrue();
+
+            held.Should().Equal(before + 1, before + 1);
+            KeepAwake.Held.Should().Be(before, "a failed run lets the computer sleep again too");
+        }
+
+        [Test]
         public void AFailedOrStoppedRunDoesntAffectTheOthers()
         {
             var runs = new Runs();

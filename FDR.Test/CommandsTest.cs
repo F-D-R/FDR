@@ -16,6 +16,20 @@ namespace FDR.Test
     public class CommandsTest : FdrExeTestBase
     {
         [Test]
+        public void ACommandKeepsTheComputerAwakeUntilItEnds()
+        {
+            // As the request ends with the program, only its verbose details tell (see KeepAwake)
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows is kept awake; elsewhere there's nothing to hold");
+            File.WriteAllText(Path.Combine(workFolderPath, "clip.mov"), "clip");
+
+            var hash = Run("-hash", workFolderPath, "-verbose");
+            hash.ExitCode.Should().Be(0);
+            hash.Lines.Should().Contain(AwakeLine);
+            Run("-hash", workFolderPath).Lines.Should().NotContain(AwakeLine, "it's a verbose detail");
+            Run("-help").Lines.Should().NotContain(AwakeLine, "the help does no work");
+        }
+
+        [Test]
         public void HashOnlyAddsTheMissingHashFiles()
         {
             // An existing hash file is Verify's, even a wrong one, with -force too; a hash file is rewritten only by hand, by

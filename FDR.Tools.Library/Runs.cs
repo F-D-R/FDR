@@ -62,7 +62,8 @@ namespace FDR.Tools.Library
                 Exception? failure = null;
                 try
                 {
-                    work(Reporter, tokenSource.Token);
+                    using (KeepAwake.While($"{Operation} is running"))
+                        work(Reporter, tokenSource.Token);
                 }
                 catch (Exception ex)
                 {

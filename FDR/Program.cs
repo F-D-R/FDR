@@ -138,6 +138,8 @@ namespace FDR
             reporter.ShowVerbose = verbose;                     // the operations' details
             try
             {
+                // The web's runs keep it awake themselves (see Run), so the web can sleep while it only waits
+                if (operation is not (Operation.Help or Operation.Web)) awake = KeepAwake.While($"{operation} is running");
                 switch (operation)
                 {
                     case Operation.Import:
@@ -295,6 +297,7 @@ namespace FDR
             }
             finally
             {
+                awake?.Dispose();
                 // A run that finished but reported errors ends with exit code 3, so a script or a scheduled task can tell: e.g. a
                 // Verify that found damage, a Hash or Verify with invalid files, a Resize whose files failed. One that didn't run
                 // or didn't finish has 2 already; warnings alone keep 0.
@@ -304,6 +307,9 @@ namespace FDR
 
         // The options given that the command doesn't use (see CommandLine.IsUsedBy)
         private static List<CommandLineOption> ignoredOptions = new();
+
+        // Keeps the computer from going to sleep while a command works (see KeepAwake)
+        private static KeepAwake.Request? awake = null;
 
         // The program and its configurations file tell which copy runs, as several may be installed. A run that uses the
         // configurations syncs them with the central file first, if there's one; the others don't, so they never wait for the NAS.
@@ -326,6 +332,7 @@ namespace FDR
                 }
                 reporter.Info($"Configurations: {configurations}");
                 if (sync != null && ConfigSync.StateOf(sync) is string state) reporter.Info(state);
+                if (awake?.Description is string sleep) reporter.Info(sleep);
             }
 
             foreach (var option in ignoredOptions)

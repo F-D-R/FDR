@@ -58,6 +58,9 @@ namespace FDR.Tools.Library.Test
         // The answers Choose gives, in order; when there are none left, it answers "aborted"
         public Queue<int?> Answers { get; } = new();
 
+        // How many requests kept the computer awake at each question (see KeepAwake)
+        public List<int> HeldWhenAsked { get; } = new();
+
         // Every message so far, including the start and end of the steps (without the time)
         public List<(MessageType Type, string Message)> Messages
         {
@@ -118,6 +121,7 @@ namespace FDR.Tools.Library.Test
             lock (sync)
             {
                 messages.Add((MessageType.Info, question));
+                HeldWhenAsked.Add(KeepAwake.Held);
                 return Answers.Count > 0 ? Answers.Dequeue() : null;
             }
         }

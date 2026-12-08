@@ -103,6 +103,10 @@ namespace FDR.Test
             }
         }
 
+        // The verbose line of a command that keeps the computer awake (see KeepAwake), which only Windows has
+        protected const string AwakeLine = "The computer won't go to sleep on its own until the run ends; on battery only 5 minutes later than usual.";
+        protected static string[] AwakeLines => OperatingSystem.IsWindows() ? [AwakeLine] : [];
+
         // Runs the copy with the test settings, in the work folder
         protected RunResult Run(params string[] arguments)
         {

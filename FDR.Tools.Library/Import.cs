@@ -522,7 +522,7 @@ namespace FDR.Tools.Library
             var options = sourceInfos.Select(si => si.ImportConfig == null
                 ? $"{si.Path}\tNo configuration for drive {GetVolumeLabel(si.Path!)}"
                 : $"{si.Path}\tConfig: {si.ConfigName} ({si.SumFileCount} files on drive {GetVolumeLabel(si.Path!)})").ToList();
-            var choice = reporter.Choose("Select source:", options);
+            var choice = Ask("Select source:", options);
             if (choice == null)
             {
                 reporter.Error("Import aborted...");
@@ -555,7 +555,7 @@ namespace FDR.Tools.Library
             else
                 reporter.Info($"Selected source: {sourceInfo.Path}\tConfig: {sourceInfo.ConfigName} ({sourceInfo.SumFileCount} files on drive {GetVolumeLabel(sourceInfo.Path!)})");
 
-            var choice = reporter.Choose("Select configuration:", configs.Values.Select(c => $"{c.Name} ({c.DestRoot})").ToList());
+            var choice = Ask("Select configuration:", configs.Values.Select(c => $"{c.Name} ({c.DestRoot})").ToList());
             if (choice == null)
             {
                 reporter.Error("Import aborted...");
@@ -586,6 +586,13 @@ namespace FDR.Tools.Library
 
         private const string IndependentImport = "An independent import";
 
+        // While the import only waits for the answer, e.g. for the next card, the computer may go to sleep as usual
+        private int? Ask(string question, IReadOnlyList<string> options)
+        {
+            using (KeepAwake.Paused())
+                return reporter.Choose(question, options);
+        }
+
         // What comes after a card, or first in a waiting import: another card (the cards on the drives are listed, the given
         // folder too), no more cards (the actions run), continue later, or aborted (the import waits then too, so nothing of it
         // is lost); first in the only waiting import also an independent import. A card that isn't found (not inserted yet), or
@@ -596,7 +603,7 @@ namespace FDR.Tools.Library
             if (offerIndependent) options.Add(IndependentImport);
             while (true)
             {
-                var answer = reporter.Choose(question, options);
+                var answer = Ask(question, options);
                 if (answer == null) return (NextStep.Abort, null);
                 if (answer == 1) return (NextStep.Finish, null);
                 if (answer == 2) return (NextStep.ContinueLater, null);
@@ -610,7 +617,7 @@ namespace FDR.Tools.Library
                     reporter.Warning("No card has been found!");
                     continue;
                 }
-                var choice = reporter.Choose("Select the next card:", cards.Select(c => $"{c.FullName}\t({Common.GetFiles(c, config).Count} files on drive {GetVolumeLabel(c.FullName)})").ToList());
+                var choice = Ask("Select the next card:", cards.Select(c => $"{c.FullName}\t({Common.GetFiles(c, config).Count} files on drive {GetVolumeLabel(c.FullName)})").ToList());
                 if (choice != null) return (NextStep.Copy, cards[choice.Value]);
             }
         }
@@ -734,7 +741,7 @@ namespace FDR.Tools.Library
                 var selected = 0;
                 if (waitings.Count > 1)
                 {
-                    var choice = reporter.Choose("Select the waiting import:", [.. waitings.Select(w => $"{w.Root}\t{Describe(w.Waiting)}"), IndependentImport]);
+                    var choice = Ask("Select the waiting import:", [.. waitings.Select(w => $"{w.Root}\t{Describe(w.Waiting)}"), IndependentImport]);
                     if (choice == null)
                     {
                         reporter.Error("Import aborted...");

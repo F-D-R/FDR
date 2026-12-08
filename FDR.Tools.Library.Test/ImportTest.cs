@@ -275,6 +275,30 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheComputerMaySleepWhileTheImportAsks()
+        {
+            // The command line keeps the computer awake around the import (see KeepAwake), but not while it waits for an answer
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows is kept awake; elsewhere there's nothing to hold");
+            var configs = new Dictionary<string, ImportConfig>() { { "first", NewImportConfig("nothing") }, { "second", NewImportConfig("nothing") } };
+            files.Add(source1, "01.cr3", Path.Combine(destinationRoot, "20220306"), "100CANON_01.cr3", new DateTime(2022, 03, 06));
+            files.CreateFiles();
+            Answer(0, 1, 1);    // the source, the configuration, no more cards
+            var before = KeepAwake.Held;
+            var copying = -1;
+            reporter.WhenReported(MessageType.Verbose, "Copying ", () => copying = KeepAwake.Held);
+
+            using (KeepAwake.While("An import test is running"))
+            {
+                new Import(reporter, EmptyRunner).ImportWizard(configs, new DirectoryInfo(dcim1), false, false, false, token).Should().BeTrue();
+                KeepAwake.Held.Should().Be(before + 1, "after the last answer it's held again");
+            }
+
+            files.Validate();
+            reporter.HeldWhenAsked.Should().Equal(0, 0, 0);
+            copying.Should().Be(before + 1);
+        }
+
+        [Test]
         public void ImportWizardTakesTheGivenConfiguration()
         {
             // -config names the configuration: the wizard doesn't ask for it, though the card's rules match another one, and asks

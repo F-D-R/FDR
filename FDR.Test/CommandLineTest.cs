@@ -115,7 +115,8 @@ namespace FDR.Test
             var run = Run("-hash", workFolderPath, "-force", "-verbose");
 
             run.ExitCode.Should().Be(0);
-            run.Lines.SkipWhile(line => !line.StartsWith("FDR Tools ")).Skip(1).Take(4).Should().Equal("Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "-force has no effect with -hash, it's ignored.", "");
+            string[] header = ["Program: " + Path.Combine(fdrFolderPath, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(fdrFolderPath), .. AwakeLines, "-force has no effect with -hash, it's ignored.", ""];
+            run.Lines.SkipWhile(line => !line.StartsWith("FDR Tools ")).Skip(1).Take(header.Length).Should().Equal(header);
             run.Lines.Should().ContainSingle(line => line.Contains(" has no effect with "));
         }
 

@@ -112,9 +112,11 @@ namespace FDR.Test
             File.WriteAllText(configFile, "{}");
             var program = "Program: " + Path.Combine(fdrFolderPath, "FDR.exe");
 
-            Run("-hash", workFolderPath, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
+            string[] hashHeader = [program, "Configurations: " + ConfigurationsFileOf(fdrFolderPath), .. AwakeLines, ""];
+            Run("-hash", workFolderPath, "-verbose").Lines.Skip(1).Take(hashHeader.Length).Should().Equal(hashHeader);
             Run("-web", "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + ConfigurationsFileOf(fdrFolderPath), "");
-            Run("-rename", workFolderPath, "-config", "x", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + configFile, "");
+            string[] renameHeader = [program, "Configurations: " + configFile, .. AwakeLines, ""];
+            Run("-rename", workFolderPath, "-config", "x", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(renameHeader.Length).Should().Equal(renameHeader);
             Run("-web", "-configfile", configFile, "-verbose").Lines.Skip(1).Take(3).Should().Equal(program, "Configurations: " + configFile, "");
             Run("-hash", workFolderPath).Lines.Should().NotContain(line => line.StartsWith("Program: ") || line.StartsWith("Configurations: "));
             Run("-help", "-verbose").Lines.Where(line => line.StartsWith("Program: ")).Should().ContainSingle();
@@ -150,7 +152,8 @@ namespace FDR.Test
 
             var taking = RunFdr(copy, "-rename", workFolderPath, "-config", "y", "-verbose");
             taking.ExitCode.Should().Be(0);
-            taking.Lines.Skip(1).Take(4).Should().Equal("Program: " + Path.Combine(copy, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(copy), $"Central configurations: {central}, synced", "");
+            string[] header = ["Program: " + Path.Combine(copy, "FDR.exe"), "Configurations: " + ConfigurationsFileOf(copy), $"Central configurations: {central}, synced", .. AwakeLines, ""];
+            taking.Lines.Skip(1).Take(header.Length).Should().Equal(header);
             Directory.GetFiles(workFolderPath).Select(path => Path.GetFileName(path)).Should().Equal("a_x_y.cr3");
 
             RunFdr(copy, "-rename", workFolderPath, "-config", "x", "-verbose").Lines.Should().Contain($"Central configurations: {central}, up to date");
