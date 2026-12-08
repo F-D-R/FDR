@@ -322,7 +322,7 @@ namespace FDR.Tools.Library
 
             var folderNames = new List<string>();
 
-            var files = Common.GetFilesWithOutput(reporter, source, config.FileFilter, true, token);
+            var files = Common.GetFilesWithOutput(reporter, source, config, token);
             var fileCount = files.Count;
             int i = 0;
 

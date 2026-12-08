@@ -1310,6 +1310,39 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheHiddenFilesOfACardArentImported()
+        {
+            // A camera may hide its own files, as the catalog file here, and a Mac leaves its ._ files on a card it has seen; neither
+            // is a photo. A name starting with a dot is hidden everywhere, as on Linux; the attribute is set on Windows only.
+            var card = Path.Combine(tempFolderPath, "hidden", "DCIM");
+            var day = Path.Combine(destinationRoot, "20220407");
+            var time = new DateTime(2022, 4, 7, 10, 0, 0);
+            var video = Path.Combine(card, "100CANON", "MVI_0001.MOV");
+            var mac = Path.Combine(card, "100CANON", "._MVI_0001.MOV");
+            var catalog = Path.Combine(card, "CANONMSC", "M0100.CTG");
+            var inHiddenFolder = Path.Combine(card, "HIDDEN", "MVI_0002.MOV");
+            var inMacFolder = Path.Combine(card, ".Trashes", "MVI_0003.MOV");
+            foreach (var path in new[] { video, mac, catalog, inHiddenFolder, inMacFolder })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, Path.GetFileName(path));
+                File.SetCreationTime(path, time);
+                File.SetLastWriteTime(path, time);
+            }
+            if (OperatingSystem.IsWindows())
+            {
+                File.SetAttributes(catalog, File.GetAttributes(catalog) | FileAttributes.Hidden);
+                new DirectoryInfo(Path.GetDirectoryName(inHiddenFolder)!).Attributes |= FileAttributes.Hidden;
+            }
+            string[] imported = OperatingSystem.IsWindows() ? ["100CANON_MVI_0001.MOV"] : ["100CANON_MVI_0001.MOV", "CANONMSC_M0100.CTG", "HIDDEN_MVI_0002.MOV"];
+
+            Common.GetFiles(new DirectoryInfo(card), NewImportConfig(null)).Should().HaveCount(imported.Length, "the wizard shows the files it imports");
+            new Import(reporter, EmptyRunner).ImportFiles(new DirectoryInfo(card), NewImportConfig(null), true, token);
+
+            NamesIn(day).Should().Equal(imported);
+        }
+
+        [Test]
         public void SameNamesWithinOneCardStopTheImportBeforeCopying()
         {
             // Two folders of the same name deeper in one card's folder can't be told apart by a card number: the import stops

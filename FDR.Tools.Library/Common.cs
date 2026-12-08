@@ -99,12 +99,14 @@ namespace FDR.Tools.Library
             }
         }
 
+        // A card's files for the import: without the hidden ones, which a camera or another system keeps for itself (a Mac's
+        // ._ files) and are never photos
         public static List<ExifFile> GetFiles(DirectoryInfo folder, ImportConfig config)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
 
-            return GetFiles(folder, config.FileFilter, true);
+            return ListFiles(folder, config.FileFilter, true, false, default);
         }
 
         // The folders a system keeps for itself, which Windows hides but Linux lists: on the NAS, Synology Photos' thumbnails
@@ -125,6 +127,11 @@ namespace FDR.Tools.Library
         // A cancellation is checked for each file, because listing a large folder tree on a NAS takes a while
         public static List<ExifFile> GetFiles(DirectoryInfo folder, string filter, bool recursive, CancellationToken token = default)
         {
+            return ListFiles(folder, filter, recursive, true, token);
+        }
+
+        private static List<ExifFile> ListFiles(DirectoryInfo folder, string filter, bool recursive, bool withHidden, CancellationToken token)
+        {
             ArgumentException.ThrowIfNullOrWhiteSpace(filter);
             ArgumentNullException.ThrowIfNull(folder);
             if (!folder.Exists) throw new DirectoryNotFoundException($"Folder doesn't exist! ({folder.FullName})");
@@ -136,13 +143,14 @@ namespace FDR.Tools.Library
 
             // One listing of the folder for all the patterns, and the names are matched here, not by the operating system:
             // in a folder marked case-sensitive, .NET 10 lets Windows match the pattern case-sensitively for a single folder.
-            // The folders a system keeps for itself aren't gone into (see IsSystemFolder).
+            // The folders a system keeps for itself aren't gone into (see IsSystemFolder). Without the hidden ones, a name
+            // starting with a dot is hidden on every system, as on Linux.
             var patterns = filter.Split('|');
-            var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = FileAttributes.System };
+            var options = new EnumerationOptions() { RecurseSubdirectories = recursive, AttributesToSkip = withHidden ? FileAttributes.System : FileAttributes.System | FileAttributes.Hidden };
             var listing = new FileSystemEnumerable<FileInfo>(folder.FullName, (ref FileSystemEntry entry) => (FileInfo)entry.ToFileSystemInfo(), options)
             {
-                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
-                ShouldRecursePredicate = (ref FileSystemEntry entry) => !IsSystemFolder(entry.FileName)
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && (withHidden || !entry.FileName.StartsWith('.')),
+                ShouldRecursePredicate = (ref FileSystemEntry entry) => !IsSystemFolder(entry.FileName) && (withHidden || !entry.FileName.StartsWith('.'))
             };
             var files = new List<ExifFile>();
             ThrowIfCancelled();
@@ -158,10 +166,22 @@ namespace FDR.Tools.Library
         // or is cancelled, the step doesn't end, so no "Loaded 0 files" is shown before the error.
         public static List<ExifFile> GetFilesWithOutput(IReporter reporter, DirectoryInfo folder, string filter, bool recursive, CancellationToken token)
         {
+            return WithOutput(reporter, folder, () => GetFiles(folder, filter, recursive, token));
+        }
+
+        // A card's files for the import, as a timed step
+        public static List<ExifFile> GetFilesWithOutput(IReporter reporter, DirectoryInfo folder, ImportConfig config, CancellationToken token)
+        {
+            ArgumentNullException.ThrowIfNull(config);
+            return WithOutput(reporter, folder, () => ListFiles(folder, config.FileFilter, true, false, token));
+        }
+
+        private static List<ExifFile> WithOutput(IReporter reporter, DirectoryInfo folder, Func<List<ExifFile>> list)
+        {
             ArgumentNullException.ThrowIfNull(reporter);
             var count = 0;
             var step = reporter.Step($"Loading files from {folder}...", () => $"Loaded {count} files from {folder}");
-            var files = GetFiles(folder, filter, recursive, token);
+            var files = list();
             count = files.Count;
             step.Dispose();
             return files;
