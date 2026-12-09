@@ -84,11 +84,12 @@ namespace FDR.Web
             if (!Request.HasFormContentType || Find(ConfigKey) is not KeyValuePair<string, TConfig> selected) return false;
 
             // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
-            // would add the page's errors again. The top-level ones, and the ones sent apart (an import's rules, not its actions)
+            // would add the page's errors again. The top-level ones, and the ones sent apart (an import's rules and actions), which
+            // differ from the saved ones if they can't be taken, e.g. an action without its configuration yet
             var config = Copy(selected.Value);
             foreach (var property in typeof(TConfig).GetProperties())
                 if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
-            TakeSettingsSentApart(config);
+            if (TakeSettingsSentApart(config) != null) return true;
             return ConfigService.Fingerprint(config) != ConfigService.Fingerprint(selected.Value);
         }
 
@@ -218,8 +219,8 @@ namespace FDR.Web
         {
         }
 
-        // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others (e.g.
-        // an import's actions) stay as they were saved, and so do the settings a newer version wrote. Null if they aren't valid.
+        // The form sends only the settings the page shows, so they go onto a copy of the selected configuration: the others stay
+        // as they were saved, e.g. the settings a newer version wrote. Null if they aren't valid.
         protected async Task<TConfig?> BindOntoSelectedAsync()
         {
             var config = Find(ConfigKey) is KeyValuePair<string, TConfig> selected ? Copy(selected.Value) : new TConfig();
@@ -228,8 +229,8 @@ namespace FDR.Web
             return ModelState.IsValid ? config : null;
         }
 
-        // The settings a page sends in a field of its own rather than as the configuration's fields (an import's rules, which
-        // the binding can't empty), onto the configuration; the error if they can't be read
+        // The settings a page sends in a field of its own rather than as the configuration's fields (an import's rules and
+        // actions, which the binding can't empty), onto the configuration; the error if they can't be taken
         protected virtual string? TakeSettingsSentApart(TConfig config) => null;
 
         // Only the configuration's own fields count for a save, not e.g. the folder to run on

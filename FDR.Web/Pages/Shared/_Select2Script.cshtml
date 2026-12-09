@@ -1,42 +1,33 @@
 ﻿<script src="https://cdn.jsdelivr.net/npm/select2@4.2.0/dist/js/select2.min.js" integrity="sha384-nEB/Xx8ti6PUiWx00gcjP9RyUQX/ppmeBceOxrjAGNtSlR0xeo046GmOnK0DOKJK" crossorigin="anonymous"></script>
 
 <script>
-    $(document).ready(function () {
-        $('select.select2').each(function () {
-            const select = $(this);
-            const modal = select.parents('.modal');
-            select.select2({
-                selectionCssClass: 'form-select w-100',
-                width: 'resolve',
-                minimumResultsForSearch: 20,
-                dropdownParent: modal.length ? modal : null,
-                templateResult: function (data) {
-                    var r = data.text.split('|');
-                    var result = jQuery(
-                        '<div class="row select-result">' +
-                        '<div class="col-md-3 select-col1">' + r[0] + '</div>' +
-                        (r.length > 1 ? '<div class="col-md-9 select-col2">' + r[1] + '</div>' : '') +
-                        '</div>'
-                    );
-                    return result;
-                },
-                templateSelection: function (data) {
-                    var r = data.text.split('|');
-                    var result = jQuery(
-                        '<div class="row select-selection">' +
-                        '<div class="col-md-3 select-col1">' + r[0] + '</div>' +
-                        (r.length > 1 ? '<div class="col-md-9 select-col2">' + r[1] + '</div>' : '') +
-                        '</div>'
-                    );
-                    return result;
-                }
-            });
+    // A dropdown whose options' texts are "name|text", shown in two columns, as the configuration dropdowns; options adds to or
+    // overrides the shared ones, e.g. for a dropdown made after the page loaded. The texts are put in as text, not as HTML.
+    function MakeTwoColumnSelect(select, options) {
+        const modal = $(select).parents('.modal');
+        const columns = (data, className) => {
+            const texts = data.text.split('|');
+            const row = $('<div class="row">').addClass(className).append($('<div class="col-md-3 select-col1">').text(texts[0]));
+            if (texts.length > 1) row.append($('<div class="col-md-9 select-col2">').text(texts[1]));
+            return row;
+        };
+        $(select).select2({
+            selectionCssClass: 'form-select w-100',
+            width: 'resolve',
+            minimumResultsForSearch: 20,
+            dropdownParent: modal.length ? modal : null,
+            templateResult: data => columns(data, 'select-result'),
+            templateSelection: data => columns(data, 'select-selection'),
+            ...options
         });
+    }
+
+    $(document).ready(function () {
+        $('select.select2').each(function () { MakeTwoColumnSelect(this); });
     });
 
-    $(function () {
-        $('.select2-selection__rendered').on('mouseover', function () {
-            $(this).removeAttr('title');
-        });
+    // On the dropdowns made later too
+    $(document).on('mouseover', '.select2-selection__rendered', function () {
+        $(this).removeAttr('title');
     });
 </script>

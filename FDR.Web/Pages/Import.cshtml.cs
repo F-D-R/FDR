@@ -2,6 +2,7 @@ using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
@@ -55,16 +56,76 @@ namespace FDR.Web.Pages
         // The selected configuration's rules as saved, which tell whether the page's are changed
         public string RulesAsJsonSaved => JsonConvert.SerializeObject((Find(ConfigKey)?.Value ?? new ImportConfig()).Rules);
 
+        // The actions as the page's list sends them, in one field as the rules
+        [BindProperty]
+        public string? ActionsAsJson { get; set; }
+
+        public string ActionsAsJsonShown => ActionsAsJson ?? JsonConvert.SerializeObject(ImportConfig.Actions);
+
+        public string ActionsAsJsonSaved => JsonConvert.SerializeObject((Find(ConfigKey)?.Value ?? new ImportConfig()).Actions);
+
+        // Which saved action each of the list's actions was, null for one added, so a page shown again after a refused run or save
+        // still marks the changed and the new ones; after a save they're all the saved ones
+        [BindProperty]
+        public string? ActionsSavedAs { get; set; }
+
+        public string ActionsSavedAsShown => ActionsSavedAs != null && SavedName == null ? ActionsSavedAs : JsonConvert.SerializeObject(Enumerable.Range(0, ImportConfig.Actions.Count));
+
+        // The configurations each action type can name, for the list's dropdowns, each a name and the text the Settings page's tab
+        // shows next to it; none for a type that names none
+        public string ConfigsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.ToDictionary(type => type.ToString(),
+            type => FDR.Tools.Library.Action.SectionOf(type) is string section ? ConfigsOf(section) : null));
+
+        private List<string?[]> ConfigsOf(string section)
+        {
+            var textOf = SettingsModel.ConfigTabs.Single(tab => tab.Section == section).SecondColumnOf;
+            return AppConfig?.EntriesOf(section).Select(entry => new[] { entry.Key, textOf?.Invoke(entry.Value) }).ToList() ?? new List<string?[]>();
+        }
+
         protected override string? TakeSettingsSentApart(ImportConfig config)
         {
-            if (RulesAsJson == null) return null;
-            List<ImportRule>? rules;
-            try { rules = JsonConvert.DeserializeObject<List<ImportRule>>(RulesAsJson); }
-            catch (JsonException) { rules = null; }
-            if (rules == null || rules.Any(rule => rule == null)) return "The rules couldn't be read.";
-            config.Rules.Clear();
-            config.Rules.AddRange(rules);
+            if (RulesAsJson != null)
+            {
+                List<ImportRule>? rules;
+                try { rules = JsonConvert.DeserializeObject<List<ImportRule>>(RulesAsJson); }
+                catch (JsonException) { rules = null; }
+                if (rules == null || rules.Any(rule => rule == null)) return "The rules couldn't be read.";
+                config.Rules.Clear();
+                config.Rules.AddRange(rules);
+            }
+            if (ActionsAsJson != null)
+            {
+                var (actions, error) = ActionsSent(ActionsAsJson);
+                if (actions == null) return error;
+                config.Actions.Clear();
+                config.Actions.AddRange(actions);
+            }
             return null;
+        }
+
+        // The list sends a row without a type, or without the configuration its type needs, as it is, so the error can name it. A
+        // type the list doesn't offer is left to the configuration's check, which says why.
+        private static (List<FDR.Tools.Library.Action>?, string?) ActionsSent(string json)
+        {
+            const string unreadable = "The actions couldn't be read.";
+            JArray items;
+            try { items = JArray.Parse(json); }
+            catch (JsonException) { return (null, unreadable); }
+            var actions = new List<FDR.Tools.Library.Action>();
+            foreach (var (item, number) in items.Select((item, index) => (item, index + 1)))
+            {
+                if (item is not JObject fields) return (null, unreadable);
+                if (fields[nameof(FDR.Tools.Library.Action.Type)] is not JValue { Type: JTokenType.String } type || string.IsNullOrEmpty((string?)type))
+                    return (null, $"Choose a type for action {number}.");
+                FDR.Tools.Library.Action? action;
+                try { action = fields.ToObject<FDR.Tools.Library.Action>(); }
+                catch (JsonException) { action = null; }
+                if (action == null) return (null, unreadable);
+                if (ImportConfig.ActionTypesOfImport.Contains(action.Type) && FDR.Tools.Library.Action.SectionOf(action.Type) != null && string.IsNullOrWhiteSpace(action.Config))
+                    return (null, $"Choose a configuration for action {number}.");
+                actions.Add(action);
+            }
+            return (actions, null);
         }
 
         [BindProperty]
@@ -77,10 +138,6 @@ namespace FDR.Web.Pages
         [DisplayName("Run no actions")]
         [BindProperty]
         public bool NoActions { get; set; } = false;
-
-        // The form doesn't send the actions, so a run and a save take the selected configuration's as saved; the page shows
-        // those, also when it's shown again after a refused run or save, whose configuration has only the form's settings
-        public IReadOnlyList<FDR.Tools.Library.Action> ActionsOfSelected => (Find(ConfigKey)?.Value ?? new ImportConfig()).Actions;
 
         [DisplayName("Verbose output")]
         [BindProperty]
@@ -144,7 +201,7 @@ namespace FDR.Web.Pages
                 return Page();
             }
 
-            // With the selected configuration's actions, which the form doesn't send
+            // The form's settings, rules and actions onto the selected configuration
             if (await BindOntoSelectedAsync() is not ImportConfig config) return Page();
             ImportConfig = config;
 

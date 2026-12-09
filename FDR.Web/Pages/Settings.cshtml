@@ -10,7 +10,7 @@
     // A row's grip, which moves it up or down its list, on the rows of the file and on the templates of the new ones
     void GripCell()
     {
-        <td class="settings-grip-cell"><span class="fa fa-grip-vertical settings-grip" tabindex="0"></span></td>
+        <td><span class="fa fa-grip-vertical row-grip row-tool" tabindex="0"></span></td>
     }
 
     // A configuration's buttons, on the rows of the file and on the template of the new ones
@@ -19,8 +19,8 @@
         <td class="text-end text-nowrap">
             @* The tooltips on wrappers, as a disabled button gets no mouse events; a wrapper takes the keyboard's focus only while
                its button is disabled (the page's script) *@
-            <span class="d-inline-block settings-duplicate"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
-            <span class="d-inline-block settings-delete"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+            <span class="d-inline-block settings-duplicate row-tool"><button type="button" class="btn btn-sm btn-outline-secondary" aria-label="Duplicate"><span class="fa fa-copy"></span></button></span>
+            <span class="d-inline-block settings-delete row-tool"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
         </td>
     }
 
@@ -35,7 +35,7 @@
             </div>
         </td>
         <td class="text-end text-nowrap">
-            <span class="d-inline-block settings-delete"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+            <span class="d-inline-block settings-delete row-tool"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
         </td>
     }
 }
@@ -178,7 +178,7 @@
             else
             {
                 <p class="form-text mt-0">A variable names a value that can differ from computer to computer, e.g. the folder this computer reaches the photos at. An import configuration's destination root can have it, written as &lt;library&gt;/phone, and a run fills in its value set here. With a central configurations file, a variable added on one computer reaches the others with its value, a folder's full path only with its name; from then on each computer keeps its own value.</p>
-                <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")" data-section="@nameof(AppConfig.Variables)">
+                <table id="VariablesTable" class="table table-sm align-middle mb-0 settings-variables movable-rows @(Model.AppConfig.Variables.Count == 0 ? "d-none" : "")" data-section="@nameof(AppConfig.Variables)">
                     <thead>
                         <tr>
                             <th></th>
@@ -213,7 +213,7 @@
                 else
                 {
                     @* There without rows too, for the ones copied from a file *@
-                    <table class="table table-sm align-middle mb-0 settings-configs @(entries.Count == 0 ? "d-none" : "")" data-section="@tab.Section" data-type-name="@tab.TypeName" data-title="@tab.Title">
+                    <table class="table table-sm align-middle mb-0 settings-configs movable-rows @(entries.Count == 0 ? "d-none" : "")" data-section="@tab.Section" data-type-name="@tab.TypeName" data-title="@tab.Title">
                         <thead>
                             <tr>
                                 <th></th>
@@ -433,7 +433,7 @@
                 for (const table of tables) {
                     const isImport = table.dataset.section === importSection;
                     for (const row of rowsOf(table).filter(row => !isDeleted(row))) {
-                        setTip(row.querySelector('.settings-grip'), 'Drag it up or down, or use the arrow keys');
+                        setTip(row.querySelector('.row-grip'), 'Drag it up or down, or use the arrow keys');
                         // A duplicate is made of the saved configuration
                         const saved = !isNew(row) && !isCopied(row);
                         setButton(row.querySelector('.settings-duplicate'), saved, saved ? 'Duplicate' : 'Save it first to duplicate it');
@@ -446,7 +446,7 @@
                 }
                 let variableError = false;
                 for (const row of variableRows().filter(row => !isDeleted(row))) {
-                    setTip(row.querySelector('.settings-grip'), 'Drag it up or down, or use the arrow keys');
+                    setTip(row.querySelector('.row-grip'), 'Drag it up or down, or use the arrow keys');
                     // A new one's name can still change, so it can always be dropped; the save's check then finds an import
                     // configuration left without it
                     const users = isNewVariable(row) ? [] : variableUsersOf(row.dataset.name);
@@ -582,7 +582,7 @@
                 copy.dataset.name = name;
                 copy.dataset.source = row.dataset.name;
                 copy.dataset.sourceFingerprint = row.dataset.fingerprint;
-                copy.querySelectorAll('.settings-grip, .settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
+                copy.querySelectorAll('.row-grip, .settings-duplicate, .settings-delete').forEach(wrapper => wrapper.removeAttribute('aria-describedby'));
                 const cells = copy.querySelectorAll('.settings-name');
                 cells[0].textContent = name + ' ';
                 cells[0].insertAdjacentHTML('beforeend', '<span class="badge text-bg-success">new</span>');
@@ -618,60 +618,11 @@
             }
 
             function disposeTips(row) {
-                row.querySelectorAll('.settings-grip, .settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
+                row.querySelectorAll('.row-grip, .settings-duplicate, .settings-delete').forEach(wrapper => bootstrap.Tooltip.getInstance(wrapper)?.dispose());
             }
 
-            // A dragged row moves as the pointer passes the middle of another row. Its moves are followed on the whole page, as
-            // moving the row in the page takes the pointer from its grip.
-            let moving = null;
-            for (const table of sortables) {
-                table.addEventListener('pointerdown', event => {
-                    const grip = event.target.closest('.settings-grip');
-                    if (!grip || event.button !== 0) return;
-                    event.preventDefault();
-                    bootstrap.Tooltip.getInstance(grip)?.hide();
-                    moving = { table, row: grip.closest('tr'), pointer: event.pointerId };
-                    moving.row.classList.add('settings-dragging');
-                    document.body.classList.add('settings-moving');
-                });
-                table.addEventListener('keydown', event => {
-                    const grip = event.target.closest('.settings-grip');
-                    if (!grip || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-                    event.preventDefault();
-                    const row = grip.closest('tr');
-                    const shown = shownRowsOf(table);
-                    const other = shown[shown.indexOf(row) + (event.key === 'ArrowUp' ? -1 : 1)];
-                    if (!other) return;
-                    bootstrap.Tooltip.getInstance(grip)?.hide();
-                    if (event.key === 'ArrowUp') other.before(row);
-                    else other.after(row);
-                    // Moved, it lost the focus
-                    grip.focus();
-                    refresh();
-                });
-            }
-            document.addEventListener('pointermove', event => {
-                if (!moving || event.pointerId !== moving.pointer) return;
-                const { table, row } = moving;
-                const shown = shownRowsOf(table);
-                const others = shown.filter(other => other !== row);
-                const before = others.find(other => {
-                    const box = other.getBoundingClientRect();
-                    return event.clientY < box.top + box.height / 2;
-                });
-                if (before === shown[shown.indexOf(row) + 1]) return;
-                if (before) before.before(row);
-                else others[others.length - 1].after(row);
-            });
-            function stopMoving(event) {
-                if (!moving || event.pointerId !== moving.pointer) return;
-                moving.row.classList.remove('settings-dragging');
-                document.body.classList.remove('settings-moving');
-                moving = null;
-                refresh();
-            }
-            document.addEventListener('pointerup', stopMoving);
-            document.addEventListener('pointercancel', stopMoving);
+            // A row's grip moves it up or down its list (see site.js)
+            for (const table of sortables) MakeRowsMovable(table, () => shownRowsOf(table), () => refresh());
 
             // The folder selector fills its own field, which Bootstrap closes it before, so the field is looked at afterwards
             const folderField = document.getElementById('VariableFolder');

@@ -15,7 +15,7 @@
 {
     @* The fields as the page got them are the saved configuration. Checked after anything done on the page, not on change
        events only, as e.g. the pattern editor puts its pattern in without one. A disabled field isn't sent, so a save keeps
-       its saved value. A setting sent in a field of its own (an import's rules) is marked with data-config-setting *@
+       its saved value. A setting sent in a field of its own (an import's rules and actions) is marked with data-config-setting *@
     <script>
         (function () {
             const save = document.getElementById('ConfigSaveButton');

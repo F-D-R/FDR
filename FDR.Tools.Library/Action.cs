@@ -35,13 +35,16 @@ namespace FDR.Tools.Library
         public string? Config { get; set; }
 
         // The section of AppConfig the action's Config names, or null if the action needs no configuration
-        internal string? Section => Type switch
+        internal string? Section => SectionOf(Type);
+
+        // The section of AppConfig whose configurations an action of this type names, or null if it needs none
+        public static string? SectionOf(ActionType type) => type switch
         {
             ActionType.rename => nameof(AppConfig.RenameConfigs),
             ActionType.resize => nameof(AppConfig.ResizeConfigs),
             ActionType.convert => nameof(AppConfig.ConvertConfigs),
             ActionType.hash or ActionType.cleanup => null,
-            _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
+            _ => throw new NotImplementedException("Invalid ActionType: " + type.ToString())
         };
 
         // As the web lists it: "Rename with RawFDR", or the type alone, e.g. "Hash", which takes no configuration

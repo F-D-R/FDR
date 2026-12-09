@@ -205,19 +205,20 @@ h1+hr, h1+small+hr {
     overflow-wrap: anywhere;
 }
 
-/* A configuration's or a variable's grip moves it up or down its list; the row is shaded while it's dragged */
-.settings-grip {
+/* A row's grip moves it up or down its list (MakeRowsMovable in site.js), e.g. a configuration's on the Settings page; the
+   row is shaded while it's dragged */
+.row-grip {
     color: var(--bs-secondary-color);
     cursor: grab;
     touch-action: none;
 }
 
-.settings-moving, .settings-moving * {
+.rows-moving, .rows-moving * {
     cursor: grabbing;
     user-select: none;
 }
 
-.settings-dragging > td {
+.row-dragging > td {
     --bs-table-bg-state: var(--bs-secondary-bg);
 }
 
@@ -225,10 +226,97 @@ h1+hr, h1+small+hr {
    than hidden, as the page's help, so the keyboard can still reach them. Only where there's a mouse: a touch screen shows
    them always, so a tap can't hit a button it doesn't see. While a row is dragged, only its own show. */
 @media (hover: hover) {
-    :is(.settings-configs, .settings-variables) tr:not(:hover, :focus-within, .settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete),
-    .settings-moving :is(.settings-configs, .settings-variables) tr:not(.settings-dragging) :is(.settings-grip, .settings-duplicate, .settings-delete) {
+    .movable-rows tr:not(:hover, :focus-within, .row-dragging) .row-tool,
+    .rows-moving .movable-rows tr:not(.row-dragging) .row-tool {
         opacity: 0;
     }
+}
+
+/* The Import page's actions: the configuration's text takes the line's room, the rest as narrow as they fit, the type as wide
+   as its longest name, the configuration as the longest one chosen, but at least as "Choose a configuration", so it doesn't
+   grow when a row needs a choice. The badges take the same place, so "new" is as wide as "changed". The grip and Delete line
+   up with the label and Add above them. */
+.import-actions td:not(.action-config-text) {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.import-actions .action-config-box {
+    min-width: 15rem;
+}
+
+.import-actions td:first-child {
+    padding-left: 0;
+}
+
+.import-actions td:last-child {
+    padding-right: 0;
+}
+
+/* A text longer than the line's room is cut, on one line, rather than the line being made wider than the window; the
+   dropdown's list shows it whole */
+.import-actions .action-config-text {
+    max-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* In a narrow window the configuration takes a share of the line, so a long name and "Choose a configuration" are cut */
+@media (max-width: 767.98px) {
+    .import-actions td.action-config-cell {
+        width: 30vw;
+        max-width: 30vw;
+    }
+
+    .import-actions .action-config-box {
+        min-width: 0;
+    }
+}
+
+/* The configuration dropdown's list, wider than its box, which shows only the name: the names in a column as wide as the
+   longest, the texts in another, as the lines are items of the list's grid */
+.action-config-dropdown .select2-results__options {
+    display: grid;
+    grid-template-columns: max-content auto;
+}
+
+.action-config-dropdown .select2-results__option {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+}
+
+.action-config-dropdown .select-result {
+    display: contents;
+}
+
+.action-config-dropdown .select-result > * {
+    width: auto;
+}
+
+.import-actions .action-type {
+    width: auto;
+}
+
+/* A type left empty is marked by its border only: the mark's icon would widen the field, and push the row's configuration out
+   of line with the others */
+.import-actions .form-select.action-type.is-invalid {
+    --bs-form-select-bg-icon: none;
+    padding-right: 2.25rem;
+}
+
+.action-badges {
+    display: inline-grid;
+}
+
+.action-badges > .badge {
+    grid-area: 1 / 1;
+}
+
+/* A dropdown left without a choice, whose border the dropdowns' own color would hide */
+.select2-container .select2-selection.is-invalid {
+    border-color: var(--bs-form-invalid-border-color);
 }
 
 /* The file and folder selectors fit the window: their lists take the height that's left, from the 10 rows they ask for down

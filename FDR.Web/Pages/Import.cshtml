@@ -87,25 +87,21 @@
                 <input asp-for="ImportConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Hash)))">
             </div>
         </div>
-        @* Shown, not changed here: in their order, focusable for the tooltip *@
-        <div class="row mb-3">
+        @* The actions in their order, a row each, moved by its grip as on the Settings page; Add at the row's end, as the rules'
+           button. They're sent as one field, as the rules, and which saved action each row was in another, so a page shown again
+           still marks the changed and the new ones *@
+        <div class="row mb-2">
             <div id="ImportConfigActionsLabel" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Actions)</div>
-            <div class="col-sm-9">
-                <div class="form-control-plaintext" tabindex="0" aria-labelledby="ImportConfigActionsLabel" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Actions)))">
-                    @if (Model.ActionsOfSelected.Count == 0)
-                    {
-                        <text>None</text>
-                    }
-                    else
-                    {
-                        <ol class="ps-3 mb-0">
-                            @foreach (var action in Model.ActionsOfSelected)
-                            {
-                                <li>@action</li>
-                            }
-                        </ol>
-                    }
-                </div>
+            <div class="col-sm-9 text-end">
+                <button id="AddAction" type="button" class="btn btn-outline-secondary" aria-label="Add an action" data-bs-toggle="tooltip" data-bs-title="Add an action"><span class="fa fa-plus"></span></button>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-12">
+                <input id="ActionsAsJson" name="@nameof(Model.ActionsAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.ActionsAsJsonShown" data-saved="@Model.ActionsAsJsonSaved" data-config-setting>
+                <input id="ActionsSavedAs" name="@nameof(Model.ActionsSavedAs)" type="hidden" value="@Model.ActionsSavedAsShown">
+                <table id="ActionsList" class="table table-sm table-borderless align-middle mb-0 movable-rows import-actions" aria-labelledby="ImportConfigActionsLabel" data-configs="@Model.ConfigsOfActionTypes"><tbody></tbody></table>
+                <p id="ActionsNone" class="text-muted mb-0 d-none"></p>
             </div>
         </div>
         <hr>
@@ -191,9 +187,32 @@
     </div>
 </template>
 
+@* An action's row: the types an import can run, the configuration dropdown, which the script fills for the type, and the
+   chosen configuration's text, which the configuration dropdowns of the Rename, Resize and Convert pages show next to a name.
+   The badges take the same place, so they're as wide as each other *@
+<template id="ActionTemplate">
+    <tr>
+        <td><span class="fa fa-grip-vertical row-grip row-tool" tabindex="0"></span></td>
+        <td>
+            <select class="form-select action-type" aria-label="Type">
+                <option value="" disabled hidden>Choose a type</option>
+                @foreach (var type in ImportConfig.ActionTypesOfImport)
+                {
+                    <option value="@type">@type.GetDisplayName()</option>
+                }
+            </select>
+        </td>
+        <td class="action-config-cell"><div class="action-config-box"><select class="form-select action-config" aria-label="Configuration" style="width: 100%"></select></div></td>
+        <td class="action-config-text"></td>
+        <td><span class="action-badges"><span class="badge text-bg-warning action-changed invisible">changed</span><span class="badge text-bg-success action-new invisible">new</span></span></td>
+        <td><span class="d-inline-block row-tool action-delete"><button type="button" class="btn btn-outline-danger" aria-label="Delete the action"><span class="fa fa-trash-can"></span></button></span></td>
+    </tr>
+</template>
+
 @section Scripts{
     <partial name="_ValidationScriptsPartial" />
     <partial name="_PopoverScriptsPartial" />
+    <partial name="_Select2Script" />
     <script>
         // The year/month/day and year/month structures don't use the date format at all (see Import.GetRelativeDestFolder), so
         // it's hidden with them, its label too, and disabled, so it isn't sent either. Also when the page loads, for a configuration
@@ -274,6 +293,135 @@
                 field.dispatchEvent(new Event('input', { bubbles: true }));
                 showChanged();
                 bootstrap.Modal.getInstance(popup).hide();
+            });
+        })();
+
+        // The actions' list makes its rows from the actions field, and writes them back into it at each change, each with what
+        // the list doesn't show (a newer version's settings), so an unchanged action is the same text. A row knows which saved
+        // action it was, for its badge: "changed" while it differs from that one, "new" for one added.
+        (function () {
+            const field = document.getElementById('ActionsAsJson');
+            const savedAs = document.getElementById('ActionsSavedAs');
+            const table = document.getElementById('ActionsList');
+            const body = table.tBodies[0];
+            const none = document.getElementById('ActionsNone');
+            const add = document.getElementById('AddAction');
+            const template = document.getElementById('ActionTemplate');
+            const configs = JSON.parse(table.dataset.configs);
+            const parsed = text => { try { const value = JSON.parse(text); return Array.isArray(value) ? value : []; } catch { return []; } };
+            const saved = parsed(field.dataset.saved);
+            // Compared with their keys sorted, so the order the file wrote them in doesn't count
+            const sorted = value => Array.isArray(value) ? value.map(sorted)
+                : value !== null && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
+            const same = (one, other) => JSON.stringify(sorted(one)) === JSON.stringify(sorted(other));
+            const rowsOf = () => [...body.rows];
+            const typeOf = row => row.querySelector('.action-type');
+            const configOf = row => row.querySelector('.action-config');
+            const configsOf = type => configs[type] ?? null;
+            const configBoxOf = row => row.querySelector('.action-config-box');
+            // The dropdown's box, which shows the choice, rather than the select, which the dropdown hides
+            const configShownOf = row => row.querySelector('.action-config-box .select2-selection');
+            const tips = row => [row.querySelector('.row-grip'), row.querySelector('.action-delete')];
+
+            // A type that needs no configuration keeps what the file had, unless it was changed
+            function actionOf(row) {
+                const type = typeOf(row).value;
+                const action = { ...row.action, Type: type };
+                if (configsOf(type)) action.Config = configOf(row).value;
+                else if (type !== row.action.Type) delete action.Config;
+                return action;
+            }
+
+            function showConfigText(row) {
+                const chosen = (configsOf(typeOf(row).value) ?? []).find(([name]) => name === configOf(row).value);
+                row.querySelector('.action-config-text').textContent = chosen?.[1] ?? '';
+            }
+
+            // The empty option is the dropdown's placeholder, which its list leaves out
+            function showConfigs(row, chosen) {
+                const select = configOf(row);
+                const shown = configsOf(typeOf(row).value);
+                select.replaceChildren(new Option('', ''));
+                for (const [name, text] of shown ?? []) select.add(new Option(name + '|' + (text ?? ''), name));
+                select.value = chosen ?? '';
+                $(select).trigger('change.select2');
+                configBoxOf(row).classList.toggle('d-none', !shown);
+                configShownOf(row).classList.remove('is-invalid');
+                showConfigText(row);
+            }
+
+            // Marked once left without a choice, as the rules' empty values
+            const markTypeMissing = row => typeOf(row).classList.toggle('is-invalid', typeOf(row).value === '');
+            const markConfigMissing = row => configShownOf(row).classList.toggle('is-invalid',
+                configOf(row).value === '' && !configBoxOf(row).classList.contains('d-none'));
+
+            function refresh() {
+                const actions = rowsOf().map(actionOf);
+                field.value = JSON.stringify(actions);
+                savedAs.value = JSON.stringify(rowsOf().map(row => row.savedIndex));
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+                rowsOf().forEach((row, index) => {
+                    const original = row.savedIndex === null ? undefined : saved[row.savedIndex];
+                    row.querySelector('.action-new').classList.toggle('invisible', original !== undefined);
+                    row.querySelector('.action-changed').classList.toggle('invisible', original === undefined || same(actions[index], original));
+                });
+                table.classList.toggle('d-none', rowsOf().length === 0);
+                none.classList.toggle('d-none', rowsOf().length > 0);
+            }
+
+            function addRow(action, savedIndex) {
+                const row = template.content.firstElementChild.cloneNode(true);
+                row.action = action;
+                row.savedIndex = savedIndex;
+                body.append(row);
+                const type = typeOf(row);
+                type.value = action.Type ?? '';
+                // The box shows the name only, as the text is next to it; the list is as wide as its names and texts
+                MakeTwoColumnSelect(configOf(row), {
+                    placeholder: 'Choose a configuration',
+                    templateSelection: data => $('<span>').text(data.text.split('|')[0]),
+                    dropdownAutoWidth: true,
+                    dropdownCssClass: 'action-config-dropdown'
+                });
+                showConfigs(row, action.Config);
+                type.addEventListener('change', () => { markTypeMissing(row); showConfigs(row, null); refresh(); });
+                type.addEventListener('blur', () => markTypeMissing(row));
+                // The dropdown tells of a choice with jQuery's events, which addEventListener doesn't get
+                $(configOf(row)).on('change', () => { markConfigMissing(row); showConfigText(row); refresh(); });
+                $(configOf(row)).on('select2:close', () => markConfigMissing(row));
+                // The list ends where the row ends, rather than at the window's edge
+                $(configOf(row)).on('select2:open', () => {
+                    const list = document.querySelector('.select2-container--open .action-config-dropdown');
+                    list.style.maxWidth = (table.getBoundingClientRect().right - configShownOf(row).getBoundingClientRect().left) + 'px';
+                });
+                row.querySelector('.action-delete button').addEventListener('click', () => {
+                    tips(row).forEach(element => bootstrap.Tooltip.getInstance(element)?.dispose());
+                    $(configOf(row)).select2('destroy');
+                    row.remove();
+                    none.textContent = 'No actions left.';
+                    refresh();
+                    add.focus();
+                });
+                new bootstrap.Tooltip(row.querySelector('.row-grip'), { title: 'Drag it up or down, or use the arrow keys' });
+                new bootstrap.Tooltip(row.querySelector('.action-delete'), { title: 'Delete' });
+                return row;
+            }
+
+            const indexes = parsed(savedAs.value);
+            parsed(field.value).forEach((action, index) => addRow(action, Number.isInteger(indexes[index]) ? indexes[index] : null));
+            none.textContent = 'No actions yet.';
+            // On a page shown again, the ones still to choose are marked
+            rowsOf().forEach(row => { markTypeMissing(row); markConfigMissing(row); });
+            // Written as the list writes them, so the field compares with what it loaded as text
+            field.defaultValue = JSON.stringify(rowsOf().map(actionOf));
+            refresh();
+
+            MakeRowsMovable(table, rowsOf, refresh);
+
+            add.addEventListener('click', () => {
+                const row = addRow({}, null);
+                refresh();
+                typeOf(row).focus();
             });
         })();
 

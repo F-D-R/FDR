@@ -142,7 +142,7 @@ namespace FDR.Tools.Library
 
         // The action types an import can run: not an obsolete one (still read, for the validation's message), nor cleanup (see
         // Action.ImportCanRun)
-        private static IEnumerable<ActionType> ActionTypesOfImport => Enum.GetValues<ActionType>().Where(type => Common.ObsoleteOf(typeof(ActionType), type.ToString()) == null && Action.ImportCanRun(type));
+        public static IEnumerable<ActionType> ActionTypesOfImport => Enum.GetValues<ActionType>().Where(type => Common.ObsoleteOf(typeof(ActionType), type.ToString()) == null && Action.ImportCanRun(type));
 
         // Those types for the Actions text, quoted as the enums' values are: "\"rename\", \"resize\", …"
         private static string ImportActionTypes => string.Join(", ", ActionTypesOfImport.Select(type => $"\"{type}\""));
