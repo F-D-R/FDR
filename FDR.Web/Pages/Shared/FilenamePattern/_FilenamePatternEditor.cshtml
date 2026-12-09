@@ -167,15 +167,15 @@
                         </select>
                     </div>
                 </div>
-                @* Add after the placeholder's own fields it takes, right above Save across the line, of the same size: in the
-                   footer, next to Save, it was easy to forget *@
+                @* Add after the placeholder's own fields it takes, right above OK across the line, of the same size: in the
+                   footer, next to OK, it was easy to forget *@
                 <div class="d-flex justify-content-end">
                     <button id="@Html.Raw(Model)AddFilenamePattern" type="button" class="btn btn-primary dialog-button" onclick="@Html.Raw(Model)AddFilenamePatternClick();"><span class="fa fa-plus"></span> Add</button>
                 </div>
             </div>
             <div class="modal-footer">
                 <button id="@Html.Raw(Model)CancelFilenamePattern" type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button id="@Html.Raw(Model)SaveFilenamePattern" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFilenamePatternClick();">Save</button>
+                <button id="@Html.Raw(Model)SaveFilenamePattern" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFilenamePatternClick();">OK</button>
             </div>
         </div>
     </div>

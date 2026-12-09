@@ -82,16 +82,16 @@
                 <label for="@Html.Raw(Model)Subfolders" class="form-label">Subfolders</label>
                 <select id="@Html.Raw(Model)Subfolders" class="form-control selector-list" size="10" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
                 <div id="@Html.Raw(Model)FolderError" class="text-danger small mt-1 text-break" role="alert"></div>
-                @* What Save takes, after the choosing above: the path as text, not a box, as it can't be typed in; blue as Save, and
+                @* What Select takes, after the choosing above: the path as text, not a box, as it can't be typed in; blue as Select, and
                    broken anywhere when it's long. No label on the screen, but a screen reader says it with the path when it changes. *@
                 <div class="text-primary text-break" aria-live="polite" aria-atomic="true">
                     <span class="visually-hidden">Selected folder: </span><span id="@Html.Raw(Model)SelectedFolder"></span>
                 </div>
             </div>
-            @* Cancel, then Save, as in the pattern editor *@
+            @* Cancel, then Select, as in the other popups; Select rather than Save, as it only puts the folder into the field *@
             <div class="modal-footer">
                 <button id="@Html.Raw(Model)CancelFolder" type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)CancelFolderClick();">Cancel</button>
-                <button id="@Html.Raw(Model)SaveFolder" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFolderClick();">Save</button>
+                <button id="@Html.Raw(Model)SaveFolder" type="button" class="btn btn-primary" data-bs-dismiss="modal" onclick="@Html.Raw(Model)SaveFolderClick();">Select</button>
             </div>
         </div>
     </div>

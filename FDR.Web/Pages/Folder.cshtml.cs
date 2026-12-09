@@ -51,7 +51,7 @@ namespace FDR.Web.Pages
             return Partial("/Pages/Shared/Folder/_Drives.cshtml", StartFolder(folder));
         }
 
-        // The folder a selector's Save took, kept for the selectors opened from an empty field; only a folder that's there, as the
+        // The folder a selector's Select took, kept for the selectors opened from an empty field; only a folder that's there, as the
         // selector shows no other
         public IActionResult OnPostSelected(string? folder)
         {
