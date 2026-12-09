@@ -233,16 +233,16 @@ h1+hr, h1+small+hr {
 }
 
 /* The Import page's actions: the configuration's text takes the line's room, the rest as narrow as they fit, the type as wide
-   as its longest name, the configuration as the longest one chosen, but with room for a name, so it doesn't grow when a row
-   without a name gets one. The badges take the same place, so "new" is as wide as "changed". The grip and Delete line
-   up with the label and Add above them. */
+   as its longest name, the configuration as the longest one chosen, but at least as "No name yet" with the mark of a save
+   refused for it, so it doesn't grow when a row is marked. The badges take the same place, so "new" is as wide as
+   "changed". The grip and Delete line up with the label and Add above them. */
 .import-actions td:not(.action-config-text) {
     width: 1%;
     white-space: nowrap;
 }
 
 .import-actions .action-config-box {
-    min-width: 15rem;
+    min-width: 12rem;
 }
 
 .import-actions td:first-child {
