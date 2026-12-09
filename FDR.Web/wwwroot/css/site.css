@@ -262,15 +262,20 @@ h1+hr, h1+small+hr {
     text-overflow: ellipsis;
 }
 
-/* In a narrow window the configuration takes a share of the line, so a long name is cut */
+/* In a narrow window the configuration takes a share of the line, so a long name is cut. The room select2 keeps for its own
+   arrow, which the web hides for Bootstrap's, goes too, so the box is narrower without less room for the name. */
 @media (max-width: 767.98px) {
     .import-actions td.action-config-cell {
-        width: 30vw;
-        max-width: 30vw;
+        width: calc(30vw - 20px);
+        max-width: calc(30vw - 20px);
     }
 
     .import-actions .action-config-box {
         min-width: 0;
+    }
+
+    .import-actions .select2-container .select2-selection--single .select2-selection__rendered {
+        padding-right: 0;
     }
 }
 
@@ -310,8 +315,23 @@ h1+hr, h1+small+hr {
     display: inline-grid;
 }
 
-.action-badges > .badge {
+.action-badges > * {
     grid-area: 1 / 1;
+}
+
+/* In a narrow window the badges are colored icons, which leave the row room for its buttons */
+.action-badge-icon {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .action-badges .badge {
+        display: none;
+    }
+
+    .action-badge-icon {
+        display: inline-block;
+    }
 }
 
 /* A dropdown left without a choice, whose border the dropdowns' own color would hide */

@@ -225,8 +225,8 @@
 
 @* An action's row: the types an import can run, the configuration dropdown, which the script fills for the type, and the
    chosen configuration's text, which the configuration dropdowns of the Rename, Resize and Convert pages show next to a name.
-   The badges take the same place, so they're as wide as each other. Edit is there for a type that takes a configuration, named
-   or not. *@
+   The badges take the same place, so they're as wide as each other; in a narrow window they're colored icons, whose word is
+   their tooltip and what a screen reader reads. Edit is there for a type that takes a configuration, named or not. *@
 <template id="ActionTemplate">
     <tr>
         <td><span class="fa fa-grip-vertical row-grip row-tool" tabindex="0"></span></td>
@@ -241,7 +241,12 @@
         </td>
         <td class="action-config-cell"><div class="action-config-box"><select class="form-select action-config" aria-label="Configuration" style="width: 100%"></select></div></td>
         <td class="action-config-text"></td>
-        <td><span class="action-badges"><span class="badge text-bg-warning action-changed invisible">changed</span><span class="badge text-bg-success action-new invisible">new</span></span></td>
+        <td>
+            <span class="action-badges">
+                <span class="action-changed invisible"><span class="badge text-bg-warning">changed</span><span class="fa fa-circle text-warning action-badge-icon" role="img" aria-label="changed" title="changed"></span></span>
+                <span class="action-new invisible"><span class="badge text-bg-success">new</span><span class="fa fa-circle-plus text-success action-badge-icon" role="img" aria-label="new" title="new"></span></span>
+            </span>
+        </td>
         <td><span class="d-inline-block row-tool action-edit"><button type="button" class="btn btn-outline-secondary" aria-label="Edit the configuration"><span class="fa fa-pen"></span></button></span></td>
         <td><span class="d-inline-block row-tool action-delete"><button type="button" class="btn btn-outline-danger" aria-label="Delete the action"><span class="fa fa-trash-can"></span></button></span></td>
     </tr>
