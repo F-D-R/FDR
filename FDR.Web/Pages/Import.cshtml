@@ -336,8 +336,8 @@
 
         // The actions' list makes its rows from the actions field, and writes them back into it at each change, each with what
         // the list doesn't show (a newer version's settings), so an unchanged action is the same text. A row knows which saved
-        // action it was, for its badge: "changed" while it differs from that one or its configuration was edited, "new" for one
-        // added. A row whose type takes a configuration and has no name chosen has its own, with the default settings until it's
+        // action it was, for its badge: "changed" while it differs from that one, or while a saved configuration it names is
+        // edited, which a save overwrites, also on a row added; "new" for one added otherwise. A row whose type takes a configuration and has no name chosen has its own, with the default settings until it's
         // edited, which a run runs as it is and a save needs a name for.
         (function () {
             const field = document.getElementById('ActionsAsJson');
@@ -457,8 +457,10 @@
                 field.dispatchEvent(new Event('input', { bubbles: true }));
                 rowsOf().forEach((row, index) => {
                     const original = row.savedIndex === null ? undefined : saved[row.savedIndex];
-                    row.querySelector('.action-new').classList.toggle('invisible', original !== undefined);
-                    row.querySelector('.action-changed').classList.toggle('invisible', original === undefined || same(actions[index], original) && !edits.has(configKeyOf(row)));
+                    const edit = edits.get(configKeyOf(row));
+                    const changed = original !== undefined && !same(actions[index], original) || !!edit && edit.LoadedFingerprint !== null;
+                    row.querySelector('.action-new').classList.toggle('invisible', original !== undefined || changed);
+                    row.querySelector('.action-changed').classList.toggle('invisible', !changed);
                     row.querySelector('.action-edit').classList.toggle('invisible', configKeyOf(row) === null && !row.own);
                 });
                 showSavedAlong();
