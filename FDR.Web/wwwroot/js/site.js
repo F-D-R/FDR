@@ -13,6 +13,42 @@ document.querySelectorAll('.page-help').forEach(icon => new bootstrap.Popover(ic
     customClass: 'page-help-popover'
 }));
 
+// A resize configuration's fields (_ResizeConfigFields), on the Resize page or in the Import page's popup, inside fields
+function SetUpResizeFields(fields) {
+    const sharpening = fields.querySelector('.resize-sharpening');
+    const sigma = fields.querySelector('.resize-sigma');
+    const clearMetadata = fields.querySelector('.resize-clear-metadata');
+    const handling = fields.querySelector('.resize-color-profile');
+
+    // The sigma is used only by the Gaussian sharpening, so without it the field is hidden, its label too, and disabled, so it
+    // isn't sent (the run gets the default sigma then, which it doesn't use, and a leftover invalid one can't stop it)
+    function sharpeningChanged() {
+        const unused = sharpening.value != sharpening.dataset.gaussian;
+        fields.querySelectorAll('.sharpening-sigma').forEach(element => element.classList.toggle('d-none', unused));
+        sigma.disabled = unused;
+    }
+
+    // With the metadata cleared, the color profile is always converted (see ColorProfileHandling), so the field shows it and
+    // can't be changed; unticking the box gives back the choice it had. A disabled field isn't sent, which is fine, as the run
+    // converts anyway.
+    let handlingChosen = null;
+    function clearMetadataChanged() {
+        if (clearMetadata.checked) {
+            if (!handling.disabled) handlingChosen = handling.value;
+            handling.value = handling.dataset.converted;
+            handling.disabled = true;
+        } else {
+            if (handlingChosen !== null) handling.value = handlingChosen;
+            handling.disabled = false;
+        }
+    }
+
+    sharpening.addEventListener('change', sharpeningChanged);
+    clearMetadata.addEventListener('change', clearMetadataChanged);
+    sharpeningChanged();
+    clearMetadataChanged();
+}
+
 // A table whose rows move up or down by their grip (.row-grip, see site.css): dragged with the pointer, a row moves as the
 // pointer passes the middle of another row; with its grip focused, the arrow keys move it by one. The moves are followed on the
 // whole page, as moving the row in the page takes the pointer from its grip. shownRowsOf gives the rows it moves among (not the

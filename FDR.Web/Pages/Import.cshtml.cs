@@ -71,16 +71,181 @@ namespace FDR.Web.Pages
 
         public string ActionsSavedAsShown => ActionsSavedAs != null && SavedName == null ? ActionsSavedAs : JsonConvert.SerializeObject(Enumerable.Range(0, ImportConfig.Actions.Count));
 
-        // The configurations each action type can name, for the list's dropdowns, each a name and the text the Settings page's tab
-        // shows next to it; none for a type that names none
+        // The configurations each action type can name, for the list's dropdowns, each a name, the text the Settings page's tab
+        // shows next to it (of the configuration as edited on the page, if it was), and the other import configurations that use
+        // it; none for a type that names none
         public string ConfigsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.ToDictionary(type => type.ToString(),
             type => FDR.Tools.Library.Action.SectionOf(type) is string section ? ConfigsOf(section) : null));
 
-        private List<string?[]> ConfigsOf(string section)
+        private List<object?[]> ConfigsOf(string section)
         {
-            var textOf = SettingsModel.ConfigTabs.Single(tab => tab.Section == section).SecondColumnOf;
-            return AppConfig?.EntriesOf(section).Select(entry => new[] { entry.Key, textOf?.Invoke(entry.Value) }).ToList() ?? new List<string?[]>();
+            if (AppConfig == null) return [];
+            var edited = EditedConfigsShown;
+            return AppConfig.EntriesOf(section).Select(entry => new object?[] {
+                entry.Key,
+                TextOf(section, edited.FirstOrDefault(change => change.Section == section && change.Name == entry.Key)?.Configuration ?? entry.Value),
+                AppConfig.ImportConfigsUsing(section, entry.Key).Where(name => !string.Equals(name, ConfigKey, StringComparison.OrdinalIgnoreCase)).ToList()
+            }).ToList();
         }
+
+        private static string? TextOf(string section, ConfigPartBase configuration) => SettingsModel.ConfigTabs.Single(tab => tab.Section == section).SecondColumnOf?.Invoke(configuration);
+
+        // The section of the configurations each action type names, for the ones that name one
+        public string SectionsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.Where(type => FDR.Tools.Library.Action.SectionOf(type) != null)
+            .ToDictionary(type => type.ToString(), type => FDR.Tools.Library.Action.SectionOf(type)));
+
+        // E.g. "rename" for RenameConfigs, as the Rename page names its configurations
+        private static string TypeNameOf(string section) => ImportConfig.ActionTypesOfImport.First(type => FDR.Tools.Library.Action.SectionOf(type) == section).ToString();
+
+        // E.g. 'the rename configuration "raw" and the resize configuration "small"'
+        private static string NamesOf(IEnumerable<ConfigChange> changes)
+        {
+            var names = changes.Select(change => $"the {TypeNameOf(change.Section)} configuration \"{change.Name}\"").ToList();
+            return names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+        }
+
+        // The configurations the actions name, edited in the popup: the popup's OK puts them in the page, and a run and Save take
+        // them. In one field, each with the fingerprint of the configuration as saved when it was edited first, so a save can tell
+        // whether another program changed it meanwhile.
+        [BindProperty]
+        public string? EditedConfigsAsJson { get; set; }
+
+        private (List<ConfigChange>? Changes, string? Error)? editedConfigs;
+
+        private (List<ConfigChange>? Changes, string? Error) EditedConfigs => editedConfigs ??= EditedConfigsSent(EditedConfigsAsJson);
+
+        // As sent, or none after a save, which saved them
+        private List<ConfigChange> EditedConfigsShown => SavedName != null ? [] : EditedConfigs.Changes ?? [];
+
+        public string EditedConfigsAsJsonShown => EditedConfigsAsJson == null || SavedName != null ? "[]"
+            : EditedConfigs.Changes is List<ConfigChange> changes ? JsonOf(changes) : EditedConfigsAsJson;
+
+        private static string JsonOf(List<ConfigChange> changes) => new JArray(changes.Select(change => new JObject
+        {
+            [nameof(ConfigChange.Section)] = change.Section,
+            [nameof(ConfigChange.Name)] = change.Name,
+            [nameof(ConfigChange.Configuration)] = JObject.FromObject(change.Configuration!),
+            [nameof(ConfigChange.LoadedFingerprint)] = change.LoadedFingerprint
+        })).ToString(Formatting.None);
+
+        // Each checked as the popup's OK checked it, so a run or a save doesn't start with one that can't be run or saved
+        private static (List<ConfigChange>?, string?) EditedConfigsSent(string? json)
+        {
+            const string unreadable = "The edited configurations couldn't be read.";
+            if (json == null) return ([], null);
+            JArray items;
+            try { items = JArray.Parse(json); }
+            catch (JsonException) { return (null, unreadable); }
+            var changes = new List<ConfigChange>();
+            foreach (var item in items)
+            {
+                if (item is not JObject fields
+                    || fields[nameof(ConfigChange.Section)] is not JValue { Type: JTokenType.String } sectionValue || (string?)sectionValue is not string section
+                    || !ImportConfig.ActionTypesOfImport.Any(type => FDR.Tools.Library.Action.SectionOf(type) == section)
+                    || fields[nameof(ConfigChange.Name)] is not JValue { Type: JTokenType.String } nameValue || (string?)nameValue is not string name
+                    || fields[nameof(ConfigChange.Configuration)] is not JObject settings
+                    || fields[nameof(ConfigChange.LoadedFingerprint)] is JToken fingerprint && fingerprint.Type != JTokenType.String && fingerprint.Type != JTokenType.Null)
+                    return (null, unreadable);
+                ConfigPartBase? configuration;
+                try { configuration = (ConfigPartBase?)settings.ToObject(AppConfig.ConfigurationTypeOf(section)); }
+                catch (JsonException) { configuration = null; }
+                if (configuration == null) return (null, unreadable);
+                try { configuration.Validate(); }
+                catch (InvalidDataException ex) { return (null, $"The {TypeNameOf(section)} configuration \"{name}\": {ex.Message}"); }
+                changes.Add(new ConfigChange(section, name, configuration, (string?)fields[nameof(ConfigChange.LoadedFingerprint)]));
+            }
+            if (changes.GroupBy(change => (change.Section, change.Name)).Any(same => same.Count() > 1)) return (null, unreadable);
+            return (changes, null);
+        }
+
+        protected override IReadOnlyList<ConfigChange> ChangesSavedAlong() => EditedConfigs.Changes ?? [];
+
+        public override string SavedAlongText => SavedAlong.Count == 0 ? "" : (SavedAlong.Count == 1 ? " and " : ", ") + NamesOf(SavedAlong);
+
+        public List<ConfigChange> ConfigsChangedMeanwhile { get; private set; } = [];
+
+        public string ConfigsChangedMeanwhileText => ConfigsChangedMeanwhile.Count == 1
+            ? $"{Capitalized(NamesOf(ConfigsChangedMeanwhile))} was changed since you edited it, so nothing was saved. Save again to overwrite it with your changes."
+            : $"{Capitalized(NamesOf(ConfigsChangedMeanwhile))} were changed since you edited them, so nothing was saved. Save again to overwrite them with your changes.";
+
+        private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+        // As the import's own configuration's "Overwrite it": they take their fingerprints as saved now, so a save again overwrites them
+        protected override void TakeChangedMeanwhileAlong(IReadOnlyList<ConfigChange> changes)
+        {
+            ConfigsChangedMeanwhile = changes.ToList();
+            if (EditedConfigs.Changes is not List<ConfigChange> edited) return;
+            editedConfigs = (edited.Select(change => changes.Any(other => other.Section == change.Section && other.Name == change.Name)
+                ? change with { LoadedFingerprint = AppConfig?.EntriesOf(change.Section).GetValueOrDefault(change.Name) is ConfigPartBase saved ? ConfigService.Fingerprint(saved) : null }
+                : change).ToList(), null);
+        }
+
+        // Edited ones count too, as Save writes them
+        public override bool SettingsDifferFromSaved() => base.SettingsDifferFromSaved() || (Request.HasFormContentType && EditedConfigsShown.Count > 0);
+
+        // The fields of the popup that edits an action's configuration are the Rename, Resize or Convert page's, with this prefix
+        public const string ActionConfigPrefix = "ActionConfig";
+
+        // The configuration an action names, as edited on the page (sent along), or as saved: a copy, for the popup to change
+        private (string? Section, ConfigPartBase? Configuration, string? Error) ActionConfigOf(ActionType type, string? name, string? edited)
+        {
+            if (!ImportConfig.ActionTypesOfImport.Contains(type) || FDR.Tools.Library.Action.SectionOf(type) is not string section || string.IsNullOrEmpty(name))
+                return (null, null, "There's no configuration to edit.");
+            var configurationType = AppConfig.ConfigurationTypeOf(section);
+            if (edited != null)
+            {
+                ConfigPartBase? configuration;
+                try { configuration = (ConfigPartBase?)JsonConvert.DeserializeObject(edited, configurationType); }
+                catch (JsonException) { configuration = null; }
+                return configuration == null ? (section, null, $"The edited {type} configuration \"{name}\" couldn't be read.") : (section, configuration, null);
+            }
+            if (AppConfig?.EntriesOf(section).GetValueOrDefault(name) is not ConfigPartBase saved)
+                return (section, null, $"The {type} configuration \"{name}\" isn't in the configurations file.");
+            return (section, (ConfigPartBase)JsonConvert.DeserializeObject(JsonConvert.SerializeObject(saved), configurationType)!, null);
+        }
+
+        // The popup's fields for the configuration; the fingerprint of the one saved goes in a header, for the page to save it with
+        public IActionResult OnPostActionConfigFields(ActionType type, string? name, string? edited)
+        {
+            AppConfig = this.LoadSettings(ConfigService);
+            var (section, configuration, error) = ActionConfigOf(type, name, edited);
+            if (configuration == null) return BadRequest(error!);
+            if (AppConfig?.EntriesOf(section!).GetValueOrDefault(name!) is ConfigPartBase saved) Response.Headers["X-Loaded-Fingerprint"] = ConfigService.Fingerprint(saved);
+            // The form's settings of the page aren't the popup's
+            ModelState.Clear();
+            var fields = Partial($"/Pages/Shared/ConfigFields/_{configuration.GetType().Name}Fields.cshtml", configuration);
+            fields.ViewData.TemplateInfo.HtmlFieldPrefix = ActionConfigPrefix;
+            return fields;
+        }
+
+        // The popup's OK: its fields onto the configuration, checked as the configuration's page checks them; the configuration,
+        // its text and whether it differs from the one saved, or the errors with the fields they're of
+        public async Task<IActionResult> OnPostTakeActionConfigAsync(ActionType type, string? name, string? edited)
+        {
+            AppConfig = this.LoadSettings(ConfigService);
+            var (section, configuration, error) = ActionConfigOf(type, name, edited);
+            if (configuration == null) return JsonContent(new { errors = new[] { error }, fields = Array.Empty<string>() });
+            ModelState.Clear();
+            await TryUpdateModelAsync(configuration, configuration.GetType(), ActionConfigPrefix);
+            var invalid = ModelState.Where(entry => entry.Value!.Errors.Count > 0).ToList();
+            var errors = invalid.SelectMany(entry => entry.Value!.Errors.Select(error => error.ErrorMessage)).ToList();
+            if (errors.Count == 0)
+            {
+                try { configuration.Validate(); }
+                catch (InvalidDataException ex) { errors.Add(ex.Message); }
+            }
+            if (errors.Count > 0) return JsonContent(new { errors, fields = invalid.Select(entry => entry.Key).ToList() });
+            var saved = AppConfig?.EntriesOf(section!).GetValueOrDefault(name!);
+            return JsonContent(new
+            {
+                configuration = JObject.FromObject(configuration),
+                text = TextOf(section!, configuration),
+                changed = saved == null || ConfigService.Fingerprint(configuration) != ConfigService.Fingerprint(saved)
+            });
+        }
+
+        // With the configurations' own JSON, as they're saved
+        private ContentResult JsonContent(object value) => Content(JsonConvert.SerializeObject(value), "application/json");
 
         protected override string? TakeSettingsSentApart(ImportConfig config)
         {
@@ -100,7 +265,7 @@ namespace FDR.Web.Pages
                 config.Actions.Clear();
                 config.Actions.AddRange(actions);
             }
-            return null;
+            return EditedConfigs.Error;
         }
 
         // The list sends a row without a type, or without the configuration its type needs, as it is, so the error can name it. A
@@ -254,10 +419,12 @@ namespace FDR.Web.Pages
 
             // The folder and the configuration are given, so the wizard's questions aren't needed. The run takes the settings when
             // it starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
+            // The actions' configurations edited on the page are run as they are, saved or not
             var settings = ConfigService;
             var force = Force;
+            var edited = EditedConfigsShown;
             return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(settings.Current, reporter)).ImportFiles(folder, forRun, force, token));
+                new Import(reporter, new ActionRunner(edited.Count == 0 ? settings.Current : settings.Current.With(edited), reporter)).ImportFiles(folder, forRun, force, token));
         }
     }
 }

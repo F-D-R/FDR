@@ -31,91 +31,9 @@
             <partial name="/Pages/Shared/ConfigSave/_ConfigSaveMessages.cshtml" model="Model" />
             <hr>
         }
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            @* As wide as the paired fields below, as on the Rename page *@
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ResizeConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FileFilter)))">
-            </div>
-        </div>
-        @* The resize's settings two to a row, about in the order they work: the resize, the sharpening, the metadata, the JPG.
-           On a narrow screen each pair breaks into two lines, as the other fields. *@
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.ResizeMethod" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <select asp-for="ResizeConfig.ResizeMethod" asp-items="Html.GetEnumSelectList<ResizeMethod>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeMethod)))"></select>
-            </div>
-            <label asp-for="ResizeConfig.ResizeSampler" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <select asp-for="ResizeConfig.ResizeSampler" asp-items="Html.GetEnumSelectList<ResizeSampler>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeSampler)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.MaxWidth" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ResizeConfig.MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxWidth)))">
-            </div>
-            <label asp-for="ResizeConfig.MaxHeight" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ResizeConfig.MaxHeight" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxHeight)))">
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.Sharpening" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <select asp-for="ResizeConfig.Sharpening" asp-items="Html.GetEnumSelectList<Sharpening>()" onchange="SharpeningChanged()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.Sharpening)))"></select>
-            </div>
-            <label asp-for="ResizeConfig.SharpeningSigma" class="col-sm-3 col-form-label sharpening-sigma"></label>
-            <div class="col-sm-9 col-md-3 sharpening-sigma">
-                <input asp-for="ResizeConfig.SharpeningSigma" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.SharpeningSigma)))">
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.ClearMetadata" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ResizeConfig.ClearMetadata" onchange="ClearMetadataChanged()" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ClearMetadata)))">
-            </div>
-            <label asp-for="ResizeConfig.ColorProfileHandling" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <select asp-for="ResizeConfig.ColorProfileHandling" asp-items="Html.GetEnumSelectList<ColorProfileHandling>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ColorProfileHandling)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.JpgQuality" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ResizeConfig.JpgQuality" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgQuality)))">
-            </div>
-            <label asp-for="ResizeConfig.JpgColorType" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <select asp-for="ResizeConfig.JpgColorType" asp-items="Html.GetEnumSelectList<JpgColorType>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgColorType)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <partial name="/Pages/Shared/FilenamePattern/_FilenamePatternEditor.cshtml" model='"ResizeConfig_FilenamePattern"' />
-            <label asp-for="ResizeConfig.FilenamePattern" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
-                <div class="input-group">
-                    <input asp-for="ResizeConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenamePattern)))">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ResizeConfig_FilenamePatternFilenamePatternPopup" onclick="ResizeConfig_FilenamePatternSelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
-                </div>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.FilenameCase" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <select asp-for="ResizeConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenameCase)))"></select>
-            </div>
-            <label asp-for="ResizeConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <select asp-for="ResizeConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ExtensionCase)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ResizeConfig.StopOnError" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ResizeConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.StopOnError)))">
-            </div>
-        </div>
+        @* The settings, shared with the Import page's popup for an action's configuration; the pattern editor outside them *@
+        <partial name="/Pages/Shared/FilenamePattern/_FilenamePatternEditor.cshtml" model='"ResizeConfig_FilenamePattern"' />
+        <partial name="/Pages/Shared/ConfigFields/_ResizeConfigFields.cshtml" for="ResizeConfig" />
         <hr>
         <div class="row mb-3">
             <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />
@@ -156,32 +74,6 @@
     <partial name="_PopoverScriptsPartial" />
     <partial name="_Select2Script" />
     <script>
-        // The sigma is used only by the Gaussian sharpening, so without it the field is hidden, its label too, and disabled, so it
-        // isn't sent (the run gets the default sigma then, which it doesn't use, and a leftover invalid one can't stop it)
-        function SharpeningChanged() {
-            var unused = document.getElementById("ResizeConfig_Sharpening").value != '@((int)Sharpening.gaussian)';
-            document.querySelectorAll(".sharpening-sigma").forEach(element => element.classList.toggle("d-none", unused));
-            document.getElementById("ResizeConfig_SharpeningSigma").disabled = unused;
-        }
-
-        // With the metadata cleared, the color profile is always converted (see ColorProfileHandling), so the field shows it and
-        // can't be changed; unticking the box gives back the choice it had. A disabled field isn't sent, which is fine, as the run
-        // converts anyway.
-        var colorProfileHandlingChosen = null;
-        function ClearMetadataChanged() {
-            var clearMetadata = document.getElementById("ResizeConfig_ClearMetadata");
-            var handling = document.getElementById("ResizeConfig_ColorProfileHandling");
-            if (clearMetadata.checked) {
-                if (!handling.disabled) colorProfileHandlingChosen = handling.value;
-                handling.value = '@((int)ColorProfileHandling.convert)';
-                handling.disabled = true;
-            } else {
-                if (colorProfileHandlingChosen !== null) handling.value = colorProfileHandlingChosen;
-                handling.disabled = false;
-            }
-        }
-
-        SharpeningChanged();
-        ClearMetadataChanged();
+        SetUpResizeFields(document);
     </script>
 }

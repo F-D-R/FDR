@@ -3,7 +3,7 @@
 @if (Model.SavedName != null)
 {
     <div class="alert alert-success alert-dismissible" role="alert">
-        <span class="fa fa-check"></span> Saved the @Model.TypeName configuration "@Model.SavedName".
+        <span class="fa fa-check"></span> Saved the @Model.TypeName configuration "@Model.SavedName"@Model.SavedAlongText.
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 }

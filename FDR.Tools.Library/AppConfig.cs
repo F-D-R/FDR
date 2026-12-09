@@ -252,6 +252,36 @@ namespace FDR.Tools.Library
             return ImportConfigs.Where(import => import.Value.Actions.Any(action => action.Section == section && action.Config == name)).Select(import => import.Key);
         }
 
+        // A copy with the changes made, e.g. for a run with configurations edited on a page but not saved yet; the configurations
+        // not changed are the same objects
+        public AppConfig With(IReadOnlyCollection<ConfigChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            foreach (var change in changes)
+                if (!Sections.Contains(change.Section, StringComparer.Ordinal)) throw new ArgumentException($"{change.Section} isn't a section of configurations.", nameof(changes));
+            var copy = new AppConfig();
+            CopyWith(RenameConfigs, copy.RenameConfigs, nameof(RenameConfigs), changes);
+            CopyWith(ResizeConfigs, copy.ResizeConfigs, nameof(ResizeConfigs), changes);
+            CopyWith(ConvertConfigs, copy.ConvertConfigs, nameof(ConvertConfigs), changes);
+            CopyWith(ImportConfigs, copy.ImportConfigs, nameof(ImportConfigs), changes);
+            foreach (var (name, value) in Variables) copy.Variables.Add(name, value);
+            return copy;
+        }
+
+        private static void CopyWith<T>(Dictionary<string, T> entries, Dictionary<string, T> copy, string section, IReadOnlyCollection<ConfigChange> changes) where T : ConfigPartBase
+        {
+            foreach (var (name, configuration) in entries) copy.Add(name, configuration);
+            foreach (var change in changes.Where(change => change.Section == section))
+            {
+                if (change.Configuration == null)
+                    copy.Remove(change.Name);
+                else if (change.Configuration.GetType() == typeof(T))
+                    copy[change.Name] = (T)change.Configuration;
+                else
+                    throw new ArgumentException($"A {change.Configuration.GetType().Name} can't be put into {section}.", nameof(changes));
+            }
+        }
+
         // The sections of configurations, in the order the Settings page's tabs show them
         public static readonly IReadOnlyList<string> Sections = [nameof(ImportConfigs), nameof(ConvertConfigs), nameof(RenameConfigs), nameof(ResizeConfigs)];
 

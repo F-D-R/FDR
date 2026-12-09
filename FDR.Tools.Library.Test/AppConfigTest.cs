@@ -256,6 +256,49 @@ namespace FDR.Tools.Library.Test
             config.ImportConfigsUsing(nameof(AppConfig.ResizeConfigs), "raw").Should().BeEmpty();
         }
 
+        [Test]
+        public void ACopyWithChangesHasTheChangedConfigurationsAndKeepsTheOthers()
+        {
+            var config = JsonConvert.DeserializeObject<AppConfig>("""
+                {
+                  "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" }, "numbers": { "FilenamePattern": "{counter:3}" } },
+                  "ResizeConfigs": { "small": { "MaxWidth": 800, "MaxHeight": 800 } },
+                  "ConvertConfigs": { "jpg": { "FilenamePattern": "{name}" } },
+                  "ImportConfigs": { "card": { "Actions": [ { "Type": "rename", "Config": "raw" } ] } },
+                  "Variables": { "library": "/photos" }
+                }
+                """)!;
+            var raw = config.RenameConfigs["raw"];
+            var edited = new RenameConfig() { FilenamePattern = "RAWS/{name}" };
+            var added = new ResizeConfig() { MaxWidth = 1600, MaxHeight = 1600 };
+
+            var copy = config.With([new ConfigChange(nameof(AppConfig.RenameConfigs), "raw", edited, null), new ConfigChange(nameof(AppConfig.ResizeConfigs), "large", added, null), new ConfigChange(nameof(AppConfig.ConvertConfigs), "jpg", null, "any")]);
+
+            copy.RenameConfigs.Keys.Should().Equal("raw", "numbers");
+            copy.RenameConfigs["raw"].Should().BeSameAs(edited);
+            copy.RenameConfigs["numbers"].Should().BeSameAs(config.RenameConfigs["numbers"]);
+            copy.ResizeConfigs.Keys.Should().Equal("small", "large");
+            copy.ResizeConfigs["large"].Should().BeSameAs(added);
+            copy.ConvertConfigs.Should().BeEmpty();
+            copy.ImportConfigs["card"].Should().BeSameAs(config.ImportConfigs["card"]);
+            copy.Variables.Should().Equal(config.Variables);
+            config.RenameConfigs["raw"].Should().BeSameAs(raw);
+            config.ResizeConfigs.Keys.Should().Equal("small");
+            config.ConvertConfigs.Keys.Should().Equal("jpg");
+        }
+
+        [Test]
+        public void ACopyWithChangesRefusesAConfigurationOfAnotherSection()
+        {
+            var config = new AppConfig();
+
+            System.Action resizeAsRename = () => config.With([new ConfigChange(nameof(AppConfig.RenameConfigs), "small", new ResizeConfig(), null)]);
+            System.Action variables = () => config.With([new ConfigChange(nameof(AppConfig.Variables), "library", new RenameConfig(), null)]);
+
+            resizeAsRename.Should().Throw<ArgumentException>().WithMessage("A ResizeConfig can't be put into RenameConfigs.*");
+            variables.Should().Throw<ArgumentException>().WithMessage("Variables isn't a section of configurations.*");
+        }
+
         [TestCase("0", "*has an error: FormatVersion is 0, but the formats start at 1.")]
         [TestCase("-1", "*has an error: FormatVersion is -1, but the formats start at 1.")]
         [TestCase("\"one\"", "*has an error: *FormatVersion*")]

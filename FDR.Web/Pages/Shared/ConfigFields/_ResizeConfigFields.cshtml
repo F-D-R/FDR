@@ -1,0 +1,88 @@
+@model ResizeConfig
+@* A resize configuration's settings: on the Resize page, and in the Import page's popup for an action's configuration. The
+   pattern editor is the page's, as on the Rename page; SetUpResizeFields (site.js) hides the fields the settings don't use *@
+@{ var patternId = Html.IdFor(model => model.FilenamePattern); }
+<div class="row mb-3">
+    <label asp-for="FileFilter" class="col-sm-3 col-form-label"></label>
+    @* As wide as the paired fields below, as on the Rename page *@
+    <div class="col-sm-9 col-md-3">
+        <input asp-for="FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FileFilter)))">
+    </div>
+</div>
+@* The resize's settings two to a row, about in the order they work: the resize, the sharpening, the metadata, the JPG.
+   On a narrow screen each pair breaks into two lines, as the other fields. *@
+<div class="row mb-3">
+    <label asp-for="ResizeMethod" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <select asp-for="ResizeMethod" asp-items="Html.GetEnumSelectList<ResizeMethod>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeMethod)))"></select>
+    </div>
+    <label asp-for="ResizeSampler" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <select asp-for="ResizeSampler" asp-items="Html.GetEnumSelectList<ResizeSampler>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ResizeSampler)))"></select>
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="MaxWidth" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <input asp-for="MaxWidth" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxWidth)))">
+    </div>
+    <label asp-for="MaxHeight" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <input asp-for="MaxHeight" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.MaxHeight)))">
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="Sharpening" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <select asp-for="Sharpening" asp-items="Html.GetEnumSelectList<Sharpening>()" class="form-select resize-sharpening" data-gaussian="@((int)Sharpening.gaussian)" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.Sharpening)))"></select>
+    </div>
+    <label asp-for="SharpeningSigma" class="col-sm-3 col-form-label sharpening-sigma"></label>
+    <div class="col-sm-9 col-md-3 sharpening-sigma">
+        <input asp-for="SharpeningSigma" class="form-control resize-sigma" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.SharpeningSigma)))">
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="ClearMetadata" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <input asp-for="ClearMetadata" class="form-check-input va-mid resize-clear-metadata" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ClearMetadata)))">
+    </div>
+    <label asp-for="ColorProfileHandling" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <select asp-for="ColorProfileHandling" asp-items="Html.GetEnumSelectList<ColorProfileHandling>()" class="form-select resize-color-profile" data-converted="@((int)ColorProfileHandling.convert)" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ColorProfileHandling)))"></select>
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="JpgQuality" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <input asp-for="JpgQuality" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgQuality)))">
+    </div>
+    <label asp-for="JpgColorType" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <select asp-for="JpgColorType" asp-items="Html.GetEnumSelectList<JpgColorType>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.JpgColorType)))"></select>
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="FilenamePattern" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9">
+        <div class="input-group">
+            <input asp-for="FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenamePattern)))">
+            <button type="button" class="btn btn-outline-secondary" aria-label="Edit the pattern" data-bs-toggle="modal" data-bs-target="#@(patternId)FilenamePatternPopup" onclick="@(patternId)SelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
+        </div>
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="FilenameCase" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+        <select asp-for="FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.FilenameCase)))"></select>
+    </div>
+    <label asp-for="ExtensionCase" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <select asp-for="ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.ExtensionCase)))"></select>
+    </div>
+</div>
+<div class="row mb-3">
+    <label asp-for="StopOnError" class="col-sm-3 col-form-label"></label>
+    <div class="col-sm-9 col-md-3">
+        <input asp-for="StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ResizeConfig>(nameof(ResizeConfig.StopOnError)))">
+    </div>
+</div>

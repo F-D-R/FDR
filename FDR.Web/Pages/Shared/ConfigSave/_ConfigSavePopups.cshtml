@@ -1,5 +1,6 @@
 @model ConfigPageModel
-@* After the run's button, so that stays the one Enter presses *@
+@* After the run's button, so that stays the one Enter presses. The Import page puts the configurations its actions name, edited
+   on the page, which a save writes too, into the config-save-along paragraphs *@
 <div id="ConfigSavePopup" class="modal" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -13,6 +14,7 @@
                 {
                     <p>@users</p>
                 }
+                <p class="config-save-along mb-0 d-none"></p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -32,6 +34,7 @@
                 <label asp-for="SaveAsName" class="form-label">Save the settings on this page as a new @Model.TypeName configuration named</label>
                 @* Enter would press the run's button, the form's first *@
                 <input asp-for="SaveAsName" class="form-control" onkeydown="if (event.key === 'Enter') { event.preventDefault(); document.getElementById('ConfigSaveAsSubmit').click(); }">
+                <p class="config-save-along mt-3 mb-0 d-none"></p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>

@@ -31,50 +31,9 @@
             <partial name="/Pages/Shared/ConfigSave/_ConfigSaveMessages.cshtml" model="Model" />
             <hr>
         }
-        @* Which RAWs are taken, then the JPGs' names, then what the JPGs get *@
-        <div class="row mb-3">
-            <label asp-for="ConvertConfig.FileFilter" class="col-sm-3 col-form-label"></label>
-            @* As wide as the paired fields below, as on the Rename and Resize pages *@
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ConvertConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FileFilter)))">
-            </div>
-        </div>
-        <div class="row mb-3">
-            <partial name="/Pages/Shared/FilenamePattern/_FilenamePatternEditor.cshtml" model='"ConvertConfig_FilenamePattern"' />
-            <label asp-for="ConvertConfig.FilenamePattern" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9">
-                <div class="input-group">
-                    <input asp-for="ConvertConfig.FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenamePattern)))">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#ConvertConfig_FilenamePatternFilenamePatternPopup" onclick="ConvertConfig_FilenamePatternSelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
-                </div>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ConvertConfig.FilenameCase" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <select asp-for="ConvertConfig.FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenameCase)))"></select>
-            </div>
-            <label asp-for="ConvertConfig.ExtensionCase" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <select asp-for="ConvertConfig.ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.ExtensionCase)))"></select>
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ConvertConfig.CopyExif" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ConvertConfig.CopyExif" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.CopyExif)))">
-            </div>
-            <label asp-for="ConvertConfig.Hash" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ConvertConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.Hash)))">
-            </div>
-        </div>
-        <div class="row mb-3">
-            <label asp-for="ConvertConfig.StopOnError" class="col-sm-3 col-form-label"></label>
-            <div class="col-sm-9 col-md-3">
-                <input asp-for="ConvertConfig.StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.StopOnError)))">
-            </div>
-        </div>
+        @* The settings, shared with the Import page's popup for an action's configuration; the pattern editor outside them *@
+        <partial name="/Pages/Shared/FilenamePattern/_FilenamePatternEditor.cshtml" model='"ConvertConfig_FilenamePattern"' />
+        <partial name="/Pages/Shared/ConfigFields/_ConvertConfigFields.cshtml" for="ConvertConfig" />
         <hr>
         <div class="row mb-3">
             <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />

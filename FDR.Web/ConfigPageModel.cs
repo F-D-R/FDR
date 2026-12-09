@@ -40,6 +40,12 @@ namespace FDR.Web
 
         public bool NothingToSave { get; protected set; }
 
+        // The configurations a save wrote along with the page's, e.g. the ones an import's actions name, edited on the Import page
+        public List<ConfigChange> SavedAlong { get; protected set; } = [];
+
+        // For the message of a save, e.g. ' and the rename configuration "raw"'
+        public virtual string SavedAlongText => "";
+
         // e.g. "rename", for the texts
         public abstract string TypeName { get; }
 
@@ -147,7 +153,8 @@ namespace FDR.Web
 
             // Saving rewrites the file and its backup, which an unchanged configuration shouldn't cost
             var selected = Find(ConfigKey);
-            if (!isNewName && selected != null && ConfigService.Fingerprint(config) == ConfigService.Fingerprint(selected.Value.Value))
+            var along = ChangesSavedAlong();
+            if (!isNewName && selected != null && along.Count == 0 && ConfigService.Fingerprint(config) == ConfigService.Fingerprint(selected.Value.Value))
             {
                 NothingToSave = true;
                 ModelState.Remove(nameof(LoadedFingerprint));
@@ -165,25 +172,30 @@ namespace FDR.Web
                 return Page();
             }
 
-            ConfigSaveResult result;
+            // In one write with the configurations saved along, or none of them
+            List<ConfigChange> changedMeanwhile;
             try
             {
-                result = ConfigService.Save(Section, name, Config, fingerprint);
+                changedMeanwhile = ConfigService.Save([new ConfigChange(Section, name, Config, fingerprint), .. along]);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
                 ModelState.AddModelError(string.Empty, $"The {TypeName} configuration \"{name}\" couldn't be saved: {ex.Message}");
                 return Page();
             }
+            var result = changedMeanwhile.Any(change => change.Section == Section && change.Name == name) ? ConfigSaveResult.ChangedMeanwhile : ConfigSaveResult.Saved;
+            var alongChangedMeanwhile = changedMeanwhile.Where(change => change.Section != Section || change.Name != name).ToList();
 
             // So the change reaches the central file at once
-            if (result == ConfigSaveResult.Saved) SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
+            if (changedMeanwhile.Count == 0) SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             AppConfig = this.LoadSettings(ConfigService);
+            if (alongChangedMeanwhile.Count > 0) TakeChangedMeanwhileAlong(alongChangedMeanwhile);
             if (result == ConfigSaveResult.ChangedMeanwhile && isNewName)
             {
                 ModelState.AddModelError(nameof(SaveAsName), Taken(name));
                 return Page();
             }
+            if (result == ConfigSaveResult.Saved && alongChangedMeanwhile.Count > 0) return Page();
 
             var saved = Find(name);
             ModelState.Remove(nameof(LoadedFingerprint));
@@ -208,10 +220,21 @@ namespace FDR.Web
             ConfigKey = name;
             SaveAsName = null;
             SavedName = name;
+            SavedAlong = along.ToList();
             // The page shows the configuration as saved, e.g. with the name a copy got
             foreach (var key in ModelState.Keys.Where(key => key.StartsWith(ConfigPropertyName + ".", StringComparison.Ordinal)).ToList())
                 ModelState.Remove(key);
             return Page();
+        }
+
+        // Configurations a save writes along with the page's, in the same write, e.g. the ones an import's actions name, edited on
+        // the Import page
+        protected virtual IReadOnlyList<ConfigChange> ChangesSavedAlong() => [];
+
+        // The ones of them another program changed since the page loaded them, so nothing was saved, for the page to say so; the
+        // configurations are loaded again
+        protected virtual void TakeChangedMeanwhileAlong(IReadOnlyList<ConfigChange> changes)
+        {
         }
 
         // For a configuration saved under a new name, before it's checked and saved
