@@ -82,5 +82,15 @@ namespace FDR.Tools.Library.Test
             appConfig.RenameConfigs.Add("rename", new RenameConfig());
             validate.Should().NotThrow();
         }
+
+        [Test]
+        public void AnActionsTextIsItsTypeWithItsConfiguration()
+        {
+            new Action() { Type = ActionType.rename, Config = "photos" }.ToString().Should().Be("Rename with photos");
+            new Action() { Type = ActionType.resize, Config = "small" }.ToString().Should().Be("Resize with small");
+            new Action() { Type = ActionType.convert, Config = "jpg" }.ToString().Should().Be("Convert with jpg");
+            new Action() { Type = ActionType.hash }.ToString().Should().Be("Hash");
+            new Action() { Type = ActionType.hash, Config = "ignored" }.ToString().Should().Be("Hash", "a hash takes no configuration");
+        }
     }
 }

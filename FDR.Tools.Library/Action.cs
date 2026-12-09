@@ -44,6 +44,9 @@ namespace FDR.Tools.Library
             _ => throw new NotImplementedException("Invalid ActionType: " + Type.ToString())
         };
 
+        // As the web lists it: "Rename with RawFDR", or the type alone, e.g. "Hash", which takes no configuration
+        public override string ToString() => Section == null ? Type.GetDisplayName() : $"{Type.GetDisplayName()} with {Config}";
+
         // Whether an import can run an action of this type. Cleanup can't: right after an import, a missing JPG doesn't mean a
         // culled photo, so it would delete RAWs nobody has seen yet. The type stays, as the actions aren't the import's alone:
         // the action sets, planned to run on their own, take it.

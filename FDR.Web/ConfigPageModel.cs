@@ -233,7 +233,7 @@ namespace FDR.Web
         }
 
         // The dropdown offers only existing names, so an unknown name (from a typed URL) simply gets the default configuration
-        private KeyValuePair<string, TConfig>? Find(string? key)
+        protected KeyValuePair<string, TConfig>? Find(string? key)
         {
             if (AppConfig == null || string.IsNullOrWhiteSpace(key)) return null;
             foreach (var config in ConfigsOf(AppConfig))

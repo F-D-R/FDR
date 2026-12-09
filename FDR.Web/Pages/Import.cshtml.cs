@@ -51,9 +51,13 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool Force { get; set; } = false;
 
-        // Always: the web's import doesn't run the actions, and the page shows it ticked and greyed out
         [DisplayName("Run no actions")]
-        public bool NoActions => true;
+        [BindProperty]
+        public bool NoActions { get; set; } = false;
+
+        // The form doesn't send the actions, so a run and a save take the selected configuration's as saved; the page shows
+        // those, also when it's shown again after a refused run or save, whose configuration has only the form's settings
+        public IReadOnlyList<FDR.Tools.Library.Action> ActionsOfSelected => (Find(ConfigKey)?.Value ?? new ImportConfig()).Actions;
 
         [DisplayName("Verbose output")]
         [BindProperty]
@@ -117,7 +121,7 @@ namespace FDR.Web.Pages
                 return Page();
             }
 
-            // With the selected configuration's actions, which the page doesn't show
+            // With the selected configuration's actions, which the form doesn't send
             if (await BindOntoSelectedAsync() is not ImportConfig config) return Page();
             ImportConfig = config;
 
