@@ -5,6 +5,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 
 namespace FDR.Web.Pages
 {
@@ -73,7 +74,7 @@ namespace FDR.Web.Pages
 
         // The configurations each action type can name, for the list's dropdowns, each a name, the text the Settings page's tab
         // shows next to it (of the configuration as edited on the page, if it was), and the other import configurations that use
-        // it; none for a type that names none
+        // it; the new ones made on the page last; none for a type that names none
         public string ConfigsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.ToDictionary(type => type.ToString(),
             type => FDR.Tools.Library.Action.SectionOf(type) is string section ? ConfigsOf(section) : null));
 
@@ -81,11 +82,16 @@ namespace FDR.Web.Pages
         {
             if (AppConfig == null) return [];
             var edited = EditedConfigsShown;
-            return AppConfig.EntriesOf(section).Select(entry => new object?[] {
+            var entries = AppConfig.EntriesOf(section);
+            return entries.Select(entry => new object?[] {
                 entry.Key,
                 TextOf(section, edited.FirstOrDefault(change => change.Section == section && change.Name == entry.Key)?.Configuration ?? entry.Value),
                 AppConfig.ImportConfigsUsing(section, entry.Key).Where(name => !string.Equals(name, ConfigKey, StringComparison.OrdinalIgnoreCase)).ToList()
-            }).ToList();
+            }).Concat(edited.Where(change => change.Section == section && !entries.ContainsKey(change.Name)).Select(change => new object?[] {
+                change.Name,
+                TextOf(section, change.Configuration!),
+                new List<string>()
+            })).ToList();
         }
 
         private static string? TextOf(string section, ConfigPartBase configuration) => SettingsModel.ConfigTabs.Single(tab => tab.Section == section).SecondColumnOf?.Invoke(configuration);
@@ -97,16 +103,19 @@ namespace FDR.Web.Pages
         // E.g. "rename" for RenameConfigs, as the Rename page names its configurations
         private static string TypeNameOf(string section) => ImportConfig.ActionTypesOfImport.First(type => FDR.Tools.Library.Action.SectionOf(type) == section).ToString();
 
-        // E.g. 'the rename configuration "raw" and the resize configuration "small"'
+        // E.g. 'the rename configuration "raw" and the new resize configuration "small"'
         private static string NamesOf(IEnumerable<ConfigChange> changes)
         {
-            var names = changes.Select(change => $"the {TypeNameOf(change.Section)} configuration \"{change.Name}\"").ToList();
+            var names = changes.Select(change => $"the {(IsNew(change) ? "new " : "")}{TypeNameOf(change.Section)} configuration \"{change.Name}\"").ToList();
             return names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
         }
 
+        // Made on the page, not edited from a saved one
+        private static bool IsNew(ConfigChange change) => change.LoadedFingerprint == null;
+
         // The configurations the actions name, edited in the popup: the popup's OK puts them in the page, and a run and Save take
         // them. In one field, each with the fingerprint of the configuration as saved when it was edited first, so a save can tell
-        // whether another program changed it meanwhile.
+        // whether another program changed it meanwhile; none for a new one, made on the page under a name typed into a row.
         [BindProperty]
         public string? EditedConfigsAsJson { get; set; }
 
@@ -142,7 +151,7 @@ namespace FDR.Web.Pages
                 if (item is not JObject fields
                     || fields[nameof(ConfigChange.Section)] is not JValue { Type: JTokenType.String } sectionValue || (string?)sectionValue is not string section
                     || !ImportConfig.ActionTypesOfImport.Any(type => FDR.Tools.Library.Action.SectionOf(type) == section)
-                    || fields[nameof(ConfigChange.Name)] is not JValue { Type: JTokenType.String } nameValue || (string?)nameValue is not string name
+                    || fields[nameof(ConfigChange.Name)] is not JValue { Type: JTokenType.String } nameValue || (string?)nameValue is not string name || !IsConfigurationName(name)
                     || fields[nameof(ConfigChange.Configuration)] is not JObject settings
                     || fields[nameof(ConfigChange.LoadedFingerprint)] is JToken fingerprint && fingerprint.Type != JTokenType.String && fingerprint.Type != JTokenType.Null)
                     return (null, unreadable);
@@ -158,17 +167,110 @@ namespace FDR.Web.Pages
             return (changes, null);
         }
 
+        // As the Save as popup takes a name: the page's dropdowns keep "|" for the text next to it
+        private static bool IsConfigurationName([NotNullWhen(true)] string? name) => !string.IsNullOrWhiteSpace(name) && name == name.Trim() && !name.Contains('|');
+
+        // An action's own configuration, not named yet: a new action's, with the default settings until it's edited. A run runs
+        // it under a name of its own; a save needs a name for it, which the action's row gives it.
+        private sealed record UnnamedConfig(ActionType Type, string Section, ConfigPartBase Configuration);
+
+        // In the actions' order, none for an action that names its configuration or takes none
+        [BindProperty]
+        public string? UnnamedConfigsAsJson { get; set; }
+
+        private (List<UnnamedConfig?>? Configs, string? Error)? unnamedConfigs;
+
+        private (List<UnnamedConfig?>? Configs, string? Error) UnnamedConfigs => unnamedConfigs ??= UnnamedConfigsSent(UnnamedConfigsAsJson);
+
+        public string UnnamedConfigsAsJsonShown => UnnamedConfigsAsJson ?? "[]";
+
+        // Their texts, for the rows' labels on a page shown again
+        public string UnnamedConfigTextsShown => JsonConvert.SerializeObject((UnnamedConfigs.Configs ?? []).Select(own => own == null ? null : TextOf(own.Section, own.Configuration)));
+
+        // The configuration a new action of each type starts with, and its text, for the types that name one
+        public string DefaultsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.Where(type => FDR.Tools.Library.Action.SectionOf(type) != null)
+            .ToDictionary(type => type.ToString(), type =>
+            {
+                var section = FDR.Tools.Library.Action.SectionOf(type)!;
+                var configuration = (ConfigPartBase)Activator.CreateInstance(AppConfig.ConfigurationTypeOf(section))!;
+                return new JObject { ["Configuration"] = JObject.FromObject(configuration), ["Text"] = TextOf(section, configuration) };
+            }));
+
+        // Each checked as the popup's OK checked it, as the edited ones; with the first one's error, the configurations still, so
+        // a page shown again has their texts (a new resize action's default size, 0 x 0, is one)
+        private static (List<UnnamedConfig?>?, string?) UnnamedConfigsSent(string? json)
+        {
+            const string unreadable = "The actions' configurations couldn't be read.";
+            if (json == null) return ([], null);
+            JArray items;
+            try { items = JArray.Parse(json); }
+            catch (JsonException) { return (null, unreadable); }
+            var configs = new List<UnnamedConfig?>();
+            string? error = null;
+            foreach (var (item, number) in items.Select((item, index) => (item, index + 1)))
+            {
+                if (item.Type == JTokenType.Null)
+                {
+                    configs.Add(null);
+                    continue;
+                }
+                if (item is not JObject fields
+                    || fields[nameof(UnnamedConfig.Type)] is not JValue { Type: JTokenType.String } typeValue || !Enum.TryParse<ActionType>((string?)typeValue, out var type)
+                    || !ImportConfig.ActionTypesOfImport.Contains(type) || FDR.Tools.Library.Action.SectionOf(type) is not string section
+                    || fields[nameof(UnnamedConfig.Configuration)] is not JObject settings)
+                    return (null, unreadable);
+                ConfigPartBase? configuration;
+                try { configuration = (ConfigPartBase?)settings.ToObject(AppConfig.ConfigurationTypeOf(section)); }
+                catch (JsonException) { configuration = null; }
+                if (configuration == null) return (null, unreadable);
+                try { configuration.Validate(); }
+                catch (InvalidDataException ex) { error ??= $"The {type} configuration of action {number}: {ex.Message}"; }
+                configs.Add(new UnnamedConfig(type, section, configuration));
+            }
+            return (configs, error);
+        }
+
+        // Saved only once named, so a page shown again after the refusal marks the rows without a name
+        public bool UnnamedRefused { get; private set; }
+
+        protected override string? ReasonNotToSave(ImportConfig config)
+        {
+            var index = UnnamedConfigs.Configs?.FindIndex(own => own != null) ?? -1;
+            if (index < 0) return null;
+            UnnamedRefused = true;
+            return $"Type a name for the {UnnamedConfigs.Configs![index]!.Type} configuration of action {index + 1} into its row.";
+        }
+
+        // The configurations not named yet under names of the run's own, which the page doesn't show and nothing saves; with
+        // the configurations they're added to
+        private (ImportConfig Config, List<ConfigChange> Changes) NamedForRun(ImportConfig config)
+        {
+            var copy = config.Clone();
+            var changes = new List<ConfigChange>(EditedConfigsShown);
+            var unnamed = UnnamedConfigs.Configs ?? [];
+            for (var index = 0; index < copy.Actions.Count && index < unnamed.Count; index++)
+            {
+                if (unnamed[index] is not UnnamedConfig own) continue;
+                var taken = (AppConfig?.EntriesOf(own.Section).Keys ?? []).Concat(changes.Where(change => change.Section == own.Section).Select(change => change.Name))
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var name = $"action {index + 1}";
+                for (var number = 2; taken.Contains(name); number++) name = $"action {index + 1} ({number})";
+                copy.Actions[index].Config = name;
+                changes.Add(new ConfigChange(own.Section, name, own.Configuration, null));
+            }
+            return (copy, changes);
+        }
+
         protected override IReadOnlyList<ConfigChange> ChangesSavedAlong() => EditedConfigs.Changes ?? [];
 
         public override string SavedAlongText => SavedAlong.Count == 0 ? "" : (SavedAlong.Count == 1 ? " and " : ", ") + NamesOf(SavedAlong);
 
         public List<ConfigChange> ConfigsChangedMeanwhile { get; private set; } = [];
 
-        public string ConfigsChangedMeanwhileText => ConfigsChangedMeanwhile.Count == 1
-            ? $"{Capitalized(NamesOf(ConfigsChangedMeanwhile))} was changed since you edited it, so nothing was saved. Save again to overwrite it with your changes."
-            : $"{Capitalized(NamesOf(ConfigsChangedMeanwhile))} were changed since you edited them, so nothing was saved. Save again to overwrite them with your changes.";
-
-        private static string Capitalized(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+        public string ConfigsChangedMeanwhileText => string.Concat(ConfigsChangedMeanwhile.Select(change => IsNew(change)
+                ? $"Another {TypeNameOf(change.Section)} configuration named \"{change.Name}\" was saved since you made yours. "
+                : $"The {TypeNameOf(change.Section)} configuration \"{change.Name}\" was changed since you edited it. "))
+            + $"Nothing was saved: save again to overwrite {(ConfigsChangedMeanwhile.Count == 1 ? "it" : "them")} with your changes.";
 
         // As the import's own configuration's "Overwrite it": they take their fingerprints as saved now, so a save again overwrites them
         protected override void TakeChangedMeanwhileAlong(IReadOnlyList<ConfigChange> changes)
@@ -186,11 +288,14 @@ namespace FDR.Web.Pages
         // The fields of the popup that edits an action's configuration are the Rename, Resize or Convert page's, with this prefix
         public const string ActionConfigPrefix = "ActionConfig";
 
-        // The configuration an action names, as edited on the page (sent along), or as saved: a copy, for the popup to change
+        // The configuration an action names, as edited on the page (sent along), or as saved: a copy, for the popup to change; an
+        // action's own one, not named yet, as edited; the default settings, as the configuration's page starts with, for one the
+        // file doesn't have
         private (string? Section, ConfigPartBase? Configuration, string? Error) ActionConfigOf(ActionType type, string? name, string? edited)
         {
-            if (!ImportConfig.ActionTypesOfImport.Contains(type) || FDR.Tools.Library.Action.SectionOf(type) is not string section || string.IsNullOrEmpty(name))
+            if (!ImportConfig.ActionTypesOfImport.Contains(type) || FDR.Tools.Library.Action.SectionOf(type) is not string section || !string.IsNullOrEmpty(name) && !IsConfigurationName(name))
                 return (null, null, "There's no configuration to edit.");
+            name ??= "";
             var configurationType = AppConfig.ConfigurationTypeOf(section);
             if (edited != null)
             {
@@ -200,7 +305,7 @@ namespace FDR.Web.Pages
                 return configuration == null ? (section, null, $"The edited {type} configuration \"{name}\" couldn't be read.") : (section, configuration, null);
             }
             if (AppConfig?.EntriesOf(section).GetValueOrDefault(name) is not ConfigPartBase saved)
-                return (section, null, $"The {type} configuration \"{name}\" isn't in the configurations file.");
+                return (section, (ConfigPartBase)Activator.CreateInstance(configurationType)!, null);
             return (section, (ConfigPartBase)JsonConvert.DeserializeObject(JsonConvert.SerializeObject(saved), configurationType)!, null);
         }
 
@@ -210,7 +315,7 @@ namespace FDR.Web.Pages
             AppConfig = this.LoadSettings(ConfigService);
             var (section, configuration, error) = ActionConfigOf(type, name, edited);
             if (configuration == null) return BadRequest(error!);
-            if (AppConfig?.EntriesOf(section!).GetValueOrDefault(name!) is ConfigPartBase saved) Response.Headers["X-Loaded-Fingerprint"] = ConfigService.Fingerprint(saved);
+            if (AppConfig?.EntriesOf(section!).GetValueOrDefault(name ?? "") is ConfigPartBase saved) Response.Headers["X-Loaded-Fingerprint"] = ConfigService.Fingerprint(saved);
             // The form's settings of the page aren't the popup's
             ModelState.Clear();
             var fields = Partial($"/Pages/Shared/ConfigFields/_{configuration.GetType().Name}Fields.cshtml", configuration);
@@ -235,7 +340,7 @@ namespace FDR.Web.Pages
                 catch (InvalidDataException ex) { errors.Add(ex.Message); }
             }
             if (errors.Count > 0) return JsonContent(new { errors, fields = invalid.Select(entry => entry.Key).ToList() });
-            var saved = AppConfig?.EntriesOf(section!).GetValueOrDefault(name!);
+            var saved = AppConfig?.EntriesOf(section!).GetValueOrDefault(name ?? "");
             return JsonContent(new
             {
                 configuration = JObject.FromObject(configuration),
@@ -265,11 +370,30 @@ namespace FDR.Web.Pages
                 config.Actions.Clear();
                 config.Actions.AddRange(actions);
             }
-            return EditedConfigs.Error;
+            // An action that takes a configuration names one, or has its own, not named yet
+            if (UnnamedConfigs.Error != null) return UnnamedConfigs.Error;
+            var unnamed = UnnamedConfigs.Configs!;
+            if (unnamed.Count > config.Actions.Count) return "The actions' configurations couldn't be read.";
+            foreach (var (action, index) in config.Actions.Select((action, index) => (action, index)))
+            {
+                var own = unnamed.ElementAtOrDefault(index);
+                if (own != null && (own.Type != action.Type || !string.IsNullOrEmpty(action.Config))) return "The actions' configurations couldn't be read.";
+                if (own == null && ImportConfig.ActionTypesOfImport.Contains(action.Type) && FDR.Tools.Library.Action.SectionOf(action.Type) != null && string.IsNullOrWhiteSpace(action.Config))
+                    return $"Choose a configuration for action {index + 1}.";
+            }
+            if (EditedConfigs.Error != null) return EditedConfigs.Error;
+            // The pages find a configuration by its name in any capitals, so a new one can't take a name in other capitals
+            foreach (var change in AppConfig == null ? [] : EditedConfigs.Changes!)
+            {
+                var names = AppConfig!.EntriesOf(change.Section).Keys;
+                if (!names.Contains(change.Name) && names.FirstOrDefault(name => string.Equals(name, change.Name, StringComparison.OrdinalIgnoreCase)) is string taken)
+                    return $"There's a {TypeNameOf(change.Section)} configuration named \"{taken}\" already. Choose it, or another name.";
+            }
+            return null;
         }
 
-        // The list sends a row without a type, or without the configuration its type needs, as it is, so the error can name it. A
-        // type the list doesn't offer is left to the configuration's check, which says why.
+        // The list sends a row without a type as it is, so the error can name it; one without a configuration's name has its own
+        // configuration, sent apart. A type the list doesn't offer is left to the configuration's check, which says why.
         private static (List<FDR.Tools.Library.Action>?, string?) ActionsSent(string json)
         {
             const string unreadable = "The actions couldn't be read.";
@@ -286,8 +410,6 @@ namespace FDR.Web.Pages
                 try { action = fields.ToObject<FDR.Tools.Library.Action>(); }
                 catch (JsonException) { action = null; }
                 if (action == null) return (null, unreadable);
-                if (ImportConfig.ActionTypesOfImport.Contains(action.Type) && FDR.Tools.Library.Action.SectionOf(action.Type) != null && string.IsNullOrWhiteSpace(action.Config))
-                    return (null, $"Choose a configuration for action {number}.");
                 actions.Add(action);
             }
             return (actions, null);
@@ -370,7 +492,13 @@ namespace FDR.Web.Pages
             if (await BindOntoSelectedAsync() is not ImportConfig config) return Page();
             ImportConfig = config;
 
-            try { ImportConfig.Validate(); }
+            // With the configurations edited on the page, and the ones not named yet under names of the run's own
+            var (named, changes) = NamedForRun(config);
+            try
+            {
+                if (AppConfig == null) named.Validate();
+                else named.Validate(changes.Count == 0 ? AppConfig : AppConfig.With(changes));
+            }
             catch (Exception ex)
             {
                 ModelState.AddModelError("ImportConfig", ex.Message ?? "Invalid import configuration!");
@@ -405,12 +533,12 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Run no actions: {NoActions}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
-            // The page's own copy, so the saved configuration keeps its actions
-            if (NoActions) config.Actions.Clear();
+            // The run's own copy, so the saved configuration keeps its actions
+            if (NoActions) named.Actions.Clear();
 
             // The destination root with this computer's values of its variables
             ImportConfig forRun;
-            try { forRun = config.CopyForRun(AppConfig ?? new AppConfig()); }
+            try { forRun = named.CopyForRun(AppConfig ?? new AppConfig()); }
             catch (InvalidDataException ex)
             {
                 ModelState.AddModelError("ImportConfig", ex.Message);
@@ -419,12 +547,11 @@ namespace FDR.Web.Pages
 
             // The folder and the configuration are given, so the wizard's questions aren't needed. The run takes the settings when
             // it starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
-            // The actions' configurations edited on the page are run as they are, saved or not
+            // The actions' configurations edited or made on the page are run as they are, saved or not
             var settings = ConfigService;
             var force = Force;
-            var edited = EditedConfigsShown;
             return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(edited.Count == 0 ? settings.Current : settings.Current.With(edited), reporter)).ImportFiles(folder, forRun, force, token));
+                new Import(reporter, new ActionRunner(changes.Count == 0 ? settings.Current : settings.Current.With(changes), reporter)).ImportFiles(folder, forRun, force, token));
         }
     }
 }

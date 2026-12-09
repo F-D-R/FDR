@@ -95,7 +95,8 @@
         </div>
         @* The actions in their order, a row each, moved by its grip as on the Settings page; Add at the row's end, as the rules'
            button. They're sent as one field, as the rules, and which saved action each row was in another, so a page shown again
-           still marks the changed and the new ones; the configurations edited in the popup in a third *@
+           still marks the changed and the new ones; the configurations edited in the popup in a third, and the actions' own ones,
+           not named yet, in a fourth *@
         <div class="row mb-2">
             <div id="ImportConfigActionsLabel" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Actions)</div>
             <div class="col-sm-9 text-end">
@@ -107,7 +108,8 @@
                 <input id="ActionsAsJson" name="@nameof(Model.ActionsAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.ActionsAsJsonShown" data-saved="@Model.ActionsAsJsonSaved" data-config-setting>
                 <input id="ActionsSavedAs" name="@nameof(Model.ActionsSavedAs)" type="hidden" value="@Model.ActionsSavedAsShown">
                 <input id="EditedConfigsAsJson" name="@nameof(Model.EditedConfigsAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.EditedConfigsAsJsonShown" data-config-setting>
-                <table id="ActionsList" class="table table-sm table-borderless align-middle mb-0 movable-rows import-actions" aria-labelledby="ImportConfigActionsLabel" data-configs="@Model.ConfigsOfActionTypes" data-sections="@Model.SectionsOfActionTypes"><tbody></tbody></table>
+                <input id="UnnamedConfigsAsJson" name="@nameof(Model.UnnamedConfigsAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.UnnamedConfigsAsJsonShown" data-texts="@Model.UnnamedConfigTextsShown" data-config-setting>
+                <table id="ActionsList" class="table table-sm table-borderless align-middle mb-0 movable-rows import-actions" aria-labelledby="ImportConfigActionsLabel" data-configs="@Model.ConfigsOfActionTypes" data-sections="@Model.SectionsOfActionTypes" data-defaults="@Model.DefaultsOfActionTypes" data-mark-unnamed="@(Model.UnnamedRefused ? "true" : "false")"><tbody></tbody></table>
                 <p id="ActionsNone" class="text-muted mb-0 d-none"></p>
             </div>
         </div>
@@ -223,7 +225,8 @@
 
 @* An action's row: the types an import can run, the configuration dropdown, which the script fills for the type, and the
    chosen configuration's text, which the configuration dropdowns of the Rename, Resize and Convert pages show next to a name.
-   The badges take the same place, so they're as wide as each other. Edit is there for a configuration chosen. *@
+   The badges take the same place, so they're as wide as each other. Edit is there for a type that takes a configuration, named
+   or not. *@
 <template id="ActionTemplate">
     <tr>
         <td><span class="fa fa-grip-vertical row-grip row-tool" tabindex="0"></span></td>
@@ -334,10 +337,12 @@
         // The actions' list makes its rows from the actions field, and writes them back into it at each change, each with what
         // the list doesn't show (a newer version's settings), so an unchanged action is the same text. A row knows which saved
         // action it was, for its badge: "changed" while it differs from that one or its configuration was edited, "new" for one
-        // added.
+        // added. A row whose type takes a configuration and has no name chosen has its own, with the default settings until it's
+        // edited, which a run runs as it is and a save needs a name for.
         (function () {
             const field = document.getElementById('ActionsAsJson');
             const editedField = document.getElementById('EditedConfigsAsJson');
+            const unnamedField = document.getElementById('UnnamedConfigsAsJson');
             const savedAs = document.getElementById('ActionsSavedAs');
             const table = document.getElementById('ActionsList');
             const body = table.tBodies[0];
@@ -346,6 +351,8 @@
             const template = document.getElementById('ActionTemplate');
             const configs = JSON.parse(table.dataset.configs);
             const sections = JSON.parse(table.dataset.sections);
+            const defaults = JSON.parse(table.dataset.defaults);
+            const ownDefaultOf = type => ({ configuration: structuredClone(defaults[type].Configuration), text: defaults[type].Text });
             const typeOfSection = section => Object.keys(sections).find(type => sections[type] === section);
             const parsed = text => { try { const value = JSON.parse(text); return Array.isArray(value) ? value : []; } catch { return []; } };
             const saved = parsed(field.dataset.saved);
@@ -388,7 +395,7 @@
 
             function showConfigText(row) {
                 const chosen = (configsOf(typeOf(row).value) ?? []).find(([name]) => name === configOf(row).value);
-                row.querySelector('.action-config-text').textContent = chosen?.[1] ?? '';
+                row.querySelector('.action-config-text').textContent = chosen?.[1] ?? row.own?.text ?? '';
             }
 
             // The empty option is the dropdown's placeholder, which its list leaves out
@@ -401,9 +408,16 @@
                 showConfigText(row);
             }
 
-            function showConfigs(row, chosen) {
+            const isConfigOf = (type, name) => (configsOf(type) ?? []).some(([other]) => other === name);
+
+            // Without a name chosen, the row has its own configuration: the given one, or the default settings
+            function showConfigs(row, chosen, own) {
+                const type = typeOf(row).value;
+                row.own = null;
                 fillConfigs(row, chosen);
-                configBoxOf(row).classList.toggle('d-none', !configsOf(typeOf(row).value));
+                if (configsOf(type) && configOf(row).value === '') row.own = own ?? ownDefaultOf(type);
+                showConfigText(row);
+                configBoxOf(row).classList.toggle('d-none', !configsOf(type));
                 configShownOf(row).classList.remove('is-invalid');
             }
 
@@ -419,7 +433,7 @@
                 const text = editsNamed().map(edit => {
                     const type = typeOfSection(edit.Section);
                     const users = usersOf(type, edit.Name);
-                    return `It also saves the ${type} configuration "${edit.Name}"`
+                    return `It also saves the ${edit.LoadedFingerprint === null ? 'new ' : ''}${type} configuration "${edit.Name}"`
                         + (users.length === 0 ? '' : `, which the import configuration${users.length === 1 ? '' : 's'} ${quoted(users)} ${users.length === 1 ? 'uses' : 'use'} too`) + '.';
                 }).join(' ');
                 document.querySelectorAll('.config-save-along').forEach(paragraph => {
@@ -428,52 +442,88 @@
                 });
             }
 
-            // Marked once left without a choice, as the rules' empty values
+            // A type marked once left without a choice, as the rules' empty values; a configuration without a name after a save
+            // refused for it, until it's named
             const markTypeMissing = row => typeOf(row).classList.toggle('is-invalid', typeOf(row).value === '');
-            const markConfigMissing = row => configShownOf(row).classList.toggle('is-invalid',
-                configOf(row).value === '' && !configBoxOf(row).classList.contains('d-none'));
+            const markUnnamed = (row, marked) => configShownOf(row).classList.toggle('is-invalid', marked && configOf(row).value === '' && !!row.own);
+            const unnamedOf = () => JSON.stringify(rowsOf().map(row => row.own ? { Type: typeOf(row).value, Configuration: row.own.configuration } : null));
 
             function refresh() {
                 const actions = rowsOf().map(actionOf);
                 field.value = JSON.stringify(actions);
                 savedAs.value = JSON.stringify(rowsOf().map(row => row.savedIndex));
                 editedField.value = JSON.stringify(editsNamed());
+                unnamedField.value = unnamedOf();
                 field.dispatchEvent(new Event('input', { bubbles: true }));
                 rowsOf().forEach((row, index) => {
                     const original = row.savedIndex === null ? undefined : saved[row.savedIndex];
                     row.querySelector('.action-new').classList.toggle('invisible', original !== undefined);
                     row.querySelector('.action-changed').classList.toggle('invisible', original === undefined || same(actions[index], original) && !edits.has(configKeyOf(row)));
-                    row.querySelector('.action-edit').classList.toggle('invisible', configKeyOf(row) === null);
+                    row.querySelector('.action-edit').classList.toggle('invisible', configKeyOf(row) === null && !row.own);
                 });
                 showSavedAlong();
                 table.classList.toggle('d-none', rowsOf().length === 0);
                 none.classList.toggle('d-none', rowsOf().length > 0);
             }
 
-            function addRow(action, savedIndex) {
+            // With its own configuration given for one without a name, on a page shown again
+            function addRow(action, savedIndex, own) {
                 const row = template.content.firstElementChild.cloneNode(true);
                 row.action = action;
                 row.savedIndex = savedIndex;
                 body.append(row);
                 const type = typeOf(row);
                 type.value = action.Type ?? '';
-                // The box shows the name only, as the text is next to it; the list is as wide as its names and texts
+                // The box shows the name only, as the text is next to it; the list is as wide as its names and texts. A name typed
+                // that isn't one of the type's (in any capitals, as the pages find names) is a new configuration's, offered last,
+                // so Enter takes a name that matches what's typed.
+                const searchOf = () => document.querySelector('.select2-container--open .select2-search__field');
                 MakeTwoColumnSelect(configOf(row), {
-                    placeholder: 'Choose a configuration',
+                    placeholder: 'No name yet',
                     templateSelection: data => $('<span>').text(data.text.split('|')[0]),
                     dropdownAutoWidth: true,
-                    dropdownCssClass: 'action-config-dropdown'
+                    dropdownCssClass: 'action-config-dropdown',
+                    minimumResultsForSearch: 0,
+                    tags: true,
+                    createTag: params => {
+                        const name = params.term.trim();
+                        if (name === '' || name.includes('|')) return null;
+                        if ((configsOf(typeOf(row).value) ?? []).some(([other]) => other.toLowerCase() === name.toLowerCase())) return null;
+                        return { id: name, text: name + '|New configuration' };
+                    },
+                    insertTag: (data, tag) => data.push(tag),
+                    // By the names, not their texts, as a name is what's typed
+                    matcher: (params, data) => {
+                        const term = (params.term ?? '').trim().toLowerCase();
+                        return term === '' || data.text.split('|')[0].toLowerCase().includes(term) ? data : null;
+                    },
+                    language: { noResults: () => searchOf()?.value.includes('|') ? 'A name can\'t contain "|".' : 'Type a name for a new configuration.' }
                 });
-                showConfigs(row, action.Config);
+                showConfigs(row, action.Config, own);
                 type.addEventListener('change', () => { markTypeMissing(row); showConfigs(row, null); refresh(); });
                 type.addEventListener('blur', () => markTypeMissing(row));
-                // The dropdown tells of a choice with jQuery's events, which addEventListener doesn't get
-                $(configOf(row)).on('change', () => { markConfigMissing(row); showConfigText(row); refresh(); });
-                $(configOf(row)).on('select2:close', () => markConfigMissing(row));
+                // The dropdown tells of a choice with jQuery's events, which addEventListener doesn't get. A new name names the
+                // row's own configuration, as it is; typed over a name, it's a new configuration with the default settings. Either
+                // joins its type's configurations, so the other rows can choose it too.
+                $(configOf(row)).on('change', () => {
+                    const typeName = typeOf(row).value;
+                    const name = configOf(row).value;
+                    if (name !== '' && !isConfigOf(typeName, name)) {
+                        const own = row.own ?? ownDefaultOf(typeName);
+                        edits.set(keyOf(sections[typeName], name), { Section: sections[typeName], Name: name, Configuration: own.configuration, LoadedFingerprint: null });
+                        configsOf(typeName).push([name, own.text, []]);
+                        rowsOf().filter(other => typeOf(other).value === typeName).forEach(other => fillConfigs(other, configOf(other).value));
+                    }
+                    if (name !== '') row.own = null;
+                    markUnnamed(row, false);
+                    showConfigText(row);
+                    refresh();
+                });
                 // The list ends where the row ends, rather than at the window's edge
                 $(configOf(row)).on('select2:open', () => {
                     const list = document.querySelector('.select2-container--open .action-config-dropdown');
                     list.style.maxWidth = (table.getBoundingClientRect().right - configShownOf(row).getBoundingClientRect().left) + 'px';
+                    searchOf().placeholder = 'Find one, or type a new name';
                 });
                 row.querySelector('.action-edit button').addEventListener('click', () => openConfig(row));
                 row.querySelector('.action-delete button').addEventListener('click', () => {
@@ -491,13 +541,17 @@
             }
 
             const indexes = parsed(savedAs.value);
-            parsed(field.value).forEach((action, index) => addRow(action, Number.isInteger(indexes[index]) ? indexes[index] : null));
+            const ownSent = parsed(unnamedField.value);
+            const ownTexts = parsed(unnamedField.dataset.texts);
+            parsed(field.value).forEach((action, index) => addRow(action, Number.isInteger(indexes[index]) ? indexes[index] : null,
+                ownSent[index]?.Configuration ? { configuration: ownSent[index].Configuration, text: ownTexts[index] ?? '' } : undefined));
             none.textContent = 'No actions yet.';
-            // On a page shown again, the ones still to choose are marked
-            rowsOf().forEach(row => { markTypeMissing(row); markConfigMissing(row); });
+            // On a page shown again, the ones still to choose are marked, and the ones to name after a save refused for them
+            rowsOf().forEach(row => { markTypeMissing(row); markUnnamed(row, table.dataset.markUnnamed === 'true'); });
             // Written as the list writes them, so the fields compare with what they loaded as text
             field.defaultValue = JSON.stringify(rowsOf().map(actionOf));
             editedField.defaultValue = JSON.stringify(editsNamed());
+            unnamedField.defaultValue = unnamedOf();
             refresh();
 
             MakeRowsMovable(table, rowsOf, refresh);
@@ -508,15 +562,16 @@
                 typeOf(row).focus();
             });
 
-            // The popup of an action's configuration gets its fields for the configuration as edited on the page, or as saved; its
-            // OK sends them to be checked, and takes the configuration back, or the errors. One changed back to the saved settings
-            // is no longer edited.
+            // The popup of an action's configuration gets its fields for the configuration as edited on the page, or as saved, or
+            // for the row's own; its OK sends them to be checked, and takes the configuration back, or the errors. One changed back
+            // to the saved settings is no longer edited.
             const configPopup = document.getElementById('ActionConfigPopup');
             const configForm = document.getElementById('ActionConfigForm');
             const configFields = document.getElementById('ActionConfigFields');
             const configErrors = document.getElementById('ActionConfigErrors');
             const acceptConfig = document.getElementById('AcceptActionConfig');
             const token = configForm.querySelector('[name="__RequestVerificationToken"]').value;
+            const patternEditor = document.getElementById('@(ImportModel.ActionConfigPrefix)_FilenamePatternFilenamePatternPopup');
             let opened = null;
 
             function showConfigErrors(errors, fields) {
@@ -537,11 +592,14 @@
                 return body;
             }
 
+            // The row's own configuration, without a name, is sent as an edited one is
+            const editOf = (row, name) => name === '' ? { Configuration: row.own.configuration, LoadedFingerprint: null } : edits.get(keyOf(sections[typeOf(row).value], name));
+
             async function openConfig(row) {
                 const type = typeOf(row).value;
                 const name = configOf(row).value;
-                opened = { type, name, section: sections[type] };
-                const edit = edits.get(keyOf(opened.section, name));
+                opened = { row, type, name, section: sections[type] };
+                const edit = editOf(row, name);
                 const body = new FormData();
                 body.append('__RequestVerificationToken', token);
                 const response = await fetch('@Url.Page(Model.PageName, "ActionConfigFields")', { method: 'POST', body: sentWith(body, edit) }).catch(() => null);
@@ -555,11 +613,17 @@
                 }
                 acceptConfig.disabled = !response?.ok;
                 opened.loadedFingerprint = edit ? edit.LoadedFingerprint : response?.headers.get('X-Loaded-Fingerprint') ?? null;
-                document.getElementById('ActionConfigPopupTitle').textContent = `${typeOf(row).selectedOptions[0].text} configuration "${name}"`;
+                // The file doesn't have it: made on the page, with the default settings at first
+                const isNew = edit ? edit.LoadedFingerprint === null : !!response?.ok && opened.loadedFingerprint === null;
+                document.getElementById('ActionConfigPopupTitle').textContent = name === '' ? `New ${type} configuration`
+                    : isNew ? `New ${type} configuration "${name}"` : `${typeOf(row).selectedOptions[0].text} configuration "${name}"`;
                 const users = usersOf(type, name);
-                document.getElementById('ActionConfigNote').textContent = 'OK takes the changes onto this page: an import started here uses them at once, and Save saves them with the import.'
-                    + (users.length === 0 ? '' : users.length === 1 ? ` The import configuration ${quoted(users)} uses it too, so its imports will use the changes too.`
-                        : ` The import configurations ${quoted(users)} use it too, so their imports will use the changes too.`);
+                document.getElementById('ActionConfigNote').textContent = name === ''
+                    ? 'OK takes the settings onto this page, and an import started here uses them at once. To save them with the import, type a name for the configuration into the action\'s row.'
+                    : isNew ? 'OK takes the new configuration onto this page: an import started here uses it at once, and Save saves it with the import.'
+                    : 'OK takes the changes onto this page: an import started here uses them at once, and Save saves them with the import.'
+                        + (users.length === 0 ? '' : users.length === 1 ? ` The import configuration ${quoted(users)} uses it too, so its imports will use the changes too.`
+                            : ` The import configurations ${quoted(users)} use it too, so their imports will use the changes too.`);
                 configFields.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(element => new bootstrap.Tooltip(element));
                 if (configFields.querySelector('.resize-sharpening')) SetUpResizeFields(configFields);
                 bootstrap.Modal.getOrCreateInstance(configPopup).show();
@@ -569,7 +633,7 @@
                 event.preventDefault();
                 if (!opened || acceptConfig.disabled) return;
                 const key = keyOf(opened.section, opened.name);
-                const edit = edits.get(key);
+                const edit = editOf(opened.row, opened.name);
                 acceptConfig.disabled = true;
                 const answer = await fetch('@Url.Page(Model.PageName, "TakeActionConfig")', { method: 'POST', body: sentWith(new FormData(configForm), edit) })
                     .then(response => response.ok ? response.json() : null)
@@ -579,16 +643,20 @@
                     showConfigErrors(answer?.errors ?? ['The configuration couldn\'t be checked.'], answer?.fields);
                     return;
                 }
-                if (answer.changed) edits.set(key, { Section: opened.section, Name: opened.name, Configuration: answer.configuration, LoadedFingerprint: opened.loadedFingerprint });
-                else edits.delete(key);
-                showConfigTextOf(opened.type, opened.name, answer.text);
+                if (opened.name === '') {
+                    opened.row.own = { configuration: answer.configuration, text: answer.text };
+                    showConfigText(opened.row);
+                } else {
+                    if (answer.changed) edits.set(key, { Section: opened.section, Name: opened.name, Configuration: answer.configuration, LoadedFingerprint: opened.loadedFingerprint });
+                    else edits.delete(key);
+                    showConfigTextOf(opened.type, opened.name, answer.text);
+                }
                 refresh();
                 bootstrap.Modal.getInstance(configPopup).hide();
             });
 
             // The pattern editor's button closes the popup as it opens the editor (Bootstrap's switch of popups), and the popup
             // comes back when the editor closes, with its fields as they were and the pattern the editor's OK put in
-            const patternEditor = document.getElementById('@(ImportModel.ActionConfigPrefix)_FilenamePatternFilenamePatternPopup');
             patternEditor.addEventListener('hidden.bs.modal', () => bootstrap.Modal.getOrCreateInstance(configPopup).show());
         })();
 

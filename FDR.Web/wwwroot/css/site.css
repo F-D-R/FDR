@@ -233,8 +233,8 @@ h1+hr, h1+small+hr {
 }
 
 /* The Import page's actions: the configuration's text takes the line's room, the rest as narrow as they fit, the type as wide
-   as its longest name, the configuration as the longest one chosen, but at least as "Choose a configuration", so it doesn't
-   grow when a row needs a choice. The badges take the same place, so "new" is as wide as "changed". The grip and Delete line
+   as its longest name, the configuration as the longest one chosen, but with room for a name, so it doesn't grow when a row
+   without a name gets one. The badges take the same place, so "new" is as wide as "changed". The grip and Delete line
    up with the label and Add above them. */
 .import-actions td:not(.action-config-text) {
     width: 1%;
@@ -262,7 +262,7 @@ h1+hr, h1+small+hr {
     text-overflow: ellipsis;
 }
 
-/* In a narrow window the configuration takes a share of the line, so a long name and "Choose a configuration" are cut */
+/* In a narrow window the configuration takes a share of the line, so a long name is cut */
 @media (max-width: 767.98px) {
     .import-actions td.action-config-cell {
         width: 30vw;

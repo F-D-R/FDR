@@ -148,6 +148,11 @@ namespace FDR.Web
             if (AppConfig == null) return Page();
 
             if (await BindOntoSelectedAsync() is not TConfig config) return Page();
+            if (ReasonNotToSave(config) is string reason)
+            {
+                ModelState.AddModelError(string.Empty, reason);
+                return Page();
+            }
             if (isNewName) PrepareCopy(config);
             Config = config;
 
@@ -162,9 +167,10 @@ namespace FDR.Web
                 return Page();
             }
 
+            // With the configurations saved along, which it may name, so a save can't leave the file naming one it doesn't have
             try
             {
-                Config.Validate();
+                Config.Validate(along.Count == 0 ? AppConfig : AppConfig.With(along));
             }
             catch (InvalidDataException ex)
             {
@@ -230,6 +236,9 @@ namespace FDR.Web
         // Configurations a save writes along with the page's, in the same write, e.g. the ones an import's actions name, edited on
         // the Import page
         protected virtual IReadOnlyList<ConfigChange> ChangesSavedAlong() => [];
+
+        // Why settings that can run can't be saved yet, e.g. an import's action whose configuration has no name yet; none if they can
+        protected virtual string? ReasonNotToSave(TConfig config) => null;
 
         // The ones of them another program changed since the page loaded them, so nothing was saved, for the page to say so; the
         // configurations are loaded again
