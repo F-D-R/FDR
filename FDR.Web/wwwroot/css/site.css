@@ -97,8 +97,11 @@ h1+hr, h1+small+hr {
     opacity: 1;
 }
 
+/* Scrolling past a list's end doesn't scroll the page, which would move the open list along with its field, and flip one
+   above its field to below it */
 .select2-results__options {
     overflow-x: hidden;
+    overscroll-behavior: contain;
 }
 
 .select2-selection__arrow {
