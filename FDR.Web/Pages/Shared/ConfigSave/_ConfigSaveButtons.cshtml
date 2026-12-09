@@ -15,7 +15,7 @@
 {
     @* The fields as the page got them are the saved configuration. Checked after anything done on the page, not on change
        events only, as e.g. the pattern editor puts its pattern in without one. A disabled field isn't sent, so a save keeps
-       its saved value *@
+       its saved value. A setting sent in a field of its own (an import's rules) is marked with data-config-setting *@
     <script>
         (function () {
             const save = document.getElementById('ConfigSaveButton');
@@ -26,7 +26,7 @@
                 return field.value !== field.defaultValue;
             }
             function update() {
-                save.disabled = ![...save.form.elements].some(field => field.name.startsWith('@(Model.ConfigPropertyName).') && !field.disabled && isChanged(field));
+                save.disabled = ![...save.form.elements].some(field => (field.name.startsWith('@(Model.ConfigPropertyName).') || 'configSetting' in field.dataset) && !field.disabled && isChanged(field));
             }
             for (const type of ['click', 'keyup', 'input', 'change']) document.addEventListener(type, () => setTimeout(update));
         })();

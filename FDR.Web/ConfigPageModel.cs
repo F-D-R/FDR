@@ -84,10 +84,11 @@ namespace FDR.Web
             if (!Request.HasFormContentType || Find(ConfigKey) is not KeyValuePair<string, TConfig> selected) return false;
 
             // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
-            // would add the page's errors again. Only the top-level ones, which is all the pages show (not an import's rules and actions)
+            // would add the page's errors again. The top-level ones, and the ones sent apart (an import's rules, not its actions)
             var config = Copy(selected.Value);
             foreach (var property in typeof(TConfig).GetProperties())
                 if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
+            TakeSettingsSentApart(config);
             return ConfigService.Fingerprint(config) != ConfigService.Fingerprint(selected.Value);
         }
 
@@ -222,8 +223,14 @@ namespace FDR.Web
         protected async Task<TConfig?> BindOntoSelectedAsync()
         {
             var config = Find(ConfigKey) is KeyValuePair<string, TConfig> selected ? Copy(selected.Value) : new TConfig();
-            return await TryUpdateModelAsync(config, ConfigPropertyName) && ModelState.IsValid ? config : null;
+            if (!await TryUpdateModelAsync(config, ConfigPropertyName)) return null;
+            if (TakeSettingsSentApart(config) is string error) ModelState.AddModelError(string.Empty, error);
+            return ModelState.IsValid ? config : null;
         }
+
+        // The settings a page sends in a field of its own rather than as the configuration's fields (an import's rules, which
+        // the binding can't empty), onto the configuration; the error if they can't be read
+        protected virtual string? TakeSettingsSentApart(TConfig config) => null;
 
         // Only the configuration's own fields count for a save, not e.g. the folder to run on
         private void IgnoreOtherFields()

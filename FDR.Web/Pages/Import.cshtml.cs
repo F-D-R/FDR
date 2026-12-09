@@ -1,6 +1,7 @@
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Newtonsoft.Json;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
@@ -42,6 +43,28 @@ namespace FDR.Web.Pages
             var copy = $"{name} - Copy";
             for (var number = 2; taken.Contains(copy); number++) copy = $"{name} - Copy ({number})";
             return copy;
+        }
+
+        // The rules as the page's rules editor sends them: in one field, so a list emptied is sent too
+        [BindProperty]
+        public string? RulesAsJson { get; set; }
+
+        // The posted rules on a page shown again, or the configuration's
+        public string RulesAsJsonShown => RulesAsJson ?? JsonConvert.SerializeObject(ImportConfig.Rules);
+
+        // The selected configuration's rules as saved, which tell whether the page's are changed
+        public string RulesAsJsonSaved => JsonConvert.SerializeObject((Find(ConfigKey)?.Value ?? new ImportConfig()).Rules);
+
+        protected override string? TakeSettingsSentApart(ImportConfig config)
+        {
+            if (RulesAsJson == null) return null;
+            List<ImportRule>? rules;
+            try { rules = JsonConvert.DeserializeObject<List<ImportRule>>(RulesAsJson); }
+            catch (JsonException) { rules = null; }
+            if (rules == null || rules.Any(rule => rule == null)) return "The rules couldn't be read.";
+            config.Rules.Clear();
+            config.Rules.AddRange(rules);
+            return null;
         }
 
         [BindProperty]

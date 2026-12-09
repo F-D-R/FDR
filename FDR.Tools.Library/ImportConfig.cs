@@ -28,11 +28,12 @@ namespace FDR.Tools.Library
     [JsonConverter(typeof(StringEnumConverter))]
     public enum ImportRuleType
     {
-        [Display(Name = "Contains folder")]
+        // The prompt is the web's hint in the rule's empty value
+        [Display(Name = "Contains folder", Prompt = "A folder's name, e.g. ???CANON")]
         contains_folder,
-        [Display(Name = "Contains file")]
+        [Display(Name = "Contains file", Prompt = "A file's name, e.g. *.CR3")]
         contains_file,
-        [Display(Name = "Volume label")]
+        [Display(Name = "Volume label", Prompt = "The card's label, e.g. EOS_DIGITAL")]
         volume_label
     }
 
@@ -102,6 +103,7 @@ namespace FDR.Tools.Library
         [SettingDescription("Name of the import configuration. It helps choosing one during the import wizard.")]
         public string? Name { get; set; }
 
+        [DisplayName("Config selection rules")]
         [SettingDescription($"List of rules, which can determine the suitable import configuration automatically based on the memory card content. Each rule has a \"{nameof(ImportRule.Type)}\" and a \"{nameof(ImportRule.Param)}\" value. The type determines what kind of checks the rule will test within the DCIM folder of the memory card. Possible type values are: {{{nameof(ImportRuleType)}}}. The param value is the name of the file, folder or volume label. Wildcards (*?) are supported for the file and folder names. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
         public ImportRules Rules { get; } = new ImportRules();
 
