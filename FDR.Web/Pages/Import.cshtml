@@ -38,7 +38,7 @@
             <label for="EditRules" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Rules) <span id="RulesChanged" class="badge text-bg-warning d-none">changed</span></label>
             <div class="col-sm-9 col-md-3 text-end">
                 <input id="RulesAsJson" name="@nameof(Model.RulesAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.RulesAsJsonShown" data-saved="@Model.RulesAsJsonSaved" data-config-setting>
-                <button id="EditRules" type="button" class="btn btn-outline-secondary" aria-label="Edit the rules" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Rules)))"><span class="fa fa-pen-to-square"></span></button>
+                <button id="EditRules" type="button" class="btn btn-outline-secondary" aria-label="Edit the rules" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Rules)))"><span class="fa fa-pen"></span></button>
             </div>
         </div>
         <div class="row mb-3">
