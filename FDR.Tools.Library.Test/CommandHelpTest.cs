@@ -13,15 +13,16 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void EveryCommandSaysWhatItDoes()
         {
-            // A text of its own, or its line of the list; the points of a list come after the paragraph that introduces them
+            // A text of its own, which says what the command does as the others do ("Imports …", "Starts …", not "Start …" of the
+            // list's line); the points of a list come after the paragraph that introduces them
             foreach (var command in Enum.GetValues<Operation>())
             {
                 var description = CommandHelp.DescriptionOf(command);
                 description.Should().NotBeEmpty(command.ToString());
                 description.Should().OnlyContain(paragraph => paragraph.Trim().Length > 0, command.ToString());
                 CommandHelp.IsPoint(description[0]).Should().BeFalse(command.ToString());
+                Regex.Match(description[0], @"^\w+").Value.Should().EndWith("s", command.ToString());
             }
-            CommandHelp.DescriptionOf(Operation.Web).Should().Equal(CommandLine.DescriptionOf(Operation.Web) + ".");
         }
 
         [Test]
@@ -68,7 +69,7 @@ namespace FDR.Tools.Library.Test
         public void CleanupNamesTheRawTypesItTakes()
         {
             // Convert's, from the one list of the RAW formats (RawContentTest checks how the list is named)
-            CommandHelp.DescriptionOf(Operation.Cleanup).Single().Should().Contain($"the RAW files ({RawContent.Names}) of a RAW folder");
+            CommandHelp.DescriptionOf(Operation.Cleanup).Should().Contain(paragraph => paragraph.Contains($"The RAW files ({RawContent.Names}) of a RAW folder"));
         }
     }
 }

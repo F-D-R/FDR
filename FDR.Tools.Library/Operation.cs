@@ -8,7 +8,7 @@ namespace FDR.Tools.Library
     public enum Operation
     {
         [CommandLineValue("[<command>]")]
-        [Display(Description = "Generic help (this screen) or optionally help about a given command")]
+        [Display(Description = "Show this help, or the help of the given command")]
         Help,
 
         [CommandLineValue("[<folder>]")]
@@ -36,7 +36,7 @@ namespace FDR.Tools.Library
 
         [CommandLineValue("<folder>")]
         [MandatoryOptions(CommandLineOption.Config)]
-        [Display(Description = "Rename image files based on a given configuration")]
+        [Display(Description = "Rename the files in a folder, or move them, based on a given configuration")]
         Rename,
 
         [CommandLineValue("<folder>")]
@@ -55,7 +55,7 @@ namespace FDR.Tools.Library
         FolderInfo,
 
         [CommandLineAlias("ui")]
-        [Display(Description = "Start the web application")]
+        [Display(Description = "Start the web, to run the commands in a browser")]
         Web
     }
 }

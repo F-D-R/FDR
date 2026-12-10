@@ -40,11 +40,14 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Cleanup =>
                 [
-                    $"Deletes, in the folder and its subfolders, the RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the folder above (once a RAW of the same type in that RAW folder has its JPG, as until then the type hasn't been converted, and those RAWs stay with a warning; a RAW marked {Verify.InvalidMarker} always stays), and the hash and error files whose files are gone. Given a RAW folder, it also deletes the hash and error files of the folder above whose files are gone."
+                    "Deletes, in the folder and its subfolders, the files left over:",
+                    $"- The RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the folder above. Until a RAW of the same type in that RAW folder has its JPG, that type hasn't been converted, so its RAWs stay, with a warning. A RAW marked {Verify.InvalidMarker} always stays.",
+                    "- The hash and error files whose files are gone.",
+                    "Given a RAW folder, it also deletes the hash and error files of the folder above whose files are gone."
                 ],
                 Operation.Rename =>
                 [
-                    "Renames the files matching a filter in the folder based on the selected configuration.",
+                    "Renames the files in the folder that match the configuration's filter, or moves them, as its filename pattern says.",
                     Rename.UnfinishedRenameHelp
                 ],
                 Operation.Resize =>
@@ -65,8 +68,15 @@ namespace FDR.Tools.Library
                     "- the imports that didn't finish.",
                     "It changes nothing. With verbose output, the files of the status are named."
                 ],
-                // Help and Web, the command line's own: their line of the list
-                _ => [CommandLine.DescriptionOf(command) + "."]
+                Operation.Help =>
+                [
+                    "Shows this help: the commands and their options, or for a given command its own help, with what it does and the settings of its configurations."
+                ],
+                Operation.Web =>
+                [
+                    "Starts the web, where the commands can be run in a browser, and opens it in the browser. It runs until it's stopped with Ctrl+C."
+                ],
+                _ => throw new ArgumentOutOfRangeException(nameof(command))
             };
         }
 
