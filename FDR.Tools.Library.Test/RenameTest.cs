@@ -469,6 +469,40 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheAutoCounterCountsAPhotoWithItsAdditionalFilesOnce()
+        {
+            // A RAW and its JPG take one number, so 9 pairs need one digit, not the two of their 18 files
+            for (int n = 1; n <= 9; n++)
+            {
+                var date = new DateTime(2000, 1, 1, 0, 0, n);
+                files.Add(tempFolderPath, $"img_{n}.cr3", tempFolderPath, $"x{n}.cr3", date);
+                files.Add(tempFolderPath, $"img_{n}.jpg", tempFolderPath, $"x{n}.jpg", date);
+            }
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:auto}", AdditionalFiles = true });
+
+            files.Validate();
+        }
+
+        [Test]
+        public void WithoutTheAdditionalFilesTheAutoCounterCountsEachFile()
+        {
+            // Each file takes a number of its own then, so 9 pairs need two digits
+            for (int n = 1; n <= 9; n++)
+            {
+                var date = new DateTime(2000, 1, 1, 0, 0, n);
+                files.Add(tempFolderPath, $"img_{n}.cr3", tempFolderPath, $"x{2 * n - 1:D2}.cr3", date);
+                files.Add(tempFolderPath, $"img_{n}.jpg", tempFolderPath, $"x{2 * n:D2}.jpg", date);
+            }
+            files.CreateFiles();
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "x{counter:auto}", AdditionalFiles = false });
+
+            files.Validate();
+        }
+
+        [Test]
         public void RenameFilesInFolderWithAutoCounterLength2()
         {
             var config = new RenameConfig();

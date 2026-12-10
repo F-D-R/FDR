@@ -357,6 +357,30 @@ namespace FDR.Tools.Library
             }
         }
 
+        // A file with its additional files, the ones of the same name in its folder, which take its number and move with it
+        private static List<ExifFile> GroupOf(ILookup<string, ExifFile> filesByNameStart, ExifFile file, RenameConfig config)
+        {
+            if (!config.AdditionalFiles) return [file];
+            var group = filesByNameStart[SameNameStart(file)].ToList();
+            if (!group.Contains(file)) group.Add(file);
+            return group;
+        }
+
+        // How many numbers a run gives, for {counter:auto}'s digits: one for a file with its additional files (a RAW and its JPG
+        // take one), in the run's order, as CalculateNewLocation numbers them
+        private static int NumbersOf(List<ExifFile> files, ILookup<string, ExifFile> filesByNameStart, RenameConfig config)
+        {
+            var numbered = new HashSet<ExifFile>();
+            var numbers = 0;
+            foreach (var file in files)
+            {
+                if (numbered.Contains(file)) continue;
+                numbered.UnionWith(GroupOf(filesByNameStart, file, config));
+                numbers++;
+            }
+            return numbers;
+        }
+
         // The new location of a file, or with the additional files of its group, named after the group's oldest file. The file
         // or the group takes the counter's number whether it moves or already has its name (item 25): a rename run again on a
         // half-renamed folder gives each file the number it got the first time, so the renamed ones stay and the rest follow.
@@ -369,14 +393,8 @@ namespace FDR.Tools.Library
             if (numbered.Contains(file)) return;        // numbered with its group
             if (!File.Exists(file.FullName)) return;    //file.Exists wouldn't work here without Refresh()!
 
-            var group = new List<ExifFile>() { file };
-            if (config.AdditionalFiles)
-            {
-                string fileStart = SameNameStart(file);
-                reporter.Verbose($"Look for additional files starting with: {fileStart}");
-                group = filesByNameStart[fileStart].ToList();
-                if (!group.Contains(file)) group.Add(file);
-            }
+            if (config.AdditionalFiles) reporter.Verbose($"Look for additional files starting with: {SameNameStart(file)}");
+            var group = GroupOf(filesByNameStart, file, config);
 
             // The files of a group are one shot, so the fraction of the second plays no part here: a JPG without one would count
             // as older than its RAW only because it's missing
@@ -527,10 +545,11 @@ namespace FDR.Tools.Library
             var groups = new Dictionary<ExifFile, List<ExifFile>>();
             var calculationStep = reporter.Step($"Calculating new location for {fileCount} files...", () => $"Calculated new location for {fileCount} files.");
             {
-                // {counter:auto} becomes a fixed number of digits for this run. That goes into a copy, so the configuration
-                // given here (maybe one that others use too) never changes, not even when the rename stops with an error.
+                // {counter:auto} becomes a fixed number of digits for this run, as many as its numbers need. That goes into a
+                // copy, so the configuration given here (maybe one that others use too) never changes, not even when the rename
+                // stops with an error.
                 var runConfig = config.Clone();
-                runConfig.FilenamePattern = WithCounterDigits(config.FilenamePattern, fileCount);
+                runConfig.FilenamePattern = WithCounterDigits(config.FilenamePattern, NumbersOf(files, filesByNameStart, config));
 
                 int counter = 1;
                 var numbered = new HashSet<ExifFile>();
