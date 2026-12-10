@@ -52,9 +52,11 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        // The pattern editor's example file, its name and its dates, which the example's tooltip tells too
+        // The pattern editor's example file, its name and its dates, which the example's tooltip tells too, and the run it's the
+        // first file of, for the digits {counter:auto} gets in a run: 100 files give three, 001
         public static readonly string ExampleFilePath = Path.Combine(Path.GetTempPath(), "rename_example.jpg");
         public static readonly DateTime ExampleDate = new DateTime(2001, 2, 3, 4, 5, 6);
+        public const int ExampleFileCount = 100;
 
         private FileInfo CreateTmpJpgFile()
         {
@@ -92,7 +94,7 @@ namespace FDR.Web.Pages
                 try
                 {
                     file = CreateTmpJpgFile();
-                    return Content(Rename.EvaluateFileNamePattern(pattern ?? "", file, 1));
+                    return Content(Rename.EvaluateFileNamePattern(Rename.WithCounterDigits(pattern ?? "", ExampleFileCount)!, file, 1));
                 }
                 catch (Exception ex)
                 {

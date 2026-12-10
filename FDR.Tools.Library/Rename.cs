@@ -286,7 +286,7 @@ namespace FDR.Tools.Library
         // {counter:auto} as a fixed number of digits for a run over the given number of files: as many as the count has, e.g.
         // {counter:3} for 120 files, so the names sort by their numbers. Rename and Resize both number a whole run. In any
         // letter case, as the placeholders are found in any (e.g. {COUNTER:Auto}).
-        internal static string? WithCounterDigits(string? pattern, int fileCount)
+        public static string? WithCounterDigits(string? pattern, int fileCount)
         {
             return pattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}", StringComparison.OrdinalIgnoreCase);
         }

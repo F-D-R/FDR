@@ -96,7 +96,7 @@
                 <div class="row mb-0">
                     <label for="@Html.Raw(Model)FilenamePatternExample" class="col-sm-2 col-form-label">Example</label>
                     <div class="col-sm-10">
-                        <input id="@Html.Raw(Model)FilenamePatternExample" type="text" readonly class="form-control-plaintext fw-lighter px-3" title="For '@(exampleFile.Directory!.Name)/@(exampleFile.Name)' at date '@(RenameModel.ExampleDate.ToString("s"))'" />
+                        <input id="@Html.Raw(Model)FilenamePatternExample" type="text" readonly class="form-control-plaintext fw-lighter px-3" title="For '@(exampleFile.Directory!.Name)/@(exampleFile.Name)' at date '@(RenameModel.ExampleDate.ToString("s"))', the first of @RenameModel.ExampleFileCount files" />
                     </div>
                 </div>
                 <hr>
