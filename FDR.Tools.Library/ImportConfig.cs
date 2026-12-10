@@ -104,7 +104,7 @@ namespace FDR.Tools.Library
         public string? Name { get; set; }
 
         [DisplayName("Config selection rules")]
-        [SettingDescription($"List of rules, which can determine the suitable import configuration automatically based on the memory card content. Each rule has a \"{nameof(ImportRule.Type)}\" and a \"{nameof(ImportRule.Param)}\" value. The type determines what kind of checks the rule will test within the DCIM folder of the memory card. Possible type values are: {{{nameof(ImportRuleType)}}}. The param value is the name of the file, folder or volume label. Wildcards (*?) are supported for the file and folder names. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
+        [SettingDescription($"Rules that recognize the cards this configuration is for. The import shows next to each card the first configuration whose rules all fit it, and with -auto takes it without asking; a configuration without rules is never chosen by itself. Each rule has a \"{nameof(ImportRule.Type)}\", one of {{{nameof(ImportRuleType)}}}, and a \"{nameof(ImportRule.Param)}\": the name of a folder or a file to look for anywhere in the card's DCIM folder, wildcards (*?) allowed, or the card's name (its volume label), e.g. EOS_DIGITAL. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
         public ImportRules Rules { get; } = new ImportRules();
 
         [DisplayName("Destination root folder")]
