@@ -191,8 +191,14 @@ namespace FDR.Tools.Library
         }
 
         // A rename configuration's checks too
-        // The resize method and the size, which tell resizes apart more than their filename patterns
-        public override string? Summary() => $"{ResizeMethod.GetDisplayName()} {MaxWidth} x {MaxHeight}";
+        // The resize method and the size, which tell resizes apart more than their filename patterns: only the size the method
+        // uses, as max width leaves the height to the photo's proportions, and max height the width
+        public override string? Summary() => ResizeMethod switch
+        {
+            ResizeMethod.max_width => $"{ResizeMethod.GetDisplayName()} {MaxWidth}",
+            ResizeMethod.max_height => $"{ResizeMethod.GetDisplayName()} {MaxHeight}",
+            _ => $"{ResizeMethod.GetDisplayName()} {MaxWidth} x {MaxHeight}"
+        };
 
         protected override void ValidateOwnSettings()
         {
