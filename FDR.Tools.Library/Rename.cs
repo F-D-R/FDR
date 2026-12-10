@@ -87,9 +87,9 @@ namespace FDR.Tools.Library
             return list;
         }
 
-        // The date formatters the pattern editor offers. Not the separators: ":" can't be in a file name on Windows, and "/", the
-        // culture's date separator (a dot in Hungarian), is a folder separator in a pattern. The escape character stays, as it puts
-        // no backslash in the name, it lets a letter through as it is.
+        // The date formatters the pattern editor offers. Not the separators, which a date can't have (see DateOf): ":", which a file
+        // name can't have, and "/", the date separator of the regional settings. Nor the time zone's offset with its ":" (K, zzz).
+        // The escape character stays, as it puts no backslash in the name, it lets a letter through as it is.
         public static Dictionary<string, string> GetDateFormatters()
         {
             var list = new Dictionary<string, string>()
@@ -102,7 +102,6 @@ namespace FDR.Tools.Library
                 { "hh", "Hour, using a 12-hour clock from 01 to 12" },
                 { "H", "Hour, using a 24-hour clock from 0 to 23" },
                 { "HH", "Hour, using a 24-hour clock from 00 to 23" },
-                { "K", "Time zone information" },
                 { "m", "Minute, from 0 to 59" },
                 { "mm", "Minute, from 00 to 59" },
                 { "M", "Month, from 1 to 12" },
@@ -118,7 +117,6 @@ namespace FDR.Tools.Library
                 { "yyyy", "Year as a four-digit number" },
                 { "z", "Hours offset from UTC, with no leading zeros" },
                 { "zz", "Hours offset from UTC, with a leading zero for a single-digit value" },
-                { "zzz", "Hours and minutes offset from UTC" },
                 { "\\", "Escape character" }
             };
             return list;
@@ -152,16 +150,16 @@ namespace FDR.Tools.Library
 
                     case CDATE:
                         if (fsi != null)
-                            result = result.Replace(match.Value, fsi.CreationTime.ToString(arg), StringComparison.InvariantCultureIgnoreCase);
+                            result = result.Replace(match.Value, DateOf(fsi.CreationTime, match), StringComparison.InvariantCultureIgnoreCase);
                         break;
 
                     case MDATE:
                         if (fsi != null)
-                            result = result.Replace(match.Value, fsi.LastWriteTime.ToString(arg), StringComparison.InvariantCultureIgnoreCase);
+                            result = result.Replace(match.Value, DateOf(fsi.LastWriteTime, match), StringComparison.InvariantCultureIgnoreCase);
                         break;
 
                     case NOW:
-                        result = result.Replace(match.Value, DateTime.Now.ToString(arg), StringComparison.InvariantCultureIgnoreCase);
+                        result = result.Replace(match.Value, DateOf(DateTime.Now, match), StringComparison.InvariantCultureIgnoreCase);
                         break;
                 }
             }
@@ -178,6 +176,24 @@ namespace FDR.Tools.Library
             if (start >= name.Length)
                 throw new ArgumentException($"{placeholder} starts at character {start}, counted from 0, but \"{name}\" has only {name.Length} character{(name.Length == 1 ? "" : "s")}");
             return name.Substring(start, Math.Min(length, name.Length - start));
+        }
+
+        // A date in its placeholder's format. Nothing in a date makes a folder, not even on purpose, as separate placeholders do
+        // that: not a "/" of the format, which is the date separator of the regional settings, nor an escaped or quoted one. A ":"
+        // ends the format, so the rest would be left out.
+        private static string DateOf(DateTime date, Match match)
+        {
+            if (match.Groups[3].Success)
+                throw new ArgumentException($"{match.Value} has \":\", which a file name can't have: use \"-\" or \"_\" instead");
+            var format = match.Groups[2].Value;
+            var text = date.ToString(format);
+            if (format.Contains('/') || text.Contains('/') || text.Contains('\\'))
+            {
+                var separator = format.Contains('/') || text.Contains('/') ? "/" : "\\";
+                var placeholder = match.Groups[1].Value;
+                throw new ArgumentException($"{match.Value} has \"{separator}\", which a date can't have: for folders, put it between placeholders, e.g. {{{placeholder}:yyyy}}/{{{placeholder}:MM}}, and in the date use \"-\" or \"_\"");
+            }
+            return text;
         }
 
         public static string EvaluateFileNamePattern(string pattern, FileInfo? file, int counter = 1)
@@ -207,7 +223,7 @@ namespace FDR.Tools.Library
                         if (file != null)
                         {
                             var date = Common.GetExifDate(file);
-                            result = result.Replace(match.Value, date.ToString(arg), StringComparison.InvariantCultureIgnoreCase);
+                            result = result.Replace(match.Value, DateOf(date, match), StringComparison.InvariantCultureIgnoreCase);
                         }
                         break;
 
@@ -257,7 +273,7 @@ namespace FDR.Tools.Library
                         if (file != null)
                         {
                             var date = file.ExifTime;
-                            result = result.Replace(match.Value, date.ToString(arg), StringComparison.InvariantCultureIgnoreCase);
+                            result = result.Replace(match.Value, DateOf(date, match), StringComparison.InvariantCultureIgnoreCase);
                         }
                         break;
                 }

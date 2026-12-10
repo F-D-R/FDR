@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
 using System.Text.RegularExpressions;
@@ -171,6 +172,53 @@ namespace FDR.Tools.Library.Test
             // The time zone's offset, e.g. +01:00
             var evaluate = () => Rename.EvaluateFileNamePattern("{mdate:yyMMdd_zzz}", file, 1);
             evaluate.Should().Throw<ArgumentException>().Which.Message.Should().EndWith(" can't be a file name, as it has \":\"");
+        }
+
+        [TestCase("{cdate:yyyy/MM/dd}", "/", "cdate")]
+        [TestCase("{mdate:yyyy\\/MM}", "/", "mdate")]
+        [TestCase("{mdate:yyyy'/'MM}", "/", "mdate")]
+        [TestCase("{now:yyyy\\\\MM}", "\\", "now")]
+        [TestCase("{edate:yyyy/MM}", "/", "edate")]
+        [TestCase("{SDATE:yyyy/MM}", "/", "SDATE")]
+        public void ADateCantMakeFolders(string pattern, string separator, string placeholder)
+        {
+            // Not even on purpose, as separate placeholders make the folders; a "/" in the format is the date separator of the
+            // regional settings, which may be one or not
+            var message = $"{pattern} has \"{separator}\", which a date can't have: for folders, put it between placeholders, e.g. {{{placeholder}:yyyy}}/{{{placeholder}:MM}}, and in the date use \"-\" or \"_\"";
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should().Be(message);
+            var evaluateExif = () => Rename.EvaluateFileNamePattern(pattern, exifFile, 1);
+            evaluateExif.Should().Throw<ArgumentException>().Which.Message.Should().Be(message);
+        }
+
+        [TestCase("{edate:yyMMdd_HH:mm}")]
+        [TestCase("{cdate:HH:mm}")]
+        [TestCase("{now:yyyy:MM}")]
+        public void ADateCantHaveATimeSeparator(string pattern)
+        {
+            // It ends the format, so the rest was left out without a word
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should().Be($"{pattern} has \":\", which a file name can't have: use \"-\" or \"_\" instead");
+        }
+
+        [TestCase("{cdate:yyyy-MM-dd}", "2007-08-09")]
+        [TestCase("{cdate:yyyy}/{cdate:MM}\\{mdate:dd}", "2007/08\\12")]
+        [TestCase("{mdate:yyyy.MM.dd_HH-mm}", "2010.11.12_00-00")]
+        public void ADateWithOtherSeparatorsAndFoldersBetweenDatesAreNotRefused(string pattern, string name)
+        {
+            Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(name);
+        }
+
+        [Test]
+        public void EveryDateFormatterTheEditorOffersGivesADateANameCanHave()
+        {
+            // After a year, so a letter isn't taken as a standard format (e.g. "t", the short time); the escape character takes
+            // a letter after it
+            foreach (var formatter in Rename.GetDateFormatters().Keys.Where(formatter => formatter != "\\"))
+            {
+                var evaluate = () => Rename.EvaluateFileNamePattern($"{{now:yyyy{formatter}}}", (FileInfo?)null, 1);
+                evaluate.Should().NotThrow(formatter);
+            }
         }
 
         [TestCase("RAW/{name}", "RAW/abcdef")]
