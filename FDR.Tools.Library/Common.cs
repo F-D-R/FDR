@@ -293,9 +293,10 @@ namespace FDR.Tools.Library
         }
 
         // The memory the files of ParallelForEachWithinMemory may hold at once: a quarter of what .NET may use, the computer's
-        // memory. The rest is left to the system, its file cache, and the large buffers .NET frees only lazily: measured on
-        // Verify, a run's peak was about 5 times the files it held. On the NAS's 1.6 GB that's 400 MB, ten photos of 40 MB.
-        internal static long MemoryForFilesAtATime => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 4;
+        // memory, or the limit given to .NET (DOTNET_GCHeapHardLimit). The rest is left to the system, its file cache, and the
+        // large buffers .NET frees only lazily: measured on Verify, a run's peak was about 5 times the files it held. On the
+        // NAS's 1.6 GB that's 400 MB, ten photos of 40 MB. Tests set a smaller one.
+        internal static long MemoryForFilesAtATime { get; set; } = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 4;
 
         // Runs the body for each item as ParallelForEach does, as many at a time as there are processors, but only as many as
         // the memory they hold fits (memoryOf, e.g. a file's bytes when it's read whole; see MemoryForFilesAtATime). Measured on

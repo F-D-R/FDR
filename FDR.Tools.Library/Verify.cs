@@ -160,10 +160,11 @@ namespace FDR.Tools.Library
         }
 
         // Whether a file is read whole into memory to be checked and hashed (see CheckedFileMaxLength); another is hashed as it
-        // streams, without a check
+        // streams, without a check. It has to fit in the memory for the files held at once too: the budget lets a larger one run
+        // alone, but alone it still didn't fit beside a large folder's listing on the NAS, under a limit given to .NET.
         internal static bool IsReadWholeToCheck(FileInfo file)
         {
-            return FileStructure.IsChecked(file.Name) && file.Length <= CheckedFileMaxLength;
+            return FileStructure.IsChecked(file.Name) && file.Length <= Math.Min(CheckedFileMaxLength, Common.MemoryForFilesAtATime);
         }
 
         // The memory a file holds while Hash or Verify checks it, for the number of files they check at once (see
@@ -183,7 +184,8 @@ namespace FDR.Tools.Library
         }
 
         // The hash file of a photo just written, whose hashes were taken as it streamed from its source: the import's copy of a
-        // card's file FDR doesn't check (a video, or one over CheckedFileMaxLength), hashed as Hash hashes one (see HashNewFile)
+        // card's file FDR doesn't check (a video, or one too large to read whole; see IsReadWholeToCheck), hashed as Hash hashes
+        // one (see HashNewFile)
         internal void WriteHashFileOfNewPhoto(string fullName, HashFile hashFile, DateTime photoDateUtc)
         {
             ArgumentNullException.ThrowIfNull(hashFile);

@@ -763,6 +763,63 @@ namespace FDR.Tools.Library.Test
             File.Exists(path).Should().BeTrue("FDR can't tell whether it's damaged, so it isn't marked");
         }
 
+        // As on a computer with little memory, or under a limit given to .NET
+        private static void WithMemoryForFiles(long memory, System.Action action)
+        {
+            var before = Common.MemoryForFilesAtATime;
+            Common.MemoryForFilesAtATime = memory;
+            try
+            {
+                action();
+            }
+            finally
+            {
+                Common.MemoryForFilesAtATime = before;
+            }
+        }
+
+        [Test]
+        public void AFileLargerThanTheMemoryForFilesIsHashedAsItStreams()
+        {
+            // On the NAS, under a limit of 896 MB, Verify read a TIF of 546 MB whole beside the listing of half a million files,
+            // and ran out of memory. One that doesn't fit in the memory for the files held at once is hashed as it streams, as
+            // one over 1 GB is.
+            var path = Path.Combine(tempFolderPath, "photo.jpg");
+            File.WriteAllBytes(path, Jpeg(50));
+            var length = new FileInfo(path).Length;
+
+            WithMemoryForFiles(length, () => Verify.MemoryToCheck(new FileInfo(path)).Should().Be(length));
+            WithMemoryForFiles(length - 1, () => Verify.MemoryToCheck(new FileInfo(path)).Should().Be(0));
+        }
+
+        [Test]
+        public void AChangeOfAPhotoLargerThanTheMemoryForFilesIsRefused()
+        {
+            var path = HashedPhoto("photo.jpg", Jpeg(100));
+            SaveEdited(path, Jpeg(80));
+
+            WithMemoryForFiles(new FileInfo(path).Length - 1, () => new Verify(reporter).VerifyFolder(tempFolder));
+
+            reporter.Of(MessageType.Warning).Should().NotContain(m => m.Contains("the change is accepted"), "it isn't read whole, so it can't be checked");
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(path))).Should().EndWith("\tChanged since it was hashed, but it's too large to check. " + Verify.IntendedChangeHint);
+            File.Exists(path).Should().BeTrue("FDR can't tell whether it's damaged, so it isn't marked");
+        }
+
+        [Test]
+        public void ANewPhotoLargerThanTheMemoryForFilesIsHashedUnchecked()
+        {
+            var path = Path.Combine(tempFolderPath, "photo.jpg");
+            var rubbish = new byte[5000];
+            new Random(1).NextBytes(rubbish);
+            File.WriteAllBytes(path, rubbish);
+
+            WithMemoryForFiles(rubbish.Length - 1, () => new Verify(reporter).HashFolder(tempFolder));
+
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            File.Exists(hashFile).Should().BeTrue("it isn't checked, so it isn't found invalid");
+            FileHashIn(hashFile).Should().Be(Md5(rubbish));
+        }
+
         [Test]
         public void ADamagedPhotoIsMarkedWithItsHashAndErrorFiles()
         {
