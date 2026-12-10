@@ -41,7 +41,7 @@
             <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
                 <input asp-for="ImportConfig.Name" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Name)))">
             </div>
-            <label for="EditRules" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Rules) <span id="RulesChanged" class="badge text-bg-warning d-none">changed</span></label>
+            <label for="EditRules" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Rules)<span id="RulesCount"></span> <span id="RulesChanged" class="badge text-bg-warning d-none">changed</span></label>
             <div class="col-sm-9 col-md-3 text-end">
                 <input id="RulesAsJson" name="@nameof(Model.RulesAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.RulesAsJsonShown" data-saved="@Model.RulesAsJsonSaved" data-config-setting>
                 <button id="EditRules" type="button" class="btn btn-outline-secondary" aria-label="Edit the rules" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Rules)))"><span class="fa fa-pen"></span></button>
@@ -287,8 +287,13 @@
             field.defaultValue = loaded;
             field.value = loaded;
             const saved = normalized(field.dataset.saved);
-            const showChanged = () => document.getElementById('RulesChanged').classList.toggle('d-none', field.value === saved);
-            showChanged();
+            // The count, as the rules aren't on the page itself
+            function showState() {
+                document.getElementById('RulesChanged').classList.toggle('d-none', field.value === saved);
+                const count = parsed(field.value).length;
+                document.getElementById('RulesCount').textContent = count === 0 ? '' : ` (${count})`;
+            }
+            showState();
 
             const rowsOf = () => [...list.children];
             const valueOf = row => row.querySelector('.rule-param');
@@ -334,7 +339,7 @@
             accept.addEventListener('click', () => {
                 field.value = JSON.stringify(rowsOf().map(row => ({ ...row.rule, Type: row.querySelector('.rule-type').value, Param: valueOf(row).value })));
                 field.dispatchEvent(new Event('input', { bubbles: true }));
-                showChanged();
+                showState();
                 bootstrap.Modal.getInstance(popup).hide();
             });
         })();
