@@ -209,6 +209,35 @@ namespace FDR.Tools.Library.Test
             Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(name);
         }
 
+        [TestCase("{cdate}", "070809")]
+        [TestCase("{mdate}", "101112")]
+        [TestCase("{CDATE}_{name}", "070809_abcdef")]
+        [TestCase("{edate}", "070809")]
+        [TestCase("{sdate}", "070809")]
+        [TestCase("{mdate:}", "101112")]
+        public void ADateWithoutAFormatIsInTheDateFoldersDefault(string pattern, string name)
+        {
+            // yyMMdd, not the date and the time of the regional settings, with a ":"
+            Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(name);
+            Rename.EvaluateFileNamePattern(pattern, exifFile, 1).Should().Be(name);
+        }
+
+        [Test]
+        public void TheCurrentDateWithoutAFormatIsInTheDateFoldersDefault()
+        {
+            Rename.EvaluateFileNamePattern("{now}", (FileInfo?)null, 1).Should().Be(DateTime.Now.ToString("yyMMdd"));
+        }
+
+        [TestCase("{now}")]
+        [TestCase("{cdate}")]
+        [TestCase("{mdate}")]
+        [TestCase("{edate}")]
+        [TestCase("{sdate}")]
+        public void TheTextOfADateWithoutAFormatNamesTheDefault(string placeholder)
+        {
+            Rename.GetRenamePlaceholderList()[placeholder].Should().Contain("as yyMMdd");
+        }
+
         [Test]
         public void EveryDateFormatterTheEditorOffersGivesADateANameCanHave()
         {
