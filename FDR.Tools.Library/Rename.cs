@@ -296,7 +296,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(file);
             if (!file.Exists) throw new FileNotFoundException("File doesn't exist!", file.FullName);
 
-            var newName = EvaluateFileNamePattern(config.FilenamePattern??"{name}", file, counter);
+            var newName = EvaluateFileNamePattern(WithFolderSeparator(config.FilenamePattern??"{name}", Path.DirectorySeparatorChar), file, counter);
             if (config.FilenameCase == CharacterCasing.lower)
                 newName = newName.ToLower();
             else if (config.FilenameCase == CharacterCasing.upper)
@@ -309,6 +309,15 @@ namespace FDR.Tools.Library
                 extension = extension.ToUpper();
 
             return Path.Combine(file.DirectoryName??"", newName + extension);
+        }
+
+        // The pattern with both "/" and "\" between its placeholders as the given folder separator, the system's in a run, so a
+        // pattern written on Windows (e.g. in a shared configurations file) moves the files the same on Linux, where a "\" would be
+        // a character of the name. Not in the placeholders, where "\" is a date format's escape character; and a "\" of a name,
+        // which Linux allows, stays a character, as dates can't give one.
+        internal static string WithFolderSeparator(string pattern, char separator)
+        {
+            return Regex.Replace(pattern, @"\{[^}]*\}|[/\\]", match => match.Value.Length == 1 ? separator.ToString() : match.Value);
         }
 
         // The new name of a JPG made of the file (a resized photo, a RAW's JPG): the pattern's, with .JPG or .jpg, whatever the

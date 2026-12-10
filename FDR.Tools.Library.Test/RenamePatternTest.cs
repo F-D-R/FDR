@@ -283,6 +283,26 @@ namespace FDR.Tools.Library.Test
                 .Should().Be("testfolder_010203_040506_2001");
         }
 
+        [TestCase('/', "a/b/{mdate:yyyy\\_MM}/c")]
+        [TestCase('\\', "a\\b\\{mdate:yyyy\\_MM}\\c")]
+        public void BothSeparatorsBetweenThePlaceholdersBecomeTheGivenOne(char separator, string result)
+        {
+            // Linux's "/" too, which a run on Windows doesn't give
+            Rename.WithFolderSeparator("a\\b/{mdate:yyyy\\_MM}\\c", separator).Should().Be(result);
+        }
+
+        [TestCase("RAW/{name}", "RAW", "abcdef.txt")]
+        [TestCase("RAW\\{name}", "RAW", "abcdef.txt")]
+        [TestCase("a\\b/{name}", "a", "b", "abcdef.txt")]
+        [TestCase("{mdate:yyyy}\\{mdate:yyyy\\_MM}", "2010", "2010_11.txt")]
+        public void ThePatternsFoldersGetTheSeparatorOfTheSystem(string pattern, params string[] names)
+        {
+            // Both are folders, so a pattern written on Windows (e.g. in a shared configurations file) moves the files the same on
+            // Linux, where a "\" would be a character of the name. Not a placeholder's "\", the escape character of a date format.
+            var config = new RenameConfig() { FilenamePattern = pattern };
+            Rename.CalculateFileName(exifFile, config).Should().Be(Path.Combine([folderPath, .. names]));
+        }
+
         [Test]
         public void CalculateFileName()
         {
