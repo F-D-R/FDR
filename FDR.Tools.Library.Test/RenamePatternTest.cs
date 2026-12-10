@@ -152,6 +152,35 @@ namespace FDR.Tools.Library.Test
             evaluate.Should().Throw<ArgumentException>().Which.Message.Should().Be(message);
         }
 
+        [TestCase("a*b?{name}", "\"a*b?abcdef\" can't be a file name, as it has \"*\" and \"?\"")]
+        [TestCase("{name}|x", "\"abcdef|x\" can't be a file name, as it has \"|\"")]
+        [TestCase("<{name}>\"", "\"<abcdef>\"\" can't be a file name, as it has \"<\", \">\" and \"\"\"")]
+        [TestCase("a:b/{name}", "\"a:b\" can't be a folder name, as it has \":\"")]
+        [TestCase("RAW\\x*y\\{name}", "\"x*y\" can't be a folder name, as it has \"*\"")]
+        [TestCase("a\tb", "\"a\tb\" can't be a file name, as it has a control character")]
+        public void ANameWithCharactersWindowsRefusesIsAnError(string pattern, string message)
+        {
+            // Windows refuses them in a file's or a folder's name, and so does the NAS's share reached from Windows
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should().Be(message);
+        }
+
+        [Test]
+        public void ADateWithATimeSeparatorIsAnError()
+        {
+            // The time zone's offset, e.g. +01:00
+            var evaluate = () => Rename.EvaluateFileNamePattern("{mdate:yyMMdd_zzz}", file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should().EndWith(" can't be a file name, as it has \":\"");
+        }
+
+        [TestCase("RAW/{name}", "RAW/abcdef")]
+        [TestCase("..\\{name}", "..\\abcdef")]
+        [TestCase("{name:0,2}/{name:2,2}\\{name}", "ab/cd\\abcdef")]
+        public void FoldersInFrontOfTheNameAreNotRefused(string pattern, string name)
+        {
+            Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(name);
+        }
+
         [TestCase("{name:a,2}", "name")]
         [TestCase("{name:-1,2}", "name")]
         [TestCase("{name:0,0}", "name")]

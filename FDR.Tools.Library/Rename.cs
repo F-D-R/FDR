@@ -218,7 +218,27 @@ namespace FDR.Tools.Library
                 }
             }
 
+            CheckNames(result);
             return result;
+        }
+
+        // Windows refuses these and the control characters in a file's or a folder's name, and the NAS's share reached from
+        // Windows does too, so they're refused on Linux as well, before anything moves
+        private static readonly char[] RefusedNameCharacters = ['<', '>', ':', '"', '|', '?', '*'];
+
+        // Each name of a pattern's result: the folders' in front of the file's, between the separators, which stay
+        private static void CheckNames(string result)
+        {
+            var names = result.Split('/', '\\');
+            for (int i = 0; i < names.Length; i++)
+            {
+                var refused = names[i].Where(RefusedNameCharacters.Contains).Distinct().Select(character => $"\"{character}\"").ToList();
+                if (names[i].Any(character => character < ' ')) refused.Add("a control character");
+                if (refused.Count == 0) continue;
+
+                var listed = refused.Count == 1 ? refused[0] : string.Join(", ", refused.SkipLast(1)) + " and " + refused[^1];
+                throw new ArgumentException($"\"{names[i]}\" can't be a {(i == names.Length - 1 ? "file" : "folder")} name, as it has {listed}");
+            }
         }
 
         public static string EvaluateFileNamePattern(string pattern, ExifFile? file, int counter = 1)
