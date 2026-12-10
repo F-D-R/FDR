@@ -56,10 +56,10 @@ namespace FDR.Tools.Library
         public static void ShowFilenamePatternHelp(IReporter reporter)
         {
             reporter.Info("");
-            reporter.Info("The FilenamePattern can have the following formatting placeholders:");
+            reporter.Info($"The placeholders that \"{nameof(RenameConfig.FilenamePattern)}\" can have:");
             Common.ShowAttributeHelp(reporter, GetRenamePlaceholderList(), false);
             reporter.Info("");
-            reporter.Info("...see the detailed format description here:");
+            reporter.Info("The date formats (e.g. yyMMdd) are described here:");
             reporter.Info("    https://learn.microsoft.com/en-us/dotnet/standard/base-types/custom-date-and-time-format-strings");
         }
 
@@ -67,22 +67,22 @@ namespace FDR.Tools.Library
         {
             var list = new Dictionary<string, string>()
             {
-                { $"{{{NAME}}}", "Name without extension" },
-                { $"{{{NAME}:start,length}}", "Name without extension with start index and character length" },
-                { $"{{{PFOLDER}}}", "Parent folder's name" },
-                { $"{{{PFOLDER}:start,length}}", "Parent folder's name with start index and character length" },
-                { $"{{{NOW}}}", "Current date time" },
-                { $"{{{NOW}:format}}", "Current date time with custom date format" },
-                { $"{{{CDATE}}}", "Creation date" },
-                { $"{{{CDATE}:format}}", "Creation date with custom date format" },
-                { $"{{{MDATE}}}", "Modify date" },
-                { $"{{{MDATE}:format}}", "Modify date with custom date format" },
-                { $"{{{EDATE}}}", $"EXIF date (={SDATE})" },
-                { $"{{{EDATE}:format}}", $"EXIF date (={SDATE}) with custom date format" },
-                { $"{{{SDATE}}}", $"Shooting date (={EDATE})" },
-                { $"{{{SDATE}:format}}", $"Shooting date (={EDATE}) with custom date format" },
-                { $"{{{COUNTER}}}", "File counter" },
-                { $"{{{COUNTER}:digits}}", "File counter with custom number of digits or 'auto'" }
+                { $"{{{NAME}}}", "The file's name, without its extension" },
+                { $"{{{NAME}:start,length}}", $"A part of the file's name: length characters from start, counted from 0 (e.g. {{{NAME}:0,4}}, the first four)" },
+                { $"{{{PFOLDER}}}", "The name of the folder the file is in" },
+                { $"{{{PFOLDER}:start,length}}", $"A part of the folder's name, as with {{{NAME}:start,length}}" },
+                { $"{{{NOW}}}", "The current date and time" },
+                { $"{{{NOW}:format}}", $"The current date and time, in a date format (e.g. {{{NOW}:yyMMdd}})" },
+                { $"{{{CDATE}}}", "The date the file was created on its disk (for a copy, usually when it was copied)" },
+                { $"{{{CDATE}:format}}", "The date the file was created, in a date format" },
+                { $"{{{MDATE}}}", "The date the file was last modified, which its copies keep" },
+                { $"{{{MDATE}:format}}", $"The date the file was last modified, in a date format (e.g. {{{MDATE}:yyMMdd}})" },
+                { $"{{{EDATE}}}", $"The date the photo was taken, from its EXIF, or without one the earlier of {{{CDATE}}} and {{{MDATE}}} (the same as {{{SDATE}}})" },
+                { $"{{{EDATE}:format}}", $"The EXIF date, in a date format (the same as {{{SDATE}:format}})" },
+                { $"{{{SDATE}}}", $"The shooting date (the same as {{{EDATE}}})" },
+                { $"{{{SDATE}:format}}", $"The shooting date, in a date format (e.g. {{{SDATE}:yyMMdd_HHmmss}})" },
+                { $"{{{COUNTER}}}", "The file's number in the run, from 1" },
+                { $"{{{COUNTER}:digits}}", $"The file's number with that many digits (e.g. {{{COUNTER}:3}} makes 001), or with {{{COUNTER}:auto}} as many as the number of files needs" }
             };
             return list;
         }
