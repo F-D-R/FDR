@@ -29,7 +29,7 @@ namespace FDR.Tools.Library
         {
             CommandHelp.Show(reporter, Operation.Import);
             reporter.Info("");
-            reporter.Info("An import configuration has the following attributes in an ImportConfigs list:");
+            reporter.Info($"The settings of an import configuration, in the {nameof(AppConfig.ImportConfigs)} section of the configurations file:");
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ImportConfig>(SettingHelpForm.ConfigurationsFile));
         }
 

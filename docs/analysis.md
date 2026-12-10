@@ -823,7 +823,8 @@ The user's tasks:
     - The default on the web: "On by default." or "Off by default." for a checkbox, `Default is "Fit in".` for a dropdown; texts and numbers as in the file.
     - The checkboxes' texts say what the setting does when it's on, as 7 and 8 do, with "Turned off, …" where off needs saying: Additional files, Recursive, the three Stop on errors, Copy EXIF, Clear metadata ("Erases all the metadata from the resized image (e.g. the EXIF and the color profile)"). The actions' text starts with "The actions to run on the imported files after the import, in this order." The rules' text says what a rule looks for in plain words for both, and the file's form adds the types and the JSON.
     - Checked test first: three new tests (the web's names, values and defaults; the rules' JSON only in the file's form; a guard that no web text has a setting's name of more words where its label differs, a value of the file in quotes, one that looks like a file's value (lanczos3, robidoux_sharp), true or false, a list of values or JSON) failed on their assertions; 9 of 9 ways of breaking it caught. All tests pass. The command line's help and the tooltips of the Resize, Import, Rename and Convert pages checked in a scratch web.
-  - [ ] 10, 11 and 12, one each.
+  - [x] 10, the line over the settings in the help of Rename, Resize, Convert and the import: "The rename function can have the following attributes in a RenameConfigs object:" (function, attributes, object; the import's said "list", though its section is written as the others are) now reads "The settings of a rename configuration, in the RenameConfigs section of the configurations file:", the section's name from `AppConfig`'s property. The FilenamePattern line over the placeholders is left to 11. No test, as only the texts changed; all tests pass.
+  - [ ] 11 and 12, one each.
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 

@@ -87,7 +87,7 @@ namespace FDR.Tools.Library
         {
             CommandHelp.Show(reporter, Operation.Resize);
             reporter.Info("");
-            reporter.Info("The resize function can have the following attributes in a ResizeConfigs object:");
+            reporter.Info($"The settings of a resize configuration, in the {nameof(AppConfig.ResizeConfigs)} section of the configurations file:");
             Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ResizeConfig>(SettingHelpForm.ConfigurationsFile));
             Rename.ShowFilenamePatternHelp(reporter);
         }
