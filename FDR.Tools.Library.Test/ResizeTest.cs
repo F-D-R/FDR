@@ -605,5 +605,20 @@ namespace FDR.Tools.Library.Test
             foreach (var file in resized)
                 Image.Identify(file).Width.Should().Be(50, file);
         }
+
+        [Test]
+        public void TheStartLineTellsTheSizeAndThePattern()
+        {
+            // As Rename's tells its pattern, so the output tells which configuration ran, e.g. of several resizes of a folder: the
+            // size as the web shows it next to the configuration's name, and the pattern, quoted as it may hold spaces
+            files.Add(tempFolderPath, "a.jpg", Path.Combine(tempFolderPath, "small"), "a.jpg", null, null, null, 200, 100);
+            files.CreateFiles();
+            var config = new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "small/{name}", ResizeMethod = ResizeMethod.max_width, MaxWidth = 100, MaxHeight = 100 };
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, config);
+
+            reporter.Of(MessageType.Info).Should().Contain($"Resizing *.jpg files in {tempFolderPath} (Max width 100) to \"small/{{name}}\"");
+            files.Validate();
+        }
     }
 }

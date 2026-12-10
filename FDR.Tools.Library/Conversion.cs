@@ -136,7 +136,7 @@ namespace FDR.Tools.Library
 
             var stopwatch = Stopwatch.StartNew();
             var filter = config.FileFilter;
-            reporter.Info($"Converting {filter} files in {folder.FullName}");
+            reporter.Info($"Converting {filter} files in {folder.FullName} to \"{config.FilenamePattern}\"");
 
             var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", false, token);
             if (allFiles == null)

@@ -201,7 +201,7 @@ namespace FDR.Tools.Library
 
             var filter = config.FileFilter;
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
-            reporter.Info($"Resizing {filter} files in {folder.FullName}");
+            reporter.Info($"Resizing {filter} files in {folder.FullName} ({config.Summary()}) to \"{config.FilenamePattern}\"");
 
             var dirFiles = Common.GetFilesWithOutput(reporter, folder, "*.*", false, token);
             if (allFiles == null)

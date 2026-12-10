@@ -401,5 +401,17 @@ namespace FDR.Tools.Library.Test
             convert.Should().Throw<Exception>();
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().Equal("a.CR3");
         }
+
+        [Test]
+        public void TheStartLineTellsThePattern()
+        {
+            // As Rename's does, so the output tells where the JPGs go and how they're named
+            WriteRaw("a.CR3", Cr3());
+
+            new Conversion(reporter).ConvertFilesInFolder(tempFolder, new ConvertConfig() { FileFilter = "*.CR3" });
+
+            reporter.Of(MessageType.Info).Should().Contain($"Converting *.CR3 files in {tempFolderPath} to \"{{name}}\"");
+            File.Exists(Path.Combine(tempFolderPath, "a.jpg")).Should().BeTrue();
+        }
     }
 }
