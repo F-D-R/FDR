@@ -218,10 +218,7 @@
                             <tr>
                                 <th></th>
                                 <th>Configuration</th>
-                                @if (tab.SecondColumnOf != null)
-                                {
-                                    <th>@tab.SecondColumnTitle</th>
-                                }
+                                <th>@tab.SecondColumnTitle</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -231,10 +228,7 @@
                                 <tr data-name="@entry.Key" data-fingerprint="@ConfigService.Fingerprint(entry.Value)" data-uses="@(entry.Value is ImportConfig import ? JsonConvert.SerializeObject(import.NamedConfigurations()) : null)" data-import-name="@((entry.Value as ImportConfig)?.Name)" data-variables="@(entry.Value is ImportConfig ? JsonConvert.SerializeObject(((ImportConfig)entry.Value).VariablesUsed()) : null)">
                                     @{ GripCell(); }
                                     <td class="settings-name">@entry.Key</td>
-                                    @if (tab.SecondColumnOf != null)
-                                    {
-                                        <td class="settings-name">@tab.SecondColumnOf(entry.Value)</td>
-                                    }
+                                    <td class="settings-name">@entry.Value.Summary()</td>
                                     @{ ButtonsCell(); }
                                 </tr>
                             }

@@ -7,8 +7,8 @@ using Newtonsoft.Json.Linq;
 namespace FDR.Web.Pages
 {
     // A tab of configurations: its title, its section in the configurations file, its type for the texts (e.g. "rename"), and
-    // the title and the text of a second column, which shows what the page's dropdown shows next to a name
-    public sealed record ConfigTab(string Title, string Section, string TypeName, string? SecondColumnTitle = null, Func<ConfigPartBase, string?>? SecondColumnOf = null);
+    // the title of a second column, which shows each configuration's Summary, as the page's dropdown does next to a name
+    public sealed record ConfigTab(string Title, string Section, string TypeName, string SecondColumnTitle);
 
     // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted. The
     // changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
@@ -27,10 +27,10 @@ namespace FDR.Web.Pages
         // In the menu's order
         public static readonly IReadOnlyList<ConfigTab> ConfigTabs =
         [
-            new("Import", nameof(AppConfig.ImportConfigs), "import", "Name", entry => ((ImportConfig)entry).Name),
-            new("Convert", nameof(AppConfig.ConvertConfigs), "convert", "Filename pattern", entry => ((ConvertConfig)entry).FilenamePattern),
-            new("Rename", nameof(AppConfig.RenameConfigs), "rename", "Filename pattern", entry => ((RenameConfig)entry).FilenamePattern),
-            new("Resize", nameof(AppConfig.ResizeConfigs), "resize", "Size", entry => ResizeModel.SizeOf((ResizeConfig)entry)),
+            new("Import", nameof(AppConfig.ImportConfigs), "import", "Name"),
+            new("Convert", nameof(AppConfig.ConvertConfigs), "convert", "Filename pattern"),
+            new("Rename", nameof(AppConfig.RenameConfigs), "rename", "Filename pattern"),
+            new("Resize", nameof(AppConfig.ResizeConfigs), "resize", "Size"),
         ];
 
         public const string GeneralTab = "general";
@@ -401,7 +401,7 @@ namespace FDR.Web.Pages
                 offer.Section,
                 offer.Name,
                 IsNew = offer.Type == ConfigOfferType.New,
-                SecondColumn = TabOf(offer.Section)!.SecondColumnOf?.Invoke(offer.Configuration),
+                SecondColumn = offer.Configuration.Summary(),
                 ImportName = (offer.Configuration as ImportConfig)?.Name,
                 Variables = (offer.Configuration as ImportConfig)?.VariablesUsed() ?? [],
                 Differences = offer.Differences.Select(difference => new { difference.Setting, Here = difference.ValueHere, InFile = difference.ValueInFile, difference.IsList }).ToList(),

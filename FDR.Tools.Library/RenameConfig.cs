@@ -53,6 +53,9 @@ namespace FDR.Tools.Library
         [SettingDescription("The name pattern of the JPGs made from the RAWs, with the folder to put them in in front of the name, relative to the RAWs' folder (double dots go up). It can contain static text parts and placeholders described below. A RAW whose JPG already exists (e.g. one the camera saved with it), as .jpg or .jpeg in any letter case, is left alone. Example: \"{name}\", or \"../{name}\" for RAWs in a subfolder.", typeof(ConvertConfig))]
         public string? FilenamePattern { get; set; } = "{name}";
 
+        // Its filename pattern, which says how the files are named and where they go (Convert's too)
+        public override string? Summary() => FilenamePattern;
+
         [DisplayName("Filename case")]
         [Required]
         [Range(0, 2, ErrorMessage = INVALID_FILENAME_CASE)]

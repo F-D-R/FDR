@@ -372,6 +372,10 @@ namespace FDR.Tools.Library
         // The configuration's own checks of its settings
         protected abstract void ValidateOwnSettings();
 
+        // What tells the configuration apart from the others of its section at a glance: the web shows it next to its name (in
+        // the dropdowns, the Settings page's tabs, an import's actions). None for a part of a configuration (a rule, an action).
+        public virtual string? Summary() => null;
+
         // The Obsolete attribute of a setting gone that has a value (not null or blank text: one gone is kept nullable, and
         // private, so only the configurations file's reader sees it, not the help or the web), or of an enum setting's value; null if
         // none. The getters of the other properties aren't called.

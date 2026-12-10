@@ -103,6 +103,9 @@ namespace FDR.Tools.Library
         [SettingDescription("Name of the import configuration. It helps choosing one during the import wizard.")]
         public string? Name { get; set; }
 
+        // Its name, which the import wizard shows
+        public override string? Summary() => Name;
+
         [DisplayName("Config selection rules")]
         [SettingDescription("Rules that recognize the cards this configuration is for. The import shows next to each card the first configuration whose rules all fit it, and with -auto takes it without asking; a configuration without rules is never chosen by itself. A rule looks for a folder or a file anywhere in the card's DCIM folder, wildcards (*?) allowed, or compares the card's name (its volume label), e.g. EOS_DIGITAL.")]
         [ConfigurationsFileDescription($"Each rule has a \"{nameof(ImportRule.Type)}\", one of {{{nameof(ImportRuleType)}}}, and a \"{nameof(ImportRule.Param)}\", the folder's or the file's name or the volume label. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]

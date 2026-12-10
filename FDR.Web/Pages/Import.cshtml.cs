@@ -85,16 +85,14 @@ namespace FDR.Web.Pages
             var entries = AppConfig.EntriesOf(section);
             return entries.Select(entry => new object?[] {
                 entry.Key,
-                TextOf(section, edited.FirstOrDefault(change => change.Section == section && change.Name == entry.Key)?.Configuration ?? entry.Value),
+                (edited.FirstOrDefault(change => change.Section == section && change.Name == entry.Key)?.Configuration ?? entry.Value).Summary(),
                 AppConfig.ImportConfigsUsing(section, entry.Key).Where(name => !string.Equals(name, ConfigKey, StringComparison.OrdinalIgnoreCase)).ToList()
             }).Concat(edited.Where(change => change.Section == section && !entries.ContainsKey(change.Name)).Select(change => new object?[] {
                 change.Name,
-                TextOf(section, change.Configuration!),
+                change.Configuration!.Summary(),
                 new List<string>()
             })).ToList();
         }
-
-        private static string? TextOf(string section, ConfigPartBase configuration) => SettingsModel.ConfigTabs.Single(tab => tab.Section == section).SecondColumnOf?.Invoke(configuration);
 
         // The section of the configurations each action type names, for the ones that name one
         public string SectionsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.Where(type => FDR.Tools.Library.Action.SectionOf(type) != null)
@@ -185,7 +183,7 @@ namespace FDR.Web.Pages
         public string UnnamedConfigsAsJsonShown => UnnamedConfigsAsJson ?? "[]";
 
         // Their texts, for the rows' labels on a page shown again
-        public string UnnamedConfigTextsShown => JsonConvert.SerializeObject((UnnamedConfigs.Configs ?? []).Select(own => own == null ? null : TextOf(own.Section, own.Configuration)));
+        public string UnnamedConfigTextsShown => JsonConvert.SerializeObject((UnnamedConfigs.Configs ?? []).Select(own => own?.Configuration.Summary()));
 
         // The configuration a new action of each type starts with, and its text, for the types that name one
         public string DefaultsOfActionTypes => JsonConvert.SerializeObject(ImportConfig.ActionTypesOfImport.Where(type => FDR.Tools.Library.Action.SectionOf(type) != null)
@@ -193,7 +191,7 @@ namespace FDR.Web.Pages
             {
                 var section = FDR.Tools.Library.Action.SectionOf(type)!;
                 var configuration = (ConfigPartBase)Activator.CreateInstance(AppConfig.ConfigurationTypeOf(section))!;
-                return new JObject { ["Configuration"] = JObject.FromObject(configuration), ["Text"] = TextOf(section, configuration) };
+                return new JObject { ["Configuration"] = JObject.FromObject(configuration), ["Text"] = configuration.Summary() };
             }));
 
         // Each checked as the popup's OK checked it, as the edited ones; with the first one's error, the configurations still, so
@@ -344,7 +342,7 @@ namespace FDR.Web.Pages
             return JsonContent(new
             {
                 configuration = JObject.FromObject(configuration),
-                text = TextOf(section!, configuration),
+                text = configuration.Summary(),
                 changed = saved == null || ConfigService.Fingerprint(configuration) != ConfigService.Fingerprint(saved)
             });
         }

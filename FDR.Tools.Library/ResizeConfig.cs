@@ -191,6 +191,9 @@ namespace FDR.Tools.Library
         }
 
         // A rename configuration's checks too
+        // The resize method and the size, which tell resizes apart more than their filename patterns
+        public override string? Summary() => $"{ResizeMethod.GetDisplayName()} {MaxWidth} x {MaxHeight}";
+
         protected override void ValidateOwnSettings()
         {
             base.ValidateOwnSettings();

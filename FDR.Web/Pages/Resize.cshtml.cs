@@ -28,9 +28,6 @@ namespace FDR.Web.Pages
 
         public override string TypeName => "resize";
 
-        // The dropdown's and the Settings page's, so they show the same, e.g. "Fit in 1920 x 1080"
-        public static string SizeOf(ResizeConfig config) => $"{config.ResizeMethod.GetDisplayName()} {config.MaxWidth} x {config.MaxHeight}";
-
         [DisplayName("Overwrite existing files")]
         [BindProperty]
         public bool Force { get; set; } = false;
