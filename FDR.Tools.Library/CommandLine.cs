@@ -24,6 +24,7 @@ namespace FDR.Tools.Library
 
         [CommandLineValue("<config>")]
         [Display(Description = "Named configuration of the command from the configurations file (optional for the import, which otherwise asks, or with -auto takes the card's)")]
+        [DescriptionForCommands("Named configuration of the command from the configurations file", Operation.Rename, Operation.Resize, Operation.Convert)]
         Config,
 
         [Display(Description = "Start the import automatically")]
@@ -32,7 +33,9 @@ namespace FDR.Tools.Library
         [Display(Description = "Skip the actions during import to enable importing from multiple sources")]
         NoActions,
 
-        [Display(Description = "Force importing existing folders, or overwriting existing files when resizing")]
+        [Display(Description = "Import also into the days that already have a folder, or overwrite the resized files that already exist")]
+        [DescriptionForCommands("Import also into the days that already have a folder; the files already imported are skipped", Operation.Import)]
+        [DescriptionForCommands("Overwrite the resized files that already exist", Operation.Resize)]
         Force,
 
         [Display(Description = "Show what would be deleted, and delete nothing")]
@@ -76,6 +79,22 @@ namespace FDR.Tools.Library
         {
             Commands = commands;
         }
+
+        public IReadOnlyList<Operation> Commands { get; }
+    }
+
+    // An option's text in the help of the commands it names, where it means something of their own (e.g. -force, which the import
+    // and the resize take in two senses); the main help's list, for every command, keeps the Display description
+    [AttributeUsage(AttributeTargets.Field, AllowMultiple = true)]
+    public sealed class DescriptionForCommandsAttribute : Attribute
+    {
+        public DescriptionForCommandsAttribute(string description, params Operation[] commands)
+        {
+            Description = description;
+            Commands = commands;
+        }
+
+        public string Description { get; }
 
         public IReadOnlyList<Operation> Commands { get; }
     }
@@ -126,7 +145,8 @@ namespace FDR.Tools.Library
 
     // The commands (the operations) and the options come from their enums: the name is a dash and the lowercased member,
     // e.g. -hash or -noactions, the value and the aliases come from the member's attributes, and the help text from its
-    // Display description. So the parser and the help use the same list, and a new member is in both.
+    // Display description, or an option's text for a command (DescriptionForCommands). So the parser and the help use the same
+    // list, and a new member is in both.
     public static class CommandLine
     {
         public static string NameOf<T>(T member) where T : struct, Enum
@@ -182,6 +202,13 @@ namespace FDR.Tools.Library
             return member.GetAttribute<DisplayAttribute>()?.Description ?? "";
         }
 
+        // What an option means for a command: its text for that command (DescriptionForCommands), else the main help's
+        public static string DescriptionOf(CommandLineOption option, Operation command)
+        {
+            return AttributesOf<CommandLineOption, DescriptionForCommandsAttribute>(option).FirstOrDefault(text => text.Commands.Contains(command))?.Description
+                ?? DescriptionOf(option);
+        }
+
         // Finds the command or option an argument names, by its name or an alias, in any letter case
         public static bool TryFind<T>(string argument, out T member) where T : struct, Enum
         {
@@ -213,10 +240,10 @@ namespace FDR.Tools.Library
                 + string.Concat(OptionsOf(command).Select(option => mandatory.Contains(option) ? " " + HelpKeyOf(option) : " [" + HelpKeyOf(option) + "]"));
         }
 
-        // The options a command takes, for its own help, in the usage line's order, with the main help's texts
+        // The options a command takes, for its own help, in the usage line's order, with their texts for the command
         public static Dictionary<string, string> GetOptionHelpList(Operation command)
         {
-            return OptionsOf(command).ToDictionary(option => HelpKeyOf(option), option => DescriptionOf(option));
+            return OptionsOf(command).ToDictionary(option => HelpKeyOf(option), option => DescriptionOf(option, command));
         }
 
         // A command's or an option's names with its value, as the help's lists show it, e.g. "-hash <folder>" or "-web, -ui"

@@ -112,8 +112,36 @@ namespace FDR.Tools.Library.Test
             // The options it takes in the usage line's order (mandatory, optional, shared), with the main help's keys and texts
             var options = CommandLine.GetOptionHelpList(Operation.Resize);
             options.Keys.Should().Equal("-config <config>", "-force", "-configfile <file>", "-verbose");
-            options["-force"].Should().Be(CommandLine.DescriptionOf(CommandLineOption.Force));
+            options["-verbose"].Should().Be(CommandLine.DescriptionOf(CommandLineOption.Verbose));
             CommandLine.GetOptionHelpList(Operation.Hash).Keys.Should().Equal("-verbose");
+        }
+
+        [Test]
+        public void ACommandsHelpShowsWhatAnOptionMeansForIt()
+        {
+            // -force means one thing in the import and another in the resize, and -config is optional only in the import, so each
+            // command's help says only its own
+            CommandLine.GetOptionHelpList(Operation.Resize)["-force"].Should().NotContainEquivalentOf("import");
+            CommandLine.GetOptionHelpList(Operation.Import)["-force"].Should().NotContainEquivalentOf("resiz");
+            foreach (var command in new[] { Operation.Rename, Operation.Resize, Operation.Convert })
+                CommandLine.GetOptionHelpList(command)["-config <config>"].Should().NotContainEquivalentOf("import", command.ToString());
+            CommandLine.GetOptionHelpList(Operation.Import)["-config <config>"].Should().Contain("optional for the import");
+            // The web's fields take the same texts
+            CommandLine.DescriptionOf(CommandLineOption.Force, Operation.Resize).Should().Be(CommandLine.GetOptionHelpList(Operation.Resize)["-force"]);
+            CommandLine.DescriptionOf(CommandLineOption.Verbose, Operation.Hash).Should().Be(CommandLine.DescriptionOf(CommandLineOption.Verbose));
+        }
+
+        [Test]
+        public void AnOptionsTextForACommandIsForACommandThatTakesIt()
+        {
+            // A text for a command that doesn't take the option would never show, and two for one command would leave one unseen
+            foreach (var option in Enum.GetValues<CommandLineOption>())
+            {
+                var commands = typeof(CommandLineOption).GetField(option.ToString())!.GetCustomAttributes(typeof(DescriptionForCommandsAttribute), false)
+                    .Cast<DescriptionForCommandsAttribute>().SelectMany(text => text.Commands).ToList();
+                commands.Should().OnlyContain(command => CommandLine.IsUsedBy(option, command), option.ToString());
+                commands.Should().OnlyHaveUniqueItems(option.ToString());
+            }
         }
 
         [Test]

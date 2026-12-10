@@ -22,13 +22,13 @@
         <div class="row mb-3">
             <label asp-for="Simulate" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="Simulate" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Simulate)">
+                <input asp-for="Simulate" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Simulate, Operation.Cleanup)">
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="Verbose" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
-                <input asp-for="Verbose" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Verbose)">
+                <input asp-for="Verbose" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Verbose, Operation.Cleanup)">
             </div>
         </div>
         <div class="row mb-3">
