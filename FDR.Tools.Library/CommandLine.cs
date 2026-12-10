@@ -27,10 +27,10 @@ namespace FDR.Tools.Library
         [DescriptionForCommands("Named configuration of the command from the configurations file", Operation.Rename, Operation.Resize, Operation.Convert)]
         Config,
 
-        [Display(Description = "Start the import automatically")]
+        [Display(Description = "Import one card without questions: the card found, if it's the only one, with the configuration whose rules fit it")]
         Auto,
 
-        [Display(Description = "Skip the actions during import to enable importing from multiple sources")]
+        [Display(Description = "Import the files without running the configuration's actions")]
         NoActions,
 
         [Display(Description = "Import also into the days that already have a folder, or overwrite the resized files that already exist")]
