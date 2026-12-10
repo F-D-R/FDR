@@ -144,7 +144,7 @@ namespace FDR.Tools.Library
                             var name = Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(WithoutMovingMarker(fsi.Name)));
                             var args = arg.Split(",");
                             if (args.Length >= 2)
-                                result = result.Replace(match.Value, name.Substring(int.Parse(args[0]), int.Parse(args[1])), StringComparison.InvariantCultureIgnoreCase);
+                                result = result.Replace(match.Value, PartOf(name, match.Value, NAME, args), StringComparison.InvariantCultureIgnoreCase);
                             else
                                 result = result.Replace(match.Value, name, StringComparison.InvariantCultureIgnoreCase);
                         }
@@ -169,6 +169,17 @@ namespace FDR.Tools.Library
             return result;
         }
 
+        // The part {name:start,length} or {pfolder:start,length} takes. One running past the end of the name ends with it, as the
+        // names of a folder differ in length, but one starting after it would be empty, and could leave a file without a name.
+        private static string PartOf(string name, string placeholder, string placeholderName, string[] args)
+        {
+            if (!int.TryParse(args[0], out int start) || start < 0 || !int.TryParse(args[1], out int length) || length < 1)
+                throw new ArgumentException($"{placeholder} needs a start from 0 and a length from 1, e.g. {{{placeholderName}:0,4}}");
+            if (start >= name.Length)
+                throw new ArgumentException($"{placeholder} starts at character {start}, counted from 0, but \"{name}\" has only {name.Length} character{(name.Length == 1 ? "" : "s")}");
+            return name.Substring(start, Math.Min(length, name.Length - start));
+        }
+
         public static string EvaluateFileNamePattern(string pattern, FileInfo? file, int counter = 1)
         {
             string result = EvaluateNamePattern(pattern, file);
@@ -185,7 +196,7 @@ namespace FDR.Tools.Library
                         {
                             var args = arg.Split(",");
                             if (args.Length >= 2)
-                                result = result.Replace(match.Value, file.Directory?.Name.Substring(int.Parse(args[0]), int.Parse(args[1])), StringComparison.InvariantCultureIgnoreCase);
+                                result = result.Replace(match.Value, file.Directory == null ? null : PartOf(file.Directory.Name, match.Value, PFOLDER, args), StringComparison.InvariantCultureIgnoreCase);
                             else
                                 result = result.Replace(match.Value, file.Directory?.Name, StringComparison.InvariantCultureIgnoreCase);
                         }

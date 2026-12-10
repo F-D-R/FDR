@@ -446,12 +446,12 @@ namespace FDR.Tools.Library.Test
             files.Validate();
             config.FilenamePattern.Should().Be("{cdate:yyMMdd}_{counter:auto}");
 
-            // Not even when the rename stops with an error ("2" is too short for {name:0,5})
-            config.FilenamePattern = "{counter:auto}_{name:0,5}";
+            // Not even when the rename stops with an error ({name:5,5} starts after the end of "2")
+            config.FilenamePattern = "{counter:auto}_{name:5,5}";
             File.WriteAllText(Path.Combine(tempFolderPath, "2.pri"), "");
             System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config);
             rename.Should().Throw<IOException>();
-            config.FilenamePattern.Should().Be("{counter:auto}_{name:0,5}");
+            config.FilenamePattern.Should().Be("{counter:auto}_{name:5,5}");
         }
 
         [TestCase("{COUNTER:auto}")]
@@ -802,7 +802,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ANameRenameCantWorkOutIsAnError()
         {
-            // A pattern that doesn't fit a file's name (a range longer than the name) skips that file with an error; without
+            // A pattern that doesn't fit a file's name (a part starting after its end) skips that file with an error; without
             // StopOnError the others are renamed
             files.Add(tempFolderPath, "a.pri", tempFolderPath, "a.pri", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "abcdefghijklmnop.pri", tempFolderPath, "fghijklmno.pri", new DateTime(2000, 1, 2));
@@ -813,7 +813,7 @@ namespace FDR.Tools.Library.Test
             files.Validate();
             var errors = reporter.Of(MessageType.Error);
             errors.Should().HaveCount(2);
-            errors[0].Should().StartWith("Failed to calculate the new name of a.pri: ");
+            errors[0].Should().Be("Failed to calculate the new name of a.pri: {name:5,10} starts at character 5, counted from 0, but \"a\" has only 1 character");
             errors[1].Should().EndWith(" folder resulted in 1 errors: 1 files were renamed.");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
@@ -1231,17 +1231,19 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void APartOfTheNameIsTakenWithoutTheMarker()
         {
-            // {name:1,3} counts in the name without the marker, and the marker isn't cut off with the rest; a range longer than
-            // that name is an error, as for an unmarked photo, and doesn't take a piece of the marker
+            // {name:1,3} counts in the name without the marker, and the marker isn't cut off with the rest; a part running past
+            // the end of that name ends with it, and one starting after it is an error, as for an unmarked photo: neither takes
+            // a piece of the marker
             files.Add(tempFolderPath, "abcd_invalid.pri", tempFolderPath, "bcd_invalid.pri", new DateTime(2000, 1, 1));
             files.Add(tempFolderPath, "efgh.pri", tempFolderPath, "fgh.pri", new DateTime(2000, 1, 2));
-            files.Add(tempFolderPath, "ij_invalid.pri", tempFolderPath, "ij_invalid.pri", new DateTime(2000, 1, 3));
+            files.Add(tempFolderPath, "ij_invalid.pri", tempFolderPath, "j_invalid.pri", new DateTime(2000, 1, 3));
+            files.Add(tempFolderPath, "k_invalid.pri", tempFolderPath, "k_invalid.pri", new DateTime(2000, 1, 4));
             files.CreateFiles();
 
             new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name:1,3}", StopOnError = false });
 
             files.Validate();
-            reporter.Of(MessageType.Error).First().Should().StartWith("Failed to calculate the new name of ij_invalid.pri: ");
+            reporter.Of(MessageType.Error).First().Should().StartWith("Failed to calculate the new name of k_invalid.pri: ");
         }
 
         [Test]

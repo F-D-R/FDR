@@ -133,6 +133,36 @@ namespace FDR.Tools.Library.Test
                 .Should().Be($"pre_1_001_post");
         }
 
+        [TestCase("{name:4,10}", "ef")]
+        [TestCase("{name:0,6}", "abcdef")]
+        [TestCase("{NAME:5,2}", "f")]
+        [TestCase("{pfolder:4,100}", "folder")]
+        public void APartRunningPastTheEndOfTheNameTakesWhatIsThere(string pattern, string part)
+        {
+            Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(part);
+        }
+
+        [TestCase("{name:6,2}", "{name:6,2} starts at character 6, counted from 0, but \"abcdef\" has only 6 characters")]
+        [TestCase("{NAME:9,1}", "{NAME:9,1} starts at character 9, counted from 0, but \"abcdef\" has only 6 characters")]
+        [TestCase("{pfolder:10,1}", "{pfolder:10,1} starts at character 10, counted from 0, but \"testfolder\" has only 10 characters")]
+        public void APartStartingAfterTheEndOfTheNameIsAnError(string pattern, string message)
+        {
+            // It would be empty, and could leave a file without a name
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should().Be(message);
+        }
+
+        [TestCase("{name:a,2}", "name")]
+        [TestCase("{name:-1,2}", "name")]
+        [TestCase("{name:0,0}", "name")]
+        [TestCase("{pfolder:0,x}", "pfolder")]
+        public void APartNeedsAStartFrom0AndALengthFrom1(string pattern, string placeholder)
+        {
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should()
+                .Be($"{pattern} needs a start from 0 and a length from 1, e.g. {{{placeholder}:0,4}}");
+        }
+
         [Test]
         public void EvaluateExifFileNamePattern()
         {
