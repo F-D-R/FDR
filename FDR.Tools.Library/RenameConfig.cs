@@ -34,6 +34,7 @@ namespace FDR.Tools.Library
         protected string? filter;
         [DisplayName("File filter")]
         [SettingDescription("Filter condition for the files to process. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.CR3|*.CR2\".")]
+        [SettingDescription("Filter condition for the photos to resize. Wildcards (*?) are supported. Multiple filters can be defined separated with pipes. Example: \"*.JPG|*.TIF\". For RAWs, resize their JPGs.", typeof(ResizeConfig))]
         [AllowNull]
         public virtual string FileFilter
         {
