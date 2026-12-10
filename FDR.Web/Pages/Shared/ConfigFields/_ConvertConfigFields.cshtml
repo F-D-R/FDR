@@ -7,14 +7,14 @@
     <label asp-for="FileFilter" class="col-sm-3 col-form-label"></label>
     @* As wide as the paired fields below, as on the Rename and Resize pages *@
     <div class="col-sm-9 col-md-3">
-        <input asp-for="FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FileFilter)))">
+        <input asp-for="FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FileFilter), SettingHelpForm.Web))">
     </div>
 </div>
 <div class="row mb-3">
     <label asp-for="FilenamePattern" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9">
         <div class="input-group">
-            <input asp-for="FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenamePattern)))">
+            <input asp-for="FilenamePattern" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenamePattern), SettingHelpForm.Web))">
             <button type="button" class="btn btn-outline-secondary" aria-label="Edit the pattern" data-bs-toggle="modal" data-bs-target="#@(patternId)FilenamePatternPopup" onclick="@(patternId)SelectFilenamePatternClick();"><span class="fa fa-pen"></span></button>
         </div>
     </div>
@@ -22,26 +22,26 @@
 <div class="row mb-3">
     <label asp-for="FilenameCase" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-        <select asp-for="FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenameCase)))"></select>
+        <select asp-for="FilenameCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.FilenameCase), SettingHelpForm.Web))"></select>
     </div>
     <label asp-for="ExtensionCase" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9 col-md-3">
-        <select asp-for="ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.ExtensionCase)))"></select>
+        <select asp-for="ExtensionCase" asp-items="Html.GetEnumSelectList<CharacterCasing>()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.ExtensionCase), SettingHelpForm.Web))"></select>
     </div>
 </div>
 <div class="row mb-3">
     <label asp-for="CopyExif" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-        <input asp-for="CopyExif" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.CopyExif)))">
+        <input asp-for="CopyExif" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.CopyExif), SettingHelpForm.Web))">
     </div>
     <label asp-for="Hash" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9 col-md-3">
-        <input asp-for="Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.Hash)))">
+        <input asp-for="Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.Hash), SettingHelpForm.Web))">
     </div>
 </div>
 <div class="row mb-3">
     <label asp-for="StopOnError" class="col-sm-3 col-form-label"></label>
     <div class="col-sm-9 col-md-3">
-        <input asp-for="StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.StopOnError)))">
+        <input asp-for="StopOnError" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ConvertConfig>(nameof(ConvertConfig.StopOnError), SettingHelpForm.Web))">
     </div>
 </div>

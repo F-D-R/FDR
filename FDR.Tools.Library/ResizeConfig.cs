@@ -132,16 +132,16 @@ namespace FDR.Tools.Library
         public ResizeMethod ResizeMethod { get; set; } = ResizeMethod.fit_in;
 
         [DisplayName("Resize sampler")]
-        [SettingDescription("The filter that works out the resized image's pixels from the photo's: bicubic is smooth, a little soft; lanczos3 and robidoux_sharp are sharper, lanczos5 and lanczos8 even more, with a risk of halos at hard edges; mitchell_netravali and robidoux are softer; box averages; nearest_neighbor doesn't blend at all (for pixel art).")]
+        [SettingDescription("The filter that works out the resized image's pixels from the photo's: {ResizeSampler.bicubic} is smooth, a little soft; {ResizeSampler.lanczos3} and {ResizeSampler.robidoux_sharp} are sharper, {ResizeSampler.lanczos5} and {ResizeSampler.lanczos8} even more, with a risk of halos at hard edges; {ResizeSampler.mitchell_netravali} and {ResizeSampler.robidoux} are softer; {ResizeSampler.box} averages; {ResizeSampler.nearest_neighbor} doesn't blend at all (for pixel art).")]
         public ResizeSampler ResizeSampler { get; set; } = ResizeSampler.bicubic;
 
         [DisplayName("Sharpening")]
-        [SettingDescription("Sharpens the resized image: none doesn't, gaussian with a Gaussian sharpening filter of SharpeningSigma.")]
+        [SettingDescription("Sharpens the resized image: {Sharpening.none} doesn't, {Sharpening.gaussian} with a Gaussian sharpening filter of {ResizeConfig.SharpeningSigma}.")]
         public Sharpening Sharpening { get; set; } = Sharpening.none;
 
         [DisplayName("Sharpening sigma")]
         [Range(0.01, 100, ErrorMessage = SHARPENING_SIGMA_ERROR)]
-        [SettingDescription("The strength of gaussian sharpening: the sigma of its Gaussian, in pixels of the resized image, more than 0. A larger one sharpens coarser detail, and more of it.")]
+        [SettingDescription("The strength of {Sharpening.gaussian} sharpening: the sigma of its Gaussian, in pixels of the resized image, more than 0. A larger one sharpens coarser detail, and more of it.")]
         public float SharpeningSigma { get; set; } = GaussianSharpenProcessor.DefaultSigma;
 
         [DisplayName("Max width")]
@@ -164,15 +164,15 @@ namespace FDR.Tools.Library
         }
 
         [DisplayName("JPG color type")]
-        [SettingDescription("The color model of the resized JPG image and, for YCbCr, how much of the color resolution it keeps: ycbcr_444 all of it, which keeps the colors sharp at the edges (e.g. around the subject) in a file about a third larger, ycbcr_422 half across, ycbcr_420 half across and down, as in camera JPGs; luminance makes a grayscale image. With default the encoder keeps what the source JPG has (ycbcr_420 for a source that isn't a JPG).")]
+        [SettingDescription("The color model of the resized JPG image and, for YCbCr, how much of the color resolution it keeps: {JpgColorType.ycbcr_444} all of it, which keeps the colors sharp at the edges (e.g. around the subject) in a file about a third larger, {JpgColorType.ycbcr_422} half across, {JpgColorType.ycbcr_420} half across and down, as in camera JPGs; {JpgColorType.luminance} makes a grayscale image. With {JpgColorType.default} the encoder keeps what the source JPG has ({JpgColorType.ycbcr_420} for a source that isn't a JPG).")]
         public JpgColorType JpgColorType { get; set; } = JpgColorType.@default;
 
         [DisplayName("Clear metadata")]
-        [SettingDescription("Defines if all the metadata should be erased from the resized image.")]
+        [SettingDescription("Erases all the metadata from the resized image (e.g. the EXIF and the color profile).")]
         public bool ClearMetadata { get; set; }
 
         [DisplayName("Color profile handling")]
-        [SettingDescription("What happens to the photo's color (ICC) profile when it's read: preserve keeps the profile and the colors as they are, compact removes a standard sRGB profile (as sRGB is what's assumed without one), convert turns the colors into sRGB and drops the profile. With ClearMetadata the profile is always converted, as the profile is cleared, and a photo in another color space (e.g. Adobe RGB) would show wrong colors without it.")]
+        [SettingDescription("What happens to the photo's color (ICC) profile when it's read: {ColorProfileHandling.preserve} keeps the profile and the colors as they are, {ColorProfileHandling.compact} removes a standard sRGB profile (as sRGB is what's assumed without one), {ColorProfileHandling.convert} turns the colors into sRGB and drops the profile. With {ResizeConfig.ClearMetadata} the profile is always converted, as the profile is cleared, and a photo in another color space (e.g. Adobe RGB) would show wrong colors without it.")]
         public ColorProfileHandling ColorProfileHandling { get; set; } = ColorProfileHandling.preserve;
 
         [AllowNull]

@@ -46,7 +46,7 @@ namespace FDR.Tools.Library
             CommandHelp.Show(reporter, Operation.Rename);
             reporter.Info("");
             reporter.Info("The rename function can have the following attributes in a RenameConfigs object:");
-            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<RenameConfig>());
+            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<RenameConfig>(SettingHelpForm.ConfigurationsFile));
             Rename.ShowFilenamePatternHelp(reporter);
         }
 

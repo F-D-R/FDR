@@ -28,7 +28,7 @@ namespace FDR.Tools.Library
             CommandHelp.Show(reporter, Operation.Convert);
             reporter.Info("");
             reporter.Info("The convert function can have the following attributes in a ConvertConfigs object:");
-            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ConvertConfig>());
+            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ConvertConfig>(SettingHelpForm.ConfigurationsFile));
             Rename.ShowFilenamePatternHelp(reporter);
         }
 

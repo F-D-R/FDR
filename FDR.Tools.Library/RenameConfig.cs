@@ -43,7 +43,7 @@ namespace FDR.Tools.Library
         }
 
         [DisplayName("Additional files")]
-        [SettingDescription("Defines if the additional files with the same name (e.g. the JPG of a RAW) should be renamed too (true) or not (false). To move only the files of the filter, e.g. the RAWs into a RAW folder while their JPGs stay, set it to false.", typeof(RenameConfig))]
+        [SettingDescription("The files with the same name as the ones renamed (e.g. a RAW's JPG) are renamed with them. Turned off, only the files of the filter are, e.g. to move the RAWs into a RAW folder while their JPGs stay.", typeof(RenameConfig))]
         public virtual bool AdditionalFiles { get; set; } = true;
 
         [DisplayName("Filename pattern")]
@@ -63,17 +63,17 @@ namespace FDR.Tools.Library
         [Required]
         [Range(0, 2, ErrorMessage = INVALID_EXTENSION_CASE)]
         [SettingDescription("The character case of the new file's extension.")]
-        [SettingDescription("The character case of the resized JPG's extension, .JPG or .jpg whatever the photo's extension: upper makes .JPG, lower .jpg, unchanged keeps a JPG's case (.JPG and .JPEG make .JPG) and makes .jpg of any other photo (e.g. a .TIF).", typeof(ResizeConfig))]
-        [SettingDescription("The character case of the JPG's extension: upper makes .JPG, lower and unchanged .jpg, as the JPG is a new file, whatever the RAW's extension.", typeof(ConvertConfig))]
+        [SettingDescription("The character case of the resized JPG's extension, .JPG or .jpg whatever the photo's extension: {CharacterCasing.upper} makes .JPG, {CharacterCasing.lower} .jpg, {CharacterCasing.unchanged} keeps a JPG's case (.JPG and .JPEG make .JPG) and makes .jpg of any other photo (e.g. a .TIF).", typeof(ResizeConfig))]
+        [SettingDescription("The character case of the JPG's extension: {CharacterCasing.upper} makes .JPG, {CharacterCasing.lower} and {CharacterCasing.unchanged} .jpg, as the JPG is a new file, whatever the RAW's extension.", typeof(ConvertConfig))]
         public CharacterCasing ExtensionCase { get; set; } = CharacterCasing.lower;
 
-        [SettingDescription("Defines if only the files of the folder should be renamed (false) or the ones in its subfolders as well (true).", typeof(RenameConfig))]
+        [SettingDescription("Renames the files in the folder's subfolders too, not only the ones in the folder itself.", typeof(RenameConfig))]
         public bool Recursive { get; set; } = false;
 
         [DisplayName("Stop on errors")]
-        [SettingDescription("Defines whether to stop at the first error when renaming several files (true) or to go on with the others (false).")]
-        [SettingDescription("Defines whether to stop at the first error when resizing several files (true) or to go on with the others (false).", typeof(ResizeConfig))]
-        [SettingDescription("Defines whether to stop at the first error when converting several files (true) or to go on with the others (false). A RAW whose JPG exists is no error.", typeof(ConvertConfig))]
+        [SettingDescription("Stops at the first error when renaming several files, instead of going on with the others.")]
+        [SettingDescription("Stops at the first error when resizing several files, instead of going on with the others.", typeof(ResizeConfig))]
+        [SettingDescription("Stops at the first error when converting several files, instead of going on with the others. A RAW whose JPG exists is no error.", typeof(ConvertConfig))]
         public bool StopOnError { get; set; } = true;
 
         // Gone, as the pattern can hold the folder itself; a move configuration had it, so a rename configuration made of one may too

@@ -30,7 +30,7 @@ namespace FDR.Tools.Library
             CommandHelp.Show(reporter, Operation.Import);
             reporter.Info("");
             reporter.Info("An import configuration has the following attributes in an ImportConfigs list:");
-            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ImportConfig>());
+            Common.ShowAttributeHelp(reporter, SettingHelp.DescriptionsOf<ImportConfig>(SettingHelpForm.ConfigurationsFile));
         }
 
         internal class SourceInfo

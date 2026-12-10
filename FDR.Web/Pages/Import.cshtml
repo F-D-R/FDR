@@ -39,19 +39,19 @@
         <div class="row mb-3">
             <label asp-for="ImportConfig.Name" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ImportConfig.Name" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Name)))">
+                <input asp-for="ImportConfig.Name" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Name), SettingHelpForm.Web))">
             </div>
             <label for="EditRules" class="col-sm-3 col-form-label">@Html.DisplayNameFor(model => model.ImportConfig.Rules)<span id="RulesCount"></span> <span id="RulesChanged" class="badge text-bg-warning d-none">changed</span></label>
             <div class="col-sm-9 col-md-3 text-end">
                 <input id="RulesAsJson" name="@nameof(Model.RulesAsJson)" type="text" class="d-none" autocomplete="off" value="@Model.RulesAsJsonShown" data-saved="@Model.RulesAsJsonSaved" data-config-setting>
-                <button id="EditRules" type="button" class="btn btn-outline-secondary" aria-label="Edit the rules" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Rules)))"><span class="fa fa-pen"></span></button>
+                <button id="EditRules" type="button" class="btn btn-outline-secondary" aria-label="Edit the rules" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Rules), SettingHelpForm.Web))"><span class="fa fa-pen"></span></button>
             </div>
         </div>
         <div class="row mb-3">
             <label asp-for="ImportConfig.FileFilter" class="col-sm-3 col-form-label"></label>
             @* As wide as the paired fields, as on the Rename and Resize pages *@
             <div class="col-sm-9 col-md-3">
-                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter)))">
+                <input asp-for="ImportConfig.FileFilter" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.FileFilter), SettingHelpForm.Web))">
             </div>
         </div>
         <div class="row mb-3">
@@ -62,7 +62,7 @@
             <label asp-for="ImportConfig.DestRoot" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9">
                 <div class="input-group">
-                    <input asp-for="ImportConfig.DestRoot" class="form-control" aria-describedby="DestRootOnThisComputer" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestRoot)))">
+                    <input asp-for="ImportConfig.DestRoot" class="form-control" aria-describedby="DestRootOnThisComputer" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestRoot), SettingHelpForm.Web))">
                     <button id="SelectDestRoot" type="button" class="btn btn-outline-secondary"><span class="fa fa-ellipsis"></span></button>
                 </div>
                 @{ var onThisComputer = Model.DestRootOnThisComputer(Model.ImportConfig.DestRoot); }
@@ -75,22 +75,22 @@
         <div class="row mb-3">
             <label asp-for="ImportConfig.DestStructure" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <select asp-for="ImportConfig.DestStructure" asp-items="Html.GetEnumSelectList<FolderStructure>()" onchange="SelectDestStructure()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestStructure)))"></select>
+                <select asp-for="ImportConfig.DestStructure" asp-items="Html.GetEnumSelectList<FolderStructure>()" onchange="SelectDestStructure()" class="form-select" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DestStructure), SettingHelpForm.Web))"></select>
             </div>
             <label asp-for="ImportConfig.DateFormat" class="col-sm-3 col-form-label date-format"></label>
             <div class="col-sm-9 col-md-3 date-format">
-                <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DateFormat)))">
+                <input asp-for="ImportConfig.DateFormat" class="form-control" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.DateFormat), SettingHelpForm.Web))">
             </div>
         </div>
         @* What the import makes of each file as it copies it, as the Convert page's CopyExif and Hash *@
         <div class="row mb-3">
             <label asp-for="ImportConfig.Convert" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
-                <input asp-for="ImportConfig.Convert" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Convert)))">
+                <input asp-for="ImportConfig.Convert" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Convert), SettingHelpForm.Web))">
             </div>
             <label asp-for="ImportConfig.Hash" class="col-sm-3 col-form-label"></label>
             <div class="col-sm-9 col-md-3">
-                <input asp-for="ImportConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Hash)))">
+                <input asp-for="ImportConfig.Hash" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@(SettingHelp.DescriptionOf<ImportConfig>(nameof(ImportConfig.Hash), SettingHelpForm.Web))">
             </div>
         </div>
         @* The actions in their order, a row each, moved by its grip as on the Settings page; Add at the row's end, as the rules'

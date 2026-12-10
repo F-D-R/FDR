@@ -104,7 +104,8 @@ namespace FDR.Tools.Library
         public string? Name { get; set; }
 
         [DisplayName("Config selection rules")]
-        [SettingDescription($"Rules that recognize the cards this configuration is for. The import shows next to each card the first configuration whose rules all fit it, and with -auto takes it without asking; a configuration without rules is never chosen by itself. Each rule has a \"{nameof(ImportRule.Type)}\", one of {{{nameof(ImportRuleType)}}}, and a \"{nameof(ImportRule.Param)}\": the name of a folder or a file to look for anywhere in the card's DCIM folder, wildcards (*?) allowed, or the card's name (its volume label), e.g. EOS_DIGITAL. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
+        [SettingDescription("Rules that recognize the cards this configuration is for. The import shows next to each card the first configuration whose rules all fit it, and with -auto takes it without asking; a configuration without rules is never chosen by itself. A rule looks for a folder or a file anywhere in the card's DCIM folder, wildcards (*?) allowed, or compares the card's name (its volume label), e.g. EOS_DIGITAL.")]
+        [ConfigurationsFileDescription($"Each rule has a \"{nameof(ImportRule.Type)}\", one of {{{nameof(ImportRuleType)}}}, and a \"{nameof(ImportRule.Param)}\", the folder's or the file's name or the volume label. A typical rule list looks like this: [{{\"{nameof(ImportRule.Type)}\":\"{nameof(ImportRuleType.contains_folder)}\", \"{nameof(ImportRule.Param)}\":\"CANONMSC\"}}].")]
         public ImportRules Rules { get; } = new ImportRules();
 
         [DisplayName("Destination root folder")]
@@ -134,10 +135,11 @@ namespace FDR.Tools.Library
         public bool Hash { get; set; } = true;
 
         [DisplayName("Convert")]
-        [SettingDescription("Makes each RAW's JPG as it's copied (the JPG the camera stored in the RAW, with the RAW's EXIF), so the RAWs don't have to be read again to convert them. The JPG is next to the RAW, with its name, so the actions' renames give both one name, and with Hash it gets its hash file too. A RAW that comes with its own JPG isn't converted; one that can't be converted is copied, with a warning.")]
+        [SettingDescription("Makes each RAW's JPG as it's copied (the JPG the camera stored in the RAW, with the RAW's EXIF), so the RAWs don't have to be read again to convert them. The JPG is next to the RAW, with its name, so the actions' renames give both one name, and with {ImportConfig.Hash} it gets its hash file too. A RAW that comes with its own JPG isn't converted; one that can't be converted is copied, with a warning.")]
         public bool Convert { get; set; }
 
-        [SettingDescription($"Defines a list of actions, which will be executed in the given order after the import of the files. Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ImportActionTypes)}}}. The config value is a named configuration from the appropriate section of the configuration file (configurations.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
+        [SettingDescription("The actions to run on the imported files after the import, in this order.")]
+        [ConfigurationsFileDescription($"Each action has a \"{nameof(Action.Type)}\" and a \"{nameof(Action.Config)}\" value. The type determines what kind of action that is. Possible type values are: {{{nameof(ImportActionTypes)}}}. The config value is a named configuration from the appropriate section of the configuration file (configurations.json). The {{{nameof(ActionTypesWithoutConfig)}}} actions don't need a config value. A typical action list looks like this: [{{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"some_renameconfig_name\"}}, {{\"{nameof(Action.Type)}\":\"{nameof(ActionType.rename)}\", \"{nameof(Action.Config)}\":\"another_renameconfig_name\"}}].")]
         public List<Action> Actions { get; } = new();
 
         // The action types an import can run: not an obsolete one (still read, for the validation's message), nor cleanup (see
