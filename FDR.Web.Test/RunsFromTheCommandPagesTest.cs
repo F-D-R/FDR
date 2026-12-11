@@ -18,7 +18,7 @@ namespace FDR.Web.Test
     // rather than the saved ones
     public class RunsFromTheCommandPagesTest : WebTestBase
     {
-        private static readonly DateTime taken = new(2024, 5, 17, 6, 12, 34);
+        internal static readonly DateTime Taken = new(2024, 5, 17, 6, 12, 34);
 
         // A JPG as a camera writes it, dated in its EXIF and on its file
         private static string WriteJpg(string folder, string name, int width, int height, Rgb24 color)
@@ -27,16 +27,16 @@ namespace FDR.Web.Test
             using (var image = new Image<Rgb24>(width, height, color))
             {
                 var exif = new ExifProfile();
-                exif.SetValue(ExifTag.DateTimeOriginal, taken.ToString("yyyy:MM:dd HH:mm:ss"));
+                exif.SetValue(ExifTag.DateTimeOriginal, Taken.ToString("yyyy:MM:dd HH:mm:ss"));
                 image.Metadata.ExifProfile = exif;
                 image.SaveAsJpeg(path);
             }
-            File.SetCreationTime(path, taken);
-            File.SetLastWriteTime(path, taken);
+            File.SetCreationTime(path, Taken);
+            File.SetLastWriteTime(path, Taken);
             return path;
         }
 
-        private static string WriteJpg(string folder, string name) => WriteJpg(folder, name, 40, 30, new Rgb24(40, 120, 60));
+        internal static string WriteJpg(string folder, string name) => WriteJpg(folder, name, 40, 30, new Rgb24(40, 120, 60));
 
         // Cleanup tells a RAW by its extension alone
         private static void WriteRaw(string folder, string name) => File.WriteAllText(Path.Combine(folder, name), "raw");
@@ -45,24 +45,7 @@ namespace FDR.Web.Test
             File.WriteAllBytes(Path.Combine(folder, name), TestRaws.Cr2(TestRaws.Jpeg(96, 64), TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(4000, 3000)));
 
         // The photos the user sees, without the hidden hash files
-        private static string[] NamesIn(string folder) => Directory.GetFiles(folder).Select(Path.GetFileName).Where(name => !name!.StartsWith('.')).Order().ToArray()!;
-
-        // The page opened, its form filled in and sent, and the run it started once it has ended
-        private async Task<(Run Run, JObject Output)> Run(string address, Action<IHtmlFormElement> fillIn)
-        {
-            var form = FormOf(await OpenPage(address));
-            fillIn(form);
-            using var response = await SendForm(form);
-            var run = await RunStartedBy(response);
-            return (run, await OutputOf(run));
-        }
-
-        private static void ShouldHaveEndedWell(JObject output)
-        {
-            ((bool)output["finished"]!).Should().BeTrue();
-            ((int)output["errors"]!).Should().Be(0, string.Join(Environment.NewLine, LinesOf(output)));
-            ((int)output["warnings"]!).Should().Be(0, string.Join(Environment.NewLine, LinesOf(output)));
-        }
+        internal static string[] NamesIn(string folder) => Directory.GetFiles(folder).Select(Path.GetFileName).Where(name => !name!.StartsWith('.')).Order().ToArray()!;
 
         [Test]
         public async Task HashGivesEachPhotoItsHashFile()
@@ -213,7 +196,7 @@ namespace FDR.Web.Test
             run.Operation.Should().Be(Operation.Import);
             run.Folders.Should().Equal(dcim, destination);
             ShouldHaveEndedWell(output);
-            NamesIn(Path.Combine(destination, taken.ToString("yyyyMMdd"))).Should().Equal("test_100CANON_IMG_0001.jpg");
+            NamesIn(Path.Combine(destination, Taken.ToString("yyyyMMdd"))).Should().Equal("test_100CANON_IMG_0001.jpg");
         }
     }
 }

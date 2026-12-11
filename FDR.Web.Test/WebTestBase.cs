@@ -271,6 +271,48 @@ namespace FDR.Web.Test
 
         protected static string[] LinesOf(JObject output) => output["entries"]!.Select(entry => (string)entry["text"]!).ToArray();
 
+        // The page opened, its form filled in and sent, and the run it started once it has ended
+        protected async Task<(Run Run, JObject Output)> Run(string address, Action<IHtmlFormElement> fillIn)
+        {
+            var form = FormOf(await OpenPage(address));
+            fillIn(form);
+            using var response = await SendForm(form);
+            var run = await RunStartedBy(response);
+            return (run, await OutputOf(run));
+        }
+
+        protected static void ShouldHaveEndedWell(JObject output)
+        {
+            ((bool)output["finished"]!).Should().BeTrue();
+            ((int)output["errors"]!).Should().Be(0, string.Join(Environment.NewLine, LinesOf(output)));
+            ((int)output["warnings"]!).Should().Be(0, string.Join(Environment.NewLine, LinesOf(output)));
+        }
+
+        protected JObject TheConfigurationsFile => JObject.Parse(File.ReadAllText(ConfigurationsFilePath));
+
+        // As another program saves it
+        protected void ChangeTheConfigurationsFile(Action<JObject> change)
+        {
+            var configurations = TheConfigurationsFile;
+            change(configurations);
+            File.WriteAllText(ConfigurationsFilePath, configurations.ToString());
+        }
+
+        protected static IHtmlButtonElement OverwriteButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSavePopup button[type=submit]")!;
+
+        protected static IHtmlButtonElement SaveAsButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSaveAsSubmit")!;
+
+        // The page a save shows: the same page again, with its message or errors
+        protected static async Task<IHtmlDocument> PageAfter(HttpResponseMessage response)
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            return await PageOf(response);
+        }
+
+        protected static string[] MessagesOf(IHtmlDocument page) => page.QuerySelectorAll(".alert").Select(alert => string.Join(" ", alert.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToArray();
+
+        protected static string[] ErrorsOf(IHtmlDocument page) => page.QuerySelectorAll(".validation-summary-errors li").Select(item => item.TextContent.Trim()).ToArray();
+
         // Keeps the web's cookies as a browser does, e.g. the one a form's security code goes with
         private sealed class CookieKeepingHandler : DelegatingHandler
         {

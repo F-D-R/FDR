@@ -33,16 +33,6 @@ namespace FDR.Web.Test
         [SetUp]
         public void WriteTheConfigurationsFresh() => File.WriteAllText(ConfigurationsFilePath, TestConfigurations);
 
-        private JObject TheFile => JObject.Parse(File.ReadAllText(ConfigurationsFilePath));
-
-        // As another program saves it
-        private void ChangeTheFile(Action<JObject> change)
-        {
-            var configurations = TheFile;
-            change(configurations);
-            File.WriteAllText(ConfigurationsFilePath, configurations.ToString());
-        }
-
         // A setting each page shows, changed, and how the file has it once saved
         private static (string Field, string Value, string Section, string Setting, string Saved) ChangeOf(Operation command) => command switch
         {
@@ -52,21 +42,6 @@ namespace FDR.Web.Test
             Operation.Import => ("ImportConfig.DateFormat", "yyyy-MM-dd", nameof(AppConfig.ImportConfigs), "DateFormat", "yyyy-MM-dd"),
             _ => throw new ArgumentOutOfRangeException(nameof(command), $"The test has no setting of the {command} page yet.")
         };
-
-        private static IHtmlButtonElement OverwriteButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSavePopup button[type=submit]")!;
-
-        private static IHtmlButtonElement SaveAsButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSaveAsSubmit")!;
-
-        // The page a save shows: the same page again, with its message or errors
-        private static async Task<IHtmlDocument> PageAfter(HttpResponseMessage response)
-        {
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
-            return await PageOf(response);
-        }
-
-        private static string[] MessagesOf(IHtmlDocument page) => page.QuerySelectorAll(".alert").Select(alert => string.Join(" ", alert.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToArray();
-
-        private static string[] ErrorsOf(IHtmlDocument page) => page.QuerySelectorAll(".validation-summary-errors li").Select(item => item.TextContent.Trim()).ToArray();
 
         [TestCaseSource(nameof(CommandsWithConfigurations))]
         public async Task SaveWritesTheChangedSettingIntoTheSelectedConfiguration(Operation command)
@@ -79,7 +54,7 @@ namespace FDR.Web.Test
             using var response = await Press(OverwriteButtonOf(page));
 
             MessagesOf(await PageAfter(response)).Should().ContainSingle().Which.Should().StartWith($"Saved the {command.ToString().ToLowerInvariant()} configuration \"{name}\"");
-            ((string?)TheFile[section]![name]![setting]).Should().Be(saved);
+            ((string?)TheConfigurationsFile[section]![name]![setting]).Should().Be(saved);
         }
 
         [TestCaseSource(nameof(CommandsWithConfigurations))]
@@ -87,7 +62,7 @@ namespace FDR.Web.Test
         {
             var (field, value, section, setting, saved) = ChangeOf(command);
             var name = PagesTest.ConfigurationOf(command);
-            var before = (string?)TheFile[section]![name]![setting];
+            var before = (string?)TheConfigurationsFile[section]![name]![setting];
             var page = await OpenPage(PagesTest.AddressOf(command));
             Fill(FormOf(page), field, value);
             Fill(FormOf(page), "SaveAsName", "saved-as");
@@ -97,8 +72,8 @@ namespace FDR.Web.Test
             var after = await PageAfter(response);
             MessagesOf(after).Should().ContainSingle().Which.Should().StartWith($"Saved the {command.ToString().ToLowerInvariant()} configuration \"saved-as\"");
             ValueOf(FormOf(after), "ConfigKey").Should().Be("saved-as");
-            ((string?)TheFile[section]!["saved-as"]![setting]).Should().Be(saved);
-            ((string?)TheFile[section]![name]![setting]).Should().Be(before);
+            ((string?)TheConfigurationsFile[section]!["saved-as"]![setting]).Should().Be(saved);
+            ((string?)TheConfigurationsFile[section]![name]![setting]).Should().Be(before);
         }
 
         [Test]
@@ -175,14 +150,14 @@ namespace FDR.Web.Test
         [Test]
         public async Task SettingsThePageDoesntShowAreKept()
         {
-            ChangeTheFile(configurations => configurations["RenameConfigs"]!["test-rename"]!["SettingOfANewerVersion"] = "kept");
+            ChangeTheConfigurationsFile(configurations => configurations["RenameConfigs"]!["test-rename"]!["SettingOfANewerVersion"] = "kept");
             var page = await OpenPage("/Rename?config=test-rename");
             Fill(FormOf(page), "RenameConfig.FilenamePattern", "saved_{name}");
 
             using var response = await Press(OverwriteButtonOf(page));
 
             MessagesOf(await PageAfter(response)).Should().ContainSingle().Which.Should().StartWith("Saved");
-            var saved = TheFile["RenameConfigs"]!["test-rename"]!;
+            var saved = TheConfigurationsFile["RenameConfigs"]!["test-rename"]!;
             ((string?)saved["FilenamePattern"], (string?)saved["SettingOfANewerVersion"]).Should().Be(("saved_{name}", "kept"));
         }
 
@@ -191,18 +166,18 @@ namespace FDR.Web.Test
         {
             var page = await OpenPage("/Rename?config=spare-rename");
             Fill(FormOf(page), "RenameConfig.FilenamePattern", "mine_{name}");
-            ChangeTheFile(configurations => configurations["RenameConfigs"]!["spare-rename"]!["FilenamePattern"] = "theirs_{name}");
+            ChangeTheConfigurationsFile(configurations => configurations["RenameConfigs"]!["spare-rename"]!["FilenamePattern"] = "theirs_{name}");
 
             using var response = await Press(OverwriteButtonOf(page));
 
             var after = await PageAfter(response);
             MessagesOf(after).Should().ContainSingle().Which.Should().StartWith("The rename configuration \"spare-rename\" was changed since this page loaded it, so nothing was saved.");
-            ((string?)TheFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("theirs_{name}");
+            ((string?)TheConfigurationsFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("theirs_{name}");
 
             using var overwrite = await Press(OverwriteButtonOf(after));
 
             MessagesOf(await PageAfter(overwrite)).Should().ContainSingle().Which.Should().StartWith("Saved the rename configuration \"spare-rename\"");
-            ((string?)TheFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("mine_{name}");
+            ((string?)TheConfigurationsFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("mine_{name}");
         }
 
         [Test]
@@ -210,19 +185,19 @@ namespace FDR.Web.Test
         {
             var page = await OpenPage("/Rename?config=spare-rename");
             Fill(FormOf(page), "RenameConfig.FilenamePattern", "mine_{name}");
-            ChangeTheFile(configurations => ((JObject)configurations["RenameConfigs"]!).Remove("spare-rename"));
+            ChangeTheConfigurationsFile(configurations => ((JObject)configurations["RenameConfigs"]!).Remove("spare-rename"));
 
             using var response = await Press(OverwriteButtonOf(page));
 
             var after = await PageAfter(response);
             MessagesOf(after).Should().ContainSingle().Which.Should().StartWith("The rename configuration \"spare-rename\" was deleted since this page loaded it, so nothing was saved.");
-            TheFile["RenameConfigs"]!["spare-rename"].Should().BeNull();
+            TheConfigurationsFile["RenameConfigs"]!["spare-rename"].Should().BeNull();
             ValueOf(FormOf(after), "SaveAsName").Should().Be("spare-rename");
 
             using var again = await Press(SaveAsButtonOf(after));
 
             MessagesOf(await PageAfter(again)).Should().ContainSingle().Which.Should().StartWith("Saved the rename configuration \"spare-rename\"");
-            ((string?)TheFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("mine_{name}");
+            ((string?)TheConfigurationsFile["RenameConfigs"]!["spare-rename"]!["FilenamePattern"]).Should().Be("mine_{name}");
         }
 
         [Test]
