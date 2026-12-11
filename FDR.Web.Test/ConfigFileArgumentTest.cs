@@ -1,0 +1,43 @@
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using AwesomeAssertions;
+using FDR.Tools.Library;
+using NUnit.Framework;
+
+namespace FDR.Web.Test
+{
+    // -configfile, which "fdr -web -configfile" passes on, wins over the one appsettings.json names
+    public class ConfigFileArgumentTest : WebTestBase
+    {
+        protected override string ConfigurationsFileName => "from-argument.json";
+
+        protected override string[] Arguments => [CommandLine.NameOf(CommandLineOption.ConfigFile), ConfigurationsFilePath];
+
+        protected override string TestConfigurations => """
+            {
+              "FormatVersion": 1,
+              "RenameConfigs": { "from-argument": { "FilenamePattern": "{name}" } }
+            }
+            """;
+
+        protected override void WriteTestFiles()
+        {
+            base.WriteTestFiles();
+            File.WriteAllText(Path.Combine(tempFolderPath, ConfigService.FileName), """
+                {
+                  "FormatVersion": 1,
+                  "RenameConfigs": { "from-settings": { "FilenamePattern": "{name}" } }
+                }
+                """);
+        }
+
+        [Test]
+        public async Task ThePagesOfferTheConfigurationsOfTheFileGiven()
+        {
+            var page = await OpenPage("/Rename");
+
+            page.QuerySelectorAll("#ConfigKey option").Select(option => option.GetAttribute("value")).Should().Equal("", "from-argument");
+        }
+    }
+}
