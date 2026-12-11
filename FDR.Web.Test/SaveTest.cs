@@ -31,7 +31,7 @@ namespace FDR.Web.Test
         }
 
         [SetUp]
-        public void WriteTheConfigurationsFresh() => File.WriteAllText(ConfigurationsFilePath, TestConfigurations);
+        public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
 
         // A setting each page shows, changed, and how the file has it once saved
         private static (string Field, string Value, string Section, string Setting, string Saved) ChangeOf(Operation command) => command switch

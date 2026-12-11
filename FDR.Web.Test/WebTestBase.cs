@@ -75,7 +75,7 @@ namespace FDR.Web.Test
                   "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(Path.Combine(tempFolderPath, ConfigService.FileName))}}
                 }
                 """);
-            File.WriteAllText(ConfigurationsFilePath, TestConfigurations);
+            WriteTheConfigurationsFile(TestConfigurations);
         }
 
         [OneTimeSetUp]
@@ -295,7 +295,18 @@ namespace FDR.Web.Test
         {
             var configurations = TheConfigurationsFile;
             change(configurations);
-            File.WriteAllText(ConfigurationsFilePath, configurations.ToString());
+            WriteTheConfigurationsFile(configurations.ToString());
+        }
+
+        private static DateTime lastWriteOfATest = DateTime.UtcNow.AddHours(-1);
+
+        // Dated a second after the test's last write, as the web tells a changed file by its write time and size: two writes of
+        // the same size within one tick of the clock would look the same to it, a test's and the web's own save too
+        protected void WriteTheConfigurationsFile(string text)
+        {
+            File.WriteAllText(ConfigurationsFilePath, text);
+            lastWriteOfATest = lastWriteOfATest.AddSeconds(1);
+            File.SetLastWriteTimeUtc(ConfigurationsFilePath, lastWriteOfATest);
         }
 
         protected static IHtmlButtonElement OverwriteButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSavePopup button[type=submit]")!;
@@ -309,7 +320,7 @@ namespace FDR.Web.Test
             return await PageOf(response);
         }
 
-        protected static string[] MessagesOf(IHtmlDocument page) => page.QuerySelectorAll(".alert").Select(alert => string.Join(" ", alert.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToArray();
+        protected static string[] MessagesOf(IHtmlDocument page) => page.QuerySelectorAll(".alert:not(.d-none)").Select(alert => string.Join(" ", alert.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))).ToArray();
 
         protected static string[] ErrorsOf(IHtmlDocument page) => page.QuerySelectorAll(".validation-summary-errors li").Select(item => item.TextContent.Trim()).ToArray();
 

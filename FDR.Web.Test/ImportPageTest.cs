@@ -31,7 +31,7 @@ namespace FDR.Web.Test
         }
 
         [SetUp]
-        public void WriteTheConfigurationsFresh() => File.WriteAllText(ConfigurationsFilePath, TestConfigurations);
+        public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
 
         // A card with a photo, and the destination root, which has to be there, as a share is; with the photo's date folder. The
         // destination root is emptied, as the configuration names the same one for every test.
