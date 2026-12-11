@@ -11,7 +11,8 @@ namespace FDR.Web.Test
     // The Import page's own parts. The actions and the rules aren't fields of their own: the page's script keeps each list in a
     // hidden field as JSON. A test changes the list the page itself put there, as the script would, and sends the form; the
     // script's own part is for browser tests. The rules only pick an import configuration for a card when the command line is
-    // given none, so here they're only saved. The popup that edits an action's configuration is in ImportPageTest.Popup.cs.
+    // given none, so here they're only saved. The popup that edits an action's configuration is in ImportPageTest.Popup.cs,
+    // the destination root's variables in ImportPageTest.DestinationRoot.cs.
     public partial class ImportPageTest : WebTestBase
     {
         private const string Address = "/Import?config=test-import";
