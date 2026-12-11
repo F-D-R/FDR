@@ -71,15 +71,15 @@ namespace FDR.Tools.Library
                 { $"{{{NAME}:start,length}}", $"A part of the file's name: length characters from start, counted from 0 (e.g. {{{NAME}:0,4}}, the first four)" },
                 { $"{{{PFOLDER}}}", "The name of the folder the file is in" },
                 { $"{{{PFOLDER}:start,length}}", $"A part of the folder's name, as with {{{NAME}:start,length}}" },
-                { $"{{{NOW}}}", $"The current date, as {ImportConfig.DEFAULT_DATEFORMAT}" },
+                { $"{{{NOW}}}", $"The current date, as {Common.DEFAULT_DATEFORMAT}" },
                 { $"{{{NOW}:format}}", $"The current date and time, in a date format (e.g. {{{NOW}:yyMMdd_HHmm}})" },
-                { $"{{{CDATE}}}", $"The date the file was created on its disk (for a copy, usually when it was copied), as {ImportConfig.DEFAULT_DATEFORMAT}" },
+                { $"{{{CDATE}}}", $"The date the file was created on its disk (for a copy, usually when it was copied), as {Common.DEFAULT_DATEFORMAT}" },
                 { $"{{{CDATE}:format}}", "The date the file was created, in a date format" },
-                { $"{{{MDATE}}}", $"The date the file was last modified, which its copies keep, as {ImportConfig.DEFAULT_DATEFORMAT}" },
+                { $"{{{MDATE}}}", $"The date the file was last modified, which its copies keep, as {Common.DEFAULT_DATEFORMAT}" },
                 { $"{{{MDATE}:format}}", $"The date the file was last modified, in a date format (e.g. {{{MDATE}:yyyy-MM-dd}})" },
-                { $"{{{EDATE}}}", $"The date the photo was taken, from its EXIF, or without one the earlier of {{{CDATE}}} and {{{MDATE}}}, as {ImportConfig.DEFAULT_DATEFORMAT} (the same as {{{SDATE}}})" },
+                { $"{{{EDATE}}}", $"The date the photo was taken, from its EXIF, or without one the earlier of {{{CDATE}}} and {{{MDATE}}}, as {Common.DEFAULT_DATEFORMAT} (the same as {{{SDATE}}})" },
                 { $"{{{EDATE}:format}}", $"The EXIF date, in a date format (the same as {{{SDATE}:format}})" },
-                { $"{{{SDATE}}}", $"The shooting date, as {ImportConfig.DEFAULT_DATEFORMAT} (the same as {{{EDATE}}})" },
+                { $"{{{SDATE}}}", $"The shooting date, as {Common.DEFAULT_DATEFORMAT} (the same as {{{EDATE}}})" },
                 { $"{{{SDATE}:format}}", $"The shooting date, in a date format (e.g. {{{SDATE}:yyMMdd_HHmmss}})" },
                 { $"{{{COUNTER}}}", "The file's number in the run, from 1" },
                 { $"{{{COUNTER}:digits}}", $"The file's number with that many digits (e.g. {{{COUNTER}:3}} makes 001), or with {{{COUNTER}:auto}} as many as the number of files needs" }
@@ -186,7 +186,7 @@ namespace FDR.Tools.Library
         {
             if (match.Groups[3].Success)
                 throw new ArgumentException($"{match.Value} has \":\", which a file name can't have: use \"-\" or \"_\" instead");
-            var format = string.IsNullOrEmpty(match.Groups[2].Value) ? ImportConfig.DEFAULT_DATEFORMAT : match.Groups[2].Value;
+            var format = string.IsNullOrEmpty(match.Groups[2].Value) ? Common.DEFAULT_DATEFORMAT : match.Groups[2].Value;
             var text = date.ToString(format);
             if (format.Contains('/') || text.Contains('/') || text.Contains('\\'))
             {

@@ -98,7 +98,6 @@ namespace FDR.Tools.Library
     public sealed class ImportConfig : ConfigPartBase
     {
         private const string DEFAULT_FILTER = "*.*";
-        internal const string DEFAULT_DATEFORMAT = "yyMMdd";
 
         [SettingDescription("Name of the import configuration. It helps choosing one during the import wizard.")]
         public string? Name { get; set; }
@@ -121,7 +120,7 @@ namespace FDR.Tools.Library
 
         [DisplayName("Date format")]
         [SettingDescription("Format of the date part of the folder structure.")]
-        public string DateFormat { get; set; } = DEFAULT_DATEFORMAT;
+        public string DateFormat { get; set; } = Common.DEFAULT_DATEFORMAT;
 
         private string? filter;
         [DisplayName("File filter")]

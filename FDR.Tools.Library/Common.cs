@@ -15,6 +15,10 @@ namespace FDR.Tools.Library
 {
     public static class Common
     {
+        // The date folders' names by default, and a date placeholder's without a format, so {edate}_{counter:3} names the files
+        // like the folders an import makes
+        internal const string DEFAULT_DATEFORMAT = "yyMMdd";
+
         // Lists attributes with their descriptions for the help, wrapped to the width of the console
         public static void ShowAttributeHelp(IReporter reporter, Dictionary<string, string> attributes, bool quoteKey = true)
         {
