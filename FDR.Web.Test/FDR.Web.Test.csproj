@@ -22,4 +22,9 @@
 		<ProjectReference Include="..\FDR.Web\FDR.Web.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<!-- RAW files of the real structures, as the library's tests make them -->
+		<Compile Include="..\FDR.Tools.Library.Test\TestRaws.cs" Link="TestRaws.cs" />
+	</ItemGroup>
+
 </Project>

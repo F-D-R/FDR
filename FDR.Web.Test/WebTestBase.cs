@@ -1,18 +1,23 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using AngleSharp;
 using AngleSharp.Html.Dom;
-using AngleSharp.Html.Parser;
 using AwesomeAssertions;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace FDR.Web.Test
@@ -83,7 +88,8 @@ namespace FDR.Web.Test
             web = WebApp.Create(["--environment", Environments.Production, .. Arguments], tempFolderPath, builder => builder.WebHost.UseTestServer());
             await CheckTheConfigurationsFile();
             await web.StartAsync();
-            client = web.GetTestClient();
+            var server = web.GetTestServer();
+            client = new HttpClient(new CookieKeepingHandler(server.CreateHandler())) { BaseAddress = server.BaseAddress };
         }
 
         [OneTimeTearDown]
@@ -146,12 +152,95 @@ namespace FDR.Web.Test
             }
         }
 
-        // The page as a browser gets it, which has to answer
+        // The page as a browser gets it, which has to answer; at its address, so its forms know where they go
         protected async Task<IHtmlDocument> OpenPage(string address)
         {
             using var response = await client.GetAsync(address);
             response.StatusCode.Should().Be(HttpStatusCode.OK, $"{address} should answer");
-            return new HtmlParser().ParseDocument(await response.Content.ReadAsStringAsync());
+            var html = await response.Content.ReadAsStringAsync();
+            var context = BrowsingContext.New(Configuration.Default);
+            return (IHtmlDocument)await context.OpenAsync(page => page.Content(html).Address(response.RequestMessage!.RequestUri!));
+        }
+
+        // The form that runs the page's command, the one with the folder
+        protected static IHtmlFormElement FormOf(IHtmlDocument page) => page.Forms.First(form => form.Elements.Any(element => element.GetAttribute("name") == "Folder"));
+
+        // A text field or a dropdown of the form, by its name, as the user fills it in
+        protected static void Fill(IHtmlFormElement form, string name, string value)
+        {
+            switch (form.Elements.FirstOrDefault(element => element.GetAttribute("name") == name))
+            {
+                case IHtmlSelectElement select:
+                    select.Value = value;
+                    break;
+                case IHtmlInputElement input when input.Type is not ("checkbox" or "hidden"):
+                    input.Value = value;
+                    break;
+                default:
+                    Assert.Fail($"The form has no field {name} to fill in.");
+                    break;
+            }
+        }
+
+        protected static void Tick(IHtmlFormElement form, string name, bool ticked)
+        {
+            var box = form.Elements.OfType<IHtmlInputElement>().FirstOrDefault(input => input.Type == "checkbox" && input.Name == name);
+            if (box == null) Assert.Fail($"The form has no box {name} to tick.");
+            box!.IsChecked = ticked;
+        }
+
+        // As a browser sends it: the fields as they are, with the form's security code, and the cookie it goes with
+        protected async Task<HttpResponseMessage> SendForm(IHtmlFormElement form)
+        {
+            var submission = form.GetSubmission()!;
+            using var reader = new StreamReader(submission.Body, Encoding.UTF8);
+            var request = new HttpRequestMessage(HttpMethod.Post, submission.Target.Href)
+            {
+                Content = new StringContent(await reader.ReadToEndAsync(), Encoding.UTF8, "application/x-www-form-urlencoded")
+            };
+            return await client.SendAsync(request);
+        }
+
+        // The run a sent form started, which the web shows on the Output page, once it has ended
+        protected async Task<Run> RunStartedBy(HttpResponseMessage response)
+        {
+            response.StatusCode.Should().Be(HttpStatusCode.Redirect, "a run should start");
+            var location = response.Headers.Location!.OriginalString;
+            location.Should().StartWith("/Output?id=");
+            var id = int.Parse(QueryHelpers.ParseQuery(location.Substring(location.IndexOf('?'))!)["id"]!);
+            var run = web!.Services.GetRequiredService<Runs>().Get(id)!;
+            await run.Task.WaitAsync(TimeSpan.FromMinutes(1));
+            return run;
+        }
+
+        // What the Output page's script gets for the run: its lines, its result and its duration
+        protected async Task<JObject> OutputOf(Run run)
+        {
+            using var response = await client.GetAsync($"/Output/Entries?id={run.Id}&from=0");
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            return JObject.Parse(await response.Content.ReadAsStringAsync());
+        }
+
+        protected static string[] LinesOf(JObject output) => output["entries"]!.Select(entry => (string)entry["text"]!).ToArray();
+
+        // Keeps the web's cookies as a browser does, e.g. the one a form's security code goes with
+        private sealed class CookieKeepingHandler : DelegatingHandler
+        {
+            private readonly CookieContainer cookies = new();
+
+            public CookieKeepingHandler(HttpMessageHandler innerHandler) : base(innerHandler)
+            {
+            }
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var header = cookies.GetCookieHeader(request.RequestUri!);
+                if (header.Length > 0) request.Headers.Add("Cookie", header);
+                var response = await base.SendAsync(request, cancellationToken);
+                if (response.Headers.TryGetValues("Set-Cookie", out var values))
+                    foreach (var value in values) cookies.SetCookies(request.RequestUri!, value);
+                return response;
+            }
         }
     }
 }
