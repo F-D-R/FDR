@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AngleSharp;
 using AngleSharp.Html.Dom;
+using DocumentRequest = AngleSharp.Io.DocumentRequest;
 using AwesomeAssertions;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Builder;
@@ -229,12 +230,16 @@ namespace FDR.Web.Test
         }
 
         // As a browser sends it: the fields as they are, with the form's security code, and the cookie it goes with
-        protected Task<HttpResponseMessage> SendForm(IHtmlFormElement form) => SendForm(form, null);
+        protected Task<HttpResponseMessage> SendForm(IHtmlFormElement form) => Send(form.GetSubmission()!, null);
 
         // To one of the page's handlers, e.g. the folder check while the user types
-        protected async Task<HttpResponseMessage> SendForm(IHtmlFormElement form, string? handler)
+        protected Task<HttpResponseMessage> SendForm(IHtmlFormElement form, string? handler) => Send(form.GetSubmission()!, handler);
+
+        // A button of the form pressed, which sends it where the button says, e.g. to Save's handler
+        protected Task<HttpResponseMessage> Press(IHtmlButtonElement button) => Send(button.Form!.GetSubmission(button)!, null);
+
+        private async Task<HttpResponseMessage> Send(DocumentRequest submission, string? handler)
         {
-            var submission = form.GetSubmission()!;
             using var reader = new StreamReader(submission.Body, Encoding.UTF8);
             var target = handler == null ? submission.Target.Href : new UriBuilder(submission.Target.Href) { Query = "handler=" + handler }.Uri.ToString();
             var request = new HttpRequestMessage(HttpMethod.Post, target)

@@ -30,6 +30,18 @@ namespace FDR.Web.Test
                 if (Enum.TryParse(address.TrimStart('/'), false, out Operation command)) yield return command;
         }
 
+        // The command pages with predefined configurations
+        public static IEnumerable<Operation> CommandsWithConfigurations() => CommandsWithPages().Where(command => typeof(ConfigPageModel).IsAssignableFrom(PageModelOf(command)));
+
+        // As the web has it compiled
+        public static Type PageModelOf(Operation command) => typeof(WebApp).Assembly.GetCustomAttributes<RazorCompiledItemAttribute>()
+            .Single(item => item.Identifier == $"/Pages/{command}.cshtml").Type.GetProperty("Model")!.PropertyType;
+
+        // The page with its made-up configuration (see WebTestBase), if it has configurations
+        public static string AddressOf(Operation command) => CommandsWithConfigurations().Contains(command) ? $"/{command}?config={ConfigurationOf(command)}" : $"/{command}";
+
+        public static string ConfigurationOf(Operation command) => "test-" + command.ToString().ToLowerInvariant();
+
         [TestCaseSource(nameof(PageAddresses))]
         public async Task APageAnswersWithoutAnError(string address)
         {

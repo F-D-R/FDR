@@ -9,7 +9,6 @@ using AngleSharp.Html.Dom;
 using AwesomeAssertions;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Razor.Hosting;
 using NUnit.Framework;
 
 namespace FDR.Web.Test
@@ -19,16 +18,14 @@ namespace FDR.Web.Test
     {
         public static IEnumerable<Operation> CommandsWithPages() => PagesTest.CommandsWithPages();
 
-        public static IEnumerable<Operation> CommandsWithConfigurations() => CommandsWithPages().Where(command => typeof(ConfigPageModel).IsAssignableFrom(PageModelOf(command)));
+        public static IEnumerable<Operation> CommandsWithConfigurations() => PagesTest.CommandsWithConfigurations();
 
-        // As the web has it compiled
-        private static Type PageModelOf(Operation command) => typeof(WebApp).Assembly.GetCustomAttributes<RazorCompiledItemAttribute>()
-            .Single(item => item.Identifier == $"/Pages/{command}.cshtml").Type.GetProperty("Model")!.PropertyType;
+        private static Type PageModelOf(Operation command) => PagesTest.PageModelOf(command);
 
         // The made-up configuration of the page, as a default one may not pass its own checks (Import's has no destination)
-        private static string AddressOf(Operation command) => CommandsWithConfigurations().Contains(command) ? $"/{command}?config={ConfigurationOf(command)}" : $"/{command}";
+        private static string AddressOf(Operation command) => PagesTest.AddressOf(command);
 
-        private static string ConfigurationOf(Operation command) => "test-" + command.ToString().ToLowerInvariant();
+        private static string ConfigurationOf(Operation command) => PagesTest.ConfigurationOf(command);
 
         private string NotThere => Path.Combine(tempFolderPath, "not-there");
 
