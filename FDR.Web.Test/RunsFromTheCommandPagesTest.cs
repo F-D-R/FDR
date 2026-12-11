@@ -54,8 +54,6 @@ namespace FDR.Web.Test
         // The photos the user sees, without the hidden hash files
         private static string[] NamesIn(string folder) => Directory.GetFiles(folder).Select(Path.GetFileName).Where(name => !name!.StartsWith('.')).Order().ToArray()!;
 
-        private static string ValueOf(IHtmlFormElement form, string name) => form.Elements.OfType<IHtmlInputElement>().Single(input => input.Name == name).Value;
-
         // The page opened, its form filled in and sent, and the run it started once it has ended
         private async Task<(Run Run, JObject Output)> Run(string address, Action<IHtmlFormElement> fillIn)
         {

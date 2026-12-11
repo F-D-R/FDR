@@ -152,11 +152,19 @@ namespace FDR.Web.Test
             }
         }
 
-        // The page as a browser gets it, which has to answer; at its address, so its forms know where they go
+        protected Runs RunsOfTheWeb => web!.Services.GetRequiredService<Runs>();
+
+        // The page as a browser gets it, which has to answer
         protected async Task<IHtmlDocument> OpenPage(string address)
         {
             using var response = await client.GetAsync(address);
             response.StatusCode.Should().Be(HttpStatusCode.OK, $"{address} should answer");
+            return await PageOf(response);
+        }
+
+        // At its address, so its forms know where they go
+        protected static async Task<IHtmlDocument> PageOf(HttpResponseMessage response)
+        {
             var html = await response.Content.ReadAsStringAsync();
             var context = BrowsingContext.New(Configuration.Default);
             return (IHtmlDocument)await context.OpenAsync(page => page.Content(html).Address(response.RequestMessage!.RequestUri!));
@@ -182,6 +190,21 @@ namespace FDR.Web.Test
             }
         }
 
+        // As the user sees it: a dropdown with none selected shows its first choice
+        protected static string ValueOf(IHtmlFormElement form, string name)
+        {
+            switch (form.Elements.FirstOrDefault(element => element.GetAttribute("name") == name))
+            {
+                case IHtmlSelectElement select:
+                    return (select.Options.FirstOrDefault(option => option.IsSelected) ?? select.Options.FirstOrDefault())?.Value ?? "";
+                case IHtmlInputElement input:
+                    return input.Value;
+                default:
+                    Assert.Fail($"The form has no field {name}.");
+                    return "";
+            }
+        }
+
         protected static void Tick(IHtmlFormElement form, string name, bool ticked)
         {
             var box = form.Elements.OfType<IHtmlInputElement>().FirstOrDefault(input => input.Type == "checkbox" && input.Name == name);
@@ -190,11 +213,15 @@ namespace FDR.Web.Test
         }
 
         // As a browser sends it: the fields as they are, with the form's security code, and the cookie it goes with
-        protected async Task<HttpResponseMessage> SendForm(IHtmlFormElement form)
+        protected Task<HttpResponseMessage> SendForm(IHtmlFormElement form) => SendForm(form, null);
+
+        // To one of the page's handlers, e.g. the folder check while the user types
+        protected async Task<HttpResponseMessage> SendForm(IHtmlFormElement form, string? handler)
         {
             var submission = form.GetSubmission()!;
             using var reader = new StreamReader(submission.Body, Encoding.UTF8);
-            var request = new HttpRequestMessage(HttpMethod.Post, submission.Target.Href)
+            var target = handler == null ? submission.Target.Href : new UriBuilder(submission.Target.Href) { Query = "handler=" + handler }.Uri.ToString();
+            var request = new HttpRequestMessage(HttpMethod.Post, target)
             {
                 Content = new StringContent(await reader.ReadToEndAsync(), Encoding.UTF8, "application/x-www-form-urlencoded")
             };
@@ -208,7 +235,7 @@ namespace FDR.Web.Test
             var location = response.Headers.Location!.OriginalString;
             location.Should().StartWith("/Output?id=");
             var id = int.Parse(QueryHelpers.ParseQuery(location.Substring(location.IndexOf('?'))!)["id"]!);
-            var run = web!.Services.GetRequiredService<Runs>().Get(id)!;
+            var run = RunsOfTheWeb.Get(id)!;
             await run.Task.WaitAsync(TimeSpan.FromMinutes(1));
             return run;
         }
