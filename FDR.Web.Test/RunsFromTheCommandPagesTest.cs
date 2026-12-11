@@ -20,13 +20,6 @@ namespace FDR.Web.Test
     {
         private static readonly DateTime taken = new(2024, 5, 17, 6, 12, 34);
 
-        private string NewFolder(params string[] names)
-        {
-            var path = Path.Combine([tempFolderPath, .. names]);
-            Directory.CreateDirectory(path);
-            return path;
-        }
-
         // A JPG as a camera writes it, dated in its EXIF and on its file
         private static string WriteJpg(string folder, string name, int width, int height, Rgb24 color)
         {

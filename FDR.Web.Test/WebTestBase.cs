@@ -31,6 +31,7 @@ namespace FDR.Web.Test
         private static string? guardTripped;
 
         private WebApplication? web;
+        private bool shutDown;
         protected string tempFolderPath = "";
         protected HttpClient client = null!;
 
@@ -136,6 +137,13 @@ namespace FDR.Web.Test
             Assert.Fail(guardTripped);
         }
 
+        // As the user closes it (Ctrl+C in its console); the web's services stay for the test to look at
+        protected async Task ShutDownTheWeb()
+        {
+            shutDown = true;
+            await web!.StopAsync();
+        }
+
         private async Task StopTheWebOnly()
         {
             client?.Dispose();
@@ -144,7 +152,7 @@ namespace FDR.Web.Test
             web = null;
             try
             {
-                await stopping.StopAsync();
+                if (!shutDown) await stopping.StopAsync();
             }
             finally
             {
@@ -153,6 +161,14 @@ namespace FDR.Web.Test
         }
 
         protected Runs RunsOfTheWeb => web!.Services.GetRequiredService<Runs>();
+
+        // A folder of the test's own, in the web's temp folder
+        protected string NewFolder(params string[] names)
+        {
+            var path = Path.Combine([tempFolderPath, .. names]);
+            Directory.CreateDirectory(path);
+            return path;
+        }
 
         // The page as a browser gets it, which has to answer
         protected async Task<IHtmlDocument> OpenPage(string address)

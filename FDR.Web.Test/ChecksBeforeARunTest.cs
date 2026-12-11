@@ -30,13 +30,6 @@ namespace FDR.Web.Test
 
         private static string ConfigurationOf(Operation command) => "test-" + command.ToString().ToLowerInvariant();
 
-        private string NewFolder(params string[] names)
-        {
-            var path = Path.Combine([tempFolderPath, .. names]);
-            Directory.CreateDirectory(path);
-            return path;
-        }
-
         private string NotThere => Path.Combine(tempFolderPath, "not-there");
 
         // The page sent with the fields filled in: shown again with its errors, and no run started
@@ -151,13 +144,10 @@ namespace FDR.Web.Test
             errors.Should().Equal("The given import folder is not a DCIM folder!");
         }
 
-        // A run that works until it's stopped
-        private Run RunUntilStopped(Operation command, string folder) => RunsOfTheWeb.Start(command, [folder], false, (reporter, token) => token.WaitHandle.WaitOne());
-
-        private static async Task Stop(Run run)
+        private static async Task Stop(StandInRun other)
         {
-            run.Stop();
-            await run.Task.WaitAsync(TimeSpan.FromMinutes(1));
+            other.Run.Stop();
+            await other.Ended();
         }
 
         [Test]
@@ -165,12 +155,12 @@ namespace FDR.Web.Test
         {
             var folder = NewFolder("busy");
             var inside = NewFolder("busy", "inside");
-            var other = RunUntilStopped(Operation.Verify, folder);
+            var other = new StandInRun(RunsOfTheWeb, Operation.Verify, folder);
             try
             {
                 var errors = await ErrorsOfARefused("/Hash", form => Fill(form, "Folder", inside));
 
-                errors.Should().Equal($"The Verify run #{other.Id} is working on {folder}. Wait until it finishes, or stop it.");
+                errors.Should().Equal($"The Verify run #{other.Run.Id} is working on {folder}. Wait until it finishes, or stop it.");
             }
             finally { await Stop(other); }
         }
@@ -180,12 +170,12 @@ namespace FDR.Web.Test
         {
             var dcim = NewFolder("card", "DCIM");
             var day = NewFolder("destination", "20240517");
-            var other = RunUntilStopped(Operation.Hash, day);
+            var other = new StandInRun(RunsOfTheWeb, Operation.Hash, day);
             try
             {
                 var errors = await ErrorsOfARefused("/Import?config=test-import", form => Fill(form, "Folder", dcim));
 
-                errors.Should().Equal($"The Hash run #{other.Id} is working on {day}. Wait until it finishes, or stop it.");
+                errors.Should().Equal($"The Hash run #{other.Run.Id} is working on {day}. Wait until it finishes, or stop it.");
             }
             finally { await Stop(other); }
         }
