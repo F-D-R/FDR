@@ -199,6 +199,7 @@ namespace FDR.Tools.Library
 
         public static string EvaluateFileNamePattern(string pattern, FileInfo? file, int counter = 1)
         {
+            CheckStart(pattern);
             string result = EvaluateNamePattern(pattern, file);
 
             var regex = new Regex(REGEX, RegexOptions.IgnoreCase | RegexOptions.Singleline);
@@ -237,6 +238,17 @@ namespace FDR.Tools.Library
 
             CheckNames(result);
             return result;
+        }
+
+        // The new place goes from the files' own folder: joined to it, a path from a drive would be taken as it is, and on
+        // Windows "\x" would be on the drive the program was started from. Only the pattern's own text can start one so.
+        private static void CheckStart(string pattern)
+        {
+            const string fromTheFolder = "it goes from the files' own folder, e.g. RAW/{name}, or ../{name} for the folder above";
+            if (pattern.StartsWith('/') || pattern.StartsWith('\\'))
+                throw new ArgumentException($"A pattern can't start with \"/\" or \"\\\", the top of a drive or a network place: {fromTheFolder}");
+            if (pattern.Length >= 2 && char.IsAsciiLetter(pattern[0]) && pattern[1] == ':')
+                throw new ArgumentException($"A pattern can't start with a drive (\"{pattern[..2]}\"): {fromTheFolder}");
         }
 
         // Windows refuses these and the control characters in a file's or a folder's name, and the NAS's share reached from

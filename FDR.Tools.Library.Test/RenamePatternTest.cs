@@ -156,7 +156,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("a*b?{name}", "\"a*b?abcdef\" can't be a file name, as it has \"*\" and \"?\"")]
         [TestCase("{name}|x", "\"abcdef|x\" can't be a file name, as it has \"|\"")]
         [TestCase("<{name}>\"", "\"<abcdef>\"\" can't be a file name, as it has \"<\", \">\" and \"\"\"")]
-        [TestCase("a:b/{name}", "\"a:b\" can't be a folder name, as it has \":\"")]
+        [TestCase("ab:c/{name}", "\"ab:c\" can't be a folder name, as it has \":\"")]
         [TestCase("RAW\\x*y\\{name}", "\"x*y\" can't be a folder name, as it has \"*\"")]
         [TestCase("a\tb", "\"a\tb\" can't be a file name, as it has a control character")]
         public void ANameWithCharactersWindowsRefusesIsAnError(string pattern, string message)
@@ -252,10 +252,45 @@ namespace FDR.Tools.Library.Test
 
         [TestCase("RAW/{name}", "RAW/abcdef")]
         [TestCase("..\\{name}", "..\\abcdef")]
+        [TestCase("../{name}", "../abcdef")]
+        [TestCase("./{name}", "./abcdef")]
         [TestCase("{name:0,2}/{name:2,2}\\{name}", "ab/cd\\abcdef")]
         public void FoldersInFrontOfTheNameAreNotRefused(string pattern, string name)
         {
             Rename.EvaluateFileNamePattern(pattern, file, 1).Should().Be(name);
+        }
+
+        [TestCase("/Photos/{name}")]
+        [TestCase("\\Photos\\{name}")]
+        [TestCase("\\\\nas\\photo\\{name}")]
+        [TestCase("//nas/photo/{name}")]
+        public void APatternCantStartAtTheTopOfADrive(string pattern)
+        {
+            // The new place goes from the files' folder: on Windows "\Photos" would be on the drive the program was started from
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should()
+                .Be("A pattern can't start with \"/\" or \"\\\", the top of a drive or a network place: it goes from the files' own folder, e.g. RAW/{name}, or ../{name} for the folder above");
+        }
+
+        [TestCase("D:\\Photos\\{name}", "D:")]
+        [TestCase("d:/{name}", "d:")]
+        [TestCase("C:{name}", "C:")]
+        [TestCase("a:b/{name}", "a:")]
+        public void APatternCantStartWithADrive(string pattern, string drive)
+        {
+            var evaluate = () => Rename.EvaluateFileNamePattern(pattern, file, 1);
+            evaluate.Should().Throw<ArgumentException>().Which.Message.Should()
+                .Be($"A pattern can't start with a drive (\"{drive}\"): it goes from the files' own folder, e.g. RAW/{{name}}, or ../{{name}} for the folder above");
+        }
+
+        [TestCase("/Photos/{name}")]
+        [TestCase("D:\\Photos\\{name}")]
+        public void ARunsPatternCantStartAtADriveEither(string pattern)
+        {
+            // The run's path, with the separators turned into the system's
+            var config = new RenameConfig() { FilenamePattern = pattern };
+            var calculate = () => Rename.CalculateFileName(exifFile, config);
+            calculate.Should().Throw<ArgumentException>().Which.Message.Should().StartWith("A pattern can't start with ");
         }
 
         [TestCase("{name:a,2}", "name")]
