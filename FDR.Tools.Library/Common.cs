@@ -121,7 +121,7 @@ namespace FDR.Tools.Library
         private static readonly string[] SystemFolders = ["@eaDir", "#recycle", "#snapshot", "$RECYCLE.BIN", "System Volume Information"];
 
         // Whether a folder is one of those, by its name in any letter case
-        private static bool IsSystemFolder(ReadOnlySpan<char> name)
+        public static bool IsSystemFolder(ReadOnlySpan<char> name)
         {
             foreach (var systemFolder in SystemFolders)
                 if (name.Equals(systemFolder, StringComparison.OrdinalIgnoreCase)) return true;
@@ -130,7 +130,7 @@ namespace FDR.Tools.Library
 
         // A name starting with a dot is hidden, as on Linux and a Mac: never a photo, whatever its extension, e.g. a Mac's ._ files
         // (its notes on the files it copied to another system's drive). A camera's names don't start with one (Adobe RGB's: _MG_).
-        internal static bool IsHiddenByName(ReadOnlySpan<char> name)
+        public static bool IsHiddenByName(ReadOnlySpan<char> name)
         {
             return name.StartsWith('.');
         }

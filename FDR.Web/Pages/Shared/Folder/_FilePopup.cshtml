@@ -19,12 +19,13 @@
         $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(path || '')}`, type: 'GET', complete: function (res) { @Html.Raw(Model)OpenFileFolder(res.responseText); } });
     }
 
-    // As the folder selector: a folder that can't be opened leaves the selection and the lists as they were, with the reason
+    // As the folder selector: a folder that can't be opened leaves the selection and the lists as they were, with the reason. Its
+    // dot-folders are listed too (see FolderModel.OnGetSubfolders).
     function @Html.Raw(Model)OpenFileFolder(folder) {
         if (!folder) return;
         $('#@Html.Raw(Model)FileFolderError').text("");
         $.ajax({
-            url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}`, type: 'GET',
+            url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}&forFileSelector=true`, type: 'GET',
             success: function (html) {
                 $('#@Html.Raw(Model)FileSubfolders').html(html);
                 $('#@Html.Raw(Model)FileFolder').text(folder);

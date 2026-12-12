@@ -64,12 +64,16 @@ namespace FDR.Web.Pages
 
         // The subfolders of a folder for the folder selector, only the ones that can be a source or a destination. The operating
         // system's own folders, the hidden and system ones (by their attributes, as Explorer leaves out "protected operating system
-        // files", e.g. Config.Msi or the Documents and Settings link), are left out. So are the ones that can't be listed (e.g.
+        // files", e.g. Config.Msi or the Documents and Settings link), are left out, and by their names the ones the library's
+        // listings never go into, which Linux marks neither way, e.g. Synology's @eaDir and #recycle on the NAS (see
+        // Common.IsSystemFolder). A dot-folder is left out of the folder selector, as the library doesn't go into one for photos
+        // either, but not out of the file selector: on Linux and a Mac the configurations file's default place is ~/.config/FDR.
+        // So are the ones that can't be listed (e.g.
         // another user's profile, or /root on Linux), but only on a local drive: each is tried, 8 at a time, which costs next to
         // nothing on a local disk, but on the NAS it took up to seconds for a year's folders the first time, and none of 214 folders
         // there was unlistable (measured on 2026-12-02), so a network drive's folders aren't tried. A folder that can't be listed
         // when it's opened gets the reason, and an error status, so the selector keeps the folder it had.
-        public IActionResult OnGetSubfolders(string? folder)
+        public IActionResult OnGetSubfolders(string? folder, bool forFileSelector)
         {
             Console.WriteLine($"FolderModel.OnGetSubfolders... {folder}");
 
@@ -79,7 +83,7 @@ namespace FDR.Web.Pages
             const FileAttributes operatingSystemOwn = FileAttributes.Hidden | FileAttributes.System;
             try
             {
-                var subfolders = di.GetDirectories().Where(d => (d.Attributes & operatingSystemOwn) != operatingSystemOwn).ToList();
+                var subfolders = di.GetDirectories().Where(d => (d.Attributes & operatingSystemOwn) != operatingSystemOwn && !Common.IsSystemFolder(d.Name) && (forFileSelector || !Common.IsHiddenByName(d.Name))).ToList();
                 if (!IsOnNetworkDrive(di))
                     subfolders = subfolders.AsParallel().AsOrdered().WithDegreeOfParallelism(8).Where(d => CanBeListed(d)).ToList();
                 return Partial("/Pages/Shared/Folder/_Subfolders.cshtml", new SubfolderList(di.Parent?.FullName, subfolders));
