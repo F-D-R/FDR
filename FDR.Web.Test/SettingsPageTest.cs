@@ -15,8 +15,9 @@ namespace FDR.Web.Test
     // The Settings page's configuration tabs (Import, Convert, Rename, Resize): what they list, and Save of what was done on
     // them. The page's script keeps the changes on the page and sends them at Save in one hidden field as JSON: each delete
     // and duplicate with the fingerprint of the configuration as the page showed it, and a tab's order only when it was set by
-    // hand. A test writes there what the script would, and sends the form; the script's own part is for browser tests.
-    public class SettingsPageTest : WebTestBase
+    // hand. A test writes there what the script would, and sends the form; the script's own part is for browser tests. The
+    // Variables tab is in SettingsPageTest.Variables.cs.
+    public partial class SettingsPageTest : WebTestBase
     {
         private const string Address = "/Settings";
 
@@ -279,6 +280,7 @@ namespace FDR.Web.Test
         [TestCase("""{"Deletes":[{"Section":"RenameConfigs","Name":"spare-rename"}]}""")]
         [TestCase("""{"Deletes":[{"Section":"Variables","Name":"spare-rename","Fingerprint":"any"}]}""")]
         [TestCase("""{"Orders":[{"Section":"RenameConfigs","Names":["spare-rename",null],"LoadedNames":[]}]}""")]
+        [TestCase("""{"Variables":[{"Value":"D:/photos","New":true}]}""")]
         public async Task ChangesThatCantBeReadAreNotSaved(string changes)
         {
             var before = File.ReadAllText(ConfigurationsFilePath);
