@@ -245,8 +245,8 @@ namespace FDR.Web.Test
             options.Should().Equal("a.Json", "B.JSON", "c.json");
         }
 
-        // Every hidden one, not only the system's own as the folders: the listing skips them (EnumerationOptions' default), on
-        // Linux and a Mac a dot-file too, which .NET marks hidden there
+        // Every hidden one, not only the system's own as the folders, as a configurations file needn't be one; on Linux and a Mac a
+        // dot-file too, which .NET marks hidden there
         [Test]
         public async Task AHiddenFileIsntListed()
         {

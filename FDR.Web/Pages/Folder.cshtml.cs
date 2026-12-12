@@ -89,17 +89,17 @@ namespace FDR.Web.Pages
             }
         }
 
-        // The JSON files of a folder for the file selector, without the operating system's own; .json in any letter case, also on
-        // Linux
+        // The JSON files of a folder for the file selector, which picks configurations files: without the hidden ones, unlike the
+        // folders, as a configurations file needn't be one, so on Linux and a Mac without the dot-files, which .NET marks hidden
+        // there; .json in any letter case, also on Linux
         public IActionResult OnGetFiles(string? folder)
         {
             Console.WriteLine($"FolderModel.OnGetFiles... {folder}");
 
-            const FileAttributes operatingSystemOwn = FileAttributes.Hidden | FileAttributes.System;
             try
             {
-                var files = new DirectoryInfo(folder ?? DEFAULT_FOLDER).GetFiles("*.json", new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive })
-                    .Where(f => (f.Attributes & operatingSystemOwn) != operatingSystemOwn).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                var files = new DirectoryInfo(folder ?? DEFAULT_FOLDER).GetFiles("*.json", new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })
+                    .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 return Partial("/Pages/Shared/Folder/_Files.cshtml", files);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
