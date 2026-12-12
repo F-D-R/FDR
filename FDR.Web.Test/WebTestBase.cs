@@ -327,6 +327,9 @@ namespace FDR.Web.Test
 
         protected void BreakTheConfigurationsFile() => WriteTheConfigurationsFile(FileWithAnError);
 
+        // A write's temporary file or lock, which a refused write deletes
+        protected string[] LeftoversOfAWrite => Directory.GetFiles(tempFolderPath, ConfigurationsFileName + ".*.tmp").Append(ConfigLock.PathOf(ConfigurationsFilePath)).Where(File.Exists).ToArray();
+
         protected static readonly DateTime PreviousVersionSaved = new(2026, 12, 1, 10, 20, 0);
 
         protected string PreviousVersionPath => ConfigService.BackupPathOf(ConfigurationsFilePath);

@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
@@ -196,6 +198,46 @@ namespace FDR.Web.Test
 
             ErrorsOf(await PageAfter(response)).Should().Contain("Nothing was brought back, as another program meanwhile changed the configurations file or its previous version. The page shows them as they are now.");
             File.ReadAllText(ConfigurationsFilePath).Should().Be(file);
+        }
+
+        // Read-only, as in SaveTest; Windows' only
+        [Test]
+        [Platform("Win")]
+        public async Task BringBackSaysWhenTheFileCantBeWritten()
+        {
+            WriteThePreviousVersion(TestConfigurations);
+            BreakTheConfigurationsFile();
+            var page = await OpenPage(Address);
+            File.SetAttributes(ConfigurationsFilePath, FileAttributes.ReadOnly);
+            try
+            {
+                using var response = await Press(BringBackButtonOf(page)!);
+
+                ErrorsOf(await PageAfter(response)).Should().Contain(error => error.StartsWith("The previous version couldn't be brought back: "));
+                File.ReadAllText(ConfigurationsFilePath).Should().Be(FileWithAnError);
+                File.ReadAllText(PreviousVersionPath).Should().Be(TestConfigurations);
+                LeftoversOfAWrite.Should().BeEmpty();
+            }
+            finally
+            {
+                File.SetAttributes(ConfigurationsFilePath, FileAttributes.Normal);
+            }
+        }
+
+        // From a page opened while the file was right, as the page's script asks
+        [Test]
+        public async Task CopyFromAFileSaysTheFilesError()
+        {
+            var page = await OpenPage(Address);
+            BreakTheConfigurationsFile();
+            var form = (IHtmlFormElement)page.GetElementById("SettingsForm")!;
+            var token = ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "__RequestVerificationToken")).Value;
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["path"] = Path.Combine(tempFolderPath, "other.json") });
+
+            using var response = await client.PostAsync("/Settings?handler=Compare", content);
+
+            response.EnsureSuccessStatusCode();
+            ((string?)JObject.Parse(await response.Content.ReadAsStringAsync())["error"]).Should().StartWith($"The predefined configurations can't be loaded: The configurations file {ConfigurationsFilePath} has an error: ");
         }
 
         // As it is, the way out the warning names

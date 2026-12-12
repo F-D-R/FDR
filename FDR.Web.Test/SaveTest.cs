@@ -57,6 +57,32 @@ namespace FDR.Web.Test
             ((string?)TheConfigurationsFile[section]![name]![setting]).Should().Be(saved);
         }
 
+        // E.g. read-only, or held by another program: Windows refuses a read-only one at once. On Linux a read-only file can still
+        // be replaced, so the test is Windows' only.
+        [TestCase(false)]
+        [TestCase(true)]
+        [Platform("Win")]
+        public async Task AConfigurationsFileThatCantBeWrittenIsSaidSo(bool saveAs)
+        {
+            var page = await OpenPage(PagesTest.AddressOf(Operation.Rename));
+            Fill(FormOf(page), "RenameConfig.FilenamePattern", "saved_{name}");
+            if (saveAs) Fill(FormOf(page), "SaveAsName", "saved-as");
+            var before = File.ReadAllText(ConfigurationsFilePath);
+            File.SetAttributes(ConfigurationsFilePath, FileAttributes.ReadOnly);
+            try
+            {
+                using var response = await Press(saveAs ? SaveAsButtonOf(page) : OverwriteButtonOf(page));
+
+                ErrorsOf(await PageAfter(response)).Should().ContainSingle().Which.Should().StartWith($"The rename configuration \"{(saveAs ? "saved-as" : "test-rename")}\" couldn't be saved: ");
+                File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
+                LeftoversOfAWrite.Should().BeEmpty();
+            }
+            finally
+            {
+                File.SetAttributes(ConfigurationsFilePath, FileAttributes.Normal);
+            }
+        }
+
         [TestCaseSource(nameof(CommandsWithConfigurations))]
         public async Task SaveAsAddsANewConfigurationAndSelectsIt(Operation command)
         {

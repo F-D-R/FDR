@@ -110,6 +110,21 @@ namespace FDR.Web.Test
             page.QuerySelectorAll("table[data-section='RenameConfigs'] tbody tr").Select(row => row.GetAttribute("data-name")).Should().Equal("test-rename");
         }
 
+        // On a page opened before: the setting can't be read, to see whether another program changed it meanwhile
+        [Test]
+        public async Task AnotherConfigurationsFileIsntSavedWhileAppsettingsJsonHasAnError()
+        {
+            var page = await OpenPage(Address);
+            File.WriteAllText(SettingsFilePath, "{ \"ConfigurationsFile\": ");
+
+            var after = await Save(page, "FileSetting", MovedFilePath);
+
+            ErrorsOf(after).Should().Contain(error => error.StartsWith($"Nothing was saved: The settings file {SettingsFilePath} isn't valid JSON: "));
+            File.ReadAllText(SettingsFilePath).Should().Be("{ \"ConfigurationsFile\": ");
+            File.Exists(MovedFilePath).Should().BeFalse();
+            ConfigServiceOfTheWeb.ConfigPath.Should().Be(ConfigurationsFilePath);
+        }
+
         // Its error is at the field, from the page's script (AFolderIsntAConfigurationsFile), not among the page's
         [Test]
         public async Task AFolderInAppsettingsJsonCanBeChanged()
