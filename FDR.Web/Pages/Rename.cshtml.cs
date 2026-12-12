@@ -112,7 +112,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("RenameModel.OnPost...");
             AppConfig = this.LoadSettings(ConfigService);
 
-            if (!ModelState.IsValid)
+            if (!this.FormIsValid())
             {
                 Console.WriteLine("RenameModel.OnPost ModelState is NOT valid!!!");
                 return Page();

@@ -21,7 +21,7 @@ namespace FDR.Web.Test
         internal static readonly DateTime Taken = new(2024, 5, 17, 6, 12, 34);
 
         // A JPG as a camera writes it, dated in its EXIF and on its file
-        private static string WriteJpg(string folder, string name, int width, int height, Rgb24 color)
+        internal static string WriteJpg(string folder, string name, int width, int height, Rgb24 color)
         {
             var path = Path.Combine(folder, name);
             using (var image = new Image<Rgb24>(width, height, color))
@@ -41,7 +41,7 @@ namespace FDR.Web.Test
         // Cleanup tells a RAW by its extension alone
         private static void WriteRaw(string folder, string name) => File.WriteAllText(Path.Combine(folder, name), "raw");
 
-        private static void WriteCr2(string folder, string name) =>
+        internal static void WriteCr2(string folder, string name) =>
             File.WriteAllBytes(Path.Combine(folder, name), TestRaws.Cr2(TestRaws.Jpeg(96, 64), TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(4000, 3000)));
 
         // The photos the user sees, without the hidden hash files

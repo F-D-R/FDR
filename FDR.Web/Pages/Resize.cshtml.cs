@@ -58,7 +58,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("ResizeModel.OnPost...");
             AppConfig = this.LoadSettings(ConfigService);
 
-            if (!ModelState.IsValid)
+            if (!this.FormIsValid())
             {
                 Console.WriteLine("ResizeModel.OnPost ModelState is NOT valid!!!");
                 return Page();

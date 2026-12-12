@@ -54,7 +54,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("ConvertModel.OnPost...");
             AppConfig = this.LoadSettings(ConfigService);
 
-            if (!ModelState.IsValid)
+            if (!this.FormIsValid())
             {
                 Console.WriteLine("ConvertModel.OnPost ModelState is NOT valid!!!");
                 return Page();

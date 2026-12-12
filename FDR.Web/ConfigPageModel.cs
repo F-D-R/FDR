@@ -256,9 +256,10 @@ namespace FDR.Web
         protected async Task<TConfig?> BindOntoSelectedAsync()
         {
             var config = Find(ConfigKey) is KeyValuePair<string, TConfig> selected ? Copy(selected.Value) : new TConfig();
-            if (!await TryUpdateModelAsync(config, ConfigPropertyName)) return null;
+            // Its answer counts the configurations file's error too
+            await TryUpdateModelAsync(config, ConfigPropertyName);
             if (TakeSettingsSentApart(config) is string error) ModelState.AddModelError(string.Empty, error);
-            return ModelState.IsValid ? config : null;
+            return this.FormIsValid() ? config : null;
         }
 
         // The settings a page sends in a field of its own rather than as the configuration's fields (an import's rules and

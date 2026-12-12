@@ -480,7 +480,7 @@ namespace FDR.Web.Pages
             Console.WriteLine("ImportModel.OnPost...");
             AppConfig = this.LoadSettings(ConfigService);
 
-            if (!ModelState.IsValid)
+            if (!this.FormIsValid())
             {
                 Console.WriteLine("ImportModel.OnPost ModelState is NOT valid!!!");
                 return Page();
