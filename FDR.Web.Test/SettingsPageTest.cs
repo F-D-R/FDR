@@ -16,7 +16,7 @@ namespace FDR.Web.Test
     // them. The page's script keeps the changes on the page and sends them at Save in one hidden field as JSON: each delete
     // and duplicate with the fingerprint of the configuration as the page showed it, and a tab's order only when it was set by
     // hand. A test writes there what the script would, and sends the form; the script's own part is for browser tests. The
-    // Variables tab is in SettingsPageTest.Variables.cs.
+    // Variables tab is in SettingsPageTest.Variables.cs, "Copy from a file…" in SettingsPageTest.CopyFromAFile.cs.
     public partial class SettingsPageTest : WebTestBase
     {
         private const string Address = "/Settings";
