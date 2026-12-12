@@ -180,7 +180,6 @@ namespace FDR.Tools.Library
             return copy;
         }
 
-        // Checked as a destination root typed without variables is
         private string DestRootFilledIn(AppConfig appConfig)
         {
             string filledIn;
@@ -192,7 +191,6 @@ namespace FDR.Tools.Library
             {
                 throw new InvalidDataException($"The destination root folder {ex.Message}", ex);
             }
-            if (string.IsNullOrWhiteSpace(filledIn)) throw new InvalidDataException($"The destination root folder \"{DestRoot}\" is empty with its variables filled in.");
             // As the system writes folders, e.g. F:\photos\2024 for <library>/2024, which the run's messages show; one that isn't a
             // full path isn't made one with the program's folder
             return Path.IsPathFullyQualified(filledIn) ? Path.GetFullPath(filledIn) : filledIn;

@@ -408,19 +408,25 @@ namespace FDR.Tools.Library
                 {
                     var entry = (file["Variables"] as JObject)?.Properties().FirstOrDefault(property => string.Equals(property.Name, change.Name, StringComparison.OrdinalIgnoreCase));
                     if (change.Value == null && entry == null) continue;
-                    if (ValueOf(entry) != change.LoadedValue)
+                    if (ValueOrNone(entry) != ValueOrNone(change.LoadedValue))
                     {
                         variablesChangedMeanwhile.Add(change);
                         continue;
                     }
-                    // Both none deletes one loaded without a value
-                    if (change.Value != null && change.Value == change.LoadedValue) continue;
+                    // None deletes it, also one loaded without a value; an empty value is written as none
                     if (change.Value == null)
+                    {
                         entry!.Remove();
-                    else if (entry != null)
-                        entry.Value = change.Value;
+                        anyChange = true;
+                        continue;
+                    }
+                    var value = AppConfig.IsWithoutValue(change.Value) ? JValue.CreateNull() : new JValue(change.Value);
+                    if (entry == null)
+                        VariablesOf(file).Add(change.Name, value);
+                    else if (JToken.DeepEquals(entry.Value, value))
+                        continue;
                     else
-                        VariablesOf(file).Add(change.Name, change.Value);
+                        entry.Value = value;
                     anyChange = true;
                 }
                 var webAddressChangedMeanwhile = false;
@@ -527,7 +533,10 @@ namespace FDR.Tools.Library
         }
 
         // A value that isn't a text as the file has it, so it never matches a loaded one
-        private static string? ValueOf(JProperty? entry) => entry?.Value is JValue value ? (string?)value : entry?.Value.ToString(Formatting.None);
+        // An empty value as none, as the program reads it
+        private static string? ValueOrNone(JProperty? entry) => ValueOrNone(entry?.Value is JValue value ? (string?)value : entry?.Value.ToString(Formatting.None));
+
+        private static string? ValueOrNone(string? value) => AppConfig.IsWithoutValue(value) ? null : value;
 
         // After the format version, before the settings that use them
         private static JObject VariablesOf(JObject file)

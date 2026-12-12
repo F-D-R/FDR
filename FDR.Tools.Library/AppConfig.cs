@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.IO;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Text;
 using System;
 
@@ -122,6 +123,16 @@ namespace FDR.Tools.Library
         // <library> filled in with it, so the configurations can be the same on computers that differ in such values
         public Dictionary<string, string?> Variables { get; } = new();
 
+        // An empty value, or one of spaces only, is none, as one emptied on the Settings page was saved before: a run filled
+        // <library>/2024 in as /2024
+        public static bool IsWithoutValue(string? value) => string.IsNullOrWhiteSpace(value);
+
+        [OnDeserialized]
+        private void TakeEmptyValuesForNone(StreamingContext context)
+        {
+            foreach (var name in Variables.Where(variable => IsWithoutValue(variable.Value)).Select(variable => variable.Key).ToList()) Variables[name] = null;
+        }
+
         private const string WithoutValueMark = "VariableWithoutValue";
 
         // The variables found in any letter case. "<" and ">" are only a variable's: Windows file names can't have them, so no
@@ -138,7 +149,7 @@ namespace FDR.Tools.Library
                 found.Add((start, end, variable));
             }
             // After the text's other errors, as the file's check passes a variable without a value
-            var withoutValue = found.Select(bracket => bracket.Variable).FirstOrDefault(variable => variable.Value == null).Key;
+            var withoutValue = found.Select(bracket => bracket.Variable).FirstOrDefault(variable => IsWithoutValue(variable.Value)).Key;
             if (withoutValue != null)
             {
                 var error = new InvalidDataException($"\"{text}\" has the variable \"{withoutValue}\", which has no value on this computer: set it on the Settings page's Variables tab.");

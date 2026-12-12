@@ -978,6 +978,33 @@ namespace FDR.Tools.Library.Test
             SavedFile.Properties().First().Name.Should().Be("FormatVersion");
         }
 
+        // As the Settings page sends a value emptied, or a new variable's left empty, as none is a delete
+        [TestCase("")]
+        [TestCase("  ")]
+        public void AnEmptyValueIsSavedAsNoValue(string value)
+        {
+            var service = WithSavedFile(SavedWithVariables);
+
+            service.Save([], null, [new VariableChange("library", value, "F:/photos"), new VariableChange("month", value, null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            SavedVariables.Properties().Select(entry => (entry.Name, entry.Value.Type)).Should().Equal(("library", JTokenType.Null), ("year", JTokenType.String), ("month", JTokenType.Null));
+            ((int?)SavedFile["FormatVersion"]).Should().Be(2);
+            service.Current.Variables["library"].Should().BeNull();
+        }
+
+        // E.g. one saved so before: loaded without a value, which the page then sends as the value it loaded
+        [TestCase("")]
+        [TestCase("  ")]
+        public void AnEmptyValueInTheFileIsTakenAsNoValue(string value)
+        {
+            var service = WithSavedFile(SavedWithVariables.Replace("\"library\": \"F:/photos\"", $"\"library\": \"{value}\""));
+            service.Current.Variables["library"].Should().BeNull();
+
+            service.Save([], null, [new VariableChange("library", "G:/photos", null)]).VariablesChangedMeanwhile.Should().BeEmpty();
+
+            SavedVariablesText.Should().Equal("library=G:/photos", "year=2024");
+        }
+
         [Test]
         public void ANewImportIsSavedWithTheVariableItUses()
         {

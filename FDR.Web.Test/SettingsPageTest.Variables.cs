@@ -118,6 +118,53 @@ namespace FDR.Web.Test
             ValueFieldOf(VariableRowOf(after, name)).Value.Should().Be(Archive);
         }
 
+        // As no value on this computer, not as an empty text, with which a run filled <library>/2024 in as /2024; a new variable
+        // left empty too
+        [TestCase("")]
+        [TestCase("   ")]
+        public async Task AValueEmptiedIsSavedAsNoValue(string value)
+        {
+            WriteTheVariables();
+            var page = await OpenPage(Address);
+            var changes = new PageChanges();
+            changes.Variables.Add(VariableChangeOf(page, "library", value));
+            changes.Variables.Add(NewVariable("archive", value));
+
+            var after = await Save(page, changes);
+
+            MessagesOf(after).Should().Equal(Saved);
+            var expected = VariablesWritten;
+            expected["library"] = null;
+            expected["archive"] = null;
+            VariablesInTheFile().Should().Equal(expected);
+            foreach (var name in new[] { "library", "archive" })
+            {
+                TheConfigurationsFile[Variables]![name]!.Type.Should().Be(JTokenType.Null, name);
+                VariableRowOf(after, name).ClassList.Contains("settings-without-value").Should().BeTrue(name);
+                ValueFieldOf(VariableRowOf(after, name)).Placeholder.Should().Be("No value on this computer yet", name);
+            }
+        }
+
+        // E.g. one saved so before: shown as one without a value, and given one
+        [TestCase("")]
+        [TestCase("   ")]
+        public async Task AnEmptyValueInTheFileIsShownAsNoValue(string value)
+        {
+            WriteTheVariables();
+            ChangeTheConfigurationsFile(configurations => configurations[Variables]!["library"] = value);
+
+            var page = await OpenPage(Address);
+
+            var row = VariableRowOf(page, "library");
+            row.ClassList.Contains("settings-without-value").Should().BeTrue();
+            ValueFieldOf(row).Placeholder.Should().Be("No value on this computer yet");
+            var changes = new PageChanges();
+            changes.Variables.Add(VariableChangeOf(page, "library", Archive));
+            var after = await Save(page, changes);
+            MessagesOf(after).Should().Equal(Saved);
+            VariablesInTheFile()["library"].Should().Be(Archive);
+        }
+
         [TestCase("phone")]
         [TestCase("elsewhere")]
         public async Task SaveDeletesAVariableNoImportUses(string name)

@@ -262,6 +262,28 @@ namespace FDR.Tools.Library.Test
             AppConfig.IsVariableWithoutValue(unknown.Should().Throw<InvalidDataException>().Which).Should().BeFalse();
         }
 
+        // As one emptied on the Settings page was saved before, with which a run filled <library>/2024 in as /2024
+        [TestCase("")]
+        [TestCase("   ")]
+        public void AnEmptyValueIsLoadedAsNoValue(string value)
+        {
+            var file = FileWith($$"""{ "Variables": { "library": "{{value}}" }, "ImportConfigs": { "camera": { "DestRoot": "<library>/phone" } } }""");
+            var appConfig = AppConfig.Load(file);
+            appConfig.Variables.Should().ContainKey("library").WhoseValue.Should().BeNull();
+        }
+
+        [TestCase("")]
+        [TestCase("   ")]
+        public void AnEmptyValueStopsWhatFillsItIn(string value)
+        {
+            var appConfig = WithVariables();
+            appConfig.Variables.Add("phone", value);
+
+            System.Action fillIn = () => appConfig.FillInVariables("<phone>/2024");
+
+            AppConfig.IsVariableWithoutValue(fillIn.Should().Throw<InvalidDataException>().WithMessage("\"<phone>/2024\" has the variable \"phone\", which has no value on this computer: set it on the Settings page's Variables tab.").Which).Should().BeTrue();
+        }
+
         // As the file's check takes a variable without a value for none
         [Test]
         public void ATextsOtherErrorsAreFoundBeforeAVariableWithoutAValue()
@@ -271,12 +293,16 @@ namespace FDR.Tools.Library.Test
             load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": The destination root folder \"<library>/<librry>\" has the variable \"librry\", which isn't one of the Variables! Add it there, or correct the name.");
         }
 
+        // An empty value is none, so a root of it alone stops a run of the import, not the whole file as it did
         [Test]
-        public void ADestinationRootIsCheckedWithItsVariablesFilledIn()
+        public void ADestinationRootOfAVariableWithAnEmptyValueStopsOnlyARun()
         {
             var file = FileWith("""{ "Variables": { "none": "" }, "ImportConfigs": { "camera": { "DestRoot": "<none>" } } }""");
-            System.Action load = () => AppConfig.Load(file);
-            load.Should().Throw<InvalidDataException>().WithMessage($"The configurations file {file} has an error in ImportConfigs \"camera\": The destination root folder \"<none>\" is empty with its variables filled in.");
+            var appConfig = AppConfig.Load(file);
+
+            System.Action copy = () => appConfig.ImportConfigs["camera"].CopyForRun(appConfig);
+
+            AppConfig.IsVariableWithoutValue(copy.Should().Throw<InvalidDataException>().WithMessage("The destination root folder \"<none>\" has the variable \"none\", which has no value on this computer: set it on the Settings page's Variables tab.").Which).Should().BeTrue();
         }
 
         [TestCase("lib rary")]

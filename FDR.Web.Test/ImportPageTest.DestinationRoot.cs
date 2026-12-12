@@ -135,6 +135,27 @@ namespace FDR.Web.Test
             RunsOfTheWeb.GetAll().Count.Should().Be(runCount, "no run should start");
         }
 
+        // E.g. one saved so before, with which a run filled <elsewhere>/2024 in as /2024
+        [TestCase("")]
+        [TestCase("   ")]
+        public async Task AVariableWithAnEmptyValueHasNoValueHere(string value)
+        {
+            WriteTheVariables();
+            ChangeTheConfigurationsFile(configurations => configurations["Variables"]!["elsewhere"] = value);
+            SaveTheDestinationRoot("<elsewhere>/2024");
+            var (dcim, _) = WriteCard();
+            var page = await OpenPage(Address);
+            LineUnderTheDestinationRootOf(page).Should().Be(Expected(null, WithoutAValue));
+            var form = FormOf(page);
+            Fill(form, "Folder", dcim);
+            var runCount = RunsOfTheWeb.GetAll().Count;
+
+            using var response = await SendForm(form);
+
+            ErrorsOf(await PageAfter(response)).Should().Equal(WithoutAValue);
+            RunsOfTheWeb.GetAll().Count.Should().Be(runCount, "no run should start");
+        }
+
         // So the check that two runs don't work in the same folder gets the folder, not the variable
         [Test]
         public async Task ARunIsRefusedWhileAnotherRunWorksInItsFilledInDestination()
