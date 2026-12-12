@@ -47,11 +47,12 @@ namespace FDR.Web.Test
             if (File.Exists(Path.Combine(tempFolderPath, "blocked"))) File.Delete(Path.Combine(tempFolderPath, "blocked"));
         }
 
-        // After the guard looked at the file the test left the web with
+        // After the guard looked at the file the test left the web with; appsettings.json written first, as a test can break it
         [TearDown]
         public async Task SetTheSettingBack()
         {
             await CheckTheConfigurationsFile();
+            WriteTheSettingsFile(ConfigurationsFilePath);
             ConfigServiceOfTheWeb.ChangeFileSetting(ConfigurationsFilePath);
         }
 
@@ -91,6 +92,35 @@ namespace FDR.Web.Test
             using var response = await client.GetAsync(address);
             response.EnsureSuccessStatusCode();
             return JObject.Parse(await response.Content.ReadAsStringAsync());
+        }
+
+        // E.g. edited by hand after the web found the configurations file, which it keeps using: the setting can't be read, so it
+        // can't be changed, and the page says why
+        [TestCase("{ \"ConfigurationsFile\": ")]
+        [TestCase("{ \"ConfigurationsFile\": 5 }")]
+        public async Task AnErrorInAppsettingsJsonIsShown(string settings)
+        {
+            File.WriteAllText(SettingsFilePath, settings);
+
+            var page = await OpenPage(Address);
+
+            var error = settings.EndsWith('}') ? $"The settings file {SettingsFilePath} has an error: {ConfigService.FileSetting} has to be a path in quotes." : $"The settings file {SettingsFilePath} isn't valid JSON: ";
+            ErrorsOf(page).Should().ContainSingle().Which.Should().StartWith(error);
+            page.QuerySelector("[name='FileSetting']")!.HasAttribute("disabled").Should().BeTrue();
+            page.QuerySelectorAll("table[data-section='RenameConfigs'] tbody tr").Select(row => row.GetAttribute("data-name")).Should().Equal("test-rename");
+        }
+
+        // Its error is at the field, from the page's script (AFolderIsntAConfigurationsFile), not among the page's
+        [Test]
+        public async Task AFolderInAppsettingsJsonCanBeChanged()
+        {
+            WriteTheSettingsFile(".");
+
+            var page = await OpenPage(Address);
+
+            ErrorsOf(page).Should().BeEmpty();
+            page.QuerySelector("[name='FileSetting']")!.HasAttribute("disabled").Should().BeFalse();
+            FieldOf(page, "FileSetting").Should().Be(".");
         }
 
         // As written, also relative to the program's folder

@@ -149,7 +149,9 @@ namespace FDR.Web.Pages
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException)
             {
-                // A folder in the setting can be changed, with its error on the page
+                // A folder in the setting can be changed, with its error on the page. An unreadable appsettings.json is said here
+                // when the web found the configurations file before; otherwise the configurations' error says it.
+                if (!FileSettingCanBeChanged && PathInUse != null) ModelState.AddModelError(string.Empty, ex.Message);
             }
             try
             {
