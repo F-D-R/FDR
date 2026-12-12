@@ -88,6 +88,26 @@ namespace FDR.Web.Test
             RunsFromTheCommandPagesTest.NamesIn(Path.Combine(folder, "jpg")).Should().ContainSingle();
         }
 
+        // Made on the page, without an action naming a saved configuration, so nothing of the file is needed
+        [TestCase("[]", "[]", "100CANON_IMG_0001.JPG")]
+        [TestCase("""[{"Type":"hash"}]""", "[]", "100CANON_IMG_0001.JPG")]
+        [TestCase("""[{"Type":"rename","Config":""}]""", """[{"Type":"rename","Configuration":{"FilenamePattern":"own_{name}"}}]""", "own_100CANON_IMG_0001.jpg")]
+        public async Task AnImportMadeOnThePageRuns(string actions, string ownConfigurations, string photo)
+        {
+            var (dcim, destination) = NewCardAndDestination();
+
+            var (_, output) = await Run("/Import", form =>
+            {
+                Fill(form, "ImportConfig.DestRoot", destination);
+                Fill(form, "ActionsAsJson", actions);
+                Fill(form, "UnnamedConfigsAsJson", ownConfigurations);
+                Fill(form, "Folder", dcim);
+            });
+
+            ShouldHaveEndedWell(output);
+            PhotosIn(destination).Should().Equal(photo);
+        }
+
         // The page starts it, as it can't tell whether the configuration is in the file; the run stops before anything is copied
         [Test]
         public async Task AnImportWhoseActionNamesASavedConfigurationSaysTheFilesError()

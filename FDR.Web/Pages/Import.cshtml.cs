@@ -545,11 +545,14 @@ namespace FDR.Web.Pages
 
             // The folder and the configuration are given, so the wizard's questions aren't needed. The run takes the settings when
             // it starts, for the configurations the actions name; if the configurations file is broken, only this run fails, showing why.
-            // The actions' configurations edited or made on the page are run as they are, saved or not
+            // The actions' configurations edited or made on the page are run as they are, saved or not, and without an action naming
+            // a saved one the file isn't read, so an import made on the page runs while the file has an error
             var settings = ConfigService;
             var force = Force;
+            var ownConfigurations = new AppConfig().With(changes);
+            var needsTheFile = named.Actions.Any(action => FDR.Tools.Library.Action.SectionOf(action.Type) is string section && !ownConfigurations.EntriesOf(section).ContainsKey(action.Config ?? ""));
             return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, Verbose, (reporter, token) =>
-                new Import(reporter, new ActionRunner(changes.Count == 0 ? settings.Current : settings.Current.With(changes), reporter)).ImportFiles(folder, forRun, force, token));
+                new Import(reporter, new ActionRunner(needsTheFile ? settings.Current.With(changes) : ownConfigurations, reporter)).ImportFiles(folder, forRun, force, token));
         }
     }
 }
