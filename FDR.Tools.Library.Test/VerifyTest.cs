@@ -820,6 +820,117 @@ namespace FDR.Tools.Library.Test
             FileHashIn(hashFile).Should().Be(Md5(rubbish));
         }
 
+        // An empty hash file, as a write cut off between the file's making and its text leaves it: 12 on the backup drive, which
+        // Verify reported in each run as hash files it couldn't read, leaving their photos unchecked. It tells nothing, so it
+        // counts as none.
+        private string PhotoWithEmptyHashFile(string name, byte[] bytes)
+        {
+            var path = Path.Combine(tempFolderPath, name);
+            File.WriteAllBytes(path, bytes);
+            File.SetLastWriteTimeUtc(path, HashedDate);
+            File.WriteAllBytes(Verify.GetMd5FileName(new FileInfo(path)), []);
+            return path;
+        }
+
+        [Test]
+        public void VerifyHashesAPhotoWithAnEmptyHashFileAsANewOne()
+        {
+            var path = PhotoWithEmptyHashFile("photo.jpg", Jpeg(100));
+            var errorFile = Verify.GetErrorFileName(new FileInfo(path));
+            File.WriteAllText(errorFile, "12/12/2026 10:00:00\tThe hash file can't be read: It isn't a hash file of any known version.");
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            FileHashIn(hashFile).Should().Be(Md5(File.ReadAllBytes(path)));
+            File.GetAttributes(hashFile).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+            File.GetLastWriteTimeUtc(hashFile).Should().Be(HashedDate);
+            File.Exists(errorFile).Should().BeFalse("the photo is fine, so the error of its empty hash file goes");
+            reporter.Of(MessageType.Verbose).Should().Contain($"{hashFile} - Empty, so the photo is hashed as a new one");
+        }
+
+        [Test]
+        public void HashHashesAPhotoWithAnEmptyHashFileAsANewOne()
+        {
+            var path = PhotoWithEmptyHashFile("photo.cr3", CameraCr3);
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().StartWith("1 new hash files were created for 2 files in ");
+            var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+            var hashed = HashFile.Parse(File.ReadAllText(hashFile));
+            hashed.FileHash.Should().Be(Md5(CameraCr3));
+            hashed.ContentHash.Should().Be(Md5(CameraCr3));
+            File.GetAttributes(hashFile).HasFlag(FileAttributes.Hidden).Should().BeTrue();
+        }
+
+        [Test]
+        public void APhotoNotWholeWithAnEmptyHashFileIsMarkedAsANewOne()
+        {
+            // As a new photo that isn't whole: marked, with an error file, and without a hash file
+            var path = PhotoWithEmptyHashFile("photo.jpg", Encoding.ASCII.GetBytes("not a JPEG"));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.Exists(path).Should().BeFalse();
+            File.ReadAllText(Path.Combine(tempFolderPath, "photo_invalid.jpg.error")).Should().EndWith("\tInvalid file! It doesn't start like a JPEG image.");
+            File.Exists(Path.Combine(tempFolderPath, ".photo_invalid.jpg.md5")).Should().BeFalse();
+            File.Exists(Verify.GetMd5FileName(new FileInfo(path))).Should().BeFalse();
+        }
+
+        [Test]
+        public void FolderInfoCountsAPhotoWithAnEmptyHashFileAsWithoutOne()
+        {
+            PhotoWithEmptyHashFile("photo.jpg", Jpeg(100));
+
+            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+
+            reporter.Of(MessageType.Info).Should().Contain("    Without a hash file: 1 (Hash or Verify would check and hash them)");
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DiffTakesAnEmptyHashFileForNone(bool inReference)
+        {
+            // In the folder, the photo isn't compared, as one without a hash file; in the reference, it counts as not there, as one
+            // whose hash file is missing. Before, both were a changed content, with copies into the diff folder.
+            var referencePath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(referencePath);
+            try
+            {
+                File.Copy(filePath, Path.Combine(referencePath, Path.GetFileName(filePath)));
+                File.Copy(md5Path, Path.Combine(referencePath, Path.GetFileName(md5Path)));
+                var path = inReference ? HashedPhoto("photo.jpg", Jpeg(100)) : PhotoWithEmptyHashFile("photo.jpg", Jpeg(100));
+                var hashFile = Verify.GetMd5FileName(new FileInfo(path));
+                File.Copy(path, Path.Combine(referencePath, "photo.jpg"));
+                if (inReference)
+                    File.WriteAllBytes(Path.Combine(referencePath, Path.GetFileName(hashFile)), []);
+                else
+                    HashFile.Compute(File.ReadAllBytes(path)).Write(Path.Combine(referencePath, Path.GetFileName(hashFile)), HashedDate, false);
+
+                new Verify(reporter).DiffFolder(tempFolder, new DirectoryInfo(referencePath));
+
+                reporter.Of(MessageType.Error).Should().BeEmpty();
+                Directory.Exists(Path.Combine(tempFolderPath, "diff")).Should().BeFalse();
+                if (inReference)
+                {
+                    reporter.Of(MessageType.Info).Should().Contain(m => m.StartsWith("2 of 2 files in "));
+                    reporter.Of(MessageType.Warning).Should().Contain("1 files don't exist in " + referencePath + " folder.");
+                }
+                else
+                {
+                    reporter.Of(MessageType.Info).Should().Contain(m => m.StartsWith("1 of 2 files in "));
+                    reporter.Of(MessageType.Success).Should().Equal("All the checked files match...");
+                }
+            }
+            finally
+            {
+                Directory.Delete(referencePath, true);
+            }
+        }
+
         [Test]
         public void ADamagedPhotoIsMarkedWithItsHashAndErrorFiles()
         {

@@ -82,6 +82,20 @@ namespace FDR.Tools.Library
             return listed.TryGetValue(madeName, out var found) ? found.FullName : madeName;
         }
 
+        // A photo's hash file as listed, or null for none. An empty one is none: it tells nothing, and it's what a write cut off
+        // between the file's making and its text leaves (see HashFile.Write), e.g. by a power cut. It was an error in each Verify,
+        // as a hash file that couldn't be read, so its photo stayed unchecked; now it's checked and hashed as a new one.
+        private static ExifFile? ListedHashFile(string md5File, Dictionary<string, ExifFile> listed)
+        {
+            return listed.TryGetValue(md5File, out var md5) && md5.FileInfo.Length > 0 ? md5 : null;
+        }
+
+        // The same for a hash file outside a listing (Diff's)
+        private static bool HasHashFile(string md5File)
+        {
+            return new FileInfo(md5File) is { Exists: true, Length: > 0 };
+        }
+
         // Hash and Verify take the files in the order of their names, not their paths, with the path deciding only between equal
         // names. So a JPG and its RAW in the RAW folder come next to each other, and as the renames start the names with the
         // shooting date and time, the videos come mixed in too. The small and the large files then share the run evenly, and
@@ -124,6 +138,13 @@ namespace FDR.Tools.Library
         // handled by hand, by deleting the hash file, so the photo is checked again as a new one.
         private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
+            // An empty hash file (see ListedHashFile) goes first, so the new one is written as any new one, hidden
+            if (listed.TryGetValue(md5File, out var empty) && empty.FileInfo.Length == 0)
+            {
+                File.Delete(empty.FullName);
+                reporter.Verbose($"{empty.FullName} - Empty, so the photo is hashed as a new one");
+            }
+
             if (IsReadWholeToCheck(file.FileInfo))
             {
                 var problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
@@ -378,7 +399,7 @@ namespace FDR.Tools.Library
 
                 var md5File = GetMd5FileName(file.FileInfo);
 
-                listed.TryGetValue(md5File, out var md5);
+                var md5 = ListedHashFile(md5File, listed);
                 if (md5 == null)
                 {
                     if (HashNewFile(file, md5File, listed, counts))
@@ -478,7 +499,7 @@ namespace FDR.Tools.Library
                 var md5File = GetMd5FileName(file.FileInfo);
                 var fileDate = file.LastWriteTimeUtc;
 
-                if (listed.TryGetValue(md5File, out var md5))
+                if (ListedHashFile(md5File, listed) is { } md5)
                 {
                     md5File = md5.FullName;     // read and renewed as it's named on the disk (see OnDisk)
                     // A format FDR checks is read into memory once: the hashes, and the check if the photo has changed, come from it
@@ -629,7 +650,7 @@ namespace FDR.Tools.Library
                 var diffDir = Path.Combine(folder.FullName, "diff", relDir??"");
 
                 var md5File = GetMd5FileName(file.FileInfo);
-                if (File.Exists(md5File))
+                if (HasHashFile(md5File))
                 {
                     Interlocked.Increment(ref verified);
                     var hash = ReadFileHash(md5File);
@@ -639,7 +660,7 @@ namespace FDR.Tools.Library
                     var refMd5 = Path.Combine(reference.FullName, relPath);
                     var refFile = Path.Combine(reference.FullName, Path.GetDirectoryName(relPath)??"", file.Name);
 
-                    if (File.Exists(refMd5))
+                    if (HasHashFile(refMd5))
                     {
                         var refHash = ReadFileHash(refMd5);
                         var refDate = File.GetLastWriteTimeUtc(refMd5);

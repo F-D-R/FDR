@@ -358,7 +358,9 @@ namespace FDR.Tools.Library
             var withFilesAbove = files.Concat(FilesAboveRawFolder(folder, token)).ToList();
             var listed = new HashSet<string>(withFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
             var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
-            var withoutHash = photos.Where(f => !listed.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
+            // An empty hash file is none (see Verify.ListedHashFile)
+            var hashFiles = new HashSet<string>(withFilesAbove.Where(f => f.FileInfo.Length > 0).Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+            var withoutHash = photos.Where(f => !hashFiles.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
             var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList(), withFilesAbove);
