@@ -68,14 +68,20 @@ namespace FDR.Web.Test
         // The configurations file by its full path, as an appsettings.json without one would mean the user's real one
         protected virtual void WriteTestFiles()
         {
+            WriteTheSettingsFile(Path.Combine(tempFolderPath, ConfigService.FileName));
+            WriteTheConfigurationsFile(TestConfigurations);
+        }
+
+        // Never an empty setting, which names the user's real configurations file
+        protected void WriteTheSettingsFile(string fileSetting)
+        {
             File.WriteAllText(Path.Combine(tempFolderPath, ConfigService.SettingsFileName), $$"""
                 {
                   "Logging": { "LogLevel": { "Default": "Warning" } },
                   "AllowedHosts": "localhost;{{AllowedTestHost}}",
-                  "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(Path.Combine(tempFolderPath, ConfigService.FileName))}}
+                  "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(fileSetting)}}
                 }
                 """);
-            WriteTheConfigurationsFile(TestConfigurations);
         }
 
         [OneTimeSetUp]
@@ -119,19 +125,22 @@ namespace FDR.Web.Test
             if (guardTripped != null) Assert.Fail(guardTripped);
         }
 
-        private async Task CheckTheConfigurationsFile()
+        // A test class that moves the configurations file takes any file in the test's folder
+        protected virtual bool IsTheTestsOwn(string configurationsFilePath) => configurationsFilePath == Path.GetFullPath(ConfigurationsFilePath);
+
+        protected async Task CheckTheConfigurationsFile()
         {
             if (web == null) return;
             string used;
             try
             {
                 used = web.Services.GetRequiredService<ConfigService>().ConfigPath;
+                if (IsTheTestsOwn(used)) return;
             }
             catch (Exception ex)
             {
                 used = $"none ({ex.Message})";
             }
-            if (used == Path.GetFullPath(ConfigurationsFilePath)) return;
 
             guardTripped ??= $"The tests stopped, as a web used the configurations file {used} instead of the test's {ConfigurationsFilePath}.";
             await StopTheWebOnly();
@@ -162,6 +171,8 @@ namespace FDR.Web.Test
         }
 
         protected Runs RunsOfTheWeb => web!.Services.GetRequiredService<Runs>();
+
+        protected ConfigService ConfigServiceOfTheWeb => web!.Services.GetRequiredService<ConfigService>();
 
         // A folder of the test's own, in the web's temp folder
         protected string NewFolder(params string[] names)

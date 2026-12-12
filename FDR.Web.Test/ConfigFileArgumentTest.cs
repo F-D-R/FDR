@@ -39,5 +39,14 @@ namespace FDR.Web.Test
 
             page.QuerySelectorAll("#ConfigKey option").Select(option => option.GetAttribute("value")).Should().Equal("", "from-argument");
         }
+
+        [Test]
+        public async Task TheSettingsPageSaysTheWebUsesTheFileGiven()
+        {
+            var page = await OpenPage("/Settings?tab=general");
+
+            page.QuerySelectorAll("#general .form-text").Select(note => note.TextContent.Trim()).Should()
+                .Contain($"This web was started with {CommandLine.NameOf(CommandLineOption.ConfigFile)}, so it uses {Path.GetFullPath(ConfigurationsFilePath)} until it starts again without it.");
+        }
     }
 }
