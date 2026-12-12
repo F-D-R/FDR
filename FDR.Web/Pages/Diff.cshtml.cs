@@ -47,11 +47,6 @@ namespace FDR.Web.Pages
             return new JsonResult(folder.Exists);
         }
 
-        public void OnPostSelectReferenceFolder()
-        {
-            Console.WriteLine("DiffModel.OnPostSelectReferenceFolder...");
-        }
-
         public IActionResult OnPost()
         {
             Console.WriteLine("DiffModel.OnPost...");

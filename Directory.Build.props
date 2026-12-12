@@ -2,7 +2,7 @@
 
 	<!-- Shared by the projects of the solution. Version also sets the assembly and file version, which FDR shows in its title. -->
 	<PropertyGroup>
-		<Version>10.0.0.33</Version>
+		<Version>10.0.0.34</Version>
 	</PropertyGroup>
 
 </Project>
