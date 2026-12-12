@@ -93,11 +93,20 @@ namespace FDR.Web.Test
             WriteTestFiles();
 
             // As the users run it, whatever this computer's environment variables say
-            web = WebApp.Create(["--environment", Environments.Production, .. Arguments], tempFolderPath, builder => builder.WebHost.UseTestServer());
+            web = WebApp.Create(["--environment", Environments.Production, .. Arguments], tempFolderPath, builder =>
+            {
+                builder.WebHost.UseTestServer();
+                ChangeTheWeb(builder);
+            });
             await CheckTheConfigurationsFile();
             await web.StartAsync();
             var server = web.GetTestServer();
             client = new HttpClient(new CookieKeepingHandler(server.CreateHandler())) { BaseAddress = server.BaseAddress };
+        }
+
+        // For a web of its own, e.g. with a shorter shutdown time
+        protected virtual void ChangeTheWeb(WebApplicationBuilder builder)
+        {
         }
 
         [OneTimeTearDown]
