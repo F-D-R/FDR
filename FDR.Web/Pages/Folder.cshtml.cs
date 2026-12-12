@@ -28,15 +28,6 @@ namespace FDR.Web.Pages
         {
         }
 
-        public JsonResult OnPostValidateFolder(string? folder)
-        {
-            Console.WriteLine($"FolderModel.OnPostValidateFolder... {folder}");
-
-            if (!string.IsNullOrWhiteSpace(folder))
-                return new JsonResult(new DirectoryInfo(folder).Exists);
-            return new JsonResult(false);
-        }
-
         public IActionResult OnGetFolder(string? folder)
         {
             Console.WriteLine($"FolderModel.OnGetFolder... {folder}");
