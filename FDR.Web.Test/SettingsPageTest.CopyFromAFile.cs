@@ -370,8 +370,27 @@ namespace FDR.Web.Test
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
-        // An import whose destination root has a variable this computer hasn't: the dialog offers it, but the whole file's check
-        // refuses it at Save, the other changes too
+        // Each with the value it comes with: none for a folder's full path, which is each computer's own
+        [Test]
+        public async Task AnImportNamesTheVariablesMissingHere()
+        {
+            WriteTheOtherFile(other =>
+            {
+                other["FormatVersion"] = 2;
+                other["Variables"] = new JObject { ["photos"] = "X:/photos", ["year"] = "2024" };
+                other[Import]!["new-import"] = NewImport("new-import", ("rename", "test-rename"));
+                other[Import]!["new-import"]!["DestRoot"] = "<photos>/<year>";
+            });
+            var page = await OpenPage(Address);
+
+            var answer = await Compare(page);
+
+            OfferOf(answer, Import, "new-import")["missingVariables"]!.Select(variable => ((string?)variable["name"], (string?)variable["value"], (bool)variable["isFolderPathLeftBehind"]!))
+                .Should().Equal(("photos", null, true), ("year", "2024", false));
+        }
+
+        // An import copied without the variable it needs, which the page adds with it: the whole file's check refuses it at Save,
+        // the other changes too
         [Test]
         public async Task AnImportWithAVariableThatIsntHereIsntSaved()
         {
@@ -398,7 +417,7 @@ namespace FDR.Web.Test
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
-        // The way it's saved: with the variable added on the Variables tab before Save
+        // As the page sends it: the variable that came with the import as a new one, its value typed in on the Variables tab
         [Test]
         public async Task AnImportWithAVariableIsSavedWithTheVariableAdded()
         {

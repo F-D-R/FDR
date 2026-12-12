@@ -83,14 +83,16 @@ namespace FDR.Tools.Library
         }
 
         // The value a computer that hasn't the variable starts with; a value is never synced after (the user's call). A folder's
-        // full path, as any system writes it, starts without one, as each computer reaches its folders by its own.
+        // full path starts without one, as each computer reaches its folders by its own; copying an import configuration from a
+        // file brings its variables so too.
         internal static JToken StartingValueOf(JToken value)
         {
             ArgumentNullException.ThrowIfNull(value);
             return value.Type == JTokenType.String && IsFullPath((string)value!) ? JValue.CreateNull() : value.DeepClone();
-
-            static bool IsFullPath(string text) => text.StartsWith('\\') || text.StartsWith('/') || text.Length >= 2 && char.IsAsciiLetter(text[0]) && text[1] == ':';
         }
+
+        // As any system writes it
+        internal static bool IsFullPath(string text) => text.StartsWith('\\') || text.StartsWith('/') || text.Length >= 2 && char.IsAsciiLetter(text[0]) && text[1] == ':';
 
         // The variables a new central file starts with; null without any
         internal static JObject? StartingVariablesOf(JObject file)

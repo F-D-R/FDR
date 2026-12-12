@@ -126,6 +126,79 @@ namespace FDR.Tools.Library.Test
             offer.Uses.Should().Equal(new ConfigReference(nameof(AppConfig.RenameConfigs), "web"), new ConfigReference(nameof(AppConfig.ResizeConfigs), "small"));
         }
 
+        // As the central configurations file brings a variable to a computer that hasn't it: a folder's full path, as any system
+        // writes it, is each computer's own
+        [TestCase("2024", "2024")]
+        [TestCase("photos/2024", "photos/2024")]
+        [TestCase("D:\\Photos", null)]
+        [TestCase("F:", null)]
+        [TestCase("\\\\nas\\photo", null)]
+        [TestCase("/volume1/photo", null)]
+        public void AVariableMissingHereComesWithItsValueButAFoldersFullPath(string value, string? comesWith)
+        {
+            var file = ConfigurationsOf($$"""{ "Variables": { "library": {{JsonConvert.ToString(value)}} }, "ImportConfigs": { "card": { "DestRoot": "<library>/phone" } } }""");
+
+            var offer = ConfigCopy.Compare(file, new AppConfig()).Offers.Should().ContainSingle().Subject;
+
+            offer.MissingVariables.Should().Equal(new MissingVariable("library", comesWith, comesWith == null));
+        }
+
+        [Test]
+        public void AVariableWithoutAValueInTheFileComesWithout()
+        {
+            var file = ConfigurationsOf("""{ "Variables": { "library": null }, "ImportConfigs": { "card": { "DestRoot": "<library>/phone" } } }""");
+
+            var offer = ConfigCopy.Compare(file, new AppConfig()).Offers.Should().ContainSingle().Subject;
+
+            offer.MissingVariables.Should().Equal(new MissingVariable("library", null, false));
+        }
+
+        // Written as the file's Variables have it, the name the Variables tab shows; the comparison doesn't check the file, which
+        // its loading does, so one it hasn't either comes as the import writes it
+        [Test]
+        public void AMissingVariableIsWrittenAsTheFileHasIt()
+        {
+            var file = ConfigurationsOf("""{ "Variables": { "Library": "2024" }, "ImportConfigs": { "card": { "DestRoot": "<LIBRARY>/<Year>" } } }""");
+
+            var offer = ConfigCopy.Compare(file, new AppConfig()).Offers.Should().ContainSingle().Subject;
+
+            offer.MissingVariables.Should().Equal(new MissingVariable("Library", "2024", false), new MissingVariable("Year", null, false));
+        }
+
+        // In any letter case, as a run fills it in; it keeps its value here
+        [Test]
+        public void AVariableHereIsntMissing()
+        {
+            var here = ConfigurationsOf("""{ "Variables": { "LIBRARY": "E:\\Photos" } }""");
+            var file = ConfigurationsOf("""{ "Variables": { "library": "D:\\Photos" }, "ImportConfigs": { "card": { "DestRoot": "<library>/phone" } } }""");
+
+            var offer = ConfigCopy.Compare(file, here).Offers.Should().ContainSingle().Subject;
+
+            offer.MissingVariables.Should().BeEmpty();
+        }
+
+        [Test]
+        public void AChangedImportConfigurationNamesTheVariablesMissingHere()
+        {
+            var here = ConfigurationsOf("""{ "ImportConfigs": { "card": { "DestRoot": "C:\\Photos" } } }""");
+            var file = ConfigurationsOf("""{ "Variables": { "library": "2024" }, "ImportConfigs": { "card": { "DestRoot": "<library>/phone" } } }""");
+
+            var offer = ConfigCopy.Compare(file, here).Offers.Should().ContainSingle().Subject;
+
+            offer.Type.Should().Be(ConfigOfferType.Changed);
+            offer.MissingVariables.Should().Equal(new MissingVariable("library", "2024", false));
+        }
+
+        [Test]
+        public void AConfigurationWithoutVariablesHasNoneMissing()
+        {
+            var file = ConfigurationsOf("""{ "Variables": { "library": "2024" }, "RenameConfigs": { "web": { "FilenamePattern": "{name}" } }, "ImportConfigs": { "card": { "DestRoot": "C:\\Photos" } } }""");
+
+            var offers = ConfigCopy.Compare(file, new AppConfig()).Offers;
+
+            offers.Should().HaveCount(2).And.OnlyContain(offer => offer.MissingVariables.Count == 0);
+        }
+
         // E.g. one a newer version wrote, which a save keeps
         [Test]
         public void ASettingThisVersionDoesntKnowIsComparedToo()

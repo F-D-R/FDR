@@ -18,9 +18,13 @@ namespace FDR.Tools.Library
     // its values
     public sealed record SettingDifference(string Setting, string? ValueHere, string? ValueInFile, bool IsList);
 
+    // A variable an import configuration has and this computer hasn't, which comes with it: with the value it has there, but
+    // without a folder's full path
+    public sealed record MissingVariable(string Name, string? Value, bool IsFolderPathLeftBehind);
+
     // A configuration of the other file that can be copied: missing here, or different here with the settings that differ. An
-    // import configuration names the configurations it uses.
-    public sealed record ConfigOffer(string Section, string Name, ConfigPartBase Configuration, ConfigOfferType Type, IReadOnlyList<SettingDifference> Differences, IReadOnlyList<ConfigReference> Uses);
+    // import configuration names the configurations it uses, and the variables missing here.
+    public sealed record ConfigOffer(string Section, string Name, ConfigPartBase Configuration, ConfigOfferType Type, IReadOnlyList<SettingDifference> Differences, IReadOnlyList<ConfigReference> Uses, IReadOnlyList<MissingVariable> MissingVariables);
 
     public sealed record ConfigComparison(List<ConfigOffer> Offers, int SameCount);
 
@@ -46,15 +50,30 @@ namespace FDR.Tools.Library
                 foreach (var (name, configuration) in file.EntriesOf(section))
                 {
                     var uses = configuration is ImportConfig import ? import.NamedConfigurations() : [];
+                    var missingVariables = configuration is ImportConfig importWithVariables ? MissingVariablesOf(importWithVariables, file, here) : [];
                     if (!entriesHere.TryGetValue(name, out var configurationHere))
-                        offers.Add(new ConfigOffer(section, name, configuration, ConfigOfferType.New, [], uses));
+                        offers.Add(new ConfigOffer(section, name, configuration, ConfigOfferType.New, [], uses, missingVariables));
                     else if (ConfigService.Fingerprint(configurationHere) == ConfigService.Fingerprint(configuration))
                         sameCount++;
                     else
-                        offers.Add(new ConfigOffer(section, name, configuration, ConfigOfferType.Changed, DifferencesOf(configurationHere, configuration), uses));
+                        offers.Add(new ConfigOffer(section, name, configuration, ConfigOfferType.Changed, DifferencesOf(configurationHere, configuration), uses, missingVariables));
                 }
             }
             return new ConfigComparison(offers, sameCount);
+        }
+
+        // In any letter case, as a run fills them in, and written as the file's Variables have them
+        private static List<MissingVariable> MissingVariablesOf(ImportConfig import, AppConfig file, AppConfig here)
+        {
+            var missing = new List<MissingVariable>();
+            foreach (var used in import.VariablesUsed())
+            {
+                if (here.Variables.Keys.Any(name => string.Equals(name, used, StringComparison.OrdinalIgnoreCase))) continue;
+                var (name, value) = file.Variables.FirstOrDefault(variable => string.Equals(variable.Key, used, StringComparison.OrdinalIgnoreCase));
+                var isFolderPath = value != null && ConfigMerge.IsFullPath(value);
+                missing.Add(new MissingVariable(name ?? used, isFolderPath ? null : value, isFolderPath));
+            }
+            return missing;
         }
 
         // As the configurations file holds them, so a setting this version doesn't know counts too

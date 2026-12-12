@@ -271,6 +271,15 @@
     </tr>
 </template>
 
+@* A variable a copied import configuration needs, named as the file has it *@
+<template id="CopiedVariableRowTemplate">
+    <tr data-copied="">
+        @{ GripCell(); }
+        <td class="settings-name"></td>
+        @{ VariableCells(null); }
+    </tr>
+</template>
+
 @* A variable's folder: the field the folder selector reads and fills, the row's value copied in and out *@
 <input id="VariableFolder" type="hidden">
 <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"VariableFolder"' />
@@ -363,7 +372,9 @@
             const variablesTable = document.getElementById('VariablesTable');
             const variableRows = () => variablesTable ? rowsOf(variablesTable) : [];
             const isNewVariable = row => row.dataset.loaded === undefined;
-            const nameOf = row => isNewVariable(row) ? row.querySelector('.settings-variable-name').value.trim() : row.dataset.name;
+            // One copied with an import configuration is new too, but its name is the file's
+            const isTypedVariable = row => isNewVariable(row) && row.dataset.copied === undefined;
+            const nameOf = row => isTypedVariable(row) ? row.querySelector('.settings-variable-name').value.trim() : row.dataset.name;
             const valueOf = row => row.querySelector('.settings-value').value;
             const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
 
@@ -443,18 +454,18 @@
                 let variableError = false;
                 for (const row of variableRows().filter(row => !isDeleted(row))) {
                     setTip(row.querySelector('.row-grip'), 'Drag it up or down, or use the arrow keys');
-                    // A new one's name can still change, so it can always be dropped; the save's check then finds an import
+                    // A typed one's name can still change, so it can always be dropped; the save's check then finds an import
                     // configuration left without it
-                    const users = isNewVariable(row) ? [] : variableUsersOf(row.dataset.name);
+                    const users = isTypedVariable(row) ? [] : variableUsersOf(row.dataset.name);
                     setButton(row.querySelector('.settings-delete'), users.length === 0, users.length === 0 ? 'Delete' : users.length === 1 ? `The import configuration ${users[0]} uses it` : `The import configurations ${listed(users)} use it`);
-                    if (isNewVariable(row)) {
+                    if (isTypedVariable(row)) {
                         // Shown once it's typed in, so a new row doesn't start with an error
                         const error = variableNameError(row);
                         variableError ||= error !== null;
                         row.querySelector('.settings-variable-name').classList.toggle('is-invalid', error !== null && row.dataset.touched !== undefined);
                         row.querySelector('.settings-variable-error').textContent = error ?? '';
                     }
-                    else row.querySelector('.settings-changed').classList.toggle('d-none', valueOf(row) === row.dataset.loaded);
+                    else if (!isNewVariable(row)) row.querySelector('.settings-changed').classList.toggle('d-none', valueOf(row) === row.dataset.loaded);
                 }
                 if (variablesTable) {
                     const empty = variableRows().every(isDeleted);
@@ -821,6 +832,10 @@
                     if (use.missing) notes.append(note(`It needs the ${typeName} configuration "${use.name}", which comes with it.`));
                     else if (offerOf(use)) notes.append(note(`It uses the ${typeName} configuration "${use.name}", which is different here: tick that too to update it, or it uses the one here.`));
                 }
+                for (const variable of offer.missingVariables)
+                    notes.append(note(variable.value !== null ? `It needs the variable "${variable.name}", which comes with it, with the value "${variable.value}".`
+                        : variable.isFolderPathLeftBehind ? `It needs the variable "${variable.name}", which comes with it, without a value: a folder's full path is each computer's own.`
+                        : `It needs the variable "${variable.name}", which comes with it, without a value, as it has none in the file either.`));
                 if (offer.usedHere.length > 0) {
                     const users = offer.usedHere.map(user => `"${user}"`);
                     notes.append(note(users.length === 1 ? `The import configuration ${users[0]} uses it here: updating it changes that too.` : `The import configurations ${listed(users)} use it here: updating it changes them too.`, 'text-warning-emphasis'));
@@ -875,8 +890,28 @@
                 if (cells.length > 1) cells[1].textContent = offer.secondColumn ?? '';
             }
 
+            // A new row on the Variables tab, once for the import configurations that need it
+            function copyVariable(variable) {
+                if (variableRows().some(row => nameOf(row).toLowerCase() === variable.name.toLowerCase())) return;
+                const row = document.getElementById('CopiedVariableRowTemplate').content.firstElementChild.cloneNode(true);
+                row.dataset.name = variable.name;
+                const cell = row.querySelector('.settings-name');
+                cell.textContent = `${variable.name} `;
+                cell.append(badge('new', 'text-bg-success'));
+                if (variable.value !== null) {
+                    const field = row.querySelector('.settings-value');
+                    field.value = variable.value;
+                    field.classList.remove('border-warning');
+                    field.removeAttribute('placeholder');
+                }
+                variablesTable.tBodies[0].appendChild(row);
+            }
+
             copySubmit.addEventListener('click', () => {
-                for (const offer of offers.filter(offer => !offer.blocked && offer.box.checked)) copyIntoTab(offer);
+                for (const offer of offers.filter(offer => !offer.blocked && offer.box.checked)) {
+                    copyIntoTab(offer);
+                    offer.missingVariables.forEach(copyVariable);
+                }
                 copyPopup.hide();
                 refresh();
             });

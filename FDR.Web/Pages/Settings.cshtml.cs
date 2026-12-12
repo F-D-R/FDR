@@ -358,6 +358,7 @@ namespace FDR.Web.Pages
                 SecondColumn = offer.Configuration.Summary(),
                 ImportName = (offer.Configuration as ImportConfig)?.Name,
                 Variables = (offer.Configuration as ImportConfig)?.VariablesUsed() ?? [],
+                offer.MissingVariables,
                 Differences = offer.Differences.Select(difference => new { difference.Setting, Here = difference.ValueHere, InFile = difference.ValueInFile, difference.IsList }).ToList(),
                 Uses = offer.Uses.Select(use => new { use.Section, use.Name, Missing = IsMissing(use) }).ToList(),
                 UsedHere = offer.Section == nameof(AppConfig.ImportConfigs) ? [] : appConfig.ImportConfigsUsing(offer.Section, offer.Name).ToList(),
