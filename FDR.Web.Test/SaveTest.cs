@@ -236,6 +236,25 @@ namespace FDR.Web.Test
             unused.QuerySelector("#ConfigSavePopup .modal-body")!.TextContent.Should().NotContain("uses it");
         }
 
+        // Each one, in the file's order
+        [Test]
+        public async Task TheOverwriteQuestionNamesEveryImportUsingTheConfiguration()
+        {
+            ChangeTheConfigurationsFile(configurations =>
+            {
+                foreach (var name in new[] { "second-import", "third-import" })
+                {
+                    var import = (JObject)configurations["ImportConfigs"]!["test-import"]!.DeepClone();
+                    import["Name"] = name;
+                    configurations["ImportConfigs"]![name] = import;
+                }
+            });
+
+            var page = await OpenPage("/Rename?config=test-rename");
+
+            page.QuerySelector("#ConfigSavePopup .modal-body")!.TextContent.Should().Contain("The import configurations \"test-import\", \"second-import\" and \"third-import\" use it, so their imports will use the new settings too.");
+        }
+
         [Test]
         public async Task SaveIsOffUntilTheSettingsDifferFromTheSavedOnes()
         {

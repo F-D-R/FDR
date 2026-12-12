@@ -166,6 +166,19 @@ namespace FDR.Web.Test
             RunsOfTheWeb.GetAll().Should().BeEmpty();
         }
 
+        // In yellow, in the list and in the report's banner
+        [Test]
+        public async Task ARunWithWarningsOnlySucceededWithWarnings()
+        {
+            var run = await new StandInRun(RunsOfTheWeb, Operation.Hash, NewFolder("warned"), reporter => reporter.Warning("A warning")).Release();
+
+            var row = RowOf(await OpenPage("/Output"), run.Run);
+            CellsOf(row)[4].Should().Be("Succeeded with warnings");
+            row.QuerySelectorAll("td")[4].QuerySelector(".badge")!.ClassList.Should().Contain("text-bg-warning");
+            var output = await OutputOf(run.Run);
+            ((string)output["result"]!["label"]!, (string)output["result"]!["color"]!).Should().Be(("Succeeded with warnings", "warning"));
+        }
+
         [Test]
         public async Task TheScriptGetsTheLinesItHasntGotTheProgressAndTheResult()
         {
