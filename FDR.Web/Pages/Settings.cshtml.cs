@@ -295,41 +295,9 @@ namespace FDR.Web.Pages
             return changes;
         }
 
-        // The configurations as the page shows them, with its changes. A duplicate import configuration gets the Name a save
-        // gives it.
-        private static AppConfig PageStateOf(AppConfig appConfig, PageChanges changes)
-        {
-            var file = JObject.FromObject(appConfig);
-            JObject EntriesOf(string section)
-            {
-                if (file[section] is not JObject entries)
-                {
-                    entries = new JObject();
-                    file[section] = entries;
-                }
-                return entries;
-            }
-            foreach (var delete in changes.Deletes) EntriesOf(delete.Section!).Remove(delete.Name!);
-            var importNames = appConfig.ImportConfigs.Values.Select(import => import.Name).ToList();
-            foreach (var duplicate in changes.Duplicates)
-            {
-                if (string.IsNullOrWhiteSpace(duplicate.NewName) || EntriesOf(duplicate.Section!)[duplicate.Name!] is not JObject source) continue;
-                var copy = (JObject)source.DeepClone();
-                if (duplicate.Section == nameof(AppConfig.ImportConfigs))
-                {
-                    var name = ImportModel.NameOfCopy((string?)copy[nameof(ImportConfig.Name)], importNames);
-                    copy[nameof(ImportConfig.Name)] = name;
-                    importNames.Add(name);
-                }
-                EntriesOf(duplicate.Section!)[duplicate.NewName!.Trim()] = copy;
-            }
-            foreach (var copy in changes.Copies) EntriesOf(copy.Section!)[copy.Name!] = JObject.Parse(copy.Configuration!);
-            return file.ToObject<AppConfig>()!;
-        }
-
-        // The configurations of another configurations file that can be copied here: the ones missing on the page and the ones
-        // different there. The ones that can't be copied say why: a name taken in other capitals, or kept by a delete until
-        // Save, and an import configuration that needs one of them.
+        // The configurations of another configurations file that can be copied here: the ones missing here and the ones different
+        // there, compared with the saved configurations, as the page offers it only without changes. The ones that can't be
+        // copied say why: a name taken in other capitals, or with a "|", and an import configuration that needs one of them.
         public IActionResult OnPostCompare(string? path)
         {
             AppConfig appConfig;
@@ -341,8 +309,6 @@ namespace FDR.Web.Pages
             {
                 return new JsonResult(new { Error = SettingsPageExtensions.CantBeLoaded(ex) });
             }
-            var changes = ReadChanges();
-            if (changes == null) return new JsonResult(new { Error = "The page's changes couldn't be read." });
             if (string.IsNullOrWhiteSpace(path)) return new JsonResult(new { Error = "Choose the file to copy from." });
             string filePath;
             AppConfig file;
@@ -355,41 +321,29 @@ namespace FDR.Web.Pages
             {
                 return new JsonResult(new { Error = ex.Message });
             }
-            AppConfig pageState;
-            try
-            {
-                pageState = PageStateOf(appConfig, changes);
-            }
-            catch (JsonException)
-            {
-                return new JsonResult(new { Error = "The page's changes couldn't be read." });
-            }
-
             // As a duplicate's, an import configuration's Name is its own, as the dropdown and the import wizard show it: given
             // before comparing, so one copied before is the same
-            var importNames = pageState.ImportConfigs.Values.Select(import => import.Name).ToList();
+            var importNames = appConfig.ImportConfigs.Values.Select(import => import.Name).ToList();
             foreach (var (name, import) in file.ImportConfigs)
             {
                 var names = importNames.ToList();
-                if (pageState.ImportConfigs.TryGetValue(name, out var importHere)) names.Remove(importHere.Name);
+                if (appConfig.ImportConfigs.TryGetValue(name, out var importHere)) names.Remove(importHere.Name);
                 import.Name = ImportModel.NameOfCopy(import.Name, names);
                 importNames.Add(import.Name);
             }
 
-            var comparison = ConfigCopy.Compare(file, pageState);
+            var comparison = ConfigCopy.Compare(file, appConfig);
             var blocked = new Dictionary<(string Section, string Name), string>();
             foreach (var offer in comparison.Offers.Where(offer => offer.Type == ConfigOfferType.New))
             {
                 var typeName = TabOf(offer.Section)!.TypeName;
-                var taken = pageState.EntriesOf(offer.Section).Keys.FirstOrDefault(name => string.Equals(name, offer.Name, StringComparison.OrdinalIgnoreCase));
+                var taken = appConfig.EntriesOf(offer.Section).Keys.FirstOrDefault(name => string.Equals(name, offer.Name, StringComparison.OrdinalIgnoreCase));
                 if (taken != null)
                     blocked[(offer.Section, offer.Name)] = $"There's a {typeName} configuration named \"{taken}\" here already.";
-                else if (changes.Deletes.Any(delete => delete.Section == offer.Section && string.Equals(delete.Name, offer.Name, StringComparison.OrdinalIgnoreCase)))
-                    blocked[(offer.Section, offer.Name)] = $"The deleted {typeName} configuration \"{offer.Name}\" keeps its name until Save. Save first to copy this one.";
                 else if (offer.Name.Contains('|'))
                     blocked[(offer.Section, offer.Name)] = "Its name has a \"|\", which names can't have.";
             }
-            bool IsMissing(ConfigReference use) => !pageState.EntriesOf(use.Section).ContainsKey(use.Name);
+            bool IsMissing(ConfigReference use) => !appConfig.EntriesOf(use.Section).ContainsKey(use.Name);
             foreach (var offer in comparison.Offers.Where(offer => !blocked.ContainsKey((offer.Section, offer.Name))))
             {
                 var needed = offer.Uses.FirstOrDefault(use => IsMissing(use) && blocked.ContainsKey((use.Section, use.Name)));
@@ -406,7 +360,7 @@ namespace FDR.Web.Pages
                 Variables = (offer.Configuration as ImportConfig)?.VariablesUsed() ?? [],
                 Differences = offer.Differences.Select(difference => new { difference.Setting, Here = difference.ValueHere, InFile = difference.ValueInFile, difference.IsList }).ToList(),
                 Uses = offer.Uses.Select(use => new { use.Section, use.Name, Missing = IsMissing(use) }).ToList(),
-                UsedHere = offer.Section == nameof(AppConfig.ImportConfigs) ? [] : pageState.ImportConfigsUsing(offer.Section, offer.Name).ToList(),
+                UsedHere = offer.Section == nameof(AppConfig.ImportConfigs) ? [] : appConfig.ImportConfigsUsing(offer.Section, offer.Name).ToList(),
                 Blocked = blocked.GetValueOrDefault((offer.Section, offer.Name)),
                 Configuration = JsonConvert.SerializeObject(offer.Configuration),
             }).ToList();

@@ -240,6 +240,7 @@
         }
     </div>
     <div class="mt-3 d-flex flex-wrap gap-2">
+        @* Only while nothing is changed, as the file is compared with the saved configurations; hidden as Cancel and Save show *@
         <button id="CopyFromFile" type="button" class="btn btn-outline-secondary" disabled="@(Model.AppConfig == null)"><span class="fa fa-file-import"></span> Copy from a file…</button>
         @* Cancel, then Save, as in every dialog: the main button last. Hidden until something is changed, their place kept so
            nothing moves when they show *@
@@ -337,6 +338,7 @@
             const save = document.getElementById('SettingsSave');
             const cancel = document.getElementById('SettingsCancel');
             const buttons = document.getElementById('SettingsButtons');
+            const copyFromFile = document.getElementById('CopyFromFile');
             const popup = new bootstrap.Modal(document.getElementById('DuplicatePopup'));
             const nameField = document.getElementById('DuplicateName');
             const nameError = document.getElementById('DuplicateError');
@@ -466,6 +468,7 @@
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
                 save.disabled = !changed || errors.file || errors.central || errors.address || variableError;
                 buttons.classList.toggle('invisible', !changed);
+                copyFromFile.classList.toggle('invisible', changed);
             }
 
             // The fields are checked by the web as they're typed in; an answer to an older text is dropped
@@ -683,7 +686,7 @@
 
             // One dialog at a time, so each opens once the other is gone. Bootstrap closes the selector before its Select sets
             // the field, so that's looked at afterwards.
-            document.getElementById('CopyFromFile').addEventListener('click', chooseFile);
+            copyFromFile.addEventListener('click', chooseFile);
             copyField.addEventListener('input', () => fileChosen = true);
             pickerElement.addEventListener('hidden.bs.modal', () => setTimeout(() => {
                 if (!fileChosen) return;
@@ -706,7 +709,7 @@
                 box.classList.toggle('d-none', !error);
             }
 
-            // Compared with the page's configurations, its changes too
+            // Compared with the saved configurations, as the page has no changes then
             async function readFile() {
                 const question = ++copyAsked;
                 offers = [];
@@ -721,7 +724,6 @@
                 const data = new FormData();
                 data.append('__RequestVerificationToken', form.elements['__RequestVerificationToken'].value);
                 data.append('path', copyField.value);
-                data.append('Changes', JSON.stringify(pageChanges()));
                 let answer;
                 try {
                     const response = await fetch('?handler=Compare', { method: 'POST', body: data });
@@ -849,15 +851,10 @@
                 copySubmit.disabled = !offers.some(offer => !offer.blocked && offer.box.checked);
             }
 
-            // A new row, or the row it changes; a new row on the page (a duplicate, or a copy) gives its place to it
+            // A new row, or the row it changes
             function copyIntoTab(offer) {
                 const table = tables.find(table => table.dataset.section === offer.section);
-                let row = rowsOf(table).find(row => !isDeleted(row) && row.dataset.name === offer.name);
-                if (row && isNew(row)) {
-                    disposeTips(row);
-                    row.remove();
-                    row = null;
-                }
+                let row = rowsOf(table).find(row => row.dataset.name === offer.name);
                 const changes = !!row;
                 if (!row) {
                     row = document.getElementById('SettingsRowTemplate').content.firstElementChild.cloneNode(true);

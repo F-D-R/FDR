@@ -7,16 +7,16 @@ using System.Threading.Tasks;
 using AngleSharp.Html.Dom;
 using AwesomeAssertions;
 using FDR.Tools.Library;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace FDR.Web.Test
 {
-    // "Copy from a file…" on the Settings page: the web reads the other file and answers with what can be copied, compared with
-    // the page's configurations and its changes; the page's script shows that, and sends the ticked ones at Save with the other
-    // changes, each with its JSON from the answer. The library's ConfigCopyTest has the comparison's rules; these tests check
-    // what the web answers and saves. Every file copied from is in the test's folder, which is the program's folder too.
+    // "Copy from a file…" on the Settings page, offered only while the page has no changes: the web reads the other file and
+    // answers with what can be copied, compared with the saved configurations; the page's script shows that, and sends the
+    // ticked ones at Save with any other changes made after, each with its JSON from the answer. The library's ConfigCopyTest
+    // has the comparison's rules; these tests check what the web answers and saves. Every file copied from is in the test's
+    // folder, which is the program's folder too.
     public partial class SettingsPageTest
     {
         private string OtherFile => Path.Combine(tempFolderPath, "other.json");
@@ -38,20 +38,18 @@ namespace FDR.Web.Test
             File.WriteAllText(OtherFile, file.ToString());
         }
 
-        // As the page's script asks, with the page's changes not saved yet
-        private async Task<JObject> Compare(IHtmlDocument page, string path, string changes)
+        // As the page's script asks
+        private async Task<JObject> Compare(IHtmlDocument page, string path)
         {
             var form = (IHtmlFormElement)page.GetElementById("SettingsForm")!;
             var token = ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "__RequestVerificationToken")).Value;
-            using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["path"] = path, ["Changes"] = changes });
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token, ["path"] = path });
             using var response = await client.PostAsync($"{Address}?handler=Compare", content);
             response.EnsureSuccessStatusCode();
             return JObject.Parse(await response.Content.ReadAsStringAsync());
         }
 
-        private Task<JObject> Compare(IHtmlDocument page, string path, PageChanges changes) => Compare(page, path, JsonConvert.SerializeObject(changes));
-
-        private Task<JObject> Compare(IHtmlDocument page) => Compare(page, OtherFile, new PageChanges());
+        private Task<JObject> Compare(IHtmlDocument page) => Compare(page, OtherFile);
 
         private static JObject OfferOf(JObject answer, string section, string name) => (JObject)answer["offers"]!.Single(offer => (string?)offer["section"] == section && (string?)offer["name"] == name);
 
@@ -97,7 +95,7 @@ namespace FDR.Web.Test
             if (file == "without configurations") File.WriteAllText(OtherFile, """{ "FormatVersion": 2, "Variables": { "library": "X:/photos" } }""");
             var page = await OpenPage(Address);
 
-            var answer = await Compare(page, file == "none" ? " " : OtherFile, new PageChanges());
+            var answer = await Compare(page, file == "none" ? " " : OtherFile);
 
             ((string?)answer["error"]).Should().Be(string.Format(error, OtherFile));
             answer["offers"].Should().BeNull();
@@ -117,17 +115,6 @@ namespace FDR.Web.Test
             answer["offers"].Should().BeNull();
         }
 
-        [Test]
-        public async Task ChangesThatCantBeReadAreRefused()
-        {
-            WriteTheOtherFile(other => other[Rename]!["new-rename"] = NewRename("new_{name}"));
-            var page = await OpenPage(Address);
-
-            var answer = await Compare(page, OtherFile, "not the page's changes");
-
-            ((string?)answer["error"]).Should().Be("The page's changes couldn't be read.");
-        }
-
         // As the configurations file's setting is
         [Test]
         public async Task AFileWithoutAFullPathIsInTheProgramsFolder()
@@ -135,7 +122,7 @@ namespace FDR.Web.Test
             WriteTheOtherFile(other => other[Rename]!["new-rename"] = NewRename("new_{name}"));
             var page = await OpenPage(Address);
 
-            var answer = await Compare(page, "other.json", new PageChanges());
+            var answer = await Compare(page, "other.json");
 
             ((string?)answer["error"]).Should().BeNull();
             ((string?)answer["path"]).Should().Be(OtherFile);
@@ -265,36 +252,15 @@ namespace FDR.Web.Test
             ((int)answer["sameCount"]!).Should().Be(7);
         }
 
-        // A copy or a duplicate the page has, not saved yet
-        [TestCase("copy")]
-        [TestCase("duplicate")]
-        public async Task TheChangesOnThePageCount(string change)
-        {
-            WriteTheOtherFile(other => other[Rename]!["new-rename"] = NewRename("test_{name}"));
-            var page = await OpenPage(Address);
-            var changes = new PageChanges();
-            if (change == "copy") changes.Copies.Add(new { Section = Rename, Name = "new-rename", Configuration = """{ "FilenamePattern": "test_{name}" }""", Fingerprint = (string?)null });
-            else changes.Duplicates.Add(DuplicateOf(page, Rename, "test-rename", "new-rename"));
-
-            var answer = await Compare(page, OtherFile, changes);
-
-            answer["offers"].Should().BeEmpty();
-            ((int)answer["sameCount"]!).Should().Be(7);
-        }
-
         // Shown with the reason, but not to tick
         [TestCase("Other-Rename", "There's a rename configuration named \"other-rename\" here already.")]
-        [TestCase("Spare-Rename", "The deleted rename configuration \"Spare-Rename\" keeps its name until Save. Save first to copy this one.")]
         [TestCase("other|rename", "Its name has a \"|\", which names can't have.")]
-        [TestCase("spare-rename", "The deleted rename configuration \"spare-rename\" keeps its name until Save. Save first to copy this one.")]
         public async Task ANameThatCantBeTakenIsntOffered(string name, string reason)
         {
             WriteTheOtherFile(other => other[Rename]![name] = NewRename("new_{name}"));
             var page = await OpenPage(Address);
-            var changes = new PageChanges();
-            changes.Deletes.Add(DeleteOf(page, Rename, "spare-rename"));
 
-            var answer = await Compare(page, OtherFile, changes);
+            var answer = await Compare(page);
 
             ((string?)OfferOf(answer, Rename, name)["blocked"]).Should().Be(reason);
         }
