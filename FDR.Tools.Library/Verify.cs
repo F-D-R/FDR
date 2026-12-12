@@ -145,21 +145,23 @@ namespace FDR.Tools.Library
                 reporter.Verbose($"{empty.FullName} - Empty, so the photo is hashed as a new one");
             }
 
-            if (IsReadWholeToCheck(file.FileInfo))
-            {
-                var problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
-                if (problem != null)
-                {
-                    reporter.Verbose($"{file.FullName} - Invalid file, so it got no hash: {problem}");
-                    NoteProblem(file, $"Invalid file! {problem}", true, listed, counts);
-                    return false;
-                }
-                return true;
-            }
+            string? problem = null;
+            if (file.FileInfo.Length == 0)
+                problem = EmptyProblem;
+            else if (IsReadWholeToCheck(file.FileInfo))
+                problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
+            else
+                HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
 
-            HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
-            return true;
+            if (problem == null) return true;
+            reporter.Verbose($"{file.FullName} - Invalid file, so it got no hash: {problem}");
+            NoteProblem(file, $"Invalid file! {problem}", true, listed, counts);
+            return false;
         }
+
+        // An empty file is never whole, whatever its format, and its hash can't tell: one hashed empty matches it. Found on the
+        // backup drive, as empty JPGs with hash files from before Hash checked a photo, which passed every Verify.
+        internal const string EmptyProblem = "It's empty.";
 
         // A new photo's hash file, from the photo's bytes in memory, only if they're a whole file of its format (see
         // FileStructure): both hashes and the check come from the same bytes, so what's hashed is what was checked. Hash uses it
@@ -522,7 +524,14 @@ namespace FDR.Tools.Library
                         NoteProblem(file, $"The hash file can't be read: {ex.Message}", false, listed, counts);
                     }
 
-                    if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0 && fileDate > md5.LastWriteTimeUtc)
+                    if (stored != null && file.FileInfo.Length == 0)
+                    {
+                        // Damaged whatever its hash says (see EmptyProblem); marked, so a matching hash doesn't give it its name back
+                        Interlocked.Increment(ref errCount);
+                        reporter.Verbose($"{file.FullName} - Invalid file! {EmptyProblem}");
+                        NoteProblem(file, $"Invalid file! {EmptyProblem}", true, listed, counts);
+                    }
+                    else if (stored != null && string.Compare(stored.FileHash, hashes.FileHash, true) != 0 && fileDate > md5.LastWriteTimeUtc)
                     {
                         // Newer than its hash file: changed on purpose, if it passes the checks of its format (see CheckChange);
                         // only then it gets a new hash, as every later step trusts the hash

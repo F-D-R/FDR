@@ -931,6 +931,63 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        private string MarkedPath(string path)
+        {
+            return Path.Combine(tempFolderPath, Path.GetFileNameWithoutExtension(path) + Verify.InvalidMarker + Path.GetExtension(path));
+        }
+
+        [TestCase("empty.jpg")]
+        [TestCase("empty.mp4")]
+        public void HashMarksAnEmptyFileOfAnyFormat(string name)
+        {
+            // An empty video got the empty file's hash, as videos aren't checked
+            var path = Path.Combine(tempFolderPath, name);
+            File.WriteAllBytes(path, []);
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.Exists(path).Should().BeFalse();
+            File.ReadAllText(MarkedPath(path) + ".error").Should().EndWith("\tInvalid file! It's empty.");
+            File.Exists(Verify.GetMd5FileName(new FileInfo(MarkedPath(path)))).Should().BeFalse();
+            File.Exists(Verify.GetMd5FileName(new FileInfo(path))).Should().BeFalse();
+        }
+
+        [TestCase("empty.jpg")]
+        [TestCase("empty.mp4")]
+        public void VerifyMarksAnEmptyPhotoWhoseHashMatches(string name)
+        {
+            // Hashed when it was empty already, it matches its hash. The next Verify doesn't give it its name back as a photo
+            // whose hash matches, nor marks it twice.
+            var path = HashedPhoto(name, []);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.Exists(path).Should().BeFalse();
+            File.ReadAllText(MarkedPath(path) + ".error").Should().EndWith("\tInvalid file! It's empty.");
+            File.Exists(Verify.GetMd5FileName(new FileInfo(MarkedPath(path)))).Should().BeTrue("its hash file goes with it");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+            reporter.Of(MessageType.Verbose).Should().Contain($"{path} - Invalid file! It's empty.");
+
+            var again = new RecordingReporter();
+            new Verify(again).VerifyFolder(tempFolder);
+            File.Exists(MarkedPath(path)).Should().BeTrue();
+            File.Exists(path).Should().BeFalse();
+            again.Of(MessageType.Error).Should().ContainSingle().Which.Should().EndWith(" folder resulted in 1 errors!");
+        }
+
+        [Test]
+        public void VerifyMarksAnEmptyVideoChangedWithANewerDate()
+        {
+            // A change of a format that isn't checked is refused without a mark, but an empty file is damaged in any format
+            var path = HashedPhoto("clip.mp4", Encoding.ASCII.GetBytes("the video"));
+            SaveEdited(path, []);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            File.Exists(path).Should().BeFalse();
+            File.ReadAllText(MarkedPath(path) + ".error").Should().EndWith("\tInvalid file! It's empty.");
+        }
+
         [Test]
         public void ADamagedPhotoIsMarkedWithItsHashAndErrorFiles()
         {
