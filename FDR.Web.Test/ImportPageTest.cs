@@ -96,6 +96,7 @@ namespace FDR.Web.Test
         [TestCase("""[{"Type":"rename","Config":"not-there"}]""", "The rename action's Config \"not-there\" isn't one of the RenameConfigs! Add it there, or correct the name.")]
         [TestCase("""[{"Type":"cleanup"}]""", "Cleanup can't be an import's action.")]
         [TestCase("""{"Type":"hash"}""", "The actions couldn't be read.")]
+        [TestCase("""[{"Type":"rename","Config":{"Name":"test-rename"}}]""", "The actions couldn't be read.")]
         public async Task ARunOfActionsThatCantRunIsRefused(string actions, string error)
         {
             var (dcim, _) = WriteCard();

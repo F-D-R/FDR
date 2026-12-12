@@ -289,12 +289,15 @@ namespace FDR.Web.Test
         [TestCase("""[{"Type":"resize","Config":""}]""", "[]", """[{"Type":"resize","Configuration":{}}]""", "The resize configuration of action 1: Maximum width must be more than zero!")]
         [TestCase("""[{"Type":"rename","Config":"TEST-RENAME"}]""", """[{"Section":"RenameConfigs","Name":"TEST-RENAME","Configuration":{"FilenamePattern":"x_{name}"},"LoadedFingerprint":null}]""", "[]", "There's a rename configuration named \"test-rename\" already. Choose it, or another name.")]
         [TestCase(SavedActions, "[", "[]", "The edited configurations couldn't be read.")]
+        [TestCase("""[{"Type":"resize","Config":"test-resize"}]""", """[{"Section":"ResizeConfigs","Name":"test-resize","Configuration":{"MaxWidth":"wide","MaxHeight":100},"LoadedFingerprint":"any"}]""", "[]", "The edited configurations couldn't be read.")]
         [TestCase("""[{"Type":"rename","Config":"a|b"}]""", """[{"Section":"RenameConfigs","Name":"a|b","Configuration":{"FilenamePattern":"x_{name}"},"LoadedFingerprint":null}]""", "[]", "The edited configurations couldn't be read.")]
         [TestCase(SavedActions, """[{"Section":"RenameConfigs","Name":"test-rename","Configuration":{"FilenamePattern":"x_{name}"},"LoadedFingerprint":"any"},{"Section":"RenameConfigs","Name":"test-rename","Configuration":{"FilenamePattern":"y_{name}"},"LoadedFingerprint":"any"}]""", "[]", "The edited configurations couldn't be read.")]
         [TestCase("""[{"Type":"rename","Config":""}]""", "[]", "{", "The actions' configurations couldn't be read.")]
         [TestCase("""[{"Type":"rename","Config":""}]""", "[]", """[{"Type":"resize","Configuration":{"MaxWidth":100,"MaxHeight":100}}]""", "The actions' configurations couldn't be read.")]
         [TestCase(SavedActions, "[]", """[{"Type":"rename","Configuration":{}}]""", "The actions' configurations couldn't be read.")]
         [TestCase(SavedActions, "[]", """[null,{"Type":"rename","Configuration":{}}]""", "The actions' configurations couldn't be read.")]
+        [TestCase("""[{"Type":"resize","Config":""}]""", "[]", """[{"Type":"resize","Configuration":{"MaxWidth":"wide","MaxHeight":100}}]""", "The actions' configurations couldn't be read.")]
+        [TestCase("""[{"Type":"hash"}]""", "[]", """[{"Type":"hash","Configuration":{}}]""", "The actions' configurations couldn't be read.")]
         public async Task ARunOfConfigurationsThatCantRunIsRefused(string actions, string edited, string own, string error)
         {
             var (dcim, _) = WriteCard();
