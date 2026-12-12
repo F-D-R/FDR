@@ -23,12 +23,6 @@ namespace FDR.Web.Test
     // rules). Each test starts with the file as it should be, and breaks it where it needs.
     public class BrokenConfigurationsFileTest : WebTestBase
     {
-        private const string FileWithAnError = """{ "FormatVersion": 1, "RenameConfigs": { """;
-
-        private static readonly DateTime PreviousVersionSaved = new(2026, 12, 1, 10, 20, 0);
-
-        private string PreviousVersionPath => ConfigService.BackupPathOf(ConfigurationsFilePath);
-
         [SetUp]
         public void StartWithTheConfigurationsFileAsItShouldBe()
         {
@@ -36,15 +30,6 @@ namespace FDR.Web.Test
                 if (Directory.Exists(Path.Combine(tempFolderPath, name))) Directory.Delete(Path.Combine(tempFolderPath, name), true);
             if (File.Exists(PreviousVersionPath)) File.Delete(PreviousVersionPath);
             WriteTheConfigurationsFile(TestConfigurations);
-        }
-
-        private void BreakTheConfigurationsFile() => WriteTheConfigurationsFile(FileWithAnError);
-
-        // As a save leaves it, the configurations file before it
-        private void WriteThePreviousVersion(string text)
-        {
-            File.WriteAllText(PreviousVersionPath, text);
-            File.SetLastWriteTime(PreviousVersionPath, PreviousVersionSaved);
         }
 
         private string ErrorStart => $"The predefined configurations can't be loaded: The configurations file {ConfigurationsFilePath} has an error: ";

@@ -32,6 +32,9 @@ namespace FDR.Web.Test
                 """);
         }
 
+        [SetUp]
+        public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
+
         [Test]
         public async Task ThePagesOfferTheConfigurationsOfTheFileGiven()
         {
@@ -47,6 +50,17 @@ namespace FDR.Web.Test
 
             page.QuerySelectorAll("#general .form-text").Select(note => note.TextContent.Trim()).Should()
                 .Contain($"This web was started with {CommandLine.NameOf(CommandLineOption.ConfigFile)}, so it uses {Path.GetFullPath(ConfigurationsFilePath)} until it starts again without it.");
+        }
+
+        // Moved elsewhere, the file given would be missing, not started afresh, as a -configfile is never created
+        [Test]
+        public async Task TheWarningOnAFileWithAnErrorDoesntSayToMoveTheFileGiven()
+        {
+            BreakTheConfigurationsFile();
+
+            var page = await OpenPage("/Settings?tab=general");
+
+            page.QuerySelectorAll("#general .alert-warning li").Select(item => item.TextContent.Trim()).Should().Equal("Fix the file where its error says.", "Choose another configurations file below.");
         }
     }
 }

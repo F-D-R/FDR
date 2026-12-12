@@ -322,6 +322,22 @@ namespace FDR.Web.Test
             File.SetLastWriteTimeUtc(ConfigurationsFilePath, lastWriteOfATest);
         }
 
+        // E.g. edited by hand after the web started: no JSON, which the web reads fresh as the file changed
+        protected const string FileWithAnError = """{ "FormatVersion": 1, "RenameConfigs": { """;
+
+        protected void BreakTheConfigurationsFile() => WriteTheConfigurationsFile(FileWithAnError);
+
+        protected static readonly DateTime PreviousVersionSaved = new(2026, 12, 1, 10, 20, 0);
+
+        protected string PreviousVersionPath => ConfigService.BackupPathOf(ConfigurationsFilePath);
+
+        // As a save leaves it, the configurations file before it
+        protected void WriteThePreviousVersion(string text)
+        {
+            File.WriteAllText(PreviousVersionPath, text);
+            File.SetLastWriteTime(PreviousVersionPath, PreviousVersionSaved);
+        }
+
         protected static IHtmlButtonElement OverwriteButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSavePopup button[type=submit]")!;
 
         protected static IHtmlButtonElement SaveAsButtonOf(IHtmlDocument page) => (IHtmlButtonElement)page.QuerySelector("#ConfigSaveAsSubmit")!;
