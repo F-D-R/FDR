@@ -20,7 +20,7 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Hash =>
                 [
-                    "Creates hidden hash files for the files in the folder, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats; other files, like videos, aren't checked, but an empty file isn't whole in any format):",
+                    "Creates hidden hash files for the files in the folder, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats, as what the file holds: a TIFF named .jpg is checked as a TIFF, with a warning; other files, like videos, aren't checked, but an empty file isn't whole in any format):",
                     $"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.",
                     $"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.",
                     "The files that have a hash file already are left to Verify. To hash a file again, e.g. after a change Verify refused but you checked by hand, delete its hash file first."

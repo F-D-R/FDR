@@ -1061,6 +1061,45 @@ namespace FDR.Tools.Library.Test
             again.Of(MessageType.Error).Should().BeEmpty();
         }
 
+        [Test]
+        public void HashChecksAPhotoWithTheWrongEndingAsWhatItHolds()
+        {
+            // Found on the backup drive: a scanned document, a TIFF saved as .jpg, was marked as damaged. Whole as a TIFF, it gets
+            // its hash with a warning and keeps its name; one marked before gets its name back. A damaged one is marked, and its
+            // error file tells what it is.
+            var tiff = TestFile.WholeFileWithText(".tif", "a scanned document");
+            var path = Path.Combine(tempFolderPath, "scan.jpg");
+            File.WriteAllBytes(path, tiff);
+            var marked = Path.Combine(tempFolderPath, "page_invalid.jpg");
+            File.WriteAllBytes(marked, tiff);
+            File.WriteAllText(Verify.GetErrorFileName(new FileInfo(marked)), "Invalid file! It doesn't start like a JPEG image.");
+            var damaged = Path.Combine(tempFolderPath, "cut.jpg");
+            File.WriteAllBytes(damaged, tiff[..10]);
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.Exists(path).Should().BeTrue();
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(path))).Should().Be(Md5(tiff));
+            reporter.Of(MessageType.Warning).Should().BeEquivalentTo($"{path} - It's a TIFF file, though its name ends in .jpg.", $"{marked} - It's a TIFF file, though its name ends in .jpg.");
+            var unmarked = Path.Combine(tempFolderPath, "page.jpg");
+            Directory.GetFiles(tempFolderPath, "page*").Should().Equal(unmarked);
+            File.Exists(Path.Combine(tempFolderPath, ".page.jpg.md5")).Should().BeTrue();
+            File.ReadAllText(MarkedPath(damaged) + ".error").Should().EndWith("\tInvalid file! It's a TIFF file, though its name ends in .jpg. A directory runs past the end (at byte 8).");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().Contain(", but 1 files are invalid");
+        }
+
+        [Test]
+        public void VerifyAcceptsAChangedPhotoWithTheWrongEndingAsWhatItHolds()
+        {
+            var path = HashedPhoto("scan.jpg", Jpeg(50));
+            SaveEdited(path, TestFile.WholeFileWithText(".tif", "a scanned document"));
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Warning).Should().Contain($"{path} has changed since it was hashed, and the change is accepted, as its structure is whole. It's a TIFF file, though its name ends in .jpg.");
+            File.Exists(path).Should().BeTrue();
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ARefusedChangeIsAcceptedByDeletingItsHashFile(bool byVerify)

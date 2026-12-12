@@ -149,7 +149,12 @@ namespace FDR.Tools.Library
             if (file.FileInfo.Length == 0)
                 problem = EmptyProblem;
             else if (IsReadWholeToCheck(file.FileInfo))
-                problem = WriteHashFileIfWhole(file.Name, File.ReadAllBytes(file.FullName), md5File, file.LastWriteTimeUtc, false);
+            {
+                var bytes = File.ReadAllBytes(file.FullName);
+                problem = WriteHashFileIfWhole(file.Name, bytes, md5File, file.LastWriteTimeUtc, false);
+                var wrongEnding = FileStructure.FindWrongEnding(file.Name, bytes);
+                if (problem == null && wrongEnding != null) reporter.Warning($"{file.FullName} - {wrongEnding}");
+            }
             else
                 HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
 
@@ -463,7 +468,9 @@ namespace FDR.Tools.Library
             {
                 if (bytes == null) return (ChangeCheckResult.Unchecked, "it's too large to check.");
                 var problem = FileStructure.FindProblem(file.Name, bytes);
-                return problem == null ? (ChangeCheckResult.Accepted, acceptedReason) : (ChangeCheckResult.Invalid, $"it isn't whole: {problem}");
+                if (problem != null) return (ChangeCheckResult.Invalid, $"it isn't whole: {problem}");
+                var wrongEnding = FileStructure.FindWrongEnding(file.Name, bytes);
+                return (ChangeCheckResult.Accepted, wrongEnding == null ? acceptedReason : $"{acceptedReason} {wrongEnding}");
             }
         }
 

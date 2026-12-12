@@ -213,6 +213,50 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AWholeFileWithTheWrongEndingIsCheckedAsWhatItHolds()
+        {
+            // Found on the backup drive: a scanned document, a TIFF saved as .jpg, was marked as damaged
+            var jpeg = Jpeg(64, 64);
+            var tiff = Tiff(TiffCompression.None);
+            var cr3 = Cr3(jpeg);
+            var crw = Crw(jpeg);
+
+            FileStructure.FindProblem("a.jpg", tiff).Should().BeNull();
+            FileStructure.FindProblem("a.TIF", jpeg).Should().BeNull();
+            FileStructure.FindProblem("a.cr2", cr3).Should().BeNull();
+            FileStructure.FindProblem("a.cr3", crw).Should().BeNull();
+            FileStructure.FindProblem("a.crw", tiff).Should().BeNull();
+            FileStructure.FindWrongEnding("a.jpg", tiff).Should().Be("It's a TIFF file, though its name ends in .jpg.");
+            FileStructure.FindWrongEnding("a.TIF", jpeg).Should().Be("It's a JPEG image, though its name ends in .TIF.");
+            FileStructure.FindWrongEnding("a.cr2", cr3).Should().Be("It's a CR3 file, though its name ends in .cr2.");
+            FileStructure.FindWrongEnding("a.cr3", crw).Should().Be("It's a CRW file, though its name ends in .cr3.");
+
+            // A big-endian TIFF and a BigTIFF: their headers, then an empty directory
+            byte[] bigEndian = [(byte)'M', (byte)'M', 0, 42, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0];
+            byte[] bigTiff = [(byte)'I', (byte)'I', 43, 0, 8, 0, 0, 0];
+            FileStructure.FindProblem("a.jpg", bigEndian).Should().BeNull();
+            FileStructure.FindWrongEnding("a.jpg", bigEndian).Should().Be("It's a TIFF file, though its name ends in .jpg.");
+            FileStructure.FindProblem("a.jpg", bigTiff).Should().BeNull();
+            FileStructure.FindWrongEnding("a.jpg", bigTiff).Should().Be("It's a TIFF file, though its name ends in .jpg.");
+
+            FileStructure.FindWrongEnding("a.jpg", jpeg).Should().BeNull();
+            FileStructure.FindWrongEnding("a.cr2", tiff).Should().BeNull("a CR2 is a TIFF file");
+            FileStructure.FindWrongEnding("clip.mp4", jpeg).Should().BeNull("a format that isn't checked");
+        }
+
+        [Test]
+        public void ADamagedFileWithTheWrongEndingIsInvalidAsWhatItHolds()
+        {
+            var tiff = Tiff(TiffCompression.None);
+            FileStructure.FindProblem("a.jpg", tiff[..(tiff.Length / 2)]).Should().StartWith("It's a TIFF file, though its name ends in .jpg. A ");
+
+            // Bytes that start like none of the checked formats (here a BMP's) are checked as the name says
+            var bitmap = Encoding.ASCII.GetBytes("BM a bitmap");
+            FileStructure.FindProblem("a.tiff", bitmap).Should().Be("It doesn't start like a TIFF file.");
+            FileStructure.FindWrongEnding("a.tiff", bitmap).Should().BeNull();
+        }
+
+        [Test]
         public void OtherFormatsArentChecked()
         {
             FileStructure.IsChecked("clip.mp4").Should().BeFalse();

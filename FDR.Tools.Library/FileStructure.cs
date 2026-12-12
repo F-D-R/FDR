@@ -14,33 +14,29 @@ namespace FDR.Tools.Library
     // makers' own compression). ImageSharp is no help here: it decodes damaged JPEGs without complaint, even in its strict mode.
     public static class FileStructure
     {
-        // Why the file isn't whole, or null if it is. A format FDR doesn't check (e.g. a video) gives null too.
+        // The formats whose structure is checked; a RAW of the TIFF format (a CR2, a DNG, a NEF, an ARW) is a TIFF
+        private enum CheckedFormat
+        {
+            Jpeg,
+            Tiff,
+            Cr3,
+            Crw,
+        }
+
+        // Why the file isn't whole, or null if it is. A format FDR doesn't check (e.g. a video) gives null too. A file is checked
+        // as the format its bytes start like, even if its name says another (see FindWrongEnding); bytes that start like none of
+        // them are checked as the name says, so they aren't whole.
         public static string? FindProblem(string fileName, ReadOnlySpan<byte> bytes)
         {
             ArgumentNullException.ThrowIfNull(fileName);
+            var formatOfName = FormatOfName(fileName);
+            if (formatOfName == null) return null;
             // DPP's recipe at the end isn't part of the format's own structure
             var content = bytes[..HashFile.ContentLength(bytes)];
-            switch (Path.GetExtension(fileName).ToUpperInvariant())
-            {
-                case ".JPG":
-                case ".JPEG":
-                    return FindJpegFileProblem(content);
-                case ".TIF":
-                case ".TIFF":
-                    return FindTiffProblem(content);
-            }
-            // The RAW formats, as Convert reads them (see RawContent.FormatOf)
-            switch (RawContent.FormatOf(fileName))
-            {
-                case RawFormat.Tiff:
-                    return FindTiffProblem(content);
-                case RawFormat.Cr3:
-                    return FindCr3Problem(content);
-                case RawFormat.Crw:
-                    return FindCrwProblem(content);
-                default:
-                    return null;
-            }
+            var formatOfContent = FormatOfContent(content);
+            if (formatOfContent == null || formatOfContent == formatOfName) return FindProblem(formatOfName.Value, content);
+            var problem = FindProblem(formatOfContent.Value, content);
+            return problem == null ? null : $"{WrongEnding(fileName, formatOfContent.Value)} {problem}";
         }
 
         // Whether FindProblem checks files of this name
@@ -48,6 +44,75 @@ namespace FDR.Tools.Library
         {
             ArgumentNullException.ThrowIfNull(fileName);
             return Path.GetExtension(fileName).ToUpperInvariant() is ".JPG" or ".JPEG" or ".TIF" or ".TIFF" || RawContent.CanRead(fileName);
+        }
+
+        // What the file is, if its bytes start like another checked format than its name says, e.g. "It's a TIFF file, though its
+        // name ends in .jpg.", or null. Found on the backup drive: a scanned document, a TIFF saved as .jpg, which viewers showed
+        // without a sign, was marked as damaged.
+        public static string? FindWrongEnding(string fileName, ReadOnlySpan<byte> bytes)
+        {
+            ArgumentNullException.ThrowIfNull(fileName);
+            var formatOfName = FormatOfName(fileName);
+            var formatOfContent = FormatOfContent(bytes);
+            if (formatOfName == null || formatOfContent == null || formatOfContent == formatOfName) return null;
+            return WrongEnding(fileName, formatOfContent.Value);
+        }
+
+        private static string WrongEnding(string fileName, CheckedFormat formatOfContent)
+        {
+            var what = formatOfContent switch
+            {
+                CheckedFormat.Jpeg => "a JPEG image",
+                CheckedFormat.Tiff => "a TIFF file",
+                CheckedFormat.Cr3 => "a CR3 file",
+                _ => "a CRW file",
+            };
+            return $"It's {what}, though its name ends in {Path.GetExtension(fileName)}.";
+        }
+
+        private static CheckedFormat? FormatOfName(string fileName)
+        {
+            switch (Path.GetExtension(fileName).ToUpperInvariant())
+            {
+                case ".JPG":
+                case ".JPEG":
+                    return CheckedFormat.Jpeg;
+                case ".TIF":
+                case ".TIFF":
+                    return CheckedFormat.Tiff;
+            }
+            // The RAW formats, as Convert reads them (see RawContent.FormatOf)
+            return RawContent.FormatOf(fileName) switch
+            {
+                RawFormat.Tiff => CheckedFormat.Tiff,
+                RawFormat.Cr3 => CheckedFormat.Cr3,
+                RawFormat.Crw => CheckedFormat.Crw,
+                _ => null,
+            };
+        }
+
+        // The checked format whose start the bytes have: a JPEG's start marker, a TIFF's header (BigTIFF too), a CR3's file type
+        // box, or a CRW's header
+        private static CheckedFormat? FormatOfContent(ReadOnlySpan<byte> bytes)
+        {
+            if (StartsLikeJpeg(bytes)) return CheckedFormat.Jpeg;
+            if (bytes.Length >= 4 && ((bytes[0] == 'I' && bytes[1] == 'I' && bytes[2] is 42 or 43 && bytes[3] == 0)
+                || (bytes[0] == 'M' && bytes[1] == 'M' && bytes[2] == 0 && bytes[3] is 42 or 43)))
+                return CheckedFormat.Tiff;
+            if (bytes.Length >= 12 && bytes.Slice(4, 8).SequenceEqual("ftypcrx "u8)) return CheckedFormat.Cr3;
+            if (bytes.Length >= 14 && bytes[0] == 'I' && bytes[1] == 'I' && bytes.Slice(6, 8).SequenceEqual("HEAPCCDR"u8)) return CheckedFormat.Crw;
+            return null;
+        }
+
+        private static string? FindProblem(CheckedFormat format, ReadOnlySpan<byte> content)
+        {
+            return format switch
+            {
+                CheckedFormat.Jpeg => FindJpegFileProblem(content),
+                CheckedFormat.Tiff => FindTiffProblem(content),
+                CheckedFormat.Cr3 => FindCr3Problem(content),
+                _ => FindCrwProblem(content),
+            };
         }
 
         #region JPEG
