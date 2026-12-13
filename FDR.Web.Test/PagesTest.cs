@@ -50,6 +50,16 @@ namespace FDR.Web.Test
             page.QuerySelectorAll(".validation-summary-errors li").Select(item => item.TextContent).Should().BeEmpty();
         }
 
+        // The version <Version> in Directory.Build.props gives the web, as the command line's title shows it, so a page tells
+        // which build runs
+        [TestCaseSource(nameof(PageAddresses))]
+        public async Task APageShowsTheVersionInItsFooter(string address)
+        {
+            var page = await OpenPage(address);
+
+            page.QuerySelector("footer")!.TextContent.Trim().Should().Be($"© 2023 - FDR, version {typeof(WebApp).Assembly.GetName().Version}");
+        }
+
         // The title, and the command's description in the info icon's popover: its paragraphs, and its points as a list
         [TestCaseSource(nameof(CommandsWithPages))]
         public async Task ACommandPageShowsItsCommandsHelp(Operation command)
