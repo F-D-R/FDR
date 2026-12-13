@@ -4,25 +4,48 @@
 
 <script>
 
+    // Only the answer to the last request is taken: an earlier one can come later, as a NAS takes up to seconds for a folder of
+    // thousands of files (it sends every entry, files too, to find the folders)
+    let @Html.Raw(Model)LastRequest = 0;
+
+    // The field's folder, or the default one when it doesn't exist. It's shown as soon as it's known, as it's there (see
+    // FolderModel.StartFolder), so Select can take it before its subfolders have come; it can take a moment on a busy NAS too.
     function @Html.Raw(Model)SelectFolderClick() {
         let folder = $('#@Html.Raw(Model)').val();
         $('#@Html.Raw(Model)Drives').load(`/Folder/Drives?folder=${encodeURIComponent(folder)}`);
-        // The field's folder, or the default one when it doesn't exist
-        $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(folder)}`, type: 'GET', complete: function (res) { @Html.Raw(Model)OpenFolder(res.responseText); } });
+        $('#@Html.Raw(Model)Subfolders').empty();
+        $('#@Html.Raw(Model)FolderLoading').removeClass('d-none');
+        const request = ++@Html.Raw(Model)LastRequest;
+        $.ajax({
+            url: `/Folder/Folder?folder=${encodeURIComponent(folder)}`, type: 'GET', complete: function (res) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
+                if (res.status === 200) $('#@Html.Raw(Model)SelectedFolder').text(res.responseText);
+                if (res.responseText) @Html.Raw(Model)OpenFolder(res.responseText, true);
+                else $('#@Html.Raw(Model)FolderLoading').addClass('d-none');
+            }
+        });
     }
 
     // A folder becomes the selected one when its subfolders have come; one that can't be opened (e.g. no right to list it) leaves
-    // the selection and the list as they were, with the reason under the list
-    function @Html.Raw(Model)OpenFolder(folder) {
+    // the selection and the list as they were, with the reason under the list, and the start folder isn't selected then
+    function @Html.Raw(Model)OpenFolder(folder, start) {
         if (!folder) return;
+        const request = ++@Html.Raw(Model)LastRequest;
         $('#@Html.Raw(Model)FolderError').text("");
+        $('#@Html.Raw(Model)FolderLoading').removeClass('d-none');
         $.ajax({
             url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}`, type: 'GET',
             success: function (html) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
                 $('#@Html.Raw(Model)Subfolders').html(html);
                 $('#@Html.Raw(Model)SelectedFolder').text(folder);
             },
-            error: function (res) { $('#@Html.Raw(Model)FolderError').text(res.responseText || `${folder} can't be opened.`); }
+            error: function (res) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
+                $('#@Html.Raw(Model)FolderError').text(res.responseText || `${folder} can't be opened.`);
+                if (start) $('#@Html.Raw(Model)SelectedFolder').text("");
+            },
+            complete: function () { if (request === @Html.Raw(Model)LastRequest) $('#@Html.Raw(Model)FolderLoading').addClass('d-none'); }
         });
     }
 
@@ -45,6 +68,8 @@
     }
 
     function @Html.Raw(Model)ClearFolderPopup() {
+        @Html.Raw(Model)LastRequest++;
+        $('#@Html.Raw(Model)FolderLoading').addClass('d-none');
         $('#@Html.Raw(Model)SelectedFolder').text("");
         $('#@Html.Raw(Model)FolderError').text("");
         $('#@Html.Raw(Model)Drives').val("");
@@ -80,7 +105,10 @@
                     </div>
                 }
                 <label for="@Html.Raw(Model)Subfolders" class="form-label">Subfolders</label>
-                <select id="@Html.Raw(Model)Subfolders" class="form-control selector-list" size="10" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
+                <div class="selector-list selector-list-with-loading">
+                    <select id="@Html.Raw(Model)Subfolders" class="form-control" size="10" ondblclick="@Html.Raw(Model)SelectSubfolder();"></select>
+                    <div id="@Html.Raw(Model)FolderLoading" class="selector-loading d-none" role="status"><span class="fa fa-spinner fa-spin me-2" aria-hidden="true"></span>Loading the subfolders...</div>
+                </div>
                 <div id="@Html.Raw(Model)FolderError" class="text-danger small mt-1 text-break" role="alert"></div>
                 @* What Select takes, after the choosing above: the path as text, not a box, as it can't be typed in; blue as Select, and
                    broken anywhere when it's long. No label on the screen, but a screen reader says it with the path when it changes. *@

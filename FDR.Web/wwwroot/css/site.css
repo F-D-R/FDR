@@ -362,6 +362,24 @@ h1+hr, h1+small+hr {
     min-height: 5rem;
 }
 
+/* A list with its loading sign over it, so nothing around it moves while it loads: the box takes the list's place, and the
+   list fills the box */
+.selector-list-with-loading {
+    position: relative;
+    display: flex;
+}
+
+.selector-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--bs-border-radius);
+    background-color: rgba(var(--bs-body-bg-rgb), 0.75);
+    color: var(--bs-secondary-color);
+}
+
 @media (max-height: 700px) {
     .modal.selector-dialog {
         --bs-modal-margin: 0.5rem;
