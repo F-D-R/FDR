@@ -73,12 +73,12 @@ namespace FDR.Tools.Library
             WriteJpg(JpgOf(new FileParts(raw), rawName, true), destFullName, rawDateUtc, hash, false);
         }
 
-        // The largest JPEG image the RAW holds, with the RAW's EXIF if copyExif
+        // The largest JPEG image the RAW holds, with the RAW's EXIF if copyExif, and then in Adobe RGB marked so
         private static byte[] JpgOf(FileParts parts, string rawName, bool copyExif)
         {
             var content = RawContent.Read(parts, rawName, copyExif);
-            var jpeg = content.ReadLargestJpeg(parts, out int width, out int height);
-            return copyExif ? ExifBlock.WithExif(jpeg, width, height, content.Metadata) : jpeg;
+            var jpeg = content.ReadLargestJpeg(parts, out int width, out int height, out var colorSpace);
+            return copyExif ? ExifBlock.WithExif(jpeg, width, height, content.Metadata, ExifBlock.IsAdobeRgb(content.Metadata, colorSpace)) : jpeg;
         }
 
         // Writes a JPG under its name, which has to be free, with the RAW's date, and with hash its hash file

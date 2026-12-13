@@ -8,8 +8,11 @@ using NUnit.Framework;
 using AwesomeAssertions;
 using MetadataExtractor.Formats.Exif;
 using static MetadataExtractor.DirectoryExtensions;
+using MetadataExtractor.Formats.Icc;
 using MetadataExtractor.Formats.Jpeg;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tools.Library.Test
 {
@@ -157,6 +160,154 @@ namespace FDR.Tools.Library.Test
         {
             var full = TestRaws.Jpeg(64, 48);
             var raw = WriteRaw("a.CR3", TestRaws.Cr3(full, TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig() { CopyExif = false });
+
+            File.ReadAllBytes(jpg).Should().Equal(full);
+        }
+
+        // A color an image shows differently in Adobe RGB and in sRGB, without leaving sRGB: in sRGB about (224, 121, 77)
+        private static readonly Rgb24 AdobeRgbColor = new(200, 120, 80);
+
+        // A color in Adobe RGB as sRGB has it: by the published definitions of the two (Adobe RGB's gamma 563/256 undone, its
+        // primaries turned into sRGB's through XYZ, sRGB's curve)
+        private static Rgb24 AdobeRgbInSrgb(Rgb24 color)
+        {
+            static double Linear(byte value) => Math.Pow(value / 255.0, 563.0 / 256.0);
+            static byte Srgb(double value)
+            {
+                value = Math.Clamp(value, 0, 1);
+                return (byte)Math.Round(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * Math.Pow(value, 1 / 2.4) - 0.055));
+            }
+            double r = Linear(color.R), g = Linear(color.G), b = Linear(color.B);
+            return new Rgb24(Srgb(1.39835 * r - 0.39835 * g), Srgb(g), Srgb(-0.04293 * g + 1.04293 * b));
+        }
+
+        // Marked as a camera marks its own Adobe RGB JPGs (uncalibrated, R03), and with the Adobe RGB color profile, which
+        // browsers and Resize go by: shown as sRGB, its colors are those of Adobe RGB
+        private static void ShouldBeMarkedAsAdobeRgb(string jpgPath)
+        {
+            var metadata = MetadataOf(jpgPath);
+            metadata.Sum(directory => directory.Errors.Count).Should().Be(0);
+            metadata.OfType<ExifSubIfdDirectory>().Single().GetObject(ExifDirectoryBase.TagColorSpace).Should().Be((ushort)0xFFFF);
+            var interoperability = metadata.OfType<ExifInteropDirectory>().Should().ContainSingle().Which;
+            interoperability.GetString(ExifDirectoryBase.TagInteropIndex).Should().Be("R03");
+            interoperability.GetByteArray(ExifDirectoryBase.TagInteropVersion).Should().Equal("0100"u8.ToArray());
+            metadata.OfType<IccDirectory>().Should().ContainSingle().Which.GetDescription(IccDirectory.TagTagDesc).Should().Contain("Adobe RGB (1998)");
+            ProfileSegmentsOf(jpgPath).Should().Be(1);
+
+            using var stored = Image.Load<Rgb24>(jpgPath);
+            using var shown = Image.Load<Rgb24>(new DecoderOptions() { ColorProfileHandling = SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert }, jpgPath);
+            var expected = AdobeRgbInSrgb(stored[8, 8]);
+            var pixel = shown[8, 8];
+            new[] { pixel.R - expected.R, pixel.G - expected.G, pixel.B - expected.B }.Should().OnlyContain(difference => Math.Abs(difference) <= 2, $"{stored[8, 8]} in Adobe RGB is {expected} in sRGB, shown as {pixel}");
+        }
+
+        // The segments of the file that hold a color profile, counted in the file itself, as the readers join them into one profile
+        private static int ProfileSegmentsOf(string jpgPath)
+        {
+            var bytes = File.ReadAllBytes(jpgPath);
+            int segments = 0;
+            int position = 2;
+            while (position + 4 <= bytes.Length && bytes[position] == 0xFF && bytes[position + 1] != 0xDA)
+            {
+                if (bytes[position + 1] == 0xE2 && bytes.AsSpan(position + 4, 12).SequenceEqual("ICC_PROFILE\0"u8)) segments++;
+                position += 2 + ((bytes[position + 2] << 8) | bytes[position + 3]);
+            }
+            return segments;
+        }
+
+        private static void ShouldNotBeMarkedAsAdobeRgb(string jpgPath)
+        {
+            var metadata = MetadataOf(jpgPath);
+            metadata.OfType<IccDirectory>().Should().BeEmpty();
+            metadata.OfType<ExifInteropDirectory>().Select(directory => directory.GetString(ExifDirectoryBase.TagInteropIndex)).Should().NotContain("R03");
+            using var shown = Image.Load<Rgb24>(new DecoderOptions() { ColorProfileHandling = SixLabors.ImageSharp.Formats.ColorProfileHandling.Convert }, jpgPath);
+            ((int)shown[8, 8].R).Should().BeInRange(AdobeRgbColor.R - 2, AdobeRgbColor.R + 2, "it's shown as it's stored, as sRGB");
+        }
+
+        // A RAW taken in Adobe RGB has its JPEG image in Adobe RGB (measured on a Canon 40D's, 350D's and R5 Mark II's), and says
+        // so in its Exif directory: uncalibrated (65535), as cameras mark Adobe RGB, or 2, as a few do. A CR3 has no
+        // interoperability directory, a CR2 one that says R98 even then.
+        [TestCase("a.CR2", 0xFFFF)]
+        [TestCase("a.CR2", 2)]
+        [TestCase("a.CR3", 0xFFFF)]
+        public void AnAdobeRgbRawGivesAJpgMarkedAsAdobeRgb(string rawName, int colorSpace)
+        {
+            var preview = TestRaws.Jpeg(64, 48, AdobeRgbColor);
+            var raw = WriteRaw(rawName, rawName.EndsWith(".CR2")
+                ? TestRaws.Cr2(preview, TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(4000, 3000), (ushort)colorSpace)
+                : TestRaws.Cr3(preview, TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12), (ushort)colorSpace));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            ShouldBeMarkedAsAdobeRgb(jpg);
+            ShouldHaveTheRawsExif(jpg, TestRaws.Make, rawName.EndsWith(".CR2") ? 6 : 3, 64, 48);
+        }
+
+        [Test]
+        public void AnSrgbRawGivesAJpgWithoutAColorProfile()
+        {
+            var raw = WriteRaw("a.CR2", TestRaws.Cr2(TestRaws.Jpeg(64, 48, AdobeRgbColor), TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(4000, 3000), 1));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            ShouldNotBeMarkedAsAdobeRgb(jpg);
+            MetadataOf(jpg).OfType<ExifSubIfdDirectory>().Single().GetInt32(ExifDirectoryBase.TagColorSpace).Should().Be(1);
+            MetadataOf(jpg).OfType<ExifInteropDirectory>().Single().GetString(ExifDirectoryBase.TagInteropIndex).Should().Be("R98");
+        }
+
+        // A DNG may say its preview's color space itself, as the program that wrote it made the preview, e.g. a converter that
+        // makes it in sRGB of a RAW taken in Adobe RGB: that counts, and the camera's setting only if it doesn't say
+        [TestCase(3, null, true)]
+        [TestCase(2, 0xFFFF, false)]
+        [TestCase(null, 0xFFFF, true)]
+        [TestCase(null, null, false)]
+        public void ADngsJpgIsMarkedByThePreviewsColorSpace(int? previewColorSpace, int? colorSpace, bool adobeRgb)
+        {
+            var raw = WriteRaw("a.DNG", TestRaws.Dng(TestRaws.Jpeg(64, 48, AdobeRgbColor), (ushort?)previewColorSpace, (ushort?)colorSpace));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            SizeOf(jpg).Should().Be((64, 48));
+            if (adobeRgb)
+                ShouldBeMarkedAsAdobeRgb(jpg);
+            else
+                ShouldNotBeMarkedAsAdobeRgb(jpg);
+        }
+
+        // A camera's image has no profile of its own. If one had, it would stay, but not next to the Adobe RGB one, which goes
+        // with the marks.
+        [TestCase(0xFFFF, "Adobe RGB (1998)")]
+        [TestCase(1, "Swapped red and green")]
+        public void AJpgsOwnProfileGivesWayOnlyToTheAdobeRgbOne(int colorSpace, string description)
+        {
+            byte[] full;
+            using (var image = new Image<Rgb24>(64, 48, AdobeRgbColor))
+            using (var stream = new MemoryStream())
+            {
+                image.Metadata.IccProfile = new SixLabors.ImageSharp.Metadata.Profiles.Icc.IccProfile(TestColorProfile.SwappedRedAndGreen());
+                image.SaveAsJpeg(stream);
+                full = stream.ToArray();
+            }
+            var raw = WriteRaw("a.CR3", TestRaws.Cr3(full, TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12), (ushort)colorSpace));
+            var jpg = Path.Combine(tempFolderPath, "a.JPG");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            MetadataOf(jpg).OfType<IccDirectory>().Should().ContainSingle().Which.GetDescription(IccDirectory.TagTagDesc).Should().Contain(description);
+            ProfileSegmentsOf(jpg).Should().Be(1);
+        }
+
+        [Test]
+        public void WithoutCopyExifAnAdobeRgbJpgIsTheRawsImageAsItIsToo()
+        {
+            var full = TestRaws.Jpeg(64, 48, AdobeRgbColor);
+            var raw = WriteRaw("a.CR3", TestRaws.Cr3(full, TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12), 0xFFFF));
             var jpg = Path.Combine(tempFolderPath, "a.JPG");
 
             new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig() { CopyExif = false });

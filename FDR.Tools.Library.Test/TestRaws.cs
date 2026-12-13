@@ -21,7 +21,12 @@ namespace FDR.Tools.Library.Test
 
         public static byte[] Jpeg(int width, int height)
         {
-            using var image = new Image<Rgb24>(width, height, new Rgb24(40, 120, 60));
+            return Jpeg(width, height, new Rgb24(40, 120, 60));
+        }
+
+        public static byte[] Jpeg(int width, int height, Rgb24 color)
+        {
+            using var image = new Image<Rgb24>(width, height, color);
             using var stream = new MemoryStream();
             image.SaveAsJpeg(stream);
             return stream.ToArray();
@@ -36,8 +41,9 @@ namespace FDR.Tools.Library.Test
         }
 
         // The Exif entries every TIFF RAW here has: exposure 1/250 s, the ISO, the date taken, a maker note and the color filter
-        // pattern, which a JPG doesn't get, and the sensor's width, which the JPG's replaces
-        private static (ushort, ushort, object)[] ExifEntries(bool withInteroperability)
+        // pattern, which a JPG doesn't get, and the sensor's width, which the JPG's replaces. The color space only if given, as
+        // some cameras write none.
+        private static (ushort, ushort, object)[] ExifEntries(bool withInteroperability, ushort? colorSpace = null)
         {
             var entries = new List<(ushort, ushort, object)>
             {
@@ -50,6 +56,7 @@ namespace FDR.Tools.Library.Test
                 (0xA302, 7, new byte[] { 0, 2, 0, 2, 0, 1, 1, 2 })
             };
             if (withInteroperability) entries.Add((0xA005, 4, new TestTiff.Place("interoperability")));
+            if (colorSpace is ushort value) entries.Add((0xA001, 3, new ushort[] { value }));
             return entries.ToArray();
         }
 
@@ -64,8 +71,8 @@ namespace FDR.Tools.Library.Test
         ];
 
         // A CR2: the full-size JPEG in a strip of the first directory, a thumbnail after it, the lossless sensor data in the
-        // last directory. Orientation 6 (turned right).
-        public static byte[] Cr2(byte[] preview, byte[] thumbnail, byte[] sensorData)
+        // last directory. Orientation 6 (turned right). Its interoperability index is R98, also in Adobe RGB, as a 40D's.
+        public static byte[] Cr2(byte[] preview, byte[] thumbnail, byte[] sensorData, ushort? colorSpace = null)
         {
             return new TestTiff(true)
                 .Directory("ifd0", "ifd1",
@@ -85,7 +92,7 @@ namespace FDR.Tools.Library.Test
                     (0x0103, 3, new ushort[] { 6 }),
                     (0x0111, 4, new TestTiff.Place("sensor")),
                     (0x0117, 4, new TestTiff.LengthOf("sensor")))
-                .Directory("exif", null, ExifEntries(true))
+                .Directory("exif", null, ExifEntries(true, colorSpace))
                 .Directory("interoperability", null, (0x0001, 2, "R98"))
                 .Directory("gps", null, GpsEntries)
                 .Block("preview", preview)
@@ -169,10 +176,10 @@ namespace FDR.Tools.Library.Test
         // A CR3: the full-size JPEG is the sample of the first track, the sensor data the second's; Canon's box holds the
         // metadata, a TIFF of one directory each (CMT1 the image's, CMT2 the Exif one, CMT3 the maker note, CMT4 the GPS one)
         // and the thumbnail; the preview has a box of its own. Orientation 3 (upside down).
-        public static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail)
+        public static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace = null)
         {
             var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, Model), (0x0112, 3, new ushort[] { 3 }), (0x0132, 2, DateTaken)).ToArray();
-            var cmt2 = new TestTiff(true).Directory("exif", null, ExifEntries(false)).ToArray();
+            var cmt2 = new TestTiff(true).Directory("exif", null, ExifEntries(false, colorSpace)).ToArray();
             var cmt4 = new TestTiff(true).Directory("gps", null, GpsEntries).ToArray();
             var sensorData = Enumerable.Repeat((byte)0xC3, 7000).ToArray();
 
@@ -189,6 +196,46 @@ namespace FDR.Tools.Library.Test
                 Box("stsz", Numbers(0, 0, 1, (uint)sampleLength)),
                 Box("stsc", Numbers(0, 1, 1, 1, 1)),
                 Box("co64", Numbers(0, 1, 0, sampleOffset))))));
+        }
+
+        // A DNG: little-endian, an uncompressed thumbnail in the first directory, the JPEG preview and the lossless sensor data
+        // in its subdirectories. The preview's directory gives the preview's color space (PreviewColorSpace: 2 sRGB, 3 Adobe RGB)
+        // if previewColorSpace is given, as the program that wrote the DNG made the preview, which may differ from the camera's
+        // setting in the Exif directory. Orientation 1.
+        public static byte[] Dng(byte[] preview, ushort? previewColorSpace, ushort? colorSpace)
+        {
+            var previewEntries = new List<(ushort, ushort, object)>
+            {
+                (0x00FE, 4, new uint[] { 1 }),
+                (0x0103, 3, new ushort[] { 7 }),
+                (0x0111, 4, new TestTiff.Place("preview")),
+                (0x0117, 4, new TestTiff.LengthOf("preview"))
+            };
+            if (previewColorSpace is ushort value) previewEntries.Add((0xC71A, 4, new uint[] { value }));
+            return new TestTiff(true)
+                .Directory("ifd0", null,
+                    (0x00FE, 4, new uint[] { 1 }),
+                    (0x0103, 3, new ushort[] { 1 }),
+                    (0x010F, 2, Make),
+                    (0x0110, 2, Model),
+                    (0x0111, 4, new TestTiff.Place("thumbnail")),
+                    (0x0112, 3, new ushort[] { 1 }),
+                    (0x0117, 4, new TestTiff.LengthOf("thumbnail")),
+                    (0x014A, 4, new TestTiff.Places("preview directory", "sensor directory")),
+                    (0x0132, 2, DateTaken),
+                    (0x8769, 4, new TestTiff.Place("exif")),
+                    (0xC612, 1, new byte[] { 1, 4, 0, 0 }))
+                .Directory("preview directory", null, previewEntries.ToArray())
+                .Directory("sensor directory", null,
+                    (0x00FE, 4, new uint[] { 0 }),
+                    (0x0103, 3, new ushort[] { 7 }),
+                    (0x0111, 4, new TestTiff.Place("sensor")),
+                    (0x0117, 4, new TestTiff.LengthOf("sensor")))
+                .Directory("exif", null, ExifEntries(false, colorSpace))
+                .Block("thumbnail", new byte[16 * 12 * 3])
+                .Block("preview", preview)
+                .Block("sensor", LosslessJpeg(4000, 3000))
+                .ToArray();
         }
 
         public static byte[] Box(string type, params byte[][] contents)

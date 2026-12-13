@@ -11,7 +11,7 @@ namespace FDR.Tools.Library
         private static readonly string DEFAULT_FILTER = RawContent.FileFilter;
 
         [DisplayName("Copy EXIF")]
-        [SettingDescription("Writes the RAW's EXIF data (the camera, its settings, the date, the orientation, the GPS position) into the JPG, as the JPEG image in the RAW has none. Turned off, the JPG is that image byte for byte.")]
+        [SettingDescription("Writes the RAW's EXIF data (the camera, its settings, the date, the orientation, the GPS position) into the JPG, as the JPEG image in the RAW has none. A photo taken in Adobe RGB also gets the Adobe RGB color profile, without which it would look dull. Turned off, the JPG is that image byte for byte.")]
         public bool CopyExif { get; set; } = true;
 
         [DisplayName("Hash")]

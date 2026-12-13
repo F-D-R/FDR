@@ -24,7 +24,7 @@ namespace FDR.Tools.Library.Test
         private static byte[] LargestJpegOf(byte[] raw, string fileName)
         {
             var file = new FileParts(raw);
-            return RawContent.Read(file, fileName, true).ReadLargestJpeg(file, out _, out _);
+            return RawContent.Read(file, fileName, true).ReadLargestJpeg(file, out _, out _, out _);
         }
 
         [Test]
@@ -43,7 +43,7 @@ namespace FDR.Tools.Library.Test
                 var whole = new FileParts(bytes);
                 var wholeContent = RawContent.Read(whole, path, true);
 
-                content.ReadLargestJpeg(parts, out int width, out int height).Should().Equal(wholeContent.ReadLargestJpeg(whole, out _, out _));
+                content.ReadLargestJpeg(parts, out int width, out int height, out _).Should().Equal(wholeContent.ReadLargestJpeg(whole, out _, out _, out _));
                 (width, height).Should().Be((64, 48));
                 content.JpegAreas.Should().Equal(wholeContent.JpegAreas);
                 content.Metadata.ExifEntries.Select(entry => entry.Tag).Should().Equal(wholeContent.Metadata.ExifEntries.Select(entry => entry.Tag)).And.NotBeEmpty();
@@ -131,7 +131,7 @@ namespace FDR.Tools.Library.Test
             var metadata = new RawMetadata();
             metadata.ImageEntries.Add(TiffEntry.Ascii(ExifBlock.MakeTag, TestRaws.Make));
 
-            var jpg = ExifBlock.WithExif(jpeg, 32, 24, metadata);
+            var jpg = ExifBlock.WithExif(jpeg, 32, 24, metadata, false);
 
             jpg[2..4].Should().Equal(0xFF, 0xE1);
             Enumerable.Range(0, jpg.Length - 6).Count(at => jpg.AsSpan(at, 6).SequenceEqual("Exif\0\0"u8)).Should().Be(1);
@@ -150,7 +150,7 @@ namespace FDR.Tools.Library.Test
             metadata.ExifEntries.Add(TiffEntry.Undefined(0x9286, new byte[40000]));
             metadata.ExifEntries.Add(TiffEntry.Undefined(0xA40B, new byte[30000]));
 
-            System.Action write = () => ExifBlock.WithExif(TestRaws.Jpeg(16, 12), 16, 12, metadata);
+            System.Action write = () => ExifBlock.WithExif(TestRaws.Jpeg(16, 12), 16, 12, metadata, false);
 
             write.Should().Throw<InvalidDataException>().WithMessage("The EXIF data is too long for a JPG (* bytes).");
         }

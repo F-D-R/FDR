@@ -143,6 +143,9 @@ namespace FDR.Tools.Library
     // orientation, author, resolution), not those of the RAW's own images (sizes, compression, strips). The Exif directory gets all
     // of the RAW's but the maker note, whose offsets would point into nothing, and the color filter pattern of the sensor; the
     // pixel sizes are the JPEG's. The GPS and the interoperability directories are taken whole.
+    // A JPEG in Adobe RGB is marked as a camera marks its own Adobe RGB JPGs, uncalibrated with the interoperability index R03
+    // (a RAW says R98, or has no such directory), and gets the Adobe RGB profile in an APP2 segment after the EXIF: viewers that
+    // know only one of the two marks, browsers and ImageSharp only the profile, show it as sRGB otherwise, too dull.
     internal static class ExifBlock
     {
         internal const ushort ImageDescriptionTag = 0x010E;
@@ -165,7 +168,17 @@ namespace FDR.Tools.Library
         internal const ushort PixelXDimensionTag = 0xA002;
         internal const ushort PixelYDimensionTag = 0xA003;
         internal const ushort InteroperabilityDirectoryTag = 0xA005;
+        internal const ushort ColorSpaceTag = 0xA001;
         internal const ushort CfaPatternTag = 0xA302;
+        internal const ushort InteroperabilityIndexTag = 0x0001;
+        internal const ushort InteroperabilityVersionTag = 0x0002;
+
+        // The color spaces as the Exif directory says them: Adobe RGB is uncalibrated (DCF), or 2 for a few cameras
+        private const ushort UncalibratedColorSpace = 0xFFFF;
+        private const ushort AdobeRgbColorSpace = 2;
+
+        // Adobe RGB as a DNG says its preview's color space (PreviewColorSpace)
+        internal const ushort AdobeRgbPreviewColorSpace = 3;
 
         // The most an APP1 segment holds after its "Exif\0\0": its length counts itself (2 bytes) and is 2 bytes long
         private const int MaxTiffLength = 0xFFFF - 2 - 6;
@@ -178,12 +191,21 @@ namespace FDR.Tools.Library
         // Whether a RAW's Exif directory entry goes into the JPG (the pixel sizes are replaced, the directory pointer is made anew)
         public static bool IsExifTag(ushort tag) => tag is not (MakerNoteTag or CfaPatternTag or PixelXDimensionTag or PixelYDimensionTag or InteroperabilityDirectoryTag);
 
-        // The JPEG with the metadata in its EXIF, in place of an EXIF it may have had
-        public static byte[] WithExif(byte[] jpeg, int width, int height, RawMetadata metadata)
+        // Whether the JPEG is in Adobe RGB: as the image's own color space says, a DNG's preview's (made by the program that
+        // wrote the DNG, which may differ from the camera's setting), or else as the Exif directory says the camera's setting
+        public static bool IsAdobeRgb(RawMetadata metadata, ushort? imageColorSpace)
+        {
+            ArgumentNullException.ThrowIfNull(metadata);
+            if (imageColorSpace is ushort own) return own == AdobeRgbPreviewColorSpace;
+            return metadata.ExifEntries.FirstOrDefault(entry => entry.Tag == ColorSpaceTag)?.Numbers() is [UncalibratedColorSpace or AdobeRgbColorSpace];
+        }
+
+        // The JPEG with the metadata in its EXIF, in place of an EXIF it may have had, and in Adobe RGB marked so
+        public static byte[] WithExif(byte[] jpeg, int width, int height, RawMetadata metadata, bool adobeRgb)
         {
             ArgumentNullException.ThrowIfNull(jpeg);
             ArgumentNullException.ThrowIfNull(metadata);
-            var tiff = Tiff(width, height, metadata);
+            var tiff = Tiff(width, height, metadata, adobeRgb);
             if (tiff.Length > MaxTiffLength) throw new InvalidDataException($"The EXIF data is too long for a JPG ({tiff.Length} bytes).");
 
             using var output = new MemoryStream(jpeg.Length + tiff.Length + 10);
@@ -192,30 +214,51 @@ namespace FDR.Tools.Library
             output.Write([(byte)((tiff.Length + 8) >> 8), (byte)((tiff.Length + 8) & 0xFF)]);
             output.Write("Exif\0\0"u8);
             output.Write(tiff);
+            if (adobeRgb)
+            {
+                // The profile in one segment: its name, the segment's number and the number of segments
+                var profile = AdobeRgbProfile.Bytes;
+                output.Write([0xFF, 0xE2]);
+                output.Write([(byte)((profile.Length + 16) >> 8), (byte)((profile.Length + 16) & 0xFF)]);
+                output.Write(IccProfileName);
+                output.Write([1, 1]);
+                output.Write(profile);
+            }
 
-            // The segments up to the image data, but an EXIF of its own
+            // The segments up to the image data, but an EXIF of its own, and a profile of its own if it gets this one
             int position = 2;
             while (position + 4 <= jpeg.Length && jpeg[position] == 0xFF && jpeg[position + 1] is not (0xDA or 0xD9))
             {
                 int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(position + 2, 2));
                 if (length < 2 || position + 2 + length > jpeg.Length) break;
                 bool exif = jpeg[position + 1] == 0xE1 && length >= 8 && jpeg.AsSpan(position + 4, 6).SequenceEqual("Exif\0\0"u8);
-                if (!exif) output.Write(jpeg, position, 2 + length);
+                bool profile = adobeRgb && jpeg[position + 1] == 0xE2 && length >= 14 && jpeg.AsSpan(position + 4, 12).SequenceEqual(IccProfileName);
+                if (!exif && !profile) output.Write(jpeg, position, 2 + length);
                 position += 2 + length;
             }
             output.Write(jpeg, position, jpeg.Length - position);
             return output.ToArray();
         }
 
+        // How an APP2 segment with an ICC profile starts
+        private static ReadOnlySpan<byte> IccProfileName => "ICC_PROFILE\0"u8;
+
         // The TIFF of the EXIF: little-endian, the image directory first, then the others it points to
-        internal static byte[] Tiff(int width, int height, RawMetadata metadata)
+        internal static byte[] Tiff(int width, int height, RawMetadata metadata, bool adobeRgb)
         {
-            var exif = new TiffDirectory(metadata.ExifEntries.Where(entry => IsExifTag(entry.Tag) && entry.Type != TiffEntry.DirectoryType));
+            var exif = new TiffDirectory(metadata.ExifEntries.Where(entry => IsExifTag(entry.Tag) && entry.Type != TiffEntry.DirectoryType && !(adobeRgb && entry.Tag == ColorSpaceTag)));
             if (!exif.Entries.Any(entry => entry.Tag == ExifVersionTag)) exif.Entries.Add(TiffEntry.Undefined(ExifVersionTag, "0230"u8.ToArray()));
             exif.Entries.Add(TiffEntry.Long(PixelXDimensionTag, (uint)width));
             exif.Entries.Add(TiffEntry.Long(PixelYDimensionTag, (uint)height));
-            if (metadata.InteroperabilityEntries.Count > 0)
-                exif.Children.Add(InteroperabilityDirectoryTag, new TiffDirectory(metadata.InteroperabilityEntries.Where(entry => entry.Type != TiffEntry.DirectoryType)));
+            var interoperability = metadata.InteroperabilityEntries.Where(entry => entry.Type != TiffEntry.DirectoryType && !(adobeRgb && entry.Tag == InteroperabilityIndexTag)).ToList();
+            if (adobeRgb)
+            {
+                exif.Entries.Add(TiffEntry.Short(ColorSpaceTag, UncalibratedColorSpace));
+                interoperability.Add(TiffEntry.Ascii(InteroperabilityIndexTag, "R03"));
+                if (!interoperability.Any(entry => entry.Tag == InteroperabilityVersionTag)) interoperability.Add(TiffEntry.Undefined(InteroperabilityVersionTag, "0100"u8.ToArray()));
+            }
+            if (interoperability.Count > 0)
+                exif.Children.Add(InteroperabilityDirectoryTag, new TiffDirectory(interoperability));
 
             var image = new TiffDirectory(metadata.ImageEntries.Where(entry => IsImageTag(entry.Tag)));
             image.Children.Add(ExifDirectoryTag, exif);

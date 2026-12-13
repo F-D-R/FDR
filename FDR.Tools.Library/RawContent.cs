@@ -38,6 +38,7 @@ namespace FDR.Tools.Library
         private const ushort SubDirectoriesTag = 0x014A;
         private const ushort JpegOffsetTag = 0x0201;
         private const ushort JpegLengthTag = 0x0202;
+        private const ushort PreviewColorSpaceTag = 0xC71A;
         private const int MaxDirectories = 100;
         private const int MaxDepth = 16;
 
@@ -45,8 +46,9 @@ namespace FDR.Tools.Library
         {
         }
 
-        // The places of the JPEG images (and of other images that may be JPEGs: the frame header tells)
-        public List<(long Offset, long Length)> JpegAreas { get; } = new();
+        // The places of the JPEG images (and of other images that may be JPEGs: the frame header tells), with the color space the
+        // RAW gives the image itself (a DNG its preview's), or null
+        public List<(long Offset, long Length, ushort? ColorSpace)> JpegAreas { get; } = new();
 
         public RawMetadata Metadata { get; } = new();
 
@@ -102,18 +104,18 @@ namespace FDR.Tools.Library
             return content;
         }
 
-        // The largest of the JPEG images, whole (to its end marker), with its size. Only a baseline, an extended or a progressive
-        // JPEG counts: the lossless JPEG of a CR2's or a DNG's sensor data is no image to show. The largest one cut off or
-        // damaged is an InvalidDataException, rather than a smaller one taken in its place.
-        public byte[] ReadLargestJpeg(FileParts file, out int width, out int height)
+        // The largest of the JPEG images, whole (to its end marker), with its size and the color space the RAW gives it itself.
+        // Only a baseline, an extended or a progressive JPEG counts: the lossless JPEG of a CR2's or a DNG's sensor data is no
+        // image to show. The largest one cut off or damaged is an InvalidDataException, rather than a smaller one taken in its place.
+        public byte[] ReadLargestJpeg(FileParts file, out int width, out int height, out ushort? colorSpace)
         {
             ArgumentNullException.ThrowIfNull(file);
-            (long Offset, long Length, int Width, int Height)? largest = null;
-            foreach (var (offset, length) in JpegAreas)
+            (long Offset, long Length, int Width, int Height, ushort? ColorSpace)? largest = null;
+            foreach (var (offset, length, areaColorSpace) in JpegAreas)
             {
                 if (ReadFrame(file, offset, length) is not { } frame || frame.Marker is not (0xC0 or 0xC1 or 0xC2)) continue;
                 if (largest == null || (long)frame.Width * frame.Height > (long)largest.Value.Width * largest.Value.Height)
-                    largest = (offset, length, frame.Width, frame.Height);
+                    largest = (offset, length, frame.Width, frame.Height, areaColorSpace);
             }
             if (largest == null) throw new InvalidDataException("It has no JPEG image.");
             if (largest.Value.Length > int.MaxValue) throw new InvalidDataException("Its JPEG image is too long.");
@@ -123,6 +125,7 @@ namespace FDR.Tools.Library
             if (problem != null) throw new InvalidDataException($"Its JPEG image isn't whole: {problem}");
             width = largest.Value.Width;
             height = largest.Value.Height;
+            colorSpace = largest.Value.ColorSpace;
             return end == bytes.Length ? bytes : bytes[..end];
         }
 
@@ -170,8 +173,9 @@ namespace FDR.Tools.Library
 
         // The directories chain from the header, each image in them may be a JPEG: one in a single strip, compressed as JPEG (the
         // full-size preview of a CR2, the previews of a DNG), or one that JPEGInterchangeFormat points to (a NEF's preview, a
-        // CR2's thumbnail, an ARW's preview, thumbnail and full-size JPEG). The metadata is the first directory's, the Exif and
-        // GPS directories it points to, and the interoperability directory the Exif directory points to.
+        // CR2's thumbnail, an ARW's preview, thumbnail and full-size JPEG). A DNG's preview's directory may give its color space.
+        // The metadata is the first directory's, the Exif and GPS directories it points to, and the interoperability directory the
+        // Exif directory points to.
         private void ReadTiff(FileParts file, bool withMetadata)
         {
             var header = file.Read(0, 8);
@@ -187,18 +191,19 @@ namespace FDR.Tools.Library
                 long directory = pending.Dequeue();
                 if (directory == 0 || !visited.Add(directory)) continue;
                 var entries = TiffEntry.ReadDirectory(file, 0, directory, littleEndian,
-                    tag => tag is CompressionTag or StripOffsetsTag or StripByteCountsTag or SubDirectoriesTag or JpegOffsetTag or JpegLengthTag
+                    tag => tag is CompressionTag or StripOffsetsTag or StripByteCountsTag or SubDirectoriesTag or JpegOffsetTag or JpegLengthTag or PreviewColorSpaceTag
                         || (first && withMetadata && (ExifBlock.IsImageTag(tag) || tag is ExifBlock.ExifDirectoryTag or ExifBlock.GpsDirectoryTag)), out long next);
                 pending.Enqueue(next);
                 foreach (var subDirectory in NumbersOf(entries, SubDirectoriesTag)) pending.Enqueue(subDirectory);
 
+                ushort? colorSpace = NumbersOf(entries, PreviewColorSpaceTag) is [var value and >= 0 and <= ushort.MaxValue] ? (ushort)value : null;
                 var jpegOffset = NumbersOf(entries, JpegOffsetTag);
                 var jpegLength = NumbersOf(entries, JpegLengthTag);
-                if (jpegOffset.Length == 1 && jpegLength.Length == 1) JpegAreas.Add((jpegOffset[0], jpegLength[0]));
+                if (jpegOffset.Length == 1 && jpegLength.Length == 1) JpegAreas.Add((jpegOffset[0], jpegLength[0], colorSpace));
                 var stripOffsets = NumbersOf(entries, StripOffsetsTag);
                 var stripLengths = NumbersOf(entries, StripByteCountsTag);
                 if (NumbersOf(entries, CompressionTag) is [6 or 7] && stripOffsets.Length == 1 && stripLengths.Length == 1)
-                    JpegAreas.Add((stripOffsets[0], stripLengths[0]));
+                    JpegAreas.Add((stripOffsets[0], stripLengths[0], colorSpace));
 
                 if (first && withMetadata)
                 {
@@ -250,7 +255,7 @@ namespace FDR.Tools.Library
             for (int t = 0; t < tracks.Count; t++)
             {
                 var samples = tracks[t].Samples() ?? throw new InvalidDataException($"The sample tables of track {t + 1} disagree.");
-                JpegAreas.AddRange(samples);
+                JpegAreas.AddRange(samples.Select(sample => (sample.Offset, sample.Size, (ushort?)null)));
             }
         }
 
@@ -315,7 +320,7 @@ namespace FDR.Tools.Library
         {
             var first = file.Read(start, (int)Math.Min(end - start, 1024));
             int at = first.IndexOf(new byte[] { 0xFF, 0xD8, 0xFF });
-            if (at >= 0) JpegAreas.Add((start + at, end - start - at));
+            if (at >= 0) JpegAreas.Add((start + at, end - start - at, null));
         }
 
         private void ReadMetadataBox(FileParts file, long tiffStart, string type)
@@ -384,7 +389,7 @@ namespace FDR.Tools.Library
                 if ((tag & 0x3800) is 0x2800 or 0x3000)
                     ReadHeap(file, offset, offset + size, depth + 1, withMetadata);
                 else if (id == JpegFromRawTag)
-                    JpegAreas.Add((offset, size));
+                    JpegAreas.Add((offset, size, null));
                 else if (withMetadata && id == MakeModelTag && size <= 256)
                 {
                     var names = Encoding.ASCII.GetString(file.Read(offset, (int)size)).Split('\0');
