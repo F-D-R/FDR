@@ -123,10 +123,11 @@
                     </div>
                     <div style="display: none;">
                         <div id="@Html.Raw(Model)DateFormattersInfoDiv">
+                            @* Blue, as the dialog's other buttons, and apart, so they stand out from the list's texts *@
                             @foreach (var d in Rename.GetDateFormatters())
                             {
-                                <div class="row">
-                                    <button value="@d.Key" type="button" class="btn btn-sm col-sm-1" title="Insert..." onclick="@Html.Raw(Model)InsertDateFormatClick(this.value);"><span class="fa fa-plus fa-xs"></span></button>
+                                <div class="row mb-1">
+                                    <button value="@d.Key" type="button" class="btn btn-sm btn-outline-primary col-sm-1 align-self-center" title="Insert..." onclick="@Html.Raw(Model)InsertDateFormatClick(this.value);"><span class="fa fa-plus fa-xs"></span></button>
                                     <div class="col-sm-2 d-flex align-items-center">@d.Key</div>
                                     <div class="col-sm-9 d-flex align-items-center">@d.Value</div>
                                 </div>
