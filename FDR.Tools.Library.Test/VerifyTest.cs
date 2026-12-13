@@ -1100,6 +1100,71 @@ namespace FDR.Tools.Library.Test
             File.Exists(path).Should().BeTrue();
         }
 
+        [Test]
+        public void HashChecksAPhotoshopFileByItsParts()
+        {
+            // Many and large on the backup drive (the largest PSD 524 MB, PSBs of gigabytes), so never read whole: checked by their
+            // parts, and hashed as they stream. A whole one gets its hash, a damaged one is marked.
+            var psd = TestPhotoshop.Psd();
+            var whole = Path.Combine(tempFolderPath, "edit.psd");
+            File.WriteAllBytes(whole, psd);
+            var psb = TestPhotoshop.Psd(true, 16);
+            var large = Path.Combine(tempFolderPath, "panorama.PSB");
+            File.WriteAllBytes(large, psb);
+            var cut = Path.Combine(tempFolderPath, "cut.psd");
+            File.WriteAllBytes(cut, psd[..^10]);
+
+            Verify.MemoryToCheck(new FileInfo(whole)).Should().Be(0);
+            Verify.HashTakesFileNamed("edit.psd").Should().BeTrue("the import hashes what Hash takes");
+            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            reporter.Of(MessageType.Info).Should().Contain("    Without a hash file: 3 (Hash or Verify would check and hash them)");
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(whole))).Should().Be(Md5(psd));
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(large))).Should().Be(Md5(psb));
+            File.ReadAllText(MarkedPath(cut) + ".error").Should().Contain("\tInvalid file! The rows of its merged image don't add up to the rest of the file: ");
+            File.Exists(Verify.GetMd5FileName(new FileInfo(MarkedPath(cut)))).Should().BeFalse("a file that isn't whole gets no hash");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith("2 new hash files were created for 4 files in ");
+        }
+
+        [Test]
+        public void VerifyChecksAChangedPhotoshopFileByItsParts()
+        {
+            // Changed with a newer date, as an editor saves it: accepted when it's whole, marked when it isn't
+            var edited = HashedPhoto("edit.psd", TestPhotoshop.Psd());
+            SaveEdited(edited, TestPhotoshop.Psd(false, 16));
+            var broken = HashedPhoto("broken.psb", TestPhotoshop.Psd(true));
+            SaveEdited(broken, TestPhotoshop.Psd(true)[..^10]);
+
+            new Verify(reporter).VerifyFolder(tempFolder);
+
+            reporter.Of(MessageType.Warning).Should().Contain($"{edited} has changed since it was hashed, and the change is accepted, as its structure is whole.");
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(edited))).Should().Be(Md5(TestPhotoshop.Psd(false, 16)));
+            File.ReadAllText(MarkedPath(broken) + ".error").Should().Contain("\tChanged since it was hashed, but it isn't whole: The rows of its merged image don't add up ");
+        }
+
+        [Test]
+        public void APhotoshopFileHoldingAnotherFormatIsntChecked()
+        {
+            // Another format's checks need the whole file in memory, which isn't read for a Photoshop file: it's hashed without a
+            // check, with a warning, and a change of it is left to a person
+            var tiff = TestFile.WholeFileWithText(".tif", "a scanned document");
+            var path = Path.Combine(tempFolderPath, "scan.psd");
+            File.WriteAllBytes(path, tiff);
+
+            new Verify(reporter).HashFolder(tempFolder);
+
+            File.Exists(Verify.GetMd5FileName(new FileInfo(path))).Should().BeTrue();
+            FileHashIn(Verify.GetMd5FileName(new FileInfo(path))).Should().Be(Md5(tiff));
+            reporter.Of(MessageType.Warning).Should().Contain($"{path} - It's a TIFF file, though its name ends in .psd. So it was hashed without a check.");
+
+            var changed = HashedPhoto("page.psd", tiff);
+            SaveEdited(changed, TestFile.WholeFileWithText(".tif", "another page"));
+            new Verify(reporter).VerifyFolder(tempFolder);
+            File.ReadAllText(Verify.GetErrorFileName(new FileInfo(changed))).Should().EndWith("\tChanged since it was hashed, but it can't be checked: It's a TIFF file, though its name ends in .psd. Check it by hand. " + Verify.IntendedChangeHint);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ARefusedChangeIsAcceptedByDeletingItsHashFile(bool byVerify)

@@ -212,6 +212,151 @@ namespace FDR.Tools.Library.Test
             FileStructure.FindProblem("a.crw", wrongSize).Should().StartWith("The data of entry 2007 lies outside its heap");
         }
 
+        [TestCase(false, 8, TestPhotoshop.ImageCompression.Rle, true)]
+        [TestCase(false, 8, TestPhotoshop.ImageCompression.Raw, false)]
+        [TestCase(false, 16, TestPhotoshop.ImageCompression.Zip, true)]
+        [TestCase(true, 8, TestPhotoshop.ImageCompression.Rle, true)]
+        [TestCase(true, 16, TestPhotoshop.ImageCompression.Rle, true)]
+        [TestCase(true, 8, TestPhotoshop.ImageCompression.Raw, false)]
+        public void AWholePhotoshopFilePasses(bool large, int depth, TestPhotoshop.ImageCompression compression, bool layered)
+        {
+            var psd = TestPhotoshop.Psd(large, depth, compression, layered);
+            FileStructure.FindProblem(large ? "a.psb" : "a.PSD", psd).Should().BeNull();
+            FileStructure.FindProblem("a.psb", TestPhotoshop.Psd(false)).Should().BeNull("a PSD named .psb is the same format");
+        }
+
+        // The bytes with a number of 2, 4 or 8 bytes written at a place
+        private static byte[] WithNumber(byte[] bytes, long at, int length, ulong value)
+        {
+            var copy = (byte[])bytes.Clone();
+            var place = copy.AsSpan((int)at, length);
+            if (length == 2) BinaryPrimitives.WriteUInt16BigEndian(place, (ushort)value);
+            else if (length == 4) BinaryPrimitives.WriteUInt32BigEndian(place, (uint)value);
+            else BinaryPrimitives.WriteUInt64BigEndian(place, value);
+            return copy;
+        }
+
+        [Test]
+        public void ADamagedPhotoshopFileDoesnt()
+        {
+            var psd = TestPhotoshop.Psd();
+            var layersStart = TestPhotoshop.LayersStart(psd);
+            var imageStart = TestPhotoshop.MergedImageStart(psd, false);
+
+            FileStructure.FindProblem("a.psd", psd[..^10]).Should().StartWith("The rows of its merged image don't add up to the rest of the file: ");
+            FileStructure.FindProblem("a.psd", psd.Concat(new byte[] { 0 }).ToArray()).Should().Be($"The rows of its merged image don't add up to the rest of the file: {psd.Length - imageStart - 2 - TestPhotoshop.Channels * TestPhotoshop.Height * 2} bytes, not {psd.Length - imageStart - 2 - TestPhotoshop.Channels * TestPhotoshop.Height * 2 + 1}.");
+            FileStructure.FindProblem("a.psd", psd[..(int)(imageStart + 1)]).Should().Be("Its merged image is missing.");
+            FileStructure.FindProblem("a.psd", psd[..(int)(layersStart + 100)]).Should().Be("Its layers run past the end.");
+            FileStructure.FindProblem("a.psd", psd[..40]).Should().Be("Its image resources run past the end.");
+            FileStructure.FindProblem("a.psd", psd[..28]).Should().Be("Its color data runs past the end.");
+            FileStructure.FindProblem("a.psd", psd[..20]).Should().Be("It doesn't start like a Photoshop file.");
+            FileStructure.FindProblem("a.psd", Encoding.ASCII.GetBytes("8BPX and the rest of a file")).Should().Be("It doesn't start like a Photoshop file.");
+            foreach (var (at, length, value, why) in new (int, int, ulong, string)[] { (4, 2, 3, "version 3"), (12, 2, 0, "no channel"), (12, 2, 57, "57 channels"),
+                (14, 4, 0, "no height"), (14, 4, 30_001, "a PSD's height is 30,000 at most"), (18, 4, 0, "no width"), (18, 4, 30_001, "a PSD's width is 30,000 at most"),
+                (22, 2, 7, "a depth of 7 bits"), (24, 2, 5, "no color mode 5") })
+                FileStructure.FindProblem("a.psd", WithNumber(psd, at, length, value)).Should().Be("Its header is wrong.", why);
+            FileStructure.FindProblem("a.psd", WithNumber(psd, TestPhotoshop.HeaderLength, 4, 10_000)).Should().Be("Its color data runs past the end.");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, imageStart, 2, 9)).Should().Be("Its merged image has an unknown compression (9).");
+
+            // The image resources: the first one's signature, the second one's length, and the thumbnail
+            var resources = TestPhotoshop.ResourcesStart + 4;
+            FileStructure.FindProblem("a.psd", WithNumber(psd, resources, 4, 0x3842494E)).Should().Be($"A resource doesn't start right (at byte {resources}).");
+            foreach (var signature in new[] { "MeSa", "AgHg", "PHUT", "DCSR" })
+                FileStructure.FindProblem("a.psd", WithNumber(psd, resources, 4, BinaryPrimitives.ReadUInt32BigEndian(Encoding.ASCII.GetBytes(signature)))).Should().BeNull($"{signature} is an older program's signature");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, resources + 30 + 8, 4, 10_000)).Should().Be($"A resource runs past the image resources (at byte {resources + 30}).");
+            var thumbnail = psd.AsSpan().IndexOf(new byte[] { 0xFF, 0xD8, 0xFF });
+            var scrambled = Scrambled(psd[..(thumbnail * 2)], 64).Concat(psd[(thumbnail * 2)..]).ToArray();
+            FileStructure.FindProblem("a.psd", scrambled).Should().StartWith("The thumbnail: ");
+            var thumbnailResource = thumbnail - 28 - 12;
+            FileStructure.FindProblem("a.psd", WithNumber(scrambled, thumbnailResource + 4, 2, 0x0409)).Should().StartWith("The thumbnail: ", "Photoshop 4's thumbnail");
+            FileStructure.FindProblem("a.psd", WithNumber(scrambled, thumbnail - 28, 4, 0)).Should().BeNull("a thumbnail of pixels isn't checked");
+            FileStructure.FindProblem("a.psd", TestPhotoshop.Psd(thumbnail: [0, 0, 0, 1, 0, 0, 0, 16])).Should().Be("The thumbnail is too short.");
+
+            // The layers: the first record's first channel length, and the second record's blend mode signature
+            var record = layersStart + 4 + 4 + 2;
+            FileStructure.FindProblem("a.psd", WithNumber(psd, record + 18 + 2, 4, 100_000)).Should().Be("The image data of layer 1 runs past the layers.");
+            var secondSignature = psd.AsSpan((int)record).IndexOf("8BIMnorm"u8) + record + 1;
+            secondSignature += psd.AsSpan((int)secondSignature).IndexOf("8BIMnorm"u8);
+            FileStructure.FindProblem("a.psd", WithNumber(psd, secondSignature, 4, 0x3842494E)).Should().Be($"The record of layer 2 is wrong (at byte {secondSignature}).");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, layersStart + 4, 4, 100_000)).Should().Be($"The layers run past their section (at byte {layersStart + 4}).");
+            var block = psd.AsSpan().IndexOf("8BIMFMsk"u8);
+            FileStructure.FindProblem("a.psd", WithNumber(psd, block, 4, 0x3842494E)).Should().Be($"A block of extra information doesn't start right (at byte {block}).");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, block, 4, 0x38423634)).Should().BeNull("8B64 is a block's signature too");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, block + 8, 4, 100)).Should().Be($"A block of extra information runs past the layers (at byte {block}).");
+            FileStructure.FindProblem("a.psd", WithNumber(WithNumber(psd, block + 8, 4, 2), block + 14, 2, 0)).Should().BeNull("the zeros after a block are padding");
+            FileStructure.FindProblem("a.psd", WithNumber(psd, block - 4, 4, 100)).Should().Be("The mask of the layers runs past their section.");
+
+            // A negative count of layers: the first channel holds the transparency
+            FileStructure.FindProblem("a.psd", WithNumber(psd, record - 2, 2, unchecked((ushort)-2))).Should().BeNull();
+            FileStructure.FindProblem("a.psd", WithNumber(WithNumber(psd, record - 2, 2, unchecked((ushort)-2)), record + 18 + 2, 4, 100_000)).Should().Be("The image data of layer 1 runs past the layers.");
+            var firstSignature = psd.AsSpan((int)record).IndexOf("8BIMnorm"u8) + record;
+            FileStructure.FindProblem("a.psd", WithNumber(psd, firstSignature + 12, 4, 100_000)).Should().Be("The record of layer 1 runs past the layers.");
+        }
+
+        [Test]
+        public void ADamagedPhotoshopFileOfOtherKindsDoesnt()
+        {
+            // A PSB's longer lengths, and the layers of a file of 16 bits in their block
+            var psb = TestPhotoshop.Psd(true, 16);
+            FileStructure.FindProblem("a.psb", psb[..^10]).Should().StartWith("The rows of its merged image don't add up to the rest of the file: ");
+            var layers = psb.AsSpan().IndexOf("8BIMLr16"u8);
+            FileStructure.FindProblem("a.psb", WithNumber(psb, layers + 8 + 8 + 2 + 18 + 2, 8, 100_000)).Should().Be("The image data of layer 1 runs past the layers.");
+            FileStructure.FindProblem("a.psb", WithNumber(psb, layers + 8 + 8 + 2 + 18 + 2, 8, ulong.MaxValue)).Should().Be("The image data of layer 1 runs past the layers.", "a length beyond any file doesn't wrap around");
+            FileStructure.FindProblem("a.psb", WithNumber(psb, layers + 4, 4, BinaryPrimitives.ReadUInt32BigEndian("Lr32"u8))).Should().BeNull("a file of 32 bits has its layers in Lr32");
+            FileStructure.FindProblem("a.psb", WithNumber(WithNumber(psb, layers + 4, 4, BinaryPrimitives.ReadUInt32BigEndian("Lr32"u8)), layers + 8 + 8 + 2 + 18 + 2, 8, 100_000)).Should().Be("The image data of layer 1 runs past the layers.");
+            FileStructure.FindProblem("a.psb", WithNumber(psb, 14, 4, 300_001)).Should().Be("Its header is wrong.", "a PSB's height is 300,000 at most");
+            FileStructure.FindProblem("a.psb", WithNumber(psb, 14, 4, 30_001)).Should().Be("The row lengths of its merged image run past the end.", "the height fits a PSB, but not its merged image");
+
+            var raw = TestPhotoshop.Psd(false, 8, TestPhotoshop.ImageCompression.Raw, false);
+            var expected = TestPhotoshop.Channels * TestPhotoshop.Height * TestPhotoshop.Width;
+            FileStructure.FindProblem("a.psd", raw[..^1]).Should().Be($"Its merged image doesn't fit its size: it has {expected - 1} bytes, not {expected}.");
+            FileStructure.FindProblem("a.psd", raw.Concat(new byte[] { 0 }).ToArray()).Should().Be($"Its merged image doesn't fit its size: it has {expected + 1} bytes, not {expected}.");
+            var bitmap = TestPhotoshop.Psd(false, 1, TestPhotoshop.ImageCompression.Raw, false);
+            FileStructure.FindProblem("a.psd", bitmap).Should().BeNull("a row of 6 pixels of 1 bit takes a byte");
+            FileStructure.FindProblem("a.psd", bitmap[..^1]).Should().StartWith("Its merged image doesn't fit its size: ");
+
+            var zip = TestPhotoshop.Psd(false, 16, TestPhotoshop.ImageCompression.Zip);
+            FileStructure.FindProblem("a.psd", zip[..(int)(TestPhotoshop.MergedImageStart(zip, false) + 2)]).Should().Be("Its merged image has no data.");
+            FileStructure.FindProblem("a.psd", WithNumber(zip, TestPhotoshop.MergedImageStart(zip, false), 2, 3)).Should().BeNull("ZIP with prediction");
+        }
+
+        [Test]
+        public void APhotoshopFileIsCheckedByItsParts()
+        {
+            // It can be gigabytes, so it's never read whole: its parts are read from the file as its structure points to them
+            FileStructure.IsCheckedByParts("a.PSD").Should().BeTrue();
+            FileStructure.IsCheckedByParts("a.psb").Should().BeTrue();
+            FileStructure.IsCheckedByParts("a.tif").Should().BeFalse();
+            FileStructure.IsChecked("a.psd").Should().BeFalse("it isn't read whole");
+
+            var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
+            Directory.CreateDirectory(folder);
+            try
+            {
+                FileInfo Saved(string name, byte[] bytes)
+                {
+                    var path = Path.Combine(folder, name);
+                    File.WriteAllBytes(path, bytes);
+                    return new FileInfo(path);
+                }
+                var psd = TestPhotoshop.Psd(true);
+                FileStructure.FindProblemByParts(Saved("whole.psb", psd), out var otherFormat).Should().BeNull();
+                otherFormat.Should().BeNull();
+                FileStructure.FindProblemByParts(Saved("cut.psb", psd[..^10]), out otherFormat).Should().StartWith("The rows of its merged image don't add up ");
+                otherFormat.Should().BeNull();
+                FileStructure.FindProblemByParts(Saved("bitmap.psd", Encoding.ASCII.GetBytes("BM a bitmap")), out otherFormat).Should().Be("It doesn't start like a Photoshop file.");
+                otherFormat.Should().BeNull("bytes that start like none of the checked formats are checked as the name says");
+
+                // Another format's checks need the whole file in memory, which isn't read for a Photoshop file
+                FileStructure.FindProblemByParts(Saved("scan.psd", Tiff(TiffCompression.None)[..20]), out otherFormat).Should().BeNull();
+                otherFormat.Should().Be("It's a TIFF file, though its name ends in .psd.");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [Test]
         public void AWholeFileWithTheWrongEndingIsCheckedAsWhatItHolds()
         {
@@ -239,6 +384,14 @@ namespace FDR.Tools.Library.Test
             FileStructure.FindProblem("a.jpg", bigTiff).Should().BeNull();
             FileStructure.FindWrongEnding("a.jpg", bigTiff).Should().Be("It's a TIFF file, though its name ends in .jpg.");
 
+            var psd = TestPhotoshop.Psd();
+            FileStructure.FindProblem("a.tif", psd).Should().BeNull();
+            FileStructure.FindWrongEnding("a.tif", psd).Should().Be("It's a Photoshop file, though its name ends in .tif.");
+            FileStructure.FindProblem("a.tif", psd[..^10]).Should().StartWith("It's a Photoshop file, though its name ends in .tif. The rows of its merged image ");
+            FileStructure.FindProblem("a.psd", tiff).Should().BeNull();
+            FileStructure.FindWrongEnding("a.psd", tiff).Should().Be("It's a TIFF file, though its name ends in .psd.");
+
+            FileStructure.FindWrongEnding("a.psb", psd).Should().BeNull("a PSD named .psb is the same format");
             FileStructure.FindWrongEnding("a.jpg", jpeg).Should().BeNull();
             FileStructure.FindWrongEnding("a.cr2", tiff).Should().BeNull("a CR2 is a TIFF file");
             FileStructure.FindWrongEnding("clip.mp4", jpeg).Should().BeNull("a format that isn't checked");

@@ -15,8 +15,9 @@ namespace FDR.Tools.Library
     {
         // The photos and videos Hash, Verify and Diff take (FolderInfo counts them too): the RAW formats Convert reads (see
         // RawContent.Extensions), a JPG as .jpg or .jpeg (see Raw.IsJpg) and a TIF as .tif or .tiff, as the structural check takes
-        // them, a phone's HEIC (also written .heif), unchecked like the videos, and the videos
-        internal static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Concat([".JPG", ".JPEG", ".TIF", ".TIFF", ".HEIC", ".HEIF", ".MP4", ".AVI", ".MOV"]).Select(extension => "*" + extension));
+        // them, Photoshop's PSD and PSB, checked by their parts (see FileStructure.IsCheckedByParts), a phone's HEIC (also written
+        // .heif), unchecked like the videos, and the videos
+        internal static readonly string DEFAULT_FILTER = string.Join("|", RawContent.Extensions.Concat([".JPG", ".JPEG", ".TIF", ".TIFF", ".PSD", ".PSB", ".HEIC", ".HEIF", ".MP4", ".AVI", ".MOV"]).Select(extension => "*" + extension));
 
         private readonly IReporter reporter;
 
@@ -132,10 +133,11 @@ namespace FDR.Tools.Library
         private const long CheckedFileMaxLength = 1024L * 1024 * 1024;
 
         // A file without a hash file gets one, but only when it's whole: it's read once, and checked and hashed from those bytes
-        // (see WriteHashFileIfWhole). An invalid file gets no hash; it's marked in its name instead. Returns whether the file was
-        // whole. Nothing else writes a hash file for a photo that has none, but Convert for the JPGs it makes and the import for
-        // its copies, by the same function, and nothing rewrites one but an accepted change or the renewal in Verify: a change that can't be accepted is
-        // handled by hand, by deleting the hash file, so the photo is checked again as a new one.
+        // (see WriteHashFileIfWhole), or a Photoshop file checked by its parts and hashed as it streams. An invalid file gets no
+        // hash; it's marked in its name instead. Returns whether the file was whole. Nothing else writes a hash file for a photo
+        // that has none, but Convert for the JPGs it makes and the import for its copies, by the same function, and nothing
+        // rewrites one but an accepted change or the renewal in Verify: a change that can't be accepted is handled by hand, by
+        // deleting the hash file, so the photo is checked again as a new one.
         private bool HashNewFile(ExifFile file, string md5File, Dictionary<string, ExifFile> listed, MarkerAndErrorFileCounts counts)
         {
             // An empty hash file (see ListedHashFile) goes first, so the new one is written as any new one, hidden
@@ -154,6 +156,12 @@ namespace FDR.Tools.Library
                 problem = WriteHashFileIfWhole(file.Name, bytes, md5File, file.LastWriteTimeUtc, false);
                 var wrongEnding = FileStructure.FindWrongEnding(file.Name, bytes);
                 if (problem == null && wrongEnding != null) reporter.Warning($"{file.FullName} - {wrongEnding}");
+            }
+            else if (FileStructure.IsCheckedByParts(file.Name))
+            {
+                problem = FileStructure.FindProblemByParts(file.FileInfo, out var otherFormat);
+                if (otherFormat != null) reporter.Warning($"{file.FullName} - {otherFormat} So it was hashed without a check.");
+                if (problem == null) HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
             }
             else
                 HashFile.Compute(file.FileInfo).Write(md5File, file.LastWriteTimeUtc, false);
@@ -446,9 +454,9 @@ namespace FDR.Tools.Library
         // be whole; for a version 1 hash file the hash of the whole file stands for the content, as it was mostly taken before
         // any recipe was saved. Nothing changes a RAW's content on purpose, while a partial encryption of its sensor data would
         // keep its structure whole, so a changed content counts as damage; but only against a content hash, as a version 1 hash
-        // file of a RAW that had a recipe already when it was hashed can't tell its content. A JPG or TIF, which editors
-        // rewrite, has to be whole. A change of any other format, or of a file too large to check, can't be checked, so it
-        // isn't accepted either.
+        // file of a RAW that had a recipe already when it was hashed can't tell its content. A JPG, TIF or Photoshop file, which
+        // editors rewrite, has to be whole. A change of any other format, or of a file too large to check, can't be checked, so
+        // it isn't accepted either.
         private static (ChangeCheckResult Result, string Reason) CheckChange(ExifFile file, HashFile stored, HashFile actual, byte[]? bytes)
         {
             var extension = file.Extension.ToUpperInvariant();
@@ -460,16 +468,27 @@ namespace FDR.Tools.Library
                     return (ChangeCheckResult.Unchecked, "its content has changed too, not only DPP's recipe, unless it had a recipe already when it was hashed, which its old hash file can't tell: check it by hand.");
                 return CheckStructure("only DPP's recipe has changed.");
             }
-            if (extension is ".JPG" or ".JPEG" or ".TIF" or ".TIFF")
+            if (extension is ".JPG" or ".JPEG" or ".TIF" or ".TIFF" || FileStructure.IsCheckedByParts(file.Name))
                 return CheckStructure("its structure is whole.");
             return (ChangeCheckResult.Unchecked, "a change of this format can't be checked: check it by hand.");
 
             (ChangeCheckResult, string) CheckStructure(string acceptedReason)
             {
-                if (bytes == null) return (ChangeCheckResult.Unchecked, "it's too large to check.");
-                var problem = FileStructure.FindProblem(file.Name, bytes);
+                string? problem;
+                string? wrongEnding = null;
+                if (bytes != null)
+                {
+                    problem = FileStructure.FindProblem(file.Name, bytes);
+                    wrongEnding = FileStructure.FindWrongEnding(file.Name, bytes);
+                }
+                else if (FileStructure.IsCheckedByParts(file.Name))
+                {
+                    problem = FileStructure.FindProblemByParts(file.FileInfo, out var otherFormat);
+                    if (otherFormat != null) return (ChangeCheckResult.Unchecked, $"it can't be checked: {otherFormat} Check it by hand.");
+                }
+                else
+                    return (ChangeCheckResult.Unchecked, "it's too large to check.");
                 if (problem != null) return (ChangeCheckResult.Invalid, $"it isn't whole: {problem}");
-                var wrongEnding = FileStructure.FindWrongEnding(file.Name, bytes);
                 return (ChangeCheckResult.Accepted, wrongEnding == null ? acceptedReason : $"{acceptedReason} {wrongEnding}");
             }
         }

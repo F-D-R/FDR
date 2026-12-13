@@ -12,15 +12,19 @@ namespace FDR.Tools.Library
     // encrypted bytes break a JPEG's rule that FF is followed by 00 or a restart marker within a few hundred bytes. It can't see a
     // well-formed but wrong picture, most flipped bits inside compressed data, or the sensor data of a CR3, a NEF or an ARW (their
     // makers' own compression). ImageSharp is no help here: it decodes damaged JPEGs without complaint, even in its strict mode.
+    // A Photoshop file is checked by its parts instead, read from the file as its structure points to them, as it can be
+    // gigabytes (see IsCheckedByParts).
     public static class FileStructure
     {
-        // The formats whose structure is checked; a RAW of the TIFF format (a CR2, a DNG, a NEF, an ARW) is a TIFF
+        // The formats whose structure is checked; a RAW of the TIFF format (a CR2, a DNG, a NEF, an ARW) is a TIFF, and a PSB is
+        // a Photoshop file as a PSD is
         private enum CheckedFormat
         {
             Jpeg,
             Tiff,
             Cr3,
             Crw,
+            Photoshop,
         }
 
         // Why the file isn't whole, or null if it is. A format FDR doesn't check (e.g. a video) gives null too. A file is checked
@@ -39,11 +43,45 @@ namespace FDR.Tools.Library
             return problem == null ? null : $"{WrongEnding(fileName, formatOfContent.Value)} {problem}";
         }
 
-        // Whether FindProblem checks files of this name
+        // Whether files of this name are checked from their bytes in memory (see FindProblem)
         public static bool IsChecked(string fileName)
         {
             ArgumentNullException.ThrowIfNull(fileName);
             return Path.GetExtension(fileName).ToUpperInvariant() is ".JPG" or ".JPEG" or ".TIF" or ".TIFF" || RawContent.CanRead(fileName);
+        }
+
+        // Whether files of this name are checked by their parts (see FindProblemByParts): Photoshop's PSD and PSB, never read
+        // whole, as they can be gigabytes
+        public static bool IsCheckedByParts(string fileName)
+        {
+            ArgumentNullException.ThrowIfNull(fileName);
+            return Path.GetExtension(fileName).ToUpperInvariant() is ".PSD" or ".PSB";
+        }
+
+        // Why a Photoshop file isn't whole, or null if it is, from the parts its structure points to. A file whose bytes start like
+        // another checked format can't be checked so, as those checks need the whole file in memory: then otherFormat tells
+        // what it is (see FindWrongEnding), and it isn't checked. A file that changes while it's read is a failed read, an
+        // IOException, which Hash and Verify report and try again in their next run, and not a reason to stop.
+        public static string? FindProblemByParts(FileInfo file, out string? otherFormat)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            otherFormat = null;
+            try
+            {
+                using var handle = File.OpenHandle(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+                var parts = new FileParts(handle);
+                var formatOfContent = FormatOfContent(parts.Read(0, (int)Math.Min(parts.Length, 16)));
+                if (formatOfContent is not (null or CheckedFormat.Photoshop))
+                {
+                    otherFormat = WrongEnding(file.Name, formatOfContent.Value);
+                    return null;
+                }
+                return FindPhotoshopProblem(parts);
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new IOException(ex.Message, ex);
+            }
         }
 
         // What the file is, if its bytes start like another checked format than its name says, e.g. "It's a TIFF file, though its
@@ -65,7 +103,8 @@ namespace FDR.Tools.Library
                 CheckedFormat.Jpeg => "a JPEG image",
                 CheckedFormat.Tiff => "a TIFF file",
                 CheckedFormat.Cr3 => "a CR3 file",
-                _ => "a CRW file",
+                CheckedFormat.Crw => "a CRW file",
+                _ => "a Photoshop file",
             };
             return $"It's {what}, though its name ends in {Path.GetExtension(fileName)}.";
         }
@@ -80,6 +119,9 @@ namespace FDR.Tools.Library
                 case ".TIF":
                 case ".TIFF":
                     return CheckedFormat.Tiff;
+                case ".PSD":
+                case ".PSB":
+                    return CheckedFormat.Photoshop;
             }
             // The RAW formats, as Convert reads them (see RawContent.FormatOf)
             return RawContent.FormatOf(fileName) switch
@@ -92,7 +134,7 @@ namespace FDR.Tools.Library
         }
 
         // The checked format whose start the bytes have: a JPEG's start marker, a TIFF's header (BigTIFF too), a CR3's file type
-        // box, or a CRW's header
+        // box, a CRW's header, or a Photoshop file's signature
         private static CheckedFormat? FormatOfContent(ReadOnlySpan<byte> bytes)
         {
             if (StartsLikeJpeg(bytes)) return CheckedFormat.Jpeg;
@@ -101,6 +143,7 @@ namespace FDR.Tools.Library
                 return CheckedFormat.Tiff;
             if (bytes.Length >= 12 && bytes.Slice(4, 8).SequenceEqual("ftypcrx "u8)) return CheckedFormat.Cr3;
             if (bytes.Length >= 14 && bytes[0] == 'I' && bytes[1] == 'I' && bytes.Slice(6, 8).SequenceEqual("HEAPCCDR"u8)) return CheckedFormat.Crw;
+            if (bytes.StartsWith("8BPS"u8)) return CheckedFormat.Photoshop;
             return null;
         }
 
@@ -111,7 +154,9 @@ namespace FDR.Tools.Library
                 CheckedFormat.Jpeg => FindJpegFileProblem(content),
                 CheckedFormat.Tiff => FindTiffProblem(content),
                 CheckedFormat.Cr3 => FindCr3Problem(content),
-                _ => FindCrwProblem(content),
+                CheckedFormat.Crw => FindCrwProblem(content),
+                // Only a Photoshop file named as another format, which is rare, is read whole, so its bytes are copied
+                _ => FindPhotoshopProblem(new FileParts(content.ToArray())),
             };
         }
 
@@ -538,6 +583,209 @@ namespace FDR.Tools.Library
                 }
             }
             return null;
+        }
+
+        #endregion
+
+        #region Photoshop (PSD, PSB)
+
+        // The signatures of an image resource: Photoshop's, and those of older programs of Adobe (ImageReady and others)
+        private static readonly HashSet<string> ResourceSignatures = ["8BIM", "MeSa", "AgHg", "PHUT", "DCSR"];
+        // The blocks of extra information whose length is 8 bytes long in a PSB
+        private static readonly HashSet<string> LongBlocks = ["LMsk", "Lr16", "Lr32", "Layr", "Mt16", "Mt32", "Mtrn", "Alph", "FMsk", "lnk2", "FEid", "FXid", "PxSD"];
+
+        // A Photoshop file, as Adobe's format describes it, read by its parts: the header; the color data, the image resources and
+        // the layers chain by their lengths to the merged image; the resources chain inside their section, and the thumbnail is a
+        // whole JPEG image; each layer's record and image data lie inside the layers (a file of 16 or 32 bits has them in a block
+        // of extra information); the merged image's data fits its compression: uncompressed exactly its size, the row lengths of
+        // RLE adding up exactly to the rest of the file, ZIP not checked further. A PSB has longer lengths in places. Like the
+        // other checks, it can't see a wrong pixel. Every part it reads lies inside the file, as found before; a file that changes
+        // while it's read throws an InvalidDataException, which isn't damage.
+
+        private static long U16(FileParts parts, long at) => BinaryPrimitives.ReadUInt16BigEndian(parts.Read(at, 2));
+
+        private static long U32(FileParts parts, long at) => BinaryPrimitives.ReadUInt32BigEndian(parts.Read(at, 4));
+
+        // A length of 4 bytes, or of 8 where a PSB has the longer ones. One beyond the file counts as just beyond it, so that
+        // positions and sums of lengths can't overflow.
+        private static long LengthAt(FileParts parts, long at, bool large)
+        {
+            ulong length = large ? BinaryPrimitives.ReadUInt64BigEndian(parts.Read(at, 8)) : BinaryPrimitives.ReadUInt32BigEndian(parts.Read(at, 4));
+            return (long)Math.Min(length, (ulong)parts.Length + 1);
+        }
+
+        private static string? FindPhotoshopProblem(FileParts parts)
+        {
+            long length = parts.Length;
+            if (length < 26 || !parts.Read(0, 4).SequenceEqual("8BPS"u8)) return "It doesn't start like a Photoshop file.";
+            long version = U16(parts, 4);
+            bool large = version == 2;
+            long channels = U16(parts, 12);
+            long height = U32(parts, 14);
+            long width = U32(parts, 18);
+            long depth = U16(parts, 22);
+            long mode = U16(parts, 24);
+            long maxSize = large ? 300_000 : 30_000;
+            if (version is not (1 or 2) || channels is < 1 or > 56 || height < 1 || height > maxSize || width < 1 || width > maxSize
+                || depth is not (1 or 8 or 16 or 32) || mode is not (0 or 1 or 2 or 3 or 4 or 7 or 8 or 9))
+                return "Its header is wrong.";
+
+            long position = 26;
+            if (position + 4 > length || (position += 4 + U32(parts, position)) > length) return "Its color data runs past the end.";
+
+            if (position + 4 > length) return "Its image resources run past the end.";
+            long resourcesEnd = position + 4 + U32(parts, position);
+            if (resourcesEnd > length) return "Its image resources run past the end.";
+            var problem = FindResourcesProblem(parts, position + 4, resourcesEnd);
+            if (problem != null) return problem;
+
+            int lengthSize = large ? 8 : 4;
+            if (resourcesEnd + lengthSize > length) return "Its layers run past the end.";
+            long layersEnd = resourcesEnd + lengthSize + LengthAt(parts, resourcesEnd, large);
+            if (layersEnd > length) return "Its layers run past the end.";
+            problem = FindLayersProblem(parts, resourcesEnd + lengthSize, layersEnd, large);
+            if (problem != null) return problem;
+
+            return FindMergedImageProblem(parts, layersEnd, large, channels * height, (width * depth + 7) / 8);
+        }
+
+        // Each resource: its signature, its number, its name (padded to an even length), its data's length, and its data
+        // (padded to an even length)
+        private static string? FindResourcesProblem(FileParts parts, long start, long end)
+        {
+            long position = start;
+            while (position < end)
+            {
+                if (position + 12 > end) return $"A resource runs past the image resources (at byte {position}).";
+                if (!ResourceSignatures.Contains(Encoding.ASCII.GetString(parts.Read(position, 4)))) return $"A resource doesn't start right (at byte {position}).";
+                long number = U16(parts, position + 4);
+                long sizeAt = position + 6 + (parts.Read(position + 6, 1)[0] + 2) / 2 * 2;
+                if (sizeAt + 4 > end) return $"A resource runs past the image resources (at byte {position}).";
+                long size = U32(parts, sizeAt);
+                long data = sizeAt + 4;
+                if (data + size > end) return $"A resource runs past the image resources (at byte {position}).";
+                // The thumbnail (of Photoshop 5 and later, or of 4): 28 bytes of its header, then a JPEG image (format 1); one of
+                // pixels (format 0) isn't checked
+                if (number is 0x040C or 0x0409)
+                {
+                    if (size < 28) return "The thumbnail is too short.";
+                    var thumbnailProblem = U32(parts, data) == 1 ? FindEmbeddedJpegProblem(parts.Read(data + 28, (int)(size - 28)), "The thumbnail") : null;
+                    if (thumbnailProblem != null) return thumbnailProblem;
+                }
+                position = data + (size + 1) / 2 * 2;
+            }
+            return null;
+        }
+
+        // The section of the layers: the layers' information, the mask of all layers, then the blocks of extra information,
+        // maybe padded with zeros, among them the layers of a file of 16 or 32 bits. A flat file may have none of it.
+        private static string? FindLayersProblem(FileParts parts, long start, long end, bool large)
+        {
+            if (start == end) return null;
+            int lengthSize = large ? 8 : 4;
+            if (start + lengthSize > end) return $"The layers run past their section (at byte {start}).";
+            long position = start + lengthSize + LengthAt(parts, start, large);
+            if (position > end) return $"The layers run past their section (at byte {start}).";
+            if (position > start + lengthSize)
+            {
+                var problem = FindLayerRecordsProblem(parts, start + lengthSize, position, large);
+                if (problem != null) return problem;
+            }
+
+            if (position + 4 <= end && (position += 4 + U32(parts, position)) > end) return "The mask of the layers runs past their section.";
+
+            while (position < end)
+            {
+                if (parts.Read(position, 1)[0] == 0)
+                {
+                    position++;
+                    continue;
+                }
+                if (position + 12 > end) return $"A block of extra information runs past the layers (at byte {position}).";
+                var signature = parts.Read(position, 4);
+                if (!signature.SequenceEqual("8BIM"u8) && !signature.SequenceEqual("8B64"u8)) return $"A block of extra information doesn't start right (at byte {position}).";
+                var key = Encoding.ASCII.GetString(parts.Read(position + 4, 4));
+                bool longLength = large && LongBlocks.Contains(key);
+                long data = position + 8 + (longLength ? 8 : 4);
+                if (data > end) return $"A block of extra information runs past the layers (at byte {position}).";
+                long dataEnd = data + LengthAt(parts, position + 8, longLength);
+                if (dataEnd > end) return $"A block of extra information runs past the layers (at byte {position}).";
+                if (key is "Lr16" or "Lr32")
+                {
+                    var problem = FindLayerRecordsProblem(parts, data, dataEnd, large);
+                    if (problem != null) return problem;
+                }
+                position = dataEnd;
+            }
+            return null;
+        }
+
+        // The layers' count, each layer's record (its rectangle, its channels with the lengths of their image data, its blend
+        // mode, and its extra data), then the image data of all layers
+        private static string? FindLayerRecordsProblem(FileParts parts, long start, long end, bool large)
+        {
+            if (start + 2 > end) return $"The layers run past their section (at byte {start}).";
+            long count = Math.Abs((long)(short)U16(parts, start));
+            int lengthSize = large ? 8 : 4;
+            long position = start + 2;
+            var imageDataLengths = new List<long>();
+            for (int layer = 1; layer <= count; layer++)
+            {
+                if (position + 18 > end) return $"The record of layer {layer} runs past the layers.";
+                long channels = U16(parts, position + 16);
+                position += 18;
+                if (position + channels * (2 + lengthSize) > end) return $"The record of layer {layer} runs past the layers.";
+                long imageDataLength = 0;
+                for (int channel = 0; channel < channels; channel++)
+                {
+                    imageDataLength += LengthAt(parts, position + 2, large);
+                    position += 2 + lengthSize;
+                }
+                imageDataLengths.Add(imageDataLength);
+                if (position + 16 > end) return $"The record of layer {layer} runs past the layers.";
+                if (!parts.Read(position, 4).SequenceEqual("8BIM"u8)) return $"The record of layer {layer} is wrong (at byte {position}).";
+                position += 16 + U32(parts, position + 12);
+                if (position > end) return $"The record of layer {layer} runs past the layers.";
+            }
+            for (int layer = 1; layer <= count; layer++)
+                if ((position += imageDataLengths[layer - 1]) > end) return $"The image data of layer {layer} runs past the layers.";
+            return null;
+        }
+
+        // The merged image of all layers: its compression, then its data to the end of the file
+        private static string? FindMergedImageProblem(FileParts parts, long start, bool large, long rows, long rowLength)
+        {
+            if (start + 2 > parts.Length) return "Its merged image is missing.";
+            long compression = U16(parts, start);
+            long data = start + 2;
+            long rest = parts.Length - data;
+            switch (compression)
+            {
+                case 0:
+                    return rest == rows * rowLength ? null : $"Its merged image doesn't fit its size: it has {rest} bytes, not {rows * rowLength}.";
+                case 1:
+                    {
+                        // The rows' lengths first, 2 bytes each, or 4 in a PSB; read in pieces, as they can be megabytes
+                        int numberLength = large ? 4 : 2;
+                        long tableLength = rows * numberLength;
+                        if (tableLength > rest) return "The row lengths of its merged image run past the end.";
+                        long sum = 0;
+                        for (long done = 0; done < tableLength;)
+                        {
+                            int pieceLength = (int)Math.Min(64 * 1024, tableLength - done);
+                            var piece = parts.Read(data + done, pieceLength);
+                            for (int n = 0; n < pieceLength; n += numberLength)
+                                sum += large ? BinaryPrimitives.ReadUInt32BigEndian(piece.Slice(n, 4)) : BinaryPrimitives.ReadUInt16BigEndian(piece.Slice(n, 2));
+                            done += pieceLength;
+                        }
+                        return sum == rest - tableLength ? null : $"The rows of its merged image don't add up to the rest of the file: {sum} bytes, not {rest - tableLength}.";
+                    }
+                case 2:
+                case 3:
+                    return rest > 0 ? null : "Its merged image has no data.";
+                default:
+                    return $"Its merged image has an unknown compression ({compression}).";
+            }
         }
 
         #endregion

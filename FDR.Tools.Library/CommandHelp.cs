@@ -20,7 +20,7 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Hash =>
                 [
-                    "Creates hidden hash files for the files in the folder, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF and the RAW formats, as what the file holds: a TIFF named .jpg is checked as a TIFF, with a warning; other files, like videos, aren't checked, but an empty file isn't whole in any format):",
+                    "Creates hidden hash files for the files in the folder, subfolders included, that have none yet. Each file is checked first (the structure of JPG, TIF, Photoshop's PSD and PSB, and the RAW formats, as what the file holds: a TIFF named .jpg is checked as a TIFF, with a warning; other files, like videos, aren't checked, but an empty file isn't whole in any format):",
                     $"- A whole file gets its hash file. If it was marked {Verify.InvalidMarker} before, it gets its name back, and its error file is deleted.",
                     $"- A file that isn't whole gets no hash. It's marked {Verify.InvalidMarker} in its name (IMG_0001.CR3 becomes IMG_0001{Verify.InvalidMarker}.CR3), and an error file next to it tells why.",
                     "The files that have a hash file already are left to Verify. To hash a file again, e.g. after a change Verify refused but you checked by hand, delete its hash file first."
@@ -29,7 +29,7 @@ namespace FDR.Tools.Library
                 [
                     "Verifies the files in the folder, subfolders included, against their hidden hash files:",
                     "- A file that matches its hash is intact. An old hash file is renewed to the current version.",
-                    "- A file changed with a newer date is accepted if its format's checks pass: a Canon RAW (CR3, CR2, CRW) whose only change is DPP's recipe, or a JPG or TIF that's whole. It gets the new hash, with a warning. Any other change is refused, with an error file that tells why.",
+                    "- A file changed with a newer date is accepted if its format's checks pass: a Canon RAW (CR3, CR2, CRW) whose only change is DPP's recipe, or a JPG, TIF, PSD or PSB that's whole. It gets the new hash, with a warning. Any other change is refused, with an error file that tells why.",
                     $"- A damaged file is marked {Verify.InvalidMarker} in its name, with an error file: one changed with its date kept, one changed but not whole, a Canon RAW whose content changed, or an empty one, even if it matches its hash. Its hash file goes with it.",
                     "- A file without a hash file is checked and hashed as Hash does.",
                     $"A file found fine has its error file deleted, and if it was marked {Verify.InvalidMarker}, it gets its name back, e.g. once a damaged file is restored from the backup over the marked one. On the command line, the run ends with exit code {(int)ExitCode.FinishedWithErrors} if it found errors."
