@@ -409,8 +409,9 @@ namespace FDR.Tools.Library
             var group = GroupOf(filesByNameStart, file, config);
 
             // The files of a group are one shot, so the fraction of the second plays no part here: a JPG without one would count
-            // as older than its RAW only because it's missing
-            var oldestFile = group.OrderBy(f => f.ExifTime).First();
+            // as older than its RAW only because it's missing. A file alone isn't compared, as .NET would still read its date: a
+            // pattern without one loads no EXIF beforehand, and on a NAS each is read one by one here.
+            var oldestFile = group.Count == 1 ? group[0] : group.OrderBy(f => f.ExifTime).First();
             var newFullName = CalculateFileName(oldestFile, config, counter);
             var newName = Path.GetFileNameWithoutExtension(newFullName);
             var newDir = Path.GetDirectoryName(newFullName) ?? "";

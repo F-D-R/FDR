@@ -411,6 +411,25 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AMoveWithoutDatesReadsNoExif()
+        {
+            // The RAWs into RAW: without a date or a counter in the pattern and without the additional files, nothing needs the
+            // EXIF, which a NAS would give one file at a time, about 350 ms each for 2,181 RAWs
+            var raw = Path.Combine(tempFolderPath, "RAW");
+            files.Add(tempFolderPath, "1.jpg", tempFolderPath, "1.jpg", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(tempFolderPath, "1.cr3", raw, "1.cr3", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(tempFolderPath, "2.cr3", raw, "2.cr3", new DateTime(2000, 1, 1, 0, 0, 2));
+            files.CreateFiles();
+
+            var allFiles = new System.Collections.Generic.List<ExifFile>();
+            var config = new RenameConfig() { FileFilter = "*.cr3", FilenamePattern = "RAW/{name}", AdditionalFiles = false };
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config, allFiles);
+
+            allFiles.Should().HaveCount(3).And.OnlyContain(f => !f.IsExifLoaded);
+            files.Validate();
+        }
+
+        [Test]
         public void RenameCancelledWhileMovingStopsBetweenFiles()
         {
             // Cancelled when the second file is moved: the files already being moved finish, no new ones start
