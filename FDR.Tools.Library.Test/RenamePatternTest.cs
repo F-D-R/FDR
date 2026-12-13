@@ -250,6 +250,12 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        [Test]
+        public void TheEditorOffersTheFractionsOfASecond()
+        {
+            Rename.GetDateFormatters().Keys.Should().Contain(["f", "ff", "fff"]);
+        }
+
         [TestCase("RAW/{name}", "RAW/abcdef")]
         [TestCase("..\\{name}", "..\\abcdef")]
         [TestCase("../{name}", "../abcdef")]

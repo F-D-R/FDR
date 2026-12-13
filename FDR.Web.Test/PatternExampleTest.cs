@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace FDR.Web.Test
 {
     // The example name under a filename pattern (the pattern editor of the Rename, Resize, Convert and Import pages), worked out
-    // on a made-up photo in the system's temp folder: rename_example.jpg, taken on 2001-02-03 at 04:05:06, the first of 100
+    // on a made-up photo in the system's temp folder: rename_example.jpg, taken on 2001-02-03 at 04:05:06.78, the first of 100
     // files. The library's tests have the pattern's rules; these check what the web answers.
     public class PatternExampleTest : WebTestBase
     {
@@ -26,11 +26,21 @@ namespace FDR.Web.Test
         [TestCase("{mdate:yyMMdd}", "010203")]
         [TestCase("{edate:yyyyMMddHHmmss}", "20010203040506")]
         [TestCase("{sdate:HHmmss}", "040506")]
+        [TestCase("{edate:HHmmssff}", "04050678")]
+        [TestCase("{edate:ssfff}", "06780")]
         [TestCase("{counter:3}", "001")]
         [TestCase("test_{name}_{counter:2}", "test_rename_example_01")]
         public async Task TheExampleIsThePatternsNameOfTheExamplePhoto(string pattern, string example)
         {
             (await ExampleOf(pattern)).Should().Be(example);
+        }
+
+        [Test]
+        public async Task TheExamplesTooltipHasTheFractionOfTheSecond()
+        {
+            var page = await OpenPage("/Rename");
+
+            page.QuerySelector("input[id$='FilenamePatternExample']")!.GetAttribute("title").Should().Contain("at date '2001-02-03T04:05:06.78'");
         }
 
         [Test]

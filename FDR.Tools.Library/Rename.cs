@@ -78,7 +78,7 @@ namespace FDR.Tools.Library
                 { $"{{{MDATE}}}", $"The date the file was last modified, which its copies keep, as {Common.DEFAULT_DATEFORMAT}" },
                 { $"{{{MDATE}:format}}", $"The date the file was last modified, in a date format (e.g. {{{MDATE}:yyyy-MM-dd}})" },
                 { $"{{{EDATE}}}", $"The date the photo was taken, from its EXIF, or without one the earlier of {{{CDATE}}} and {{{MDATE}}}, as {Common.DEFAULT_DATEFORMAT} (the same as {{{SDATE}}})" },
-                { $"{{{EDATE}:format}}", $"The EXIF date, in a date format (the same as {{{SDATE}:format}})" },
+                { $"{{{EDATE}:format}}", $"The EXIF date, in a date format, with ff or fff the fraction of the second the camera wrote (the same as {{{SDATE}:format}})" },
                 { $"{{{SDATE}}}", $"The shooting date, as {Common.DEFAULT_DATEFORMAT} (the same as {{{EDATE}}})" },
                 { $"{{{SDATE}:format}}", $"The shooting date, in a date format (e.g. {{{SDATE}:yyMMdd_HHmmss}})" },
                 { $"{{{COUNTER}}}", "The file's number in the run, from 1" },
@@ -110,6 +110,9 @@ namespace FDR.Tools.Library
                 { "MMMM", "Full name of the month" },
                 { "s", "Second, from 0 to 59" },
                 { "ss", "Second, from 00 to 59" },
+                { "f", "Tenths of a second, from 0 to 9: of the EXIF date as the camera wrote them, 0 without them" },
+                { "ff", "Hundredths of a second, from 00 to 99: of the EXIF date as the camera wrote them, 00 without them" },
+                { "fff", "Thousandths of a second, from 000 to 999: of the EXIF date as the camera wrote them, 000 without them" },
                 { "t", "First character of the AM/PM designator" },
                 { "tt", "AM/PM designator" },
                 { "y", "Year, from 0 to 99" },
@@ -224,8 +227,8 @@ namespace FDR.Tools.Library
                     case SDATE:
                         if (file != null)
                         {
-                            var date = Common.GetExifDate(file);
-                            result = result.Replace(match.Value, DateOf(date, match), StringComparison.InvariantCultureIgnoreCase);
+                            var shot = new ExifFile(file);
+                            result = result.Replace(match.Value, DateOf(shot.ExifTime + shot.ExifSubSecond, match), StringComparison.InvariantCultureIgnoreCase);
                         }
                         break;
 
@@ -270,7 +273,8 @@ namespace FDR.Tools.Library
             }
         }
 
-        public static string EvaluateFileNamePattern(string pattern, ExifFile? file, int counter = 1)
+        // The EXIF date with the fraction of the second the camera wrote, or the one given (a group's, see CalculateNewLocation)
+        public static string EvaluateFileNamePattern(string pattern, ExifFile? file, int counter = 1, TimeSpan? subSecond = null)
         {
             string result = pattern;
 
@@ -285,7 +289,7 @@ namespace FDR.Tools.Library
                     case SDATE:
                         if (file != null)
                         {
-                            var date = file.ExifTime;
+                            var date = file.ExifTime + (subSecond ?? file.ExifSubSecond);
                             result = result.Replace(match.Value, DateOf(date, match), StringComparison.InvariantCultureIgnoreCase);
                         }
                         break;
@@ -303,13 +307,13 @@ namespace FDR.Tools.Library
             return pattern?.Replace($"{{{COUNTER}:auto}}", $"{{{COUNTER}:" + fileCount.ToString().Length + "}", StringComparison.OrdinalIgnoreCase);
         }
 
-        public static string CalculateFileName(ExifFile file, RenameConfig config, int counter = 1)
+        public static string CalculateFileName(ExifFile file, RenameConfig config, int counter = 1, TimeSpan? subSecond = null)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(file);
             if (!file.Exists) throw new FileNotFoundException("File doesn't exist!", file.FullName);
 
-            var newName = EvaluateFileNamePattern(WithFolderSeparator(config.FilenamePattern??"{name}", Path.DirectorySeparatorChar), file, counter);
+            var newName = EvaluateFileNamePattern(WithFolderSeparator(config.FilenamePattern??"{name}", Path.DirectorySeparatorChar), file, counter, subSecond);
             if (config.FilenameCase == CharacterCasing.lower)
                 newName = newName.ToLower();
             else if (config.FilenameCase == CharacterCasing.upper)
@@ -412,7 +416,9 @@ namespace FDR.Tools.Library
             // as older than its RAW only because it's missing. A file alone isn't compared, as .NET would still read its date: a
             // pattern without one loads no EXIF beforehand, and on a NAS each is read one by one here.
             var oldestFile = group.Count == 1 ? group[0] : group.OrderBy(f => f.ExifTime).First();
-            var newFullName = CalculateFileName(oldestFile, config, counter);
+            // The shot's fraction of the second, which a camera may write in one of its files only, as in the ordering
+            TimeSpan? groupFraction = group.Count == 1 ? null : group.Max(f => f.ExifSubSecond);
+            var newFullName = CalculateFileName(oldestFile, config, counter, groupFraction);
             var newName = Path.GetFileNameWithoutExtension(newFullName);
             var newDir = Path.GetDirectoryName(newFullName) ?? "";
             var moving = new List<ExifFile>();

@@ -818,6 +818,35 @@ namespace FDR.Tools.Library.Test
             Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("2025_a.cr3", "2025_a.jpg");
         }
 
+        [TestCase("{edate:HHmmssf}", "a.jpg", 450, "1413334.jpg")]
+        [TestCase("{edate:HHmmssff}", "a.jpg", 450, "14133345.jpg")]
+        [TestCase("{edate:HHmmssfff}", "a.jpg", 450, "141333450.jpg")]
+        [TestCase("{sdate:HHmmss_ff}", "a.jpg", 450, "141333_45.jpg")]
+        [TestCase("{edate:HHmmssff}", "a.jpg", 0, "14133300.jpg")]
+        public void TheExifDateHasTheFractionTheCameraWrote(string pattern, string name, int milliseconds, string newName)
+        {
+            // A Canon writes hundredths of a second (a phone thousandths); a photo without them has none
+            SaveJpeg(Path.Combine(tempFolderPath, name), new DateTime(2026, 1, 10, 14, 13, 33).AddMilliseconds(milliseconds), 100);
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = pattern });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().Equal(newName);
+        }
+
+        [Test]
+        public void AGroupIsNamedWithTheFractionOneOfItsFilesHas()
+        {
+            // One shot, the RAW with the fraction and the JPG without it (as a camera may write it in one of them only), the JPG
+            // listed first: both get the fraction, as the shot has it, not the 00 of the file that's missing it
+            var second = new DateTime(2026, 1, 10, 14, 13, 33);
+            SaveJpeg(Path.Combine(tempFolderPath, "a.jpg"), second, 100);
+            SaveJpeg(Path.Combine(tempFolderPath, "a.nef"), second.AddMilliseconds(450), 100);
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{edate:HHmmssff}", AdditionalFiles = true });
+
+            Directory.GetFiles(tempFolderPath).Select(f => Path.GetFileName(f)).Should().BeEquivalentTo("14133345.jpg", "14133345.nef");
+        }
+
         // A JPEG with the shooting time in its EXIF, and the fraction of the second if the time has one, as a Canon writes it;
         // the file's own dates are the whole second
         private static void SaveJpeg(string path, DateTime shot, int width)

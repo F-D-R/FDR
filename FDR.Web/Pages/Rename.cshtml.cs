@@ -55,7 +55,7 @@ namespace FDR.Web.Pages
         // The pattern editor's example file, its name and its dates, which the example's tooltip tells too, and the run it's the
         // first file of, for the digits {counter:auto} gets in a run: 100 files give three, 001
         public static readonly string ExampleFilePath = Path.Combine(Path.GetTempPath(), "rename_example.jpg");
-        public static readonly DateTime ExampleDate = new DateTime(2001, 2, 3, 4, 5, 6);
+        public static readonly DateTime ExampleDate = new DateTime(2001, 2, 3, 4, 5, 6, 780);
         public const int ExampleFileCount = 100;
 
         private FileInfo CreateTmpJpgFile()
@@ -70,6 +70,8 @@ namespace FDR.Web.Pages
                 exifProfile.SetValue(ExifTag.DateTime, date.ToString(EXIF_DATE_FORMAT));
                 exifProfile.SetValue(ExifTag.DateTimeOriginal, date.ToString(EXIF_DATE_FORMAT));
                 exifProfile.SetValue(ExifTag.DateTimeDigitized, date.ToString(EXIF_DATE_FORMAT));
+                // The fraction of the second in hundredths, as a Canon writes it
+                exifProfile.SetValue(ExifTag.SubsecTimeOriginal, date.ToString("ff"));
                 image.Metadata.ExifProfile = exifProfile;
                 image.SaveAsJpeg(path);
                 System.IO.File.SetCreationTime(path, date);
