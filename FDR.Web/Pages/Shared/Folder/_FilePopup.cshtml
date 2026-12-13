@@ -11,32 +11,73 @@
 
     const @Html.Raw(Model)FileToRead = @(fileToRead ? "true" : "false");
 
-    // Opened at the file's folder, or the nearest folder above it that's there, with its name or the default name
+    // As the folder selector, only the answer to the last request is taken
+    let @Html.Raw(Model)LastRequest = 0;
+
+    function @Html.Raw(Model)ShowLoading(subfolders, files) {
+        $('#@Html.Raw(Model)FileSubfoldersLoading').toggleClass('d-none', !subfolders);
+        $('#@Html.Raw(Model)FilesLoading').toggleClass('d-none', !files);
+    }
+
+    // Opened at the file's folder, or the nearest folder above it that's there, with its name or the default name. As the folder
+    // selector, the folder is shown as soon as it's known, so a file to write can be selected before the lists have come.
     function @Html.Raw(Model)SelectFileClick(path, defaultName) {
         const name = (path || '').split(/[\\/]/).pop();
         $('#@Html.Raw(Model)FileName').val(name || defaultName);
         $('#@Html.Raw(Model)Drives').load(`/Folder/Drives?folder=${encodeURIComponent(path || '')}`);
-        $.ajax({ url: `/Folder/Folder?folder=${encodeURIComponent(path || '')}`, type: 'GET', complete: function (res) { @Html.Raw(Model)OpenFileFolder(res.responseText); } });
+        $('#@Html.Raw(Model)FileSubfolders').empty();
+        $('#@Html.Raw(Model)Files').empty();
+        @Html.Raw(Model)ShowLoading(true, true);
+        const request = ++@Html.Raw(Model)LastRequest;
+        $.ajax({
+            url: `/Folder/Folder?folder=${encodeURIComponent(path || '')}`, type: 'GET', complete: function (res) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
+                if (res.status === 200) {
+                    $('#@Html.Raw(Model)FileFolder').text(res.responseText);
+                    @Html.Raw(Model)ShowSelectedFile();
+                }
+                if (res.responseText) @Html.Raw(Model)OpenFileFolder(res.responseText, true);
+                else @Html.Raw(Model)ShowLoading(false, false);
+            }
+        });
     }
 
-    // As the folder selector: a folder that can't be opened leaves the selection and the lists as they were, with the reason. Its
-    // dot-folders are listed too (see FolderModel.OnGetSubfolders).
-    function @Html.Raw(Model)OpenFileFolder(folder) {
+    // As the folder selector: a folder that can't be opened leaves the selection and the lists as they were, with the reason, and
+    // the start folder isn't selected then. Its dot-folders are listed too (see FolderModel.OnGetSubfolders).
+    function @Html.Raw(Model)OpenFileFolder(folder, start) {
         if (!folder) return;
+        const request = ++@Html.Raw(Model)LastRequest;
         $('#@Html.Raw(Model)FileFolderError').text("");
+        @Html.Raw(Model)ShowLoading(true, true);
         $.ajax({
             url: `/Folder/Subfolders?folder=${encodeURIComponent(folder)}&forFileSelector=true`, type: 'GET',
             success: function (html) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
                 $('#@Html.Raw(Model)FileSubfolders').html(html);
                 $('#@Html.Raw(Model)FileFolder').text(folder);
+                @Html.Raw(Model)ShowLoading(false, true);
                 // A file to read is selected in the list, when the folder has the file asked for
-                $('#@Html.Raw(Model)Files').load(`/Folder/Files?folder=${encodeURIComponent(folder)}`, function () {
-                    if (@Html.Raw(Model)FileToRead) $(this).val($('#@Html.Raw(Model)FileName').val());
-                    @Html.Raw(Model)ShowSelectedFile();
+                $.ajax({
+                    url: `/Folder/Files?folder=${encodeURIComponent(folder)}`, type: 'GET',
+                    success: function (html) {
+                        if (request !== @Html.Raw(Model)LastRequest) return;
+                        $('#@Html.Raw(Model)Files').html(html);
+                        if (@Html.Raw(Model)FileToRead) $('#@Html.Raw(Model)Files').val($('#@Html.Raw(Model)FileName').val());
+                        @Html.Raw(Model)ShowSelectedFile();
+                    },
+                    complete: function () { if (request === @Html.Raw(Model)LastRequest) @Html.Raw(Model)ShowLoading(false, false); }
                 });
                 @Html.Raw(Model)ShowSelectedFile();
             },
-            error: function (res) { $('#@Html.Raw(Model)FileFolderError').text(res.responseText || `${folder} can't be opened.`); }
+            error: function (res) {
+                if (request !== @Html.Raw(Model)LastRequest) return;
+                $('#@Html.Raw(Model)FileFolderError').text(res.responseText || `${folder} can't be opened.`);
+                if (start) {
+                    $('#@Html.Raw(Model)FileFolder').text("");
+                    @Html.Raw(Model)ShowSelectedFile();
+                }
+                @Html.Raw(Model)ShowLoading(false, false);
+            }
         });
     }
 
@@ -72,6 +113,8 @@
     }
 
     function @Html.Raw(Model)ClearFilePopup() {
+        @Html.Raw(Model)LastRequest++;
+        @Html.Raw(Model)ShowLoading(false, false);
         $('#@Html.Raw(Model)FileFolder').text("");
         $('#@Html.Raw(Model)SelectedFile').text("");
         $('#@Html.Raw(Model)FileFolderError').text("");
@@ -95,7 +138,7 @@
 
 </script>
 
-@* The lists are the body's own items, so they can take the height that's left (see .selector-dialog in site.css) *@
+@* The lists' boxes are the body's own items, so they can take the height that's left (see .selector-dialog in site.css) *@
 <div id="@Html.Raw(Model)FilePopup" class="modal selector-dialog" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
@@ -112,10 +155,16 @@
                     </div>
                 }
                 <label for="@Html.Raw(Model)FileSubfolders" class="form-label">Subfolders</label>
-                <select id="@Html.Raw(Model)FileSubfolders" class="form-control selector-list" size="10" ondblclick="@Html.Raw(Model)SelectFileSubfolder();"></select>
+                <div class="selector-list selector-list-with-loading">
+                    <select id="@Html.Raw(Model)FileSubfolders" class="form-control" size="10" ondblclick="@Html.Raw(Model)SelectFileSubfolder();"></select>
+                    <div id="@Html.Raw(Model)FileSubfoldersLoading" class="selector-loading d-none" role="status"><span class="fa fa-spinner fa-spin me-2" aria-hidden="true"></span>Loading the subfolders...</div>
+                </div>
                 <div id="@Html.Raw(Model)FileFolderError" class="text-danger small mt-1 text-break" role="alert"></div>
                 <label for="@Html.Raw(Model)Files" class="form-label">Files</label>
-                <select id="@Html.Raw(Model)Files" class="form-control selector-list" size="10" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
+                <div class="selector-list selector-list-with-loading">
+                    <select id="@Html.Raw(Model)Files" class="form-control" size="10" onchange="@Html.Raw(Model)SelectFileOfFolder();"></select>
+                    <div id="@Html.Raw(Model)FilesLoading" class="selector-loading d-none" role="status"><span class="fa fa-spinner fa-spin me-2" aria-hidden="true"></span>Loading the files...</div>
+                </div>
                 @if (fileToRead)
                 {
                     @* The name asked for, selected in the list once it's loaded *@
