@@ -5,41 +5,41 @@
       "ResizeMethod": "fit_in",
       "MaxWidth": 1920,
       "MaxHeight": 1080,
-      "FileNamePattern": "HD/{name}"
+      "FilenamePattern": "HD/{name}"
     },
     "4k": {
       "ResizeMethod": "fit_in",
       "MaxWidth": 3840,
       "MaxHeight": 2160,
-      "FileNamePattern": "4K/{name}"
+      "FilenamePattern": "4K/{name}"
     },
     "insta": {
       "ResizeMethod": "fit_in",
       "MaxWidth": 1080,
       "MaxHeight": 1350,
       "ClearMetadata": true,
-      "FileNamePattern": "instagram/{name}"
+      "FilenamePattern": "instagram/{name}"
     }
   },
   "RenameConfigs": {
     "fdr": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyMMdd}_{counter:auto}"
+      "FilenamePattern": "{edate:yyMMdd}_{counter:auto}"
     },
     "exif": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyyyMMdd_HHmmssfff}",
+      "FilenamePattern": "{edate:yyyyMMdd_HHmmssfff}",
       "Recursive": true,
       "StopOnError": false
     },
     "exifplus": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyyyMMdd_HHmmssfff}_{counter:auto}",
+      "FilenamePattern": "{edate:yyyyMMdd_HHmmssfff}_{counter:auto}",
       "Recursive": true
     },
     "lower": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{name}",
+      "FilenamePattern": "{name}",
       "FilenameCase": "lower",
       "ExtensionCase": "lower",
       "Recursive": true,
@@ -47,7 +47,7 @@
     },
     "lower_ext": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{name}",
+      "FilenamePattern": "{name}",
       "FilenameCase": "unchanged",
       "ExtensionCase": "lower",
       "Recursive": true,
