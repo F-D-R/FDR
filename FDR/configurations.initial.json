@@ -1,82 +1,40 @@
 {
   "FormatVersion": 1,
   "ResizeConfigs": {
-    "web": {
-      "ResizeMethod": "fit_in",
-      "MaxWidth": 600,
-      "MaxHeight": 600,
-      "ClearMetadata": true,
-      "FileNamePattern": "web/{name}"
-    },
-    "thumbnail": {
-      "ResizeMethod": "fit_in",
-      "MaxWidth": 100,
-      "MaxHeight": 100,
-      "ClearMetadata": true,
-      "FileNamePattern": "thumbnails/{name}_thumb"
-    },
-    "1920": {
-      "ResizeMethod": "fit_in",
-      "MaxWidth": 1920,
-      "MaxHeight": 1920,
-      "FileNamePattern": "1920/{name}s"
-    },
     "hd": {
       "ResizeMethod": "fit_in",
       "MaxWidth": 1920,
       "MaxHeight": 1080,
-      "FileNamePattern": "HD/{name}s"
-    },
-    "3840": {
-      "ResizeMethod": "fit_in",
-      "MaxWidth": 3840,
-      "MaxHeight": 3840,
-      "FileNamePattern": "3840/{name}s"
+      "FileNamePattern": "HD/{name}"
     },
     "4k": {
       "ResizeMethod": "fit_in",
       "MaxWidth": 3840,
       "MaxHeight": 2160,
-      "FileNamePattern": "4K/{name}s"
+      "FileNamePattern": "4K/{name}"
     },
     "insta": {
       "ResizeMethod": "fit_in",
       "MaxWidth": 1080,
       "MaxHeight": 1350,
       "ClearMetadata": true,
-      "FileNamePattern": "instagram/{name}s"
-    },
-    "tv": {
-      "FileFilter": "*.JPG|*.TIF",
-      "ResizeMethod": "stretch",
-      "MaxWidth": 3840,
-      "MaxHeight": 2160,
-      "JpgQuality": 99,
-      "FileNamePattern": "TV/{name}tv"
+      "FileNamePattern": "instagram/{name}"
     }
   },
   "RenameConfigs": {
-    "RawFDR": {
+    "fdr": {
       "FileFilter": "*.*",
       "FileNamePattern": "{edate:yyMMdd}_{counter:auto}"
     },
-    "RawOli": {
-      "FileFilter": "*.*",
-      "FileNamePattern": "Oli_{edate:yyMMdd}_{counter:auto}"
-    },
-    "MSE": {
-      "FileFilter": "*.*",
-      "FileNamePattern": "MSE_{edate:yyMMdd}_{counter:auto}"
-    },
     "exif": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyMMdd_HHmmss}",
+      "FileNamePattern": "{edate:yyyyMMdd_HHmmssfff}",
       "Recursive": true,
       "StopOnError": false
     },
     "exifplus": {
       "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyMMdd_HHmmss}_{counter:auto}",
+      "FileNamePattern": "{edate:yyyyMMdd_HHmmssfff}_{counter:auto}",
       "Recursive": true
     },
     "lower": {
@@ -95,23 +53,10 @@
       "Recursive": true,
       "StopOnError": false
     },
-    "riker": {
-      "FileFilter": "*.*",
-      "FileNamePattern": "{edate:yyMMdd}_{counter:auto}"
-    },
     "raw": {
-      "FileFilter": "*.CR?|*.DNG",
+      "FileFilter": "*.CR3|*.CR2|*.CRW|*.DNG|*.NEF|*.ARW",
       "FilenamePattern": "RAW/{name}",
       "AdditionalFiles": false
-    }
-  },
-  "PublishConfigs": {
-    "FDR": {
-      "SourceRoot": "F:\\FDR\\",
-      "DestRoot": "H:\\WEB\\fdr_hu\\www\\",
-      "RemoteRoot": "/fdr_hu/www/",
-      "PictDirName": "pictures",
-      "ThumbDirName": "thumbnails"
     }
   },
   "ImportConfigs": {
@@ -127,105 +72,13 @@
           "Param": "CANONMSC"
         }
       ],
-      "DestRoot": "F:\\FDR\\",
+      "DestRoot": "C:\\photos\\",
       "DestStructure": "year_date",
       "DateFormat": "yyMMdd",
       "Actions": [
         {
           "Type": "rename",
-          "Config": "RawFDR"
-        },
-        {
-          "Type": "rename",
-          "Config": "raw"
-        }
-      ]
-    },
-    "dji": {
-      "Name": "FDR (DJI)",
-      "Rules": [
-        {
-          "Type": "contains_folder",
-          "Param": "100MEDIA"
-        }
-      ],
-      "DestRoot": "F:\\FDR\\",
-      "DestStructure": "year_date",
-      "DateFormat": "yyMMdd",
-      "Actions": [
-        {
-          "Type": "rename",
-          "Config": "RawFDR"
-        },
-        {
-          "Type": "rename",
-          "Config": "raw"
-        }
-      ]
-    },
-    "iphone": {
-      "Name": "FDR (iPhone)",
-      "Rules": [
-        {
-          "Type": "contains_folder",
-          "Param": "??????__"
-        }
-      ],
-      "DestRoot": "F:\\FDR\\iPhone\\",
-      "DestStructure": "year_date",
-      "DateFormat": "yyMMdd",
-      "Actions": [
-        {
-          "Type": "rename",
-          "Config": "RawFDR"
-        }
-      ]
-    },
-    "oli": {
-      "Name": "Oli (EOS 6D)",
-      "Rules": [
-        {
-          "Type": "contains_folder",
-          "Param": "???CANON"
-        },
-        {
-          "Type": "contains_folder",
-          "Param": "EOSMISC"
-        }
-      ],
-      "DestRoot": "F:\\Oli\\",
-      "DestStructure": "year_date",
-      "DateFormat": "yyMMdd",
-      "Actions": [
-        {
-          "Type": "rename",
-          "Config": "RawOli"
-        },
-        {
-          "Type": "rename",
-          "Config": "raw"
-        }
-      ]
-    },
-    "riker": {
-      "Name": "Riker (EOS 5D Mark IV)",
-      "Rules": [
-        {
-          "Type": "contains_folder",
-          "Param": "???CANON"
-        },
-        {
-          "Type": "contains_folder",
-          "Param": "MISC"
-        }
-      ],
-      "DestRoot": "F:\\fdrtmp\\",
-      "DestStructure": "year_month",
-      "DateFormat": "yyMMdd",
-      "Actions": [
-        {
-          "Type": "rename",
-          "Config": "RawFDR"
+          "Config": "fdr"
         },
         {
           "Type": "rename",
