@@ -119,6 +119,10 @@ namespace FDR.Tools.Library
             var decoderOptions = new SixLabors.ImageSharp.Formats.DecoderOptions() { ColorProfileHandling = DecoderColorProfileHandlingOf(config) };
             using (Image image = Image.Load(decoderOptions, File.ReadAllBytes(file.FullName)))
             {
+                // Turned upright by its orientation first, which the turn removes: a camera stores a portrait shot lying, so the
+                // box applies to the photo as it's shown, and the image stands even with its metadata cleared
+                image.Mutate(x => x.AutoOrient());
+
                 ResizeMode resizeMode = ResizeMode.Max;
                 bool resize = true;
                 switch (config.ResizeMethod)

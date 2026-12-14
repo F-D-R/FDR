@@ -348,6 +348,57 @@ namespace FDR.Tools.Library.Test
             (output.Metadata.IccProfile != null).Should().Be(!converted && !clearMetadata, "a kept profile goes with the image");
         }
 
+        // A camera stores a portrait shot lying, with the orientation saying how to turn it to show it (6 a quarter clockwise,
+        // 8 a quarter counterclockwise, 3 upside down). The resized image stands upright without it, so it also stands with its
+        // metadata cleared, and it fits the box as it's shown: lying, 120 x 80 would fit 90 x 60 as 90 x 60, shown 60 x 90.
+        // Its stored top-left corner is red, to see where the turn took it. The last case is already the box's size once
+        // upright, so it isn't resized, only turned.
+        [TestCase((ushort)1, 90, 60, 90, 60, false)]
+        [TestCase((ushort)1, 90, 60, 90, 60, true)]
+        [TestCase((ushort)3, 90, 60, 90, 60, false)]
+        [TestCase((ushort)3, 90, 60, 90, 60, true)]
+        [TestCase((ushort)6, 90, 60, 40, 60, false)]
+        [TestCase((ushort)6, 90, 60, 40, 60, true)]
+        [TestCase((ushort)8, 90, 60, 40, 60, false)]
+        [TestCase((ushort)8, 90, 60, 40, 60, true)]
+        [TestCase((ushort)6, 80, 120, 80, 120, false)]
+        public void APhotoIsResizedUprightAsItsOrientationShowsIt(ushort orientation, int maxWidth, int maxHeight, int width, int height, bool clearMetadata)
+        {
+            using (var image = new Image<Rgb24>(120, 80, new Rgb24(128, 128, 128)))
+            {
+                for (int y = 0; y < 30; y++)
+                    for (int x = 0; x < 30; x++)
+                        image[x, y] = new Rgb24(230, 20, 20);
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Orientation, orientation);
+                exif.SetValue(ExifTag.DateTimeOriginal, "2026:01:10 14:13:33");
+                image.Metadata.ExifProfile = exif;
+                image.SaveAsJpeg(Path.Combine(tempFolderPath, "aaa.jpg"), new JpegEncoder() { Quality = 95 });
+            }
+
+            new Resize(reporter).ResizeFilesInFolder(tempFolder, new ResizeConfig() { FileFilter = "*.jpg", FilenamePattern = "resized18/{name}", MaxWidth = maxWidth, MaxHeight = maxHeight, ClearMetadata = clearMetadata });
+
+            using var output = Image.Load<Rgb24>(Path.Combine(tempFolderPath, "resized18", "aaa.jpg"));
+            output.Width.Should().Be(width);
+            output.Height.Should().Be(height);
+            var corners = new[] { (0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1) };
+            var redCorner = orientation switch { 1 => (0, 0), 3 => (width - 1, height - 1), 6 => (width - 1, 0), _ => (0, height - 1) };
+            foreach (var (x, y) in corners)
+            {
+                var pixel = output[Math.Clamp(x, 2, width - 3), Math.Clamp(y, 2, height - 3)];
+                (pixel.R > 180 && pixel.G < 80).Should().Be((x, y) == redCorner, $"the corner at {x}, {y} is {pixel}");
+            }
+            if (clearMetadata)
+                output.Metadata.ExifProfile.Should().BeNull();
+            else
+            {
+                output.Metadata.ExifProfile.Should().NotBeNull();
+                var turned = output.Metadata.ExifProfile!.TryGetValue(ExifTag.Orientation, out var left);
+                (!turned || left!.Value == 1).Should().BeTrue("a viewer mustn't turn it again");
+                output.Metadata.ExifProfile.TryGetValue(ExifTag.DateTimeOriginal, out _).Should().BeTrue("the rest of the EXIF stays");
+            }
+        }
+
         [Test]
         public void EveryColorProfileHandlingIsTheDecodersOfTheSameName()
         {
