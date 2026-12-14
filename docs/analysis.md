@@ -1012,3 +1012,8 @@ The plan (the user): the site is outdated, the picture size too, so it's rewritt
 Open here, as they touch FDR (the site's own open items are in its notes):
 - The sizes FDR makes for the new site.
 - How the two repositories meet. Proposed: the interface described in this repository's docs, with signed example requests that both sides' tests check, and sessions started here with the site's folder added.
+
+### The repository's front page (2026-12-14)
+
+- [x] The licence: MIT (see "Licenses" in the re-analysis).
+- [x] `README.md`, one line since 2022 ("FDR Tools for handling camera image files"), now tells a visitor what the program is for, in plain words for photographers: the commands in a photo's order from the card to the archive, the file types, what it needs (.NET 10's ASP.NET Core Runtime, Windows or Linux), how to build it (no downloads yet: `dotnet publish FDR.Web`, with an ImageSharp key of one's own as `sixlabors.lic`), the first steps, the configurations and where they're kept, the projects, and the licences. Left out on purpose: the options, the settings and the exit codes, which the help makes from the code, so a copy would go stale, and the user's own setup. Checked: the commands and `-help rename` as written; a publish of FDR.Web into a scratch folder held the command line, the web and both settings files (deleted after); the configurations' places and the web's default address as the code has them.
