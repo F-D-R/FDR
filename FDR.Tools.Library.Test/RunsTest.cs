@@ -37,7 +37,7 @@ namespace FDR.Tools.Library.Test
 
             var runs = new Runs();
             using var bothStarted = new Barrier(2);
-            Run RenameRun(string folder, string pattern) => runs.Start(Operation.Rename, new[] { folder }, false, (reporter, token) =>
+            Run RenameRun(string folder, string pattern) => runs.Start(Operation.Rename, new[] { folder }, (reporter, token) =>
             {
                 bothStarted.SignalAndWait(wait).Should().BeTrue();
                 new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(folder), new RenameConfig() { FilenamePattern = pattern }, null, false, token);
@@ -68,10 +68,10 @@ namespace FDR.Tools.Library.Test
             var before = KeepAwake.Held;
             var held = new int[2];
 
-            var finishing = runs.Start(Operation.Hash, new[] { folderA }, false, (reporter, token) => held[0] = KeepAwake.Held);
+            var finishing = runs.Start(Operation.Hash, new[] { folderA }, (reporter, token) => held[0] = KeepAwake.Held);
             finishing.Task.Wait(wait).Should().BeTrue();
             KeepAwake.Held.Should().Be(before);
-            var failing = runs.Start(Operation.Verify, new[] { folderB }, false, (reporter, token) =>
+            var failing = runs.Start(Operation.Verify, new[] { folderB }, (reporter, token) =>
             {
                 held[1] = KeepAwake.Held;
                 throw new IOException("The disk is full.");
@@ -89,19 +89,19 @@ namespace FDR.Tools.Library.Test
             using var failNow = new ManualResetEventSlim();
             using var finishNow = new ManualResetEventSlim();
 
-            var failing = runs.Start(Operation.Hash, new[] { folderA }, false, (reporter, token) =>
+            var failing = runs.Start(Operation.Hash, new[] { folderA }, (reporter, token) =>
             {
                 reporter.Info("Failing");
                 failNow.Wait(wait);
                 throw new IOException("The disk is full.");
             });
-            var stopped = runs.Start(Operation.Verify, new[] { folderB }, false, (reporter, token) =>
+            var stopped = runs.Start(Operation.Verify, new[] { folderB }, (reporter, token) =>
             {
                 reporter.Info("Waiting to be stopped");
                 token.WaitHandle.WaitOne(wait);
                 throw new OperationCanceledException("Verification cancelled after 3 of 10 files!");
             });
-            var finishing = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) =>
+            var finishing = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, (reporter, token) =>
             {
                 finishNow.Wait(wait);
                 token.IsCancellationRequested.Should().BeFalse("only the stopped run's token is cancelled");
@@ -129,25 +129,25 @@ namespace FDR.Tools.Library.Test
         {
             var runs = new Runs();
             using var finishNow = new ManualResetEventSlim();
-            var running = runs.Start(Operation.Rename, new[] { folderA }, false, (reporter, token) => finishNow.Wait(wait));
+            var running = runs.Start(Operation.Rename, new[] { folderA }, (reporter, token) => finishNow.Wait(wait));
 
             // The same folder (also written differently), a folder inside it, and a folder that contains it are refused
             var inside = Path.Combine(folderA, "Sub");
             foreach (var folder in new[] { folderA, folderA + Path.DirectorySeparatorChar, folderA.ToUpperInvariant(), inside, tempFolderPath })
             {
-                System.Action start = () => runs.Start(Operation.Hash, new[] { folderB, folder }, false, (reporter, token) => { });
+                System.Action start = () => runs.Start(Operation.Hash, new[] { folderB, folder }, (reporter, token) => { });
                 start.Should().Throw<InvalidOperationException>().WithMessage($"The Rename run #{running.Id} is working on {folderA}. Wait until it finishes, or stop it.", folder);
             }
             runs.GetAll().Should().HaveCount(1, "a refused run isn't kept");
 
             // A folder next to it is fine, even with a name that starts the same
-            var next = runs.Start(Operation.Hash, new[] { folderA + "2" }, false, (reporter, token) => { });
+            var next = runs.Start(Operation.Hash, new[] { folderA + "2" }, (reporter, token) => { });
             next.Task.Wait(wait).Should().BeTrue();
 
             // Once the run has finished, its folder is free again
             finishNow.Set();
             running.Task.Wait(wait).Should().BeTrue();
-            var after = runs.Start(Operation.Hash, new[] { inside }, false, (reporter, token) => { });
+            var after = runs.Start(Operation.Hash, new[] { inside }, (reporter, token) => { });
             after.Task.Wait(wait).Should().BeTrue();
             after.Reporter.Read().Result.Should().Be(RunResult.Succeeded);
         }
@@ -164,10 +164,10 @@ namespace FDR.Tools.Library.Test
         {
             // The running runs stop as with their Stop button, a finished one isn't touched
             var runs = new Runs();
-            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
+            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, (reporter, token) => reporter.Success("Done"));
             finished.Task.Wait(wait).Should().BeTrue();
-            var a = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
-            var b = runs.Start(Operation.Verify, new[] { folderB }, false, waitForStop);
+            var a = runs.Start(Operation.Resize, new[] { folderA }, waitForStop);
+            var b = runs.Start(Operation.Verify, new[] { folderB }, waitForStop);
 
             runs.StopAll().Should().BeEquivalentTo(new[] { a, b });
             System.Threading.Tasks.Task.WaitAll(new[] { a.Task, b.Task }, wait).Should().BeTrue();
@@ -176,7 +176,7 @@ namespace FDR.Tools.Library.Test
             finished.Reporter.Result.Should().Be(RunResult.Succeeded);
 
             // Unlike at a shutdown, a new run can start afterwards, even on a stopped run's folder
-            var next = runs.Start(Operation.Hash, new[] { folderA }, false, (reporter, token) => reporter.Success("Done"));
+            var next = runs.Start(Operation.Hash, new[] { folderA }, (reporter, token) => reporter.Success("Done"));
             next.Task.Wait(wait).Should().BeTrue();
             next.Reporter.Result.Should().Be(RunResult.Succeeded);
             runs.StopAll().Should().BeEmpty("nothing runs");
@@ -188,10 +188,10 @@ namespace FDR.Tools.Library.Test
         {
             // When the web shuts down: the running runs stop as with their Stop button, a finished one isn't touched
             var runs = new Runs();
-            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
+            var finished = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, (reporter, token) => reporter.Success("Done"));
             finished.Task.Wait(wait).Should().BeTrue();
-            var a = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
-            var b = runs.Start(Operation.Verify, new[] { folderB }, false, waitForStop);
+            var a = runs.Start(Operation.Resize, new[] { folderA }, waitForStop);
+            var b = runs.Start(Operation.Verify, new[] { folderB }, waitForStop);
 
             var stopping = runs.StopForShutdown();
             stopping.Should().BeEquivalentTo(new[] { a, b });
@@ -200,7 +200,7 @@ namespace FDR.Tools.Library.Test
             b.Reporter.Result.Should().Be(RunResult.Stopped);
             finished.Reporter.Result.Should().Be(RunResult.Succeeded);
 
-            System.Action start = () => runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, false, (reporter, token) => { });
+            System.Action start = () => runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, (reporter, token) => { });
             start.Should().Throw<InvalidOperationException>().WithMessage("The web is shutting down, so no new run can start.");
             runs.GetAll().Should().HaveCount(3);
         }
@@ -209,10 +209,10 @@ namespace FDR.Tools.Library.Test
         public void RemoveAllFinishedKeepsTheRunningOnes()
         {
             var runs = new Runs();
-            var succeeded = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, false, (reporter, token) => reporter.Success("Done"));
-            var failed = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, false, (reporter, token) => throw new IOException("The disk is full."));
+            var succeeded = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "C") }, (reporter, token) => reporter.Success("Done"));
+            var failed = runs.Start(Operation.Hash, new[] { Path.Combine(tempFolderPath, "D") }, (reporter, token) => throw new IOException("The disk is full."));
             System.Threading.Tasks.Task.WaitAll(new[] { succeeded.Task, failed.Task }, wait).Should().BeTrue();
-            var running = runs.Start(Operation.Resize, new[] { folderA }, false, waitForStop);
+            var running = runs.Start(Operation.Resize, new[] { folderA }, waitForStop);
 
             runs.RemoveAllFinished().Should().Be(2);
             runs.GetAll().Should().Equal(running);
@@ -229,8 +229,7 @@ namespace FDR.Tools.Library.Test
         {
             var runs = new Runs();
             using var finishNow = new ManualResetEventSlim();
-            var run = runs.Start(Operation.Cleanup, new[] { folderA }, true, (reporter, token) => finishNow.Wait(wait));
-            run.ShowVerbose.Should().BeTrue();
+            var run = runs.Start(Operation.Cleanup, new[] { folderA }, (reporter, token) => finishNow.Wait(wait));
             runs.Get(run.Id).Should().BeSameAs(run);
 
             runs.Remove(run.Id).Should().BeFalse("it's still running");

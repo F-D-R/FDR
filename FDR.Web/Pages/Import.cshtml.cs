@@ -421,10 +421,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool NoActions { get; set; } = false;
 
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
-
         [Required(ErrorMessage = "Folder is empty!")]
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
         [BindProperty]
@@ -526,7 +522,6 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Force: {Force}");
             Console.WriteLine($"Run no actions: {NoActions}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
             // The run's own copy, so the saved configuration keeps its actions
             if (NoActions) named.Actions.Clear();
@@ -548,7 +543,7 @@ namespace FDR.Web.Pages
             var force = Force;
             var ownConfigurations = new AppConfig().With(changes);
             var needsTheFile = named.Actions.Any(action => FDR.Tools.Library.Action.SectionOf(action.Type) is string section && !ownConfigurations.EntriesOf(section).ContainsKey(action.Config ?? ""));
-            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, Verbose, (reporter, token) =>
+            return this.StartRun(Runs, Operation.Import, new[] { folder.FullName, forRun.DestRoot! }, (reporter, token) =>
                 new Import(reporter, new ActionRunner(needsTheFile ? settings.Current.With(changes) : ownConfigurations, reporter)).ImportFiles(folder, forRun, force, token));
         }
     }

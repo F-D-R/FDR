@@ -16,12 +16,11 @@ namespace FDR.Tools.Library
         private readonly CancellationTokenSource tokenSource = new();
         private DateTime? finishedAt;
 
-        internal Run(int id, Operation operation, IReadOnlyList<string> folders, bool showVerbose)
+        internal Run(int id, Operation operation, IReadOnlyList<string> folders)
         {
             Id = id;
             Operation = operation;
             Folders = folders;
-            ShowVerbose = showVerbose;
         }
 
         public int Id { get; }
@@ -30,9 +29,6 @@ namespace FDR.Tools.Library
 
         // The folders the run works on, as full paths: no other run can start on them, inside them, or on a folder that contains them
         public IReadOnlyList<string> Folders { get; }
-
-        // Whether the user asked to see the verbose details; they're kept either way
-        public bool ShowVerbose { get; }
 
         public DateTime StartedAt { get; } = DateTime.Now;
 
@@ -100,7 +96,7 @@ namespace FDR.Tools.Library
         // Starts the work on its own thread, with a reporter and a token of its own. The work creates the operation objects with
         // that reporter, so nothing it uses is shared with another run. Throws an InvalidOperationException, naming the run in
         // the way, when another run works on one of the folders.
-        public Run Start(Operation operation, IEnumerable<string> folders, bool showVerbose, Action<IReporter, CancellationToken> work)
+        public Run Start(Operation operation, IEnumerable<string> folders, Action<IReporter, CancellationToken> work)
         {
             ArgumentNullException.ThrowIfNull(folders);
             ArgumentNullException.ThrowIfNull(work);
@@ -118,7 +114,7 @@ namespace FDR.Tools.Library
                             throw new InvalidOperationException($"The {other.Operation} run #{other.Id} is working on {busy}. Wait until it finishes, or stop it.");
                     }
 
-                var run = new Run(++lastId, operation, fullFolders, showVerbose);
+                var run = new Run(++lastId, operation, fullFolders);
                 list.Add(run);
                 run.Start(work, Finished);
                 return run;

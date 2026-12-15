@@ -17,7 +17,7 @@ namespace FDR.Web.Test
 
         public StandInRun(Runs runs, Operation command, string folder, Action<IReporter> write)
         {
-            Run = runs.Start(command, [folder], false, (reporter, token) =>
+            Run = runs.Start(command, [folder], (reporter, token) =>
             {
                 write(reporter);
                 written.Set();

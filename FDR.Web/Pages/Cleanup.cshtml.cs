@@ -24,10 +24,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool Simulate { get; set; } = false;
 
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
-
         public void OnGet()
         {
             Console.WriteLine("CleanupModel.OnGet...");
@@ -61,10 +57,9 @@ namespace FDR.Web.Pages
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Simulate: {Simulate}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
             var simulate = Simulate;
-            return this.StartRun(Runs, Operation.Cleanup, new[] { folder.FullName }, Verbose, (reporter, token) => new Raw(reporter).CleanupFolder(folder, simulate, token));
+            return this.StartRun(Runs, Operation.Cleanup, new[] { folder.FullName }, (reporter, token) => new Raw(reporter).CleanupFolder(folder, simulate, token));
         }
     }
 }

@@ -1,7 +1,6 @@
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
@@ -27,10 +26,6 @@ namespace FDR.Web.Pages
         public override string Section => nameof(AppConfig.ConvertConfigs);
 
         public override string TypeName => "convert";
-
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
 
         [Required(ErrorMessage = "Folder is empty!")]
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
@@ -86,10 +81,9 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Hash: {ConvertConfig.Hash}");
             Console.WriteLine($"Stop on error: {ConvertConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
             var config = ConvertConfig;
-            return this.StartRun(Runs, Operation.Convert, new[] { folder.FullName }, Verbose, (reporter, token) => new Conversion(reporter).ConvertFilesInFolder(folder, config, null, token));
+            return this.StartRun(Runs, Operation.Convert, new[] { folder.FullName }, (reporter, token) => new Conversion(reporter).ConvertFilesInFolder(folder, config, null, token));
         }
     }
 }

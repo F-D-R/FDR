@@ -1,7 +1,6 @@
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
@@ -19,10 +18,6 @@ namespace FDR.Web.Pages
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
         [BindProperty]
         public string? Folder { get; set; }
-
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
 
         public IActionResult OnGet()
         {
@@ -57,9 +52,8 @@ namespace FDR.Web.Pages
 
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
-            return this.StartRun(Runs, Operation.Verify, new[] { folder.FullName }, Verbose, (reporter, token) => new Verify(reporter).VerifyFolder(folder, token));
+            return this.StartRun(Runs, Operation.Verify, new[] { folder.FullName }, (reporter, token) => new Verify(reporter).VerifyFolder(folder, token));
         }
     }
 }

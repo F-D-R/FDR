@@ -54,20 +54,13 @@ namespace FDR.Web.Test
             WriteJpg(folder, "IMG_0001.jpg");
             WriteJpg(folder, "IMG_0002.jpg");
 
-            var (run, output) = await Run("/Hash", form =>
-            {
-                Fill(form, "Folder", folder);
-                Tick(form, "Verbose", true);
-            });
+            var (run, output) = await Run("/Hash", form => Fill(form, "Folder", folder));
 
             run.Operation.Should().Be(Operation.Hash);
             run.Folders.Should().Equal(folder);
             File.Exists(Path.Combine(folder, ".IMG_0001.jpg.md5")).Should().BeTrue();
             File.Exists(Path.Combine(folder, ".IMG_0002.jpg.md5")).Should().BeTrue();
             ShouldHaveEndedWell(output);
-            // Verbose ticked: the Output page shows the run's details open
-            run.ShowVerbose.Should().BeTrue();
-            (await OpenPage($"/Output?id={run.Id}")).QuerySelector("#details")!.HasAttribute("open").Should().BeTrue();
         }
 
         [Test]
@@ -84,7 +77,6 @@ namespace FDR.Web.Test
 
             run.Operation.Should().Be(Operation.Verify);
             run.Folders.Should().Equal(folder);
-            run.ShowVerbose.Should().BeFalse();
             ((int)output["errors"]!).Should().BeGreaterThan(0);
             LinesOf(output).Should().Contain(line => line.Contains("IMG_0002.jpg")).And.NotContain(line => line.Contains("IMG_0001.jpg"));
         }
@@ -142,6 +134,9 @@ namespace FDR.Web.Test
             ShouldHaveEndedWell(output);
             LinesOf(output).First().Should().Contain("\"web_{name}\"");
             NamesIn(folder).Should().Equal("web_IMG_0001.jpg", "web_IMG_0002.jpg");
+            // The details are kept without asking for them, in a section the user opens
+            output["entries"]!.Where(entry => (string)entry["messageType"]! == "Verbose").Select(entry => (string)entry["text"]!).Should().Contain(line => line.Contains("web_IMG_0001.jpg"));
+            (await OpenPage($"/Output?id={run.Id}")).QuerySelector("#details")!.HasAttribute("open").Should().BeFalse();
         }
 
         [Test]

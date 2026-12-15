@@ -35,10 +35,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool Simulate { get; set; } = false;
 
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
-
         [Required(ErrorMessage = "Folder is empty!")]
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
         [BindProperty]
@@ -151,11 +147,10 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Stop on error: {RenameConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Simulate: {Simulate}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
             var config = RenameConfig;
             var simulate = Simulate;
-            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, simulate, token));
+            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, simulate, token));
         }
     }
 }

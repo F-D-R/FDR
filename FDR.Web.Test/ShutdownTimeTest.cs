@@ -31,7 +31,7 @@ namespace FDR.Web.Test
         public async Task ClosingTheWebWaitsForItsRunsOnlyItsShutdownTime()
         {
             using var released = new ManualResetEventSlim();
-            var run = RunsOfTheWeb.Start(Operation.Hash, [NewFolder("photos")], false, (reporter, token) => released.Wait());
+            var run = RunsOfTheWeb.Start(Operation.Hash, [NewFolder("photos")], (reporter, token) => released.Wait());
             try
             {
                 var closing = Stopwatch.StartNew();

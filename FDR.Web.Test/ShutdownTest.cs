@@ -15,7 +15,7 @@ namespace FDR.Web.Test
         public async Task ClosingTheWebStopsItsRunsAfterTheFileInProgress()
         {
             var fileFinished = false;
-            var run = RunsOfTheWeb.Start(Operation.Hash, [NewFolder("photos")], false, (reporter, token) =>
+            var run = RunsOfTheWeb.Start(Operation.Hash, [NewFolder("photos")], (reporter, token) =>
             {
                 token.WaitHandle.WaitOne();
                 // The file in progress takes a moment to finish
@@ -28,7 +28,7 @@ namespace FDR.Web.Test
 
             fileFinished.Should().BeTrue("the web should wait for the file in progress");
             run.Reporter.Result.Should().Be(RunResult.Stopped);
-            var another = () => RunsOfTheWeb.Start(Operation.Hash, [NewFolder("more")], false, (reporter, token) => { });
+            var another = () => RunsOfTheWeb.Start(Operation.Hash, [NewFolder("more")], (reporter, token) => { });
             another.Should().Throw<InvalidOperationException>().WithMessage("The web is shutting down, so no new run can start.");
         }
     }

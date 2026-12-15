@@ -32,10 +32,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public bool Force { get; set; } = false;
 
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
-
         [Required(ErrorMessage = "Folder is empty!")]
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
         [BindProperty]
@@ -89,11 +85,10 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Stop on error: {ResizeConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Force: {Force}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
             var config = ResizeConfig;
             var force = Force;
-            return this.StartRun(Runs, Operation.Resize, new[] { folder.FullName }, Verbose, (reporter, token) => new Resize(reporter).ResizeFilesInFolder(folder, config, null, force, token));
+            return this.StartRun(Runs, Operation.Resize, new[] { folder.FullName }, (reporter, token) => new Resize(reporter).ResizeFilesInFolder(folder, config, null, force, token));
         }
     }
 }

@@ -26,10 +26,6 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? ReferenceFolder { get; set; }
 
-        [DisplayName("Verbose output")]
-        [BindProperty]
-        public bool Verbose { get; set; } = false;
-
         public void OnGet()
         {
             Console.WriteLine("DiffModel.OnGet...");
@@ -76,9 +72,8 @@ namespace FDR.Web.Pages
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
             Console.WriteLine($"Reference folder: {ReferenceFolder}");
-            Console.WriteLine($"Verbose output: {Verbose}");
 
-            return this.StartRun(Runs, Operation.Diff, new[] { folder.FullName, reference.FullName }, Verbose, (reporter, token) => new Verify(reporter).DiffFolder(folder, reference, token));
+            return this.StartRun(Runs, Operation.Diff, new[] { folder.FullName, reference.FullName }, (reporter, token) => new Verify(reporter).DiffFolder(folder, reference, token));
         }
     }
 }
