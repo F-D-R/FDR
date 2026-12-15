@@ -603,9 +603,11 @@ namespace FDR.Tools.Library
 
             if (simulate)
             {
-                // In the order the folder will show the new names; the files that keep theirs are only counted
+                // In the order of the new names, whatever their folder, so a JPG is next to its RAW in the RAW folder, or shows
+                // why it isn't; the files that keep their names are only counted
                 if (plan.Count > 0)
-                    reporter.NameChanges(plan.Select(move => new NameChange(RelativePath(move.Key.FullName), RelativePath(move.Value))).OrderBy(change => change.To, NumbersByValue).ToList());
+                    reporter.NameChanges(plan.Select(move => new NameChange(RelativePath(move.Key.FullName), RelativePath(move.Value)))
+                        .OrderBy(change => Path.GetFileName(change.To), NumbersByValue).ThenBy(change => Path.GetDirectoryName(change.To) ?? "", NumbersByValue).ToList());
                 var kept = numbered.Count + notCalculated - plan.Count;
                 if (failed > 0)
                     reporter.Error($"Rename simulation of {fileCount} files in {folder.FullName} finished with {failed} errors: {plan.Count} files would be renamed, {kept} keep their names.", stopwatch.Elapsed);

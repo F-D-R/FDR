@@ -230,6 +230,17 @@ else
         white-space: pre-wrap;
         overflow-wrap: anywhere;
     }
+
+    /* As wide as its names, so each name stays near its new one on a wide window */
+    .report-names {
+        width: auto;
+        max-width: 100%;
+        margin: .25rem 0 .25rem 1.7em;
+    }
+
+    .report-names > :not(caption) > * > * {
+        padding-right: 2rem;
+    }
 </style>
 
 @section Scripts {
@@ -286,6 +297,23 @@ else
             }
             const quiet = entry.messageType === "Detail" ? "text-muted" : "";
             switch (entry.entryType) {
+                case "NameChanges": {
+                    // E.g. a rename's simulation: each file's name and the one it would get, in a table of their own
+                    const row = addRow(entry.messageType, "", "", "");
+                    row.replaceChildren();
+                    const table = document.createElement("table");
+                    table.className = "table table-sm table-striped report-names";
+                    table.innerHTML = "<thead><tr><th>Name</th><th>New name</th></tr></thead><tbody></tbody>";
+                    const rows = document.createDocumentFragment();
+                    entry.nameChanges.forEach(change => {
+                        const tableRow = rows.appendChild(document.createElement("tr"));
+                        tableRow.appendChild(document.createElement("td")).textContent = change.from;
+                        tableRow.appendChild(document.createElement("td")).textContent = change.to;
+                    });
+                    table.tBodies[0].append(rows);
+                    row.append(table);
+                    break;
+                }
                 case "StepStart": {
                     const row = addRow(entry.messageType, quiet, "fa-spinner fa-spin", entry.text);
                     row.id = "step-" + entry.index;

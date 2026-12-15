@@ -53,6 +53,41 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheListIsInTheOrderOfTheNewNamesWhateverTheirFolder()
+        {
+            // A recursive rename numbers the JPGs and their RAWs in the RAW folder apart, in the order they were taken: by the
+            // names, the list shows why each has every other number
+            var raw = Path.Combine(tempFolderPath, "RAW");
+            files.Add(tempFolderPath, "IMG_0001.JPG", tempFolderPath, "IMG_0001.JPG", new DateTime(2000, 1, 1, 0, 0, 1));
+            files.Add(raw, "IMG_0001.CR3", raw, "IMG_0001.CR3", new DateTime(2000, 1, 1, 0, 0, 2));
+            files.Add(tempFolderPath, "IMG_0002.JPG", tempFolderPath, "IMG_0002.JPG", new DateTime(2000, 1, 1, 0, 0, 3));
+            files.Add(raw, "IMG_0002.CR3", raw, "IMG_0002.CR3", new DateTime(2000, 1, 1, 0, 0, 4));
+            files.CreateFiles();
+            var config = new RenameConfig() { FilenamePattern = "{cdate:yyMMdd}_{counter:2}", Recursive = true };
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, true);
+
+            files.Validate();
+            reporter.ListedNameChanges.Select(change => change.To).Should().Equal("000101_01.jpg", Path.Combine("RAW", "000101_02.cr3"), "000101_03.jpg", Path.Combine("RAW", "000101_04.cr3"));
+        }
+
+        [Test]
+        public void TheSameNewNameInTwoFoldersIsInTheOrderOfTheFolders()
+        {
+            // The folders by the value of their numbers too: 9 before 10, which the file system lists the other way round
+            var nine = Path.Combine(tempFolderPath, "9");
+            var ten = Path.Combine(tempFolderPath, "10");
+            files.Add(ten, "a.pri", ten, "a.pri", new DateTime(2000, 1, 1));
+            files.Add(nine, "a.pri", nine, "a.pri", new DateTime(2000, 1, 1));
+            files.CreateFiles();
+            var config = new RenameConfig() { FilenamePattern = "{name}_x", Recursive = true };
+
+            new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, true);
+
+            reporter.ListedNameChanges.Select(change => change.To).Should().Equal(Path.Combine("9", "a_x.pri"), Path.Combine("10", "a_x.pri"));
+        }
+
+        [Test]
         public void TheProgramsOwnFilesAreNotListed()
         {
             // A photo's hash and error files would move with it, unlisted; a sidecar of the user's renamed with its photo is listed

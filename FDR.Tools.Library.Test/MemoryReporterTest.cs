@@ -39,12 +39,17 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void KeepsNameChangesAsLines()
+        public void KeepsNameChangesAsOneEntryForATable()
         {
             var memory = new MemoryReporter();
-            memory.NameChanges(new[] { new NameChange("a.pri", "000101_01.pri"), new NameChange("bb.pri", "000101_02.pri") });
+            var changes = new[] { new NameChange("a.pri", "000101_01.pri"), new NameChange("bb.pri", "000101_02.pri") };
+            memory.NameChanges(changes);
+            memory.NameChanges(Array.Empty<NameChange>());
 
-            memory.Read().Entries.Select(e => (e.MessageType, e.Text)).Should().Equal((MessageType.Info, "a.pri -> 000101_01.pri"), (MessageType.Info, "bb.pri -> 000101_02.pri"));
+            var entry = memory.Read().Entries.Should().ContainSingle("an empty list has no entry").Subject;
+            (entry.EntryType, entry.MessageType).Should().Be((ReportEntryType.NameChanges, MessageType.Info));
+            entry.NameChanges.Should().Equal(changes);
+            entry.Text.Should().Be("a.pri -> 000101_01.pri" + Environment.NewLine + "bb.pri -> 000101_02.pri");
         }
 
         [Test]

@@ -1,22 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace FDR.Tools.Library
 {
-    // What a reported line is: a message, or the start or the end of a timed step
+    // What a reported line is: a message, the start or the end of a timed step, or a list of names and the ones they would get
     public enum ReportEntryType
     {
         Message,
         StepStart,
-        StepEnd
+        StepEnd,
+        NameChanges
     }
 
     // One reported line. Index is its place in the run's report, from 0. A step's end refers to its start (StepStartIndex is
     // the start's Index) and has the time the step took as its Duration, unless the end message has it in place of "{time}".
     // A message has a Duration when it was reported with one, e.g. an operation's summary line. A step that was stopped
-    // has no end.
-    public sealed record ReportEntry(int Index, ReportEntryType EntryType, MessageType MessageType, string Text, int? StepStartIndex = null, string? Duration = null);
+    // has no end. A list of name changes has them as NameChanges, which the web shows as a table, and as the console's lines in
+    // its Text.
+    public sealed record ReportEntry(int Index, ReportEntryType EntryType, MessageType MessageType, string Text, int? StepStartIndex = null, string? Duration = null, IReadOnlyList<NameChange>? NameChanges = null);
 
     // How a run ended; the web shows it as a green, yellow or red banner
     public enum RunResult
@@ -130,8 +133,10 @@ namespace FDR.Tools.Library
         public void NameChanges(IReadOnlyList<NameChange> changes)
         {
             ArgumentNullException.ThrowIfNull(changes);
-            foreach (var change in changes)
-                this.Info($"{change.From} -> {change.To}");
+            if (changes.Count == 0) return;
+            var text = string.Join(Environment.NewLine, changes.Select(change => $"{change.From} -> {change.To}"));
+            lock (sync)
+                Add(ReportEntryType.NameChanges, MessageType.Info, text, null, null, changes.ToList());
         }
 
         // Ends the run: with the exception that ended it (reported as FDR.exe does, and its stack trace as a verbose detail),
@@ -196,9 +201,9 @@ namespace FDR.Tools.Library
         }
 
         // Called under the lock
-        private ReportEntry Add(ReportEntryType entryType, MessageType messageType, string text, int? stepStartIndex = null, string? duration = null)
+        private ReportEntry Add(ReportEntryType entryType, MessageType messageType, string text, int? stepStartIndex = null, string? duration = null, IReadOnlyList<NameChange>? nameChanges = null)
         {
-            var entry = new ReportEntry(entries.Count, entryType, messageType, text, stepStartIndex, duration);
+            var entry = new ReportEntry(entries.Count, entryType, messageType, text, stepStartIndex, duration, nameChanges);
             entries.Add(entry);
             return entry;
         }

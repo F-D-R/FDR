@@ -31,6 +31,10 @@ namespace FDR.Web.Pages
 
         public override string TypeName => "rename";
 
+        [DisplayName("Simulate (nothing is renamed)")]
+        [BindProperty]
+        public bool Simulate { get; set; } = false;
+
         [DisplayName("Verbose output")]
         [BindProperty]
         public bool Verbose { get; set; } = false;
@@ -146,10 +150,12 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Recursive: {RenameConfig.Recursive}");
             Console.WriteLine($"Stop on error: {RenameConfig.StopOnError}");
             Console.WriteLine($"Folder: {Folder}");
+            Console.WriteLine($"Simulate: {Simulate}");
             Console.WriteLine($"Verbose output: {Verbose}");
 
             var config = RenameConfig;
-            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, false, token));
+            var simulate = Simulate;
+            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, simulate, token));
         }
     }
 }

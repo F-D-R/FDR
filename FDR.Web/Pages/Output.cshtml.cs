@@ -91,7 +91,8 @@ namespace FDR.Web.Pages
                     messageType = e.MessageType.ToString(),
                     e.Text,
                     e.StepStartIndex,
-                    e.Duration
+                    e.Duration,
+                    nameChanges = e.NameChanges?.Select(change => new { change.From, change.To })
                 }),
                 progress = report.Progress == null ? null : new
                 {
