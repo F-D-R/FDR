@@ -38,7 +38,9 @@ namespace FDR.Tools.Library
         [DescriptionForCommands("Overwrite the resized files that already exist", Operation.Resize)]
         Force,
 
-        [Display(Description = "Show what would be deleted, and delete nothing")]
+        [Display(Description = "Show what the command would do, and change nothing")]
+        [DescriptionForCommands("Show what would be deleted, and delete nothing", Operation.Cleanup)]
+        [DescriptionForCommands("Show how the files would be renamed, and rename nothing", Operation.Rename)]
         Simulate,
 
         [Display(Description = "More detailed output")]

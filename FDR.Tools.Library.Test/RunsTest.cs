@@ -40,7 +40,7 @@ namespace FDR.Tools.Library.Test
             Run RenameRun(string folder, string pattern) => runs.Start(Operation.Rename, new[] { folder }, false, (reporter, token) =>
             {
                 bothStarted.SignalAndWait(wait).Should().BeTrue();
-                new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(folder), new RenameConfig() { FilenamePattern = pattern }, null, token);
+                new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(folder), new RenameConfig() { FilenamePattern = pattern }, null, false, token);
             });
             var a = RenameRun(folderA, "{name}_a");
             var b = RenameRun(folderB, "{name}_b");

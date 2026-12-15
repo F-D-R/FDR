@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 
 namespace FDR.Tools.Library
@@ -34,6 +35,10 @@ namespace FDR.Tools.Library
 
         // Whether the Verbose details are shown (-verbose)
         public bool ShowVerbose { get; set; }
+
+        // Whether the progress is shown, and the steps' lines padded to cover what they overwrite: not when the output goes to a
+        // file (> list.txt), where nothing is overwritten, so they would land between the lines
+        public bool ShowProgress { get; set; } = true;
 
         private int errors;
 
@@ -74,6 +79,7 @@ namespace FDR.Tools.Library
         // may be longer.
         public void Progress(int done, int total)
         {
+            if (!ShowProgress) return;
             var percent = ProgressPercent.Of(done, total);
             lock (consoleLock)
             {
@@ -92,7 +98,7 @@ namespace FDR.Tools.Library
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)
         {
-            return new ConsoleStep(CoverProgress(start), end, ColorOf(type));
+            return new ConsoleStep(CoverProgress(start), end, ColorOf(type), ShowProgress);
         }
 
         // A line written after a progress line starts on it, so it's padded to cover it all
@@ -104,6 +110,15 @@ namespace FDR.Tools.Library
                 progressLength = 0;
                 return covering;
             }
+        }
+
+        public void NameChanges(IReadOnlyList<NameChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            var width = changes.Select(change => change.From.Length).DefaultIfEmpty(0).Max();
+            lock (consoleLock)
+                foreach (var change in changes)
+                    Write(CoverProgress(change.From.PadRight(width) + " -> " + change.To), ColorOf(MessageType.Info), true);
         }
 
         public int? Choose(string question, IReadOnlyList<string> options)
@@ -176,11 +191,13 @@ namespace FDR.Tools.Library
             private readonly int startLength;
             private readonly int rowAfterStart;
             private readonly long linesAfterStart;
+            private readonly bool cover;
 
-            internal ConsoleStep(string start, Func<string> end, ConsoleColor color)
+            internal ConsoleStep(string start, Func<string> end, ConsoleColor color, bool cover)
             {
                 this.end = end;
                 this.color = color;
+                this.cover = cover;
                 lock (consoleLock)
                 {
                     if (!Console.IsOutputRedirected) startColumn = Console.CursorLeft;
@@ -201,6 +218,11 @@ namespace FDR.Tools.Library
                 {
                     if (!Console.IsOutputRedirected && StartLineRow(linesAfterStart, linesWritten, rowAfterStart, Console.CursorTop, startColumn, startLength, Console.BufferWidth) is int row)
                         Console.SetCursorPosition(startColumn, row);
+                    if (!cover)
+                    {
+                        Write(message, color, true);
+                        return;
+                    }
                     Write(message + "                ", color, true);
                     Write("                                                        \r", color, false);
                 }

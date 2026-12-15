@@ -88,7 +88,8 @@ namespace FDR.Tools.Library.Test
             UsersOf(CommandLineOption.Reference).Should().Equal(Operation.Diff);
             UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize);
             CommandLine.OptionalOptionsOf(Operation.Cleanup).Should().Equal(CommandLineOption.Simulate);
-            UsersOf(CommandLineOption.Simulate).Should().Equal(Operation.Cleanup);
+            CommandLine.OptionalOptionsOf(Operation.Rename).Should().Equal(CommandLineOption.Simulate);
+            UsersOf(CommandLineOption.Simulate).Should().Equal(Operation.Cleanup, Operation.Rename);
             // A shared option (no command names it) is valid for the commands it names, or for every one
             UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Rename, Operation.Resize, Operation.Convert, Operation.Web);
             UsersOf(CommandLineOption.Verbose).Should().Equal(Enum.GetValues<Operation>());
@@ -126,6 +127,8 @@ namespace FDR.Tools.Library.Test
             foreach (var command in new[] { Operation.Rename, Operation.Resize, Operation.Convert })
                 CommandLine.GetOptionHelpList(command)["-config <config>"].Should().NotContainEquivalentOf("import", command.ToString());
             CommandLine.GetOptionHelpList(Operation.Import)["-config <config>"].Should().Contain("optional for the import");
+            CommandLine.GetOptionHelpList(Operation.Cleanup)["-simulate"].Should().Be("Show what would be deleted, and delete nothing");
+            CommandLine.GetOptionHelpList(Operation.Rename)["-simulate"].Should().Be("Show how the files would be renamed, and rename nothing");
             // The web's fields take the same texts
             CommandLine.DescriptionOf(CommandLineOption.Force, Operation.Resize).Should().Be(CommandLine.GetOptionHelpList(Operation.Resize)["-force"]);
             CommandLine.DescriptionOf(CommandLineOption.Verbose, Operation.Hash).Should().Be(CommandLine.DescriptionOf(CommandLineOption.Verbose));
@@ -148,7 +151,7 @@ namespace FDR.Tools.Library.Test
         public void ACommandsUsageHasEveryOptionItTakes()
         {
             // Its value, its mandatory options, then in brackets its optional ones, then the shared ones
-            CommandLine.UsageOf(Operation.Rename).Should().Be("-rename <folder> -config <config> [-configfile <file>] [-verbose]");
+            CommandLine.UsageOf(Operation.Rename).Should().Be("-rename <folder> -config <config> [-simulate] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Import).Should().Be("-import [<folder>] [-config <config>] [-auto] [-noactions] [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Resize).Should().Be("-resize <folder> -config <config> [-force] [-configfile <file>] [-verbose]");
             CommandLine.UsageOf(Operation.Convert).Should().Be("-convert <folder> -config <config> [-configfile <file>] [-verbose]");

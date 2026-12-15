@@ -136,6 +136,7 @@ namespace FDR
             AppConfig appConfig;
             var settings = new ConfigService(AppContext.BaseDirectory, ignoredOptions.Contains(CommandLineOption.ConfigFile) ? null : configfile);
             reporter.ShowVerbose = verbose;                     // the operations' details
+            reporter.ShowProgress = !Console.IsOutputRedirected;
             try
             {
                 // The web's runs keep it awake themselves (see Run), so the web can sleep while it only waits
@@ -194,7 +195,7 @@ namespace FDR
                             Error("Given rename configuration does not exist!");
                             return;
                         }
-                        new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig, null, token);
+                        new Rename(reporter).RenameFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), renameConfig, null, simulate, token);
                         break;
 
                     case Operation.Resize:

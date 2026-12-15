@@ -127,6 +127,13 @@ namespace FDR.Tools.Library
             return null;
         }
 
+        public void NameChanges(IReadOnlyList<NameChange> changes)
+        {
+            ArgumentNullException.ThrowIfNull(changes);
+            foreach (var change in changes)
+                this.Info($"{change.From} -> {change.To}");
+        }
+
         // Ends the run: with the exception that ended it (reported as FDR.exe does, and its stack trace as a verbose detail),
         // or without one when the operation finished. The result follows from that and from the warnings and errors reported.
         public void Finish(Exception? exception = null)

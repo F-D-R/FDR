@@ -38,7 +38,14 @@ namespace FDR.Tools.Library
 
         // Asks the user to choose one of the options, and returns its index, or null if the user aborted or can't be asked
         int? Choose(string question, IReadOnlyList<string> options);
+
+        // A list of files' names and what they would become, e.g. a rename's simulation: given as data, so each reporter shows it
+        // its own way, the console as "old -> new" with the new names in a column, the web as a table. Shown without -verbose.
+        void NameChanges(IReadOnlyList<NameChange> changes);
     }
+
+    // A file's name, or its path relative to a folder, and the one it would get
+    public sealed record NameChange(string From, string To);
 
     // A method for each message type, e.g. reporter.Warning("..."), so the call says what the message is
     public static class ReporterExtensions

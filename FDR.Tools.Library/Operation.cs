@@ -36,6 +36,7 @@ namespace FDR.Tools.Library
 
         [CommandLineValue("<folder>")]
         [MandatoryOptions(CommandLineOption.Config)]
+        [OptionalOptions(CommandLineOption.Simulate)]
         [Display(Description = "Rename the files in a folder, or move them, based on a given configuration")]
         Rename,
 

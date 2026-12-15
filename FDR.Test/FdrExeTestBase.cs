@@ -19,8 +19,9 @@ namespace FDR.Test
         protected string workFolderPath = "";
         protected string destinationFolderPath = "";
 
-        // A run's exit code, the lines of its output, and its error output, which FDR.exe doesn't use
-        protected sealed record RunResult(int ExitCode, string[] Lines, string ErrorOutput);
+        // A run's exit code, the lines of its output, its error output, which FDR.exe doesn't use, and its output as it was
+        // written, e.g. into a file
+        protected sealed record RunResult(int ExitCode, string[] Lines, string ErrorOutput, string Output);
 
         [OneTimeSetUp]
         public void CopyFdrWithTheTestSettings()
@@ -154,7 +155,7 @@ namespace FDR.Test
             // The lines as a console shows them: the progress overwrites its line (after a \r), and so does the message after it,
             // padded with spaces to cover the progress
             var lines = output.Result.Split(Environment.NewLine).Select(line => line.Split('\r').Last().TrimEnd()).ToArray();
-            return new RunResult(process.ExitCode, lines, errorOutput.Result);
+            return new RunResult(process.ExitCode, lines, errorOutput.Result, output.Result);
         }
 
         // A file of the given date, with its name as its content

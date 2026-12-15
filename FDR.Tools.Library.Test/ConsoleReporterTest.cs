@@ -167,6 +167,31 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void NameChangesAreLinesWithTheNewNamesInAColumn()
+        {
+            // At the normal level, without -verbose; the first line covers the longer progress line it's written over
+            var reporter = new ConsoleReporter();
+            reporter.Progress(30, 300);
+            reporter.NameChanges(new[] { new NameChange("a.pri", "1.pri"), new NameChange("bb.pri", "2.pri") });
+
+            output.ToString().Should().Be("    30 / 300 = 10%\r"
+                + "a.pri  -> 1.pri   " + Environment.NewLine
+                + "bb.pri -> 2.pri" + Environment.NewLine);
+        }
+
+        [Test]
+        public void NoProgressWhenTheOutputGoesToAFile()
+        {
+            // Sent to a file (> list.txt), the progress would land between the lines, as nothing overwrites it there
+            var reporter = new ConsoleReporter() { ShowProgress = false };
+            reporter.Progress(0, 300);
+            reporter.Progress(30, 300);
+            reporter.Info("Done");
+
+            output.ToString().Should().Be("Done" + Environment.NewLine);
+        }
+
+        [Test]
         public void ProgressPercentIsRoundedDown()
         {
             // As the operations computed it before they reported the counts
@@ -195,6 +220,20 @@ namespace FDR.Tools.Library.Test
             lines[1].Should().MatchRegex(@"^Copied 2 files \(\d+ms\)$");
             lines[2].Should().Be("Ordering");
             lines[3].Should().MatchRegex(@"^Ordered in \d+ms$");
+        }
+
+        [Test]
+        public void StepsInAFileAreOnlyTheirLines()
+        {
+            // Without the progress (output into a file) nothing is overwritten, so no spaces to cover a line, and no line breaks
+            // without a new line, which an editor shows as empty lines
+            var reporter = new ConsoleReporter() { ShowProgress = false };
+            using (reporter.Step("Ordering", () => "Ordered in {time}"))
+            {
+            }
+            reporter.Info("Done");
+
+            output.ToString().Should().MatchRegex(@"^Ordering\r?\nOrdered in \d+ms\r?\nDone\r?\n$");
         }
 
         [Test]

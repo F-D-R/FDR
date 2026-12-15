@@ -163,6 +163,25 @@ namespace FDR.Test
         }
 
         [Test]
+        public void RenameSimulation()
+        {
+            // -simulate: each file with the name it would get, without -verbose, and nothing renamed. Its output goes to a file
+            // here, which holds only the lines: no progress, which nothing would overwrite there.
+            File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
+            File.WriteAllText(Path.Combine(workFolderPath, "b.cr3"), "b");
+
+            var run = Run("-rename", workFolderPath, "-config", "x", "-simulate");
+
+            run.ExitCode.Should().Be(0);
+            Directory.GetFiles(workFolderPath).Select(file => Path.GetFileName(file)).Should().BeEquivalentTo("a.cr3", "b.cr3");
+            run.Lines.Should().Contain("a.cr3 -> a_x.cr3").And.Contain("b.cr3 -> b_x.cr3");
+            run.Lines.Should().Contain(line => line.Contains(" finished: 2 files would be renamed, 0 keep their names."));
+            run.Lines.Should().NotContain(line => line.Contains(" has no effect with "), "Rename takes -simulate");
+            run.Output.Should().NotMatchRegex(@"\d+ / \d+ = \d+%");
+            run.Output.Replace(Environment.NewLine, "\n").Should().NotContain("\r", "nothing overwrites a line in a file").And.NotContain(" \n");
+        }
+
+        [Test]
         public void AFailedRunEndsWithExitCode2AndTheStackTraceOnlyWithVerbose()
         {
             // Two files can't both be named "same": with StopOnError, the default, the check before the moves stops the rename with

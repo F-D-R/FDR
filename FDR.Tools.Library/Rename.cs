@@ -458,7 +458,7 @@ namespace FDR.Tools.Library
             }
         }
 
-        public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null, CancellationToken token = default)
+        public void RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles = null, bool simulate = false, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(config);
             ArgumentNullException.ThrowIfNull(folder);
@@ -467,14 +467,15 @@ namespace FDR.Tools.Library
             if (string.IsNullOrWhiteSpace(filter)) filter = "*.*";
 
             // With the pattern, quoted as it may hold spaces, so the output tells which configuration ran (e.g. the RAW move)
-            reporter.Info($"Renaming {filter} files in {folder.FullName} to \"{config.FilenamePattern}\"");
+            reporter.Info(simulate ? $"Simulating the rename of {filter} files in {folder.FullName} to \"{config.FilenamePattern}\" (nothing is renamed)" : $"Renaming {filter} files in {folder.FullName} to \"{config.FilenamePattern}\"");
 
-            _RenameFilesInFolder(folder, config, allFiles, token);
+            _RenameFilesInFolder(folder, config, allFiles, simulate, token);
         }
 
         // A cancellation stops the rename between files: the files being moved are finished and no new ones start. The files
-        // renamed so far keep their new names, and the message says how many there are.
-        private void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles, CancellationToken token)
+        // renamed so far keep their new names, and the message says how many there are. A simulation works out the names and
+        // checks them as a rename does, and lists the files that would move instead of moving them.
+        private void _RenameFilesInFolder(DirectoryInfo folder, RenameConfig config, List<ExifFile>? allFiles, bool simulate, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(config);
             config.Validate();
@@ -504,7 +505,7 @@ namespace FDR.Tools.Library
             int fileCount = files.Count;
             var filesByNameStart = GroupsByNameStart(allFiles);
 
-            string Cancelled() => $"Rename cancelled! {renamed} files were renamed so far." + (markedFilesLeft ? $" Files moved out of the way of others may still have {MovingMarker} in front of their names: run it again to finish." : "");
+            string Cancelled() => simulate ? "Rename simulation cancelled! Nothing was renamed." : $"Rename cancelled! {renamed} files were renamed so far." + (markedFilesLeft ? $" Files moved out of the way of others may still have {MovingMarker} in front of their names: run it again to finish." : "");
 
             int i = 0;
             // The EXIF dates the rename reads: to order the files for a counter, for {edate} in the names, and, with the
@@ -562,6 +563,7 @@ namespace FDR.Tools.Library
             // run, so nothing of it is left on the files for the next action of an import (item 27).
             var plan = new Dictionary<ExifFile, string>();
             var groups = new Dictionary<ExifFile, List<ExifFile>>();
+            var numbered = new HashSet<ExifFile>();
             var calculationStep = reporter.Step($"Calculating new location for {fileCount} files...", () => $"Calculated new location for {fileCount} files.");
             {
                 // {counter:auto} becomes a fixed number of digits for this run, as many as its numbers need. That goes into a
@@ -571,7 +573,6 @@ namespace FDR.Tools.Library
                 runConfig.FilenamePattern = WithCounterDigits(config.FilenamePattern, NumbersOf(files, filesByNameStart, config));
 
                 int counter = 1;
-                var numbered = new HashSet<ExifFile>();
                 reporter.Progress(0, fileCount);
                 foreach (var file in files)
                 {
@@ -590,6 +591,7 @@ namespace FDR.Tools.Library
                 }
             }
             calculationStep.Dispose();
+            var notCalculated = failed;
 
             // Files an interrupted run left with the mark in front of their names get their names now, as any other
             var caught = files.Count(f => f.Name.StartsWith(MovingMarker, StringComparison.Ordinal));
@@ -597,7 +599,20 @@ namespace FDR.Tools.Library
 
             // The check before anything moves
             using (reporter.Step($"Checking {plan.Count} new names...", () => $"Checked the new names: {plan.Count} files to rename."))
-                failed += CheckPlan(plan, groups, config.StopOnError, RelativePath);
+                failed += CheckPlan(plan, groups, config.StopOnError, RelativePath, simulate);
+
+            if (simulate)
+            {
+                // In the order the folder will show the new names; the files that keep theirs are only counted
+                if (plan.Count > 0)
+                    reporter.NameChanges(plan.Select(move => new NameChange(RelativePath(move.Key.FullName), RelativePath(move.Value))).OrderBy(change => change.To, NumbersByValue).ToList());
+                var kept = numbered.Count + notCalculated - plan.Count;
+                if (failed > 0)
+                    reporter.Error($"Rename simulation of {fileCount} files in {folder.FullName} finished with {failed} errors: {plan.Count} files would be renamed, {kept} keep their names.", stopwatch.Elapsed);
+                else
+                    reporter.Success($"Rename simulation of {fileCount} files in {folder.FullName} finished: {plan.Count} files would be renamed, {kept} keep their names.", stopwatch.Elapsed);
+                return;
+            }
 
             Execute(plan, null, config.StopOnError);
 
@@ -620,6 +635,9 @@ namespace FDR.Tools.Library
             {
                 var listed = ByPath(allFiles!);
                 if (!listed.ContainsKey(RenamePlanFile.PathIn(folder))) return;
+                // What finishing it leaves can't be foreseen, and a simulation neither reads nor deletes the plan
+                if (simulate)
+                    throw new IOException($"An earlier rename of this folder didn't finish ({RenamePlanFile.FileName} is there): a rename would finish it first, so what follows can't be simulated. Run the rename to finish it, or delete {RenamePlanFile.FileName} in the folder to give it up, then simulate again.");
 
                 List<RenamePlanFile.PlannedMove> moves;
                 try
@@ -655,7 +673,7 @@ namespace FDR.Tools.Library
                 var renamedBefore = renamed;
                 try
                 {
-                    CheckPlan(plan, new Dictionary<ExifFile, List<ExifFile>>(), true, RelativePath);
+                    CheckPlan(plan, new Dictionary<ExifFile, List<ExifFile>>(), true, RelativePath, false);
                     var moveFailures = Execute(plan, marks, false);
                     if (moveFailures > 0) throw new IOException($"{moveFailures} files couldn't be moved (see above)");
                 }
@@ -840,7 +858,39 @@ namespace FDR.Tools.Library
         // the files of a clash keep their names with their whole group, with an error each, and then the files whose targets
         // they hold may clash too, until no clash is left. A target that is its file's own location in another letter case is
         // a case-only rename, not a clash. Returns how many files were left out of the plan.
-        private int CheckPlan(Dictionary<ExifFile, string> plan, Dictionary<ExifFile, List<ExifFile>> groups, bool stopOnError, Func<string, string> relativePath)
+        // Names as a folder shows them: a run of digits by its value, so _9 comes before _10, the rest in any letter case
+        private static readonly Comparer<string> NumbersByValue = Comparer<string>.Create(CompareWithNumbersByValue);
+
+        private static int CompareWithNumbersByValue(string? x, string? y)
+        {
+            if (x == null || y == null) return string.CompareOrdinal(x, y);
+            int i = 0, j = 0;
+            while (i < x.Length && j < y.Length)
+            {
+                if (char.IsAsciiDigit(x[i]) && char.IsAsciiDigit(y[j]))
+                {
+                    var startX = i;
+                    var startY = j;
+                    while (i < x.Length && char.IsAsciiDigit(x[i])) i++;
+                    while (j < y.Length && char.IsAsciiDigit(y[j])) j++;
+                    var numberX = x[startX..i].TrimStart('0');
+                    var numberY = y[startY..j].TrimStart('0');
+                    var byValue = numberX.Length != numberY.Length ? numberX.Length.CompareTo(numberY.Length) : string.CompareOrdinal(numberX, numberY);
+                    if (byValue != 0) return byValue;
+                }
+                else
+                {
+                    var byLetter = char.ToUpperInvariant(x[i]).CompareTo(char.ToUpperInvariant(y[j]));
+                    if (byLetter != 0) return byLetter;
+                    i++;
+                    j++;
+                }
+            }
+            var byRest = (x.Length - i).CompareTo(y.Length - j);
+            return byRest != 0 ? byRest : string.CompareOrdinal(x, y);
+        }
+
+        private int CheckPlan(Dictionary<ExifFile, string> plan, Dictionary<ExifFile, List<ExifFile>> groups, bool stopOnError, Func<string, string> relativePath, bool simulate)
         {
             var onDisk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var everyFile = new EnumerationOptions() { AttributesToSkip = 0 };
@@ -864,14 +914,14 @@ namespace FDR.Tools.Library
                 foreach (var (file, reason) in clashes)
                 {
                     if (!plan.TryGetValue(file, out var target)) continue;      // left out with its group already
-                    var message = $"Failed to rename {relativePath(file.FullName)} to {relativePath(target)}: {reason}";
+                    var message = $"{(simulate ? "Would fail" : "Failed")} to rename {relativePath(file.FullName)} to {relativePath(target)}: {reason}";
                     if (stopOnError) throw new IOException(message);
                     reporter.Error(message);
                     foreach (var member in groups.TryGetValue(file, out var group) ? group : new List<ExifFile>() { file })
                         if (plan.Remove(member))
                         {
                             leftOut++;
-                            if (member != file) reporter.Error($"{relativePath(member.FullName)} keeps its name too, with {relativePath(file.FullName)} of its group");
+                            if (member != file) reporter.Error($"{relativePath(member.FullName)} {(simulate ? "would keep" : "keeps")} its name too, with {relativePath(file.FullName)} of its group");
                         }
                 }
             }

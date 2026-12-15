@@ -39,6 +39,15 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void KeepsNameChangesAsLines()
+        {
+            var memory = new MemoryReporter();
+            memory.NameChanges(new[] { new NameChange("a.pri", "000101_01.pri"), new NameChange("bb.pri", "000101_02.pri") });
+
+            memory.Read().Entries.Select(e => (e.MessageType, e.Text)).Should().Equal((MessageType.Info, "a.pri -> 000101_01.pri"), (MessageType.Info, "bb.pri -> 000101_02.pri"));
+        }
+
+        [Test]
         public void KeepsAMessagesDurationApartFromItsText()
         {
             // An operation's summary line: the web shows the time on the right, like a step's
@@ -252,7 +261,7 @@ namespace FDR.Tools.Library.Test
             files.CreateFiles();
 
             var memory = new MemoryReporter();
-            new Rename(memory).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" }, null, CancellationToken.None);
+            new Rename(memory).RenameFilesInFolder(tempFolder, new RenameConfig() { FilenamePattern = "{name}_x" }, null, false, CancellationToken.None);
             memory.Finish();
 
             files.Validate();

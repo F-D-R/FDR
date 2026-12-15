@@ -375,7 +375,7 @@ namespace FDR.Tools.Library.Test
                 reporter.CancelAt(tokenSource, stepStart, 1, MessageType.Detail);
                 var config = new RenameConfig() { FilenamePattern = pattern };
                 var before = reporter.Messages.Count;
-                System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
+                System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
                 rename.Should().Throw<OperationCanceledException>().WithMessage("Rename cancelled! 0 files were renamed so far.");
                 reporter.Messages.Skip(before).Select(m => m.Message).Should().NotContain(m => m.StartsWith(stepEnd), "a stopped step doesn't say it's done");
             }
@@ -401,7 +401,7 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "Calculating new location", 1, MessageType.Detail);
             var config = new RenameConfig() { FileFilter = "*.jpg", FilenamePattern = "{edate:yyMMdd}_{name}" };
-            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, allFiles, tokenSource.Token);
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, allFiles, false, tokenSource.Token);
             rename.Should().Throw<OperationCanceledException>();
 
             reporter.Messages.Select(m => m.Message).Should().Contain("Loaded EXIF date of 4 files.", "the two JPGs and their CR3s, not the CR3 without a JPG");
@@ -440,7 +440,7 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "Moving file ", 2);
             var config = new RenameConfig() { FilenamePattern = "{name}_x" };
-            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, tokenSource.Token);
+            System.Action rename = () => new Rename(reporter).RenameFilesInFolder(tempFolder, config, null, false, tokenSource.Token);
             var message = rename.Should().Throw<OperationCanceledException>().Which.Message;
 
             // Each file is either renamed or untouched, and the message counts the renamed ones

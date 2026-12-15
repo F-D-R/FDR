@@ -149,7 +149,7 @@ namespace FDR.Web.Pages
             Console.WriteLine($"Verbose output: {Verbose}");
 
             var config = RenameConfig;
-            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, token));
+            return this.StartRun(Runs, Operation.Rename, new[] { folder.FullName }, Verbose, (reporter, token) => new Rename(reporter).RenameFilesInFolder(folder, config, null, false, token));
         }
     }
 }

@@ -13,6 +13,7 @@ namespace FDR.Tools.Library.Test
         private readonly ConsoleReporter console = new() { ShowVerbose = true };
         private readonly List<(MessageType Type, string Message)> messages = new();
         private readonly List<(int Done, int Total)> progress = new();
+        private readonly List<NameChange> nameChanges = new();
 
         private CancellationTokenSource? cancelSource;
         private string cancelStart = "";
@@ -114,6 +115,18 @@ namespace FDR.Tools.Library.Test
             CancelIfAt(start, type);
             RunHookIfAt(start, type);
             return step;
+        }
+
+        // Every name change listed so far, in the order listed
+        public List<NameChange> ListedNameChanges
+        {
+            get { lock (sync) return nameChanges.ToList(); }
+        }
+
+        public void NameChanges(IReadOnlyList<NameChange> changes)
+        {
+            lock (sync) nameChanges.AddRange(changes);
+            console.NameChanges(changes);
         }
 
         public int? Choose(string question, IReadOnlyList<string> options)
