@@ -145,6 +145,31 @@ namespace FDR.Web.Test
         }
 
         [Test]
+        public async Task RenameWithSimulateRenamesNothingAndListsTheNewNames()
+        {
+            var folder = NewFolder("rename-simulate");
+            WriteJpg(folder, "IMG_0002.jpg");
+            WriteJpg(folder, "IMG_0001.jpg");
+
+            var (_, output) = await Run("/Rename?config=test-rename", form =>
+            {
+                Fill(form, "RenameConfig.FilenamePattern", "web_{name}");
+                Fill(form, "Folder", folder);
+                Tick(form, "Simulate", true);
+                // The box's tooltip is the rename's own text of -simulate
+                form.QuerySelector("input[type=checkbox][name=Simulate]")!.GetAttribute("data-bs-title").Should().Be(CommandLine.DescriptionOf(CommandLineOption.Simulate, Operation.Rename));
+            });
+
+            ShouldHaveEndedWell(output);
+            NamesIn(folder).Should().Equal("IMG_0001.jpg", "IMG_0002.jpg");
+            LinesOf(output).First().Should().EndWith("(nothing is renamed)");
+            // The list as one entry with the pairs, which the page shows as a table
+            var list = output["entries"]!.Single(entry => (string)entry["entryType"]! == "NameChanges");
+            ((string)list["messageType"]!).Should().Be("Info");
+            list["nameChanges"]!.Select(change => ((string)change["from"]!, (string)change["to"]!)).Should().Equal(("IMG_0001.jpg", "web_IMG_0001.jpg"), ("IMG_0002.jpg", "web_IMG_0002.jpg"));
+        }
+
+        [Test]
         public async Task ResizeUsesTheSizeOnThePage()
         {
             var folder = NewFolder("resize");

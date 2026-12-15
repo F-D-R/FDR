@@ -212,6 +212,24 @@ namespace FDR.Web.Test
         }
 
         [Test]
+        public async Task TheScriptGetsAListOfNamesAsPairs()
+        {
+            // E.g. a rename's simulation, which the page shows as a table; the other lines have none
+            var run = new StandInRun(RunsOfTheWeb, Operation.Rename, NewFolder("names"), reporter =>
+            {
+                reporter.Info("The first line");
+                reporter.NameChanges([new NameChange("a.pri", "1.pri"), new NameChange(System.IO.Path.Combine("RAW", "a.cr3"), System.IO.Path.Combine("RAW", "1.cr3"))]);
+            });
+
+            var entries = (await OutputOf(run.Run))["entries"]!;
+            entries.Select(entry => ((string)entry["entryType"]!, (string)entry["messageType"]!)).Should().Equal(("Message", "Info"), ("NameChanges", "Info"));
+            entries[0]!["nameChanges"]!.Type.Should().Be(Newtonsoft.Json.Linq.JTokenType.Null);
+            entries[1]!["nameChanges"]!.Select(change => ((string)change["from"]!, (string)change["to"]!))
+                .Should().Equal(("a.pri", "1.pri"), (System.IO.Path.Combine("RAW", "a.cr3"), System.IO.Path.Combine("RAW", "1.cr3")));
+            await run.Release();
+        }
+
+        [Test]
         public async Task TheScriptGetsNotFoundForARunThatIsntThere()
         {
             using var response = await client.GetAsync("/Output/Entries?id=12345&from=0");
