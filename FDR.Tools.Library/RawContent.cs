@@ -52,6 +52,14 @@ namespace FDR.Tools.Library
 
         public RawMetadata Metadata { get; } = new();
 
+        // Where the maker note's directory is, read with the metadata: a CR3's, in its CMT3 box; null for the other formats yet,
+        // and for a CR3 whose box doesn't hold a TIFF, as a conversion doesn't need it
+        public TiffDirectory? MakerNote { get; private set; }
+
+        // Where the timed metadata lies, read with the metadata: the samples of a CR3's CTMD track, records of the camera's state
+        // at the shot, among them a maker note with Canon's camera info, which holds the AF tracking record
+        public List<(long Offset, long Length)> TimedMetadata { get; } = new();
+
         public static bool CanRead(string fileName)
         {
             ArgumentNullException.ThrowIfNull(fileName);
@@ -256,6 +264,7 @@ namespace FDR.Tools.Library
             {
                 var samples = tracks[t].Samples() ?? throw new InvalidDataException($"The sample tables of track {t + 1} disagree.");
                 JpegAreas.AddRange(samples.Select(sample => (sample.Offset, sample.Size, (ushort?)null)));
+                if (withMetadata && tracks[t].Format == "CTMD") TimedMetadata.AddRange(samples);
             }
         }
 
@@ -300,6 +309,8 @@ namespace FDR.Tools.Library
                 }
                 else if (type == "THMB")
                     AddJpegIn(file, payload, boxEnd);
+                else if (track != null && type == "stsd" && boxEnd - payload >= 16)
+                    track.Format = Encoding.ASCII.GetString(file.Read(payload + 12, 4));
                 else if (track != null && type is "stsz" or "stco" or "co64" or "stsc")
                 {
                     if (boxEnd - payload > FileParts.StartLength) throw new InvalidDataException($"The {type} box is too long.");
@@ -308,6 +319,8 @@ namespace FDR.Tools.Library
                 }
                 else if (withMetadata && type is "CMT1" or "CMT2" or "CMT4")
                     ReadMetadataBox(file, payload, type);
+                else if (withMetadata && type == "CMT3")
+                    MakerNote = TiffDirectory.At(file, payload);
 
                 if (depth == 0 && type == "mdat") break;
                 position = boxEnd;

@@ -1,12 +1,14 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using AwesomeAssertions;
 using NUnit.Framework;
+using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
 {
-    // Which photos Rate finds to rate, and what it says about the others
+    // Which photos Rate finds to rate, and what it says about the others; what it reads of their AF places
     [TestFixture]
     public class RateTest : TempFolderTestBase
     {
@@ -19,10 +21,20 @@ namespace FDR.Tools.Library.Test
             return folderPath;
         }
 
+        // A CR3 of a camera whose AF place isn't read
+        private static readonly byte[] TestCameraCr3 = TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12));
+
+        // A CR3 is one of the test camera, as Rate reads it; another file holds its name
         private static void Write(string folderPath, params string[] names)
         {
             Directory.CreateDirectory(folderPath);
-            foreach (var name in names) File.WriteAllText(Path.Combine(folderPath, name), name);
+            foreach (var name in names)
+            {
+                if (name.EndsWith(".cr3", StringComparison.OrdinalIgnoreCase))
+                    File.WriteAllBytes(Path.Combine(folderPath, name), TestCameraCr3);
+                else
+                    File.WriteAllText(Path.Combine(folderPath, name), name);
+            }
         }
 
         private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
@@ -52,11 +64,11 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Warning).Should().Equal(
                 $"JPGs without a RAW of the same name, not rated (e.g. crops, panoramas, a phone's photos): 2 in {folderPath}",
                 $"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
-            reporter.Of(MessageType.Verbose).Should().Contain(
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
                 $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "IMG_0002c.jpg")}",
                 $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "phone.jpg")}",
                 $"Not rated, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
-                $"Photos to rate in {folderPath}: 2");
+                $"Photos to rate in {folderPath}: 2" });
             var photos = FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos;
             photos.Select(photo => (photo.Jpg.Name, photo.Raw?.Name)).Should().Equal(("IMG_0001.jpg", "IMG_0001.cr3"), ("IMG_0002.JPG", "img_0002.CR3"));
         }
@@ -92,6 +104,7 @@ namespace FDR.Tools.Library.Test
                 $"RAWs without their JPG, not rated until they're converted: 1 in {notConvertedPath}");
             FoldersToRate(RateWith(jpgFolder, rawFolder), yearPath).Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count))
                 .Should().Equal((dayPath, 2), (otherDayPath, 1));
+            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 2 photos in {dayPath}: none in 2", $"AF places of the 1 photo in {otherDayPath}: none in 1");
         }
 
         // E.g. a phone's photos, or resized copies to be rated; also given with a separator at the end. Its subfolders of JPGs only
@@ -112,6 +125,55 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
             FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Should().OnlyContain(photo => photo.Raw == null);
+            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 2 photos in {folderPath}: none in 2");
+            reporter.Of(MessageType.Verbose).Should().Contain($"No AF place for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}: it has no RAW");
+        }
+
+        // Each folder says what its photos' AF places are, each photo's in the details: the box of what the camera tracked, else its
+        // AF area, else none and why; a RAW that can't be read is warned of. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void EachFolderTellsItsPhotosAfPlaces(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            var rawPath = Path.Combine(folderPath, rawFolder);
+            Write(jpgPath, "broken.jpg", "eye.jpg", "face.jpg", "noarea.jpg", "nothing.jpg", "other.jpg");
+            Write(rawPath, "other.cr3");
+            File.WriteAllText(Path.Combine(rawPath, "broken.cr3"), "This is no RAW at all.");
+            File.WriteAllBytes(Path.Combine(rawPath, "eye.cr3"), Cr3(MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 158)));
+            File.WriteAllBytes(Path.Combine(rawPath, "face.cr3"), Cr3(MakerNote(), TimedMetadata(5, Face, 4000, 3000, 400, 420)));
+            File.WriteAllBytes(Path.Combine(rawPath, "nothing.cr3"), Cr3(MakerNote(), TimedMetadata(0, Nothing, 0, 0, 0, 0)));
+            var noPointInFocus = AutofocusInfo(FlexibleZoneThree, 1053, 1, new Point(859, -347, 227, 227, false, false));
+            File.WriteAllBytes(Path.Combine(rawPath, "noarea.cr3"), Cr3(MakerNote(Servo, noPointInFocus), TimedMetadata(Animal, Nothing, 0, 0, 0, 0)));
+
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 6 photos in {folderPath}: the eye in 1, the face in 1, the AF area in 1, none in 3");
+            reporter.Of(MessageType.Warning).Should().Equal($"RAWs whose AF place can't be read: 1 in {folderPath}");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"AF place of {Path.Combine(jpgPath, "eye.jpg")}: the eye, 156×158 pixels centred at 4956, 3101 (an animal; Flexible Zone AF 3, continuous AF)",
+                $"AF place of {Path.Combine(jpgPath, "face.jpg")}: the face, 400×420 pixels centred at 4000, 3000 (a person; Flexible Zone AF 3, continuous AF)",
+                $"AF place of {Path.Combine(jpgPath, "nothing.jpg")}: the AF area, 227×227 pixels centred at 4955, 3079 (nothing tracked; Flexible Zone AF 3, continuous AF)",
+                $"No AF place for {Path.Combine(jpgPath, "noarea.jpg")}: the camera recorded no AF area",
+                $"No AF place for {Path.Combine(jpgPath, "other.jpg")}: the AF place of its camera isn't read yet (Canon EOS Test)" });
+            reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't read the AF place of {Path.Combine(rawPath, "broken.cr3")}: The box "));
+        }
+
+        // Cancelled while the AF places are read, it says how far it got
+        [Test]
+        public void CancelledWhileReadingTheAfPlacesItSaysHowFarItGot()
+        {
+            var folderPath = NewFolder("250607");
+            Write(folderPath, "a.jpg", "b.jpg");
+            Write(Path.Combine(folderPath, "RAW"), "a.cr3", "b.cr3");
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Photos to rate", 1, MessageType.Status);
+
+            FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after reading the AF places of 0 of 2 photos in {folderPath}.");
         }
 
         // A folder of JPGs only below isn't rated; in each of the four ways the folders can be set

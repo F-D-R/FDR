@@ -42,6 +42,12 @@ namespace FDR.Tools.Library
             };
         }
 
+        // The value's text, for a text entry (e.g. the camera's make and model); null for the others
+        public string? Text()
+        {
+            return Type == AsciiType ? Encoding.ASCII.GetString(Value).TrimEnd('\0', ' ') : null;
+        }
+
         public static TiffEntry Ascii(ushort tag, string text)
         {
             var value = Encoding.ASCII.GetBytes(text + "\0");
@@ -125,6 +131,29 @@ namespace FDR.Tools.Library
         internal static uint U32(ReadOnlySpan<byte> bytes, bool littleEndian)
         {
             return littleEndian ? BinaryPrimitives.ReadUInt32LittleEndian(bytes) : BinaryPrimitives.ReadUInt32BigEndian(bytes);
+        }
+    }
+
+    // Where a TIFF directory is in a file: the TIFF's start, which its offsets count from, the directory's offset and the byte order
+    internal sealed record TiffDirectory(long TiffStart, long Offset, bool LittleEndian)
+    {
+        // Reads the entries of the tags wanted, as TiffEntry.ReadDirectory does
+        public List<TiffEntry> Read(FileParts file, Func<ushort, bool> wanted)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            ArgumentNullException.ThrowIfNull(wanted);
+            return TiffEntry.ReadDirectory(file, TiffStart, Offset, LittleEndian, wanted, out _);
+        }
+
+        // The directory of a TIFF that starts at the offset, or null if it doesn't start like one
+        public static TiffDirectory? At(FileParts file, long tiffStart)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            if (tiffStart + 8 > file.Length) return null;
+            var header = file.Read(tiffStart, 8);
+            bool? littleEndian = header[0] == (byte)'I' && header[1] == (byte)'I' ? true : header[0] == (byte)'M' && header[1] == (byte)'M' ? false : null;
+            if (littleEndian is not bool order || TiffEntry.U16(header[2..], order) != 42) return null;
+            return new TiffDirectory(tiffStart, TiffEntry.U32(header[4..], order), order);
         }
     }
 

@@ -62,7 +62,9 @@ namespace FDR.Tools.Library
                     "Each folder of photos is rated on its own: its photos are the JPGs of its JPG folder that have a RAW of the same name in its RAW folder. Its other JPGs aren't rated (crops, panoramas, a phone's photos), nor its RAWs without their JPG, which have to be converted first; each is warned of. A folder of JPGs only, e.g. of resized copies, is rated only when it's the folder given itself.",
                     "Given a RAW or a JPG folder itself, it rates its folder of photos, the one above, as if that was given, without the folder's other subfolders.",
                     WhereTheFoldersAre,
-                    "Being built: so far it finds the photos to rate; it measures nothing and marks nothing."
+                    "Where the camera focused, its AF place, is read from the photo's RAW: the box of what the camera tracked (the eye, the face, the head or the body), else its AF area, in pixels from the picture's top left corner. Each folder says what its photos' AF places are, each photo's in the details.",
+                    $"The AF place is read from the RAWs of: {AutofocusReaders.Description}.",
+                    "Being built: so far it finds the photos to rate and reads their AF places; it measures nothing and marks nothing."
                 ],
                 Operation.Convert =>
                 [

@@ -175,24 +175,40 @@ namespace FDR.Tools.Library.Test
 
         // A CR3: the full-size JPEG is the sample of the first track, the sensor data the second's; Canon's box holds the
         // metadata, a TIFF of one directory each (CMT1 the image's, CMT2 the Exif one, CMT3 the maker note, CMT4 the GPS one)
-        // and the thumbnail; the preview has a box of its own. Orientation 3 (upside down).
+        // and the thumbnail; the preview has a box of its own. Orientation 3 (upside down). Its maker note isn't a TIFF, as a
+        // conversion doesn't need it.
         public static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace = null)
         {
-            var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, Model), (0x0112, 3, new ushort[] { 3 }), (0x0132, 2, DateTaken)).ToArray();
+            return Cr3(full, preview, thumbnail, colorSpace, Model, new byte[100], null);
+        }
+
+        // A CR3 of a camera, with its maker note (a TIFF) and, if given, its timed metadata, the sample of a third track, of the
+        // CTMD format, after the sensor data, as a camera writes it
+        public static byte[] Cr3(string model, byte[] makerNote, byte[]? timedMetadata)
+        {
+            return Cr3(Jpeg(64, 48), Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata);
+        }
+
+        private static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace, string model, byte[] makerNote, byte[]? timedMetadata)
+        {
+            var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, model), (0x0112, 3, new ushort[] { 3 }), (0x0132, 2, DateTaken)).ToArray();
             var cmt2 = new TestTiff(true).Directory("exif", null, ExifEntries(false, colorSpace)).ToArray();
             var cmt4 = new TestTiff(true).Directory("gps", null, GpsEntries).ToArray();
             var sensorData = Enumerable.Repeat((byte)0xC3, 7000).ToArray();
 
             var ftyp = Box("ftyp", Encoding.ASCII.GetBytes("crx "), Numbers(1));
-            var canon = Box("uuid", FileStructure.CanonBoxUuid, Box("CMT1", cmt1), Box("CMT2", cmt2), Box("CMT3", new byte[100]), Box("CMT4", cmt4), Box("THMB", new byte[16], thumbnail));
-            byte[] Moov(uint fullOffset, uint sensorOffset) => Box("moov", canon, Track(full.Length, fullOffset), Track(sensorData.Length, sensorOffset));
+            var canon = Box("uuid", FileStructure.CanonBoxUuid, Box("CMT1", cmt1), Box("CMT2", cmt2), Box("CMT3", makerNote), Box("CMT4", cmt4), Box("THMB", new byte[16], thumbnail));
+            byte[] Moov(uint fullOffset, uint sensorOffset, uint timedMetadataOffset) => Box("moov", [canon, Track(full.Length, fullOffset, null), Track(sensorData.Length, sensorOffset, null),
+                .. timedMetadata == null ? Array.Empty<byte[]>() : [Track(timedMetadata.Length, timedMetadataOffset, "CTMD")]]);
             var previewBox = Box("uuid", FileStructure.PreviewBoxUuid, new byte[8], Box("PRVW", new byte[16], preview));
-            var mdatStart = ftyp.Length + Moov(0, 0).Length + previewBox.Length;
-            var mdat = Box("mdat", full, sensorData);
-            var moov = Moov((uint)(mdatStart + 8), (uint)(mdatStart + 8 + full.Length));
+            var mdatStart = ftyp.Length + Moov(0, 0, 0).Length + previewBox.Length;
+            var mdat = Box("mdat", full, sensorData, timedMetadata ?? []);
+            var moov = Moov((uint)(mdatStart + 8), (uint)(mdatStart + 8 + full.Length), (uint)(mdatStart + 8 + full.Length + sensorData.Length));
             return ftyp.Concat(moov).Concat(previewBox).Concat(mdat).ToArray();
 
-            static byte[] Track(int sampleLength, uint sampleOffset) => Box("trak", Box("mdia", Box("minf", Box("stbl",
+            // The sample description, which says what the samples are, before the sample tables
+            static byte[] Track(int sampleLength, uint sampleOffset, string? format) => Box("trak", Box("mdia", Box("minf", Box("stbl",
+                format == null ? [] : Box("stsd", Numbers(0, 1, 16), Encoding.ASCII.GetBytes(format), new byte[8]),
                 Box("stsz", Numbers(0, 0, 1, (uint)sampleLength)),
                 Box("stsc", Numbers(0, 1, 1, 1, 1)),
                 Box("co64", Numbers(0, 1, 0, sampleOffset))))));

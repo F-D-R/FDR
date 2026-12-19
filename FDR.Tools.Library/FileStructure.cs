@@ -382,6 +382,9 @@ namespace FDR.Tools.Library
             public List<long> ChunkOffsets { get; } = new();
             public List<(long FirstChunk, long SamplesPerChunk)> SamplesPerChunk { get; } = new();
 
+            // What its samples are, by its sample description: e.g. CRAW for images, CTMD for Canon's timed metadata
+            public string? Format { get; set; }
+
             // Where the samples lie: chunk by chunk, each chunk's samples one after the other. Null if the tables disagree (the
             // chunks hold more samples than there are sizes).
             public List<(long Offset, long Size)>? Samples()
