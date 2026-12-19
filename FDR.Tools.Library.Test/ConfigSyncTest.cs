@@ -690,6 +690,76 @@ namespace FDR.Tools.Library.Test
             new[] { LocalPath, LastSyncedPath }.Select(File.ReadAllBytes).Should().BeEquivalentTo(before, options => options.WithStrictOrdering());
         }
 
+        // This computer's file with the folder settings given, each as written
+        private string LocalWithFolders(string folders) => Local(Raw, CentralPath).Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, {folders},");
+
+        private static string? FolderSettingIn(string path, string setting) => (string?)Read(path)[setting];
+
+        // The settings needn't change for the quick look, which compares the configurations and the variables with the last sync
+        [Test]
+        public void AFolderSettingChangedHereReachesTheCentralFile()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, LocalWithFolders("\"RawFolder\": \"\""));
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Synced);
+            FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+        }
+
+        [Test]
+        public void AFolderSettingChangedThereReachesThisComputer()
+        {
+            Joined(Raw);
+            File.WriteAllText(CentralPath, Central(Raw).Replace("\"FormatVersion\": 2,", "\"FormatVersion\": 2, \"JpgFolder\": \"JPG\","));
+
+            Sync().Type.Should().Be(ConfigSyncType.Synced);
+
+            FolderSettingIn(LocalPath, nameof(AppConfig.JpgFolder)).Should().Be("JPG");
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+        }
+
+        // A default needn't be written, as a file without the setting has it
+        [Test]
+        public void AMissingCentralFileGetsTheFolderSettingsThatArentTheirDefaults()
+        {
+            File.WriteAllText(LocalPath, LocalWithFolders("\"JpgFolder\": \"\", \"RawFolder\": \"\""));
+
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+
+            Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", nameof(AppConfig.Variables), Renames, nameof(AppConfig.ImportConfigs), nameof(AppConfig.RawFolder));
+            FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+        }
+
+        [Test]
+        public void AFolderSettingReplacedHereIsTold()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, LocalWithFolders("\"RawFolder\": \"Raws\""));
+            File.WriteAllText(CentralPath, Central(Raw).Replace("\"FormatVersion\": 2,", "\"FormatVersion\": 2, \"RawFolder\": \"\","));
+
+            var outcome = Sync();
+
+            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"));
+            FolderSettingIn(LocalPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+            FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+        }
+
+        [Test]
+        public void JoiningTellsAFolderSettingReplacedHere()
+        {
+            File.WriteAllText(CentralPath, Central(Raw));
+            File.WriteAllText(LocalPath, LocalWithFolders("\"RawFolder\": \"\""));
+
+            var outcome = Sync();
+
+            outcome.Type.Should().Be(ConfigSyncType.Joined);
+            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(nameof(AppConfig.RawFolder), "RAW", ""));
+            FolderSettingIn(LocalPath, nameof(AppConfig.RawFolder)).Should().Be("RAW");
+        }
+
         private ConfigSyncOutcome Outcome(ConfigSyncType type, string? error = null) => new(type, CentralPath, [], [], null, error);
 
         // Nothing when there was nothing to tell, or when reading this computer's file tells it
@@ -729,6 +799,19 @@ namespace FDR.Tools.Library.Test
                 new ConfigSyncMessage(MessageType.Warning, "The variable \"year\" was deleted, but it's kept, as the import configuration \"card\" uses it."),
                 new ConfigSyncMessage(MessageType.Warning, "The variable \"library\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."),
                 new ConfigSyncMessage(MessageType.Warning, "The variable \"nas\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."));
+        }
+
+        [Test]
+        public void TheMessagesTellTheFolderSettingsReplacedHere()
+        {
+            var synced = Outcome(ConfigSyncType.Synced) with
+            {
+                FolderSettingsReplaced = [new FolderSettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"), new FolderSettingReplaced(nameof(AppConfig.JpgFolder), "JPG", "")]
+            };
+
+            ConfigSync.MessagesOf(synced).Should().Equal(
+                new ConfigSyncMessage(MessageType.Warning, "The RAW folder is now empty, as in the central configurations file, in place of this computer's \"Raws\"."),
+                new ConfigSyncMessage(MessageType.Warning, "The JPG folder is now \"JPG\", as in the central configurations file, in place of this computer's empty one."));
         }
 
         // For a run's heading with -verbose: whether it used the central configurations

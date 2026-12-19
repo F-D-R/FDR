@@ -154,6 +154,16 @@ namespace FDR.Tools.Library
             return value == null ? DefaultOf(folderSetting) : value.Type == JTokenType.Null ? "" : value.ToString();
         }
 
+        // Over the one the file has in any letter case, else after the file's settings
+        internal static void SetFolderSettingInto(JObject file, string folderSetting, string value)
+        {
+            var property = file.Properties().FirstOrDefault(property => string.Equals(property.Name, folderSetting, StringComparison.OrdinalIgnoreCase));
+            if (property != null)
+                property.Value = value;
+            else
+                file.Add(folderSetting, value);
+        }
+
         private static PropertyInfo PropertyOfFolderSetting(string folderSetting)
         {
             if (!FolderSettings.Contains(folderSetting, StringComparer.Ordinal)) throw new ArgumentException($"{folderSetting} isn't a folder setting.", nameof(folderSetting));

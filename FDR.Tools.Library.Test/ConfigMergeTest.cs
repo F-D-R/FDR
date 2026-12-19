@@ -242,7 +242,7 @@ namespace FDR.Tools.Library.Test
         // variables' values, the central file's place, the format the program writes; and a newer version's settings are
         // shared by the newer versions
         [Test]
-        public void OnlyTheConfigurationsAreShared()
+        public void TheComputersOwnSettingsArentShared()
         {
             var local = """{ "FormatVersion": 1, "Variables": { "library": "F:" }, "Kestrel": { "Endpoints": { "Http": { "Url": "http://notebook:5000" } } }, "AllowedHosts": "notebook;localhost", "Logging": { "LogLevel": { "Default": "Debug" } }, "CentralConfigurationsFile": "F:/fdr/configurations.json", "FutureSetting": 2, "FutureConfigs": { "new": { "a": 1 } }, "RenameConfigs": {} }""";
             var lastSynced = """{ "FormatVersion": 1, "Variables": { "library": "/volume2/photo" }, "FutureSetting": 1, "FutureConfigs": {}, "RenameConfigs": {} }""";
@@ -401,6 +401,72 @@ namespace FDR.Tools.Library.Test
             ConfigMerge.Merge(local, lastSynced, central, Computer);
 
             new[] { local, lastSynced, central }.Select(file => file.ToString()).Should().Equal(before);
+        }
+
+        private const string RawFolder = nameof(AppConfig.RawFolder);
+        private const string JpgFolder = nameof(AppConfig.JpgFolder);
+
+        // A configurations file with the folder settings given, each as written
+        private static string WithFolders(string folders) => $$"""{ "FormatVersion": 1{{folders}}, "RenameConfigs": {} }""";
+
+        // As the file writes them; null for one it hasn't
+        private static (string? JpgFolder, string? RawFolder) FoldersIn(JObject file) => ((string?)file[JpgFolder], (string?)file[RawFolder]);
+
+        [Test]
+        public void AFolderSettingChangedOnOneSideIsTakenByBoth()
+        {
+            var outcome = Merge(WithFolders(", \"RawFolder\": \"\""), WithFolders(""), WithFolders(", \"JpgFolder\": \"JPG\""));
+
+            FoldersIn(outcome.Local).Should().Be(("JPG", ""));
+            FoldersIn(outcome.Central).Should().Be(("JPG", ""));
+            outcome.FolderSettingsReplaced.Should().BeEmpty();
+        }
+
+        // As a configuration keeps its name there; this computer's is told, as it decides what Cleanup deletes
+        [Test]
+        public void AFolderSettingChangedOnBothSidesTakesTheCentralOne()
+        {
+            var differently = Merge(WithFolders(", \"RawFolder\": \"Raws\""), WithFolders(""), WithFolders(", \"RawFolder\": \"\""));
+            var alike = Merge(WithFolders(", \"RawFolder\": \"\""), WithFolders(""), WithFolders(", \"RawFolder\": \"\""));
+
+            FoldersIn(differently.Local).Should().Be((null, ""));
+            FoldersIn(differently.Central).Should().Be((null, ""));
+            differently.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(RawFolder, "", "Raws"));
+            alike.FolderSettingsReplaced.Should().BeEmpty();
+        }
+
+        // A file without the RAW folder's setting has the RAWs in RAW, so it needn't get it
+        [Test]
+        public void AFolderSettingIsComparedAsTheProgramReadsIt()
+        {
+            var outcome = Merge(WithFolders(""), WithFolders(", \"JpgFolder\": null"), WithFolders(", \"rawfolder\": \"RAW\", \"JpgFolder\": \"\""));
+
+            outcome.Local.ToString().Should().Be(JObject.Parse(WithFolders("")).ToString());
+            outcome.Central.ToString().Should().Be(JObject.Parse(WithFolders(", \"rawfolder\": \"RAW\", \"JpgFolder\": \"\"")).ToString());
+            outcome.FolderSettingsReplaced.Should().BeEmpty();
+        }
+
+        // Over the one the file has in any letter case
+        [Test]
+        public void AFolderSettingIsWrittenOverTheOneInTheFile()
+        {
+            var outcome = Merge(WithFolders(", \"rawfolder\": \"Raws\""), WithFolders(", \"RAWFOLDER\": \"Raws\""), WithFolders(", \"RawFolder\": \"\""));
+
+            outcome.Local.Properties().Select(setting => (setting.Name, setting.Value.ToString())).Should().Contain(("rawfolder", "")).And.NotContain(setting => setting.Name == RawFolder);
+        }
+
+        // As the configurations; this computer's own one is told
+        [Test]
+        public void JoiningTakesTheCentralFilesFolderSettings()
+        {
+            var outcome = ConfigMerge.Join(JObject.Parse(WithFolders(", \"RawFolder\": \"\", \"JpgFolder\": \"JPG\"")), JObject.Parse(WithFolders(", \"JpgFolder\": \"JPG\"")), Computer);
+            var same = ConfigMerge.Join(JObject.Parse(WithFolders(", \"RawFolder\": \"RAW\"")), JObject.Parse(WithFolders("")), Computer);
+
+            FoldersIn(outcome.Local).Should().Be(("JPG", "RAW"));
+            FoldersIn(outcome.Central).Should().Be(("JPG", null));
+            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(RawFolder, "RAW", ""));
+            same.FolderSettingsReplaced.Should().BeEmpty();
+            FoldersIn(same.Local).Should().Be((null, "RAW"));
         }
     }
 }

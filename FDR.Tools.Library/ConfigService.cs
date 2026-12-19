@@ -479,11 +479,7 @@ namespace FDR.Tools.Library
                         folderSettingsChangedMeanwhile.Add(change);
                     else if (saved != change.Value)
                     {
-                        var property = file.Properties().FirstOrDefault(property => string.Equals(property.Name, change.Setting, StringComparison.OrdinalIgnoreCase));
-                        if (property != null)
-                            property.Value = change.Value;
-                        else
-                            file.Add(change.Setting, change.Value);
+                        AppConfig.SetFolderSettingInto(file, change.Setting, change.Value);
                         anyChange = true;
                     }
                 }

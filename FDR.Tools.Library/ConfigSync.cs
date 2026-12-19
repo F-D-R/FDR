@@ -15,6 +15,8 @@ namespace FDR.Tools.Library
     public sealed record ConfigSyncOutcome(ConfigSyncType Type, string? CentralPath, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped, string? OwnCopyPath, string? Error)
     {
         public List<string> VariablesWithoutValue { get; init; } = [];
+
+        public List<FolderSettingReplaced> FolderSettingsReplaced { get; init; } = [];
     }
 
     // What a run or a page tells of a sync
@@ -95,7 +97,7 @@ namespace FDR.Tools.Library
             {
                 File.Delete(unreachablePath);
                 var lastSynced = LastSyncedWith(LastSyncedPathOf(localPath), centralPath);
-                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced) && HaveTheSameVariables(local, lastSynced))
+                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced) && HaveTheSameVariables(local, lastSynced) && HaveTheSameFolderSettings(local, lastSynced))
                     return new ConfigSyncOutcome(ConfigSyncType.UpToDate, centralPath, [], [], null, null);
                 using var localLock = ConfigLock.Take(localPath, ConfigLock.LeftoverAge);
                 using var centralLock = ConfigLock.Take(centralPath, ConfigLock.LeftoverAge);
@@ -116,11 +118,14 @@ namespace FDR.Tools.Library
             var lastSyncedPath = LastSyncedPathOf(localPath);
             if (!File.Exists(centralPath))
             {
-                // Only the configurations and the variables' starting values, in this computer's format, or the one they need
+                // Only the configurations, the variables' starting values and the folder settings that aren't their defaults, in
+                // this computer's format, or the one they need
                 var created = new JObject(new JProperty("FormatVersion", formatVersion));
                 if (ConfigMerge.StartingVariablesOf(local) is JObject variables) created.Add(nameof(AppConfig.Variables), variables);
                 foreach (var section in local.Properties().Where(setting => AppConfig.Sections.Contains(setting.Name, StringComparer.OrdinalIgnoreCase)))
                     created.Add(section.Name, section.Value.DeepClone());
+                foreach (var folderSetting in AppConfig.FolderSettings)
+                    if (AppConfig.FolderSettingOf(local, folderSetting) is var value && value != AppConfig.DefaultOf(folderSetting)) created.Add(folderSetting, value);
                 AppConfig.RaiseFormatVersion(created);
                 CheckAsThisComputerReadsIt(created, local, centralPath, $"Made of this computer's configurations, the central configurations file {centralPath} would have an error");
                 ConfigService.WriteUnderLock(ConfigService.TextOf(created), centralPath, centralLock, true);
@@ -160,7 +165,7 @@ namespace FDR.Tools.Library
                 var backupPath = ConfigService.BackupPathOf(localPath);
                 if (File.Exists(backupPath) && CanBeLoaded(backupPath)) File.Delete(backupPath);
                 WriteLastSynced(lastSyncedPath, joinedCentral, centralPath);
-                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null) { VariablesWithoutValue = joining.VariablesWithoutValue };
+                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null) { VariablesWithoutValue = joining.VariablesWithoutValue, FolderSettingsReplaced = joining.FolderSettingsReplaced };
             }
 
             var merged = ConfigMerge.Merge(local, lastSynced, central, computer);
@@ -175,7 +180,7 @@ namespace FDR.Tools.Library
             if (localChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Local), localPath, localLock, true);
             if (centralChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Central), centralPath, centralLock, true);
             WriteLastSynced(lastSyncedPath, merged.Central, centralPath);
-            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null) { VariablesWithoutValue = merged.VariablesWithoutValue };
+            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null) { VariablesWithoutValue = merged.VariablesWithoutValue, FolderSettingsReplaced = merged.FolderSettingsReplaced };
         }
 
         private static bool CanBeLoaded(string path)
@@ -312,6 +317,8 @@ namespace FDR.Tools.Library
             static IEnumerable<string> NamesIn(JObject file, string section) => (file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Select(config => config.Name) ?? [];
         }
 
+        private static bool HaveTheSameFolderSettings(JObject file, JObject other) => AppConfig.FolderSettings.All(setting => AppConfig.FolderSettingOf(file, setting) == AppConfig.FolderSettingOf(other, setting));
+
         // Only the variables' names are synced
         private static bool HaveTheSameVariables(JObject file, JObject other) => HasTheVariablesOf(file, other) && HasTheVariablesOf(other, file);
 
@@ -421,8 +428,13 @@ namespace FDR.Tools.Library
                     : $"The {TypeNameOf(dropped.Section)} configuration \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."));
             foreach (var name in outcome.VariablesWithoutValue)
                 messages.Add(new(MessageType.Warning, $"The variable \"{name}\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."));
+            foreach (var replaced in outcome.FolderSettingsReplaced)
+                messages.Add(new(MessageType.Warning, $"The {AppConfig.DisplayNameOf(replaced.Setting)} is now {Shown(replaced.Value)}, as in the central configurations file, in place of this computer's {(replaced.ValueOfThisComputers.Length == 0 ? "empty one" : Shown(replaced.ValueOfThisComputers))}."));
             return messages;
         }
+
+        // An empty folder setting is the folder itself
+        private static string Shown(string folderSetting) => folderSetting.Length == 0 ? "empty" : $"\"{folderSetting}\"";
 
         // e.g. "rename" for RenameConfigs
         private static string TypeNameOf(string section) => section[..^"Configs".Length].ToLowerInvariant();
