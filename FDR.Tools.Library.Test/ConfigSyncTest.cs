@@ -706,6 +706,7 @@ namespace FDR.Tools.Library.Test
 
             outcome.Type.Should().Be(ConfigSyncType.Synced);
             FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+            ((int?)Read(CentralPath)["FormatVersion"]).Should().Be(3, "an older program's Cleanup would go on with the RAWs in RAW");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 
@@ -718,6 +719,7 @@ namespace FDR.Tools.Library.Test
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
             FolderSettingIn(LocalPath, nameof(AppConfig.JpgFolder)).Should().Be("JPG");
+            ((int?)Read(LocalPath)["FormatVersion"]).Should().Be(3, "the central file came from a program that didn't raise it");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 
@@ -731,6 +733,7 @@ namespace FDR.Tools.Library.Test
 
             Read(CentralPath).Properties().Select(setting => setting.Name).Should().Equal("FormatVersion", nameof(AppConfig.Variables), Renames, nameof(AppConfig.ImportConfigs), nameof(AppConfig.RawFolder));
             FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
+            ((int?)Read(CentralPath)["FormatVersion"]).Should().Be(3);
         }
 
         [Test]

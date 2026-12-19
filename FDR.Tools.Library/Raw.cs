@@ -13,35 +13,69 @@ namespace FDR.Tools.Library
     {
         private readonly IReporter reporter;
 
-        public Raw(IReporter reporter)
+        // Where the JPGs and the RAWs are within each folder of photos (AppConfig.JpgFolder and RawFolder): the name of a folder
+        // in it, matched in any letter case, or empty for the folder itself. Taken when the run starts, so a save meanwhile
+        // doesn't change what it deletes. Cleanup looks at the RAWs Convert takes (RawContent.FileFilter), as it deletes the
+        // ones whose JPG, made by Convert, was deleted.
+        private readonly string jpgFolder;
+        private readonly string rawFolder;
+
+        public Raw(IReporter reporter, AppConfig configurations)
         {
             ArgumentNullException.ThrowIfNull(reporter);
+            ArgumentNullException.ThrowIfNull(configurations);
             this.reporter = reporter;
+            jpgFolder = configurations.JpgFolder;
+            rawFolder = configurations.RawFolder;
         }
 
-        // The folder the RAWs are kept in, next to their JPGs. Cleanup looks at the RAWs Convert takes (RawContent.FileFilter),
-        // as it deletes the ones whose JPG, made by Convert, was deleted.
-        private const string RawFolderName = "RAW";
-
-        internal static bool IsInRawFolder(ExifFile file)
+        private static bool IsNamed(DirectoryInfo folder, string name)
         {
-            return IsRawFolder(file.Directory);
+            return string.Equals(folder.Name, name, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Whether a folder is a RAW folder, by its name in any letter case
-        private static bool IsRawFolder(DirectoryInfo? folder)
+        // The folder of photos whose RAW folder this is: the one above it, or the folder itself with the RAW folder empty, so
+        // then every folder is one; null for any other folder
+        private DirectoryInfo? PhotoFolderOfRawFolder(DirectoryInfo? folder)
         {
-            return string.Compare(folder?.Name, RawFolderName, true) == 0;
+            if (folder == null) return null;
+            if (rawFolder.Length == 0) return folder;
+            return IsNamed(folder, rawFolder) ? folder.Parent : null;
         }
 
-        // The files right in the folder above, when the folder is a RAW folder itself: its RAWs' JPGs are there, outside its
-        // listing, and a culling leaves hash and error files there too. So Cleanup and FolderInfo's status decide as for the
-        // folder above, and take the hash and error files there whose files are gone too. One listing of that folder alone, not
-        // of its subfolders, and none for any other folder.
-        private static List<ExifFile> FilesAboveRawFolder(DirectoryInfo folder, CancellationToken token)
+        internal bool IsInRawFolder(ExifFile file)
         {
-            if (!IsRawFolder(folder) || folder.Parent == null) return [];
-            return Common.GetFiles(folder.Parent, "*.*", false, token);
+            return PhotoFolderOfRawFolder(file.Directory) != null;
+        }
+
+        // The JPG folder's path; the listings' paths are compared in any letter case, so it's found as the folder is named
+        private string JpgFolderPathOf(DirectoryInfo photoFolder)
+        {
+            return jpgFolder.Length == 0 ? photoFolder.FullName : Path.Combine(photoFolder.FullName, jpgFolder);
+        }
+
+        // The files right in the other folder of the folder of photos, when the folder is its RAW or its JPG folder itself: a RAW
+        // folder's JPGs are in the JPG folder, a JPG folder's RAWs in the RAW folder, outside the listing, and a culling leaves
+        // hash and error files in either. So Cleanup and FolderInfo's status decide as for the folder of photos, with the RAW
+        // folder's RAWs, and take the hash and error files there whose files are gone too. One listing of that folder alone,
+        // not of its subfolders, after one of the folder above's subfolders when the other folder is one, to find it in any
+        // letter case; none for any other folder, nor when both are one folder.
+        private List<ExifFile> FilesOfTheOtherFolder(DirectoryInfo folder, CancellationToken token)
+        {
+            if (folder.Parent is not DirectoryInfo photoFolder || string.Equals(jpgFolder, rawFolder, StringComparison.OrdinalIgnoreCase)) return [];
+            string otherFolder;
+            if (rawFolder.Length > 0 && IsNamed(folder, rawFolder)) otherFolder = jpgFolder;
+            else if (jpgFolder.Length > 0 && IsNamed(folder, jpgFolder)) otherFolder = rawFolder;
+            else return [];
+            if (otherFolder.Length == 0) return Common.GetFiles(photoFolder, "*.*", false, token);
+            return photoFolder.EnumerateDirectories().Where(subfolder => IsNamed(subfolder, otherFolder)).SelectMany(subfolder => Common.GetFiles(subfolder, "*.*", false, token)).ToList();
+        }
+
+        // The RAWs Cleanup checks: the listing's, and for a JPG folder itself those of its RAW folder (see FilesOfTheOtherFolder)
+        private List<ExifFile> RawsToCheck(List<ExifFile> files, DirectoryInfo folder, List<ExifFile> filesOfTheOtherFolder)
+        {
+            return Common.GetFiles(files, folder, RawContent.FileFilter, true).Concat(filesOfTheOtherFolder.Where(file => RawContent.CanRead(file.Name) && IsInRawFolder(file)))
+                .Where(file => !Common.IsHiddenByName(file.Name)).ToList();
         }
 
         // Whether a file is a JPG, as Cleanup and Convert take one for a RAW's: .jpg or .jpeg, in any letter case. One rule for
@@ -61,7 +95,7 @@ namespace FDR.Tools.Library
 
         // A listing's RAWs as Cleanup decides them, from the listing alone: the culled ones it deletes (see IsCulledRaw), and the
         // ones it keeps as their type has no JPG (see IsOfUnconvertedType), which it warns of. FolderInfo's status says the same.
-        internal static (List<ExifFile> Culled, List<ExifFile> OfUnconvertedTypes) CulledAndUnconvertedRaws(List<ExifFile> raws, List<ExifFile> files)
+        internal (List<ExifFile> Culled, List<ExifFile> OfUnconvertedTypes) CulledAndUnconvertedRaws(List<ExifFile> raws, List<ExifFile> files)
         {
             var jpgNamesByFolder = JpgNamesByFolder(files);
             var convertedRawTypes = ConvertedRawTypes(raws, jpgNamesByFolder);
@@ -71,9 +105,10 @@ namespace FDR.Tools.Library
         }
 
         // Whether Cleanup deletes this RAW file, as one culled: it's in a RAW folder, its type has been converted there (see
-        // ConvertedRawTypes), and it has no JPG above (see HasJpg). A RAW marked invalid stays, as its name is what leads to its
-        // intact copy on the backup (without its JPG it would look culled, as the JPG keeps the name without the marker).
-        private static bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder, Dictionary<string, HashSet<string>> convertedRawTypes)
+        // ConvertedRawTypes), and it has no JPG in its JPG folder (see HasJpg). A RAW marked invalid stays, as its name is what
+        // leads to its intact copy on the backup (without its JPG it would look culled, as the JPG keeps the name without the
+        // marker).
+        private bool IsCulledRaw(ExifFile raw, ILookup<string, string> jpgNamesByFolder, Dictionary<string, HashSet<string>> convertedRawTypes)
         {
             if (!IsInRawFolder(raw) || Verify.IsMarkedInvalid(raw.Name)) return false;
             return IsOfConvertedType(raw, convertedRawTypes) && !HasJpg(raw, jpgNamesByFolder);
@@ -82,7 +117,7 @@ namespace FDR.Tools.Library
         // Whether Cleanup keeps this RAW file as its type has no JPG in its RAW folder (see ConvertedRawTypes): the type may not
         // be converted yet, or all its JPGs may have been deleted, which Cleanup can't tell apart, so it warns of these. A RAW
         // marked invalid stays for its own reason, so it isn't one of them.
-        private static bool IsOfUnconvertedType(ExifFile raw, Dictionary<string, HashSet<string>> convertedRawTypes)
+        private bool IsOfUnconvertedType(ExifFile raw, Dictionary<string, HashSet<string>> convertedRawTypes)
         {
             return IsInRawFolder(raw) && !Verify.IsMarkedInvalid(raw.Name) && !IsOfConvertedType(raw, convertedRawTypes);
         }
@@ -93,26 +128,25 @@ namespace FDR.Tools.Library
         }
 
         // The RAW types converted in each RAW folder, by the folder's path: the extensions (in any letter case) of which at least
-        // one RAW there has its JPG above. Only these types' RAWs can be culled ones: until a type has a JPG, it hasn't been
-        // converted, and its missing JPGs aren't culled ones, though the folder above has other JPGs, e.g. a drone's or a phone's
-        // next to a camera's RAWs. So a RAW folder always keeps a RAW, and is never emptied. It's no proof: a camera that saved
+        // one RAW there has its JPG. Only these types' RAWs can be culled ones: until a type has a JPG, it hasn't been converted,
+        // and its missing JPGs aren't culled ones, though the JPG folder has other JPGs, e.g. a drone's or a phone's next to a
+        // camera's RAWs. So a RAW folder always keeps a RAW, and is never emptied. It's no proof: a camera that saved
         // JPGs for some of its RAWs tells their type converted (Convert in the import, which makes a JPG for every RAW, leaves no
         // such gap), and a type whose JPGs were all deleted looks unconverted (see IsOfUnconvertedType).
-        private static Dictionary<string, HashSet<string>> ConvertedRawTypes(List<ExifFile> raws, ILookup<string, string> jpgNamesByFolder)
+        private Dictionary<string, HashSet<string>> ConvertedRawTypes(List<ExifFile> raws, ILookup<string, string> jpgNamesByFolder)
         {
             return raws.Where(raw => IsInRawFolder(raw) && HasJpg(raw, jpgNamesByFolder))
                 .GroupBy(raw => raw.DirectoryName ?? "", StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(folder => folder.Key, folder => folder.Select(raw => Path.GetExtension(raw.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
         }
 
-        // Whether one of the JPGs in the folder above the RAW's folder is the RAW's: one with the same name, or an edit's with a
-        // mark after the name (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as xxx_100 isn't xxx_10)
-        private static bool HasJpg(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
+        // Whether one of the JPGs in the JPG folder is the RAW's: one with the same name, or an edit's with a mark after the name
+        // (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as xxx_100 isn't xxx_10)
+        private bool HasJpg(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
         {
-            var jpgFolder = raw.Directory?.Parent;
-            if (jpgFolder == null) return false;
+            if (PhotoFolderOfRawFolder(raw.Directory) is not DirectoryInfo photoFolder) return false;
             var rawName = Path.GetFileNameWithoutExtension(raw.Name);
-            return jpgNamesByFolder[jpgFolder.FullName].Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
+            return jpgNamesByFolder[JpgFolderPathOf(photoFolder)].Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
         }
 
         // The JPG name starts with the RAW name (HasJpg ensures that), and either it's the same or no digit follows
@@ -131,7 +165,7 @@ namespace FDR.Tools.Library
 
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token);
 
-            var worker = new CleanupWorker(folder, files, FilesAboveRawFolder(folder, token), simulate, reporter);
+            var worker = new CleanupWorker(this, folder, files, FilesOfTheOtherFolder(folder, token), simulate, reporter);
             try
             {
                 worker.CleanupErrorFiles(token);
@@ -147,18 +181,20 @@ namespace FDR.Tools.Library
             reporter.Success(simulate ? $"Cleanup simulation of {folder} finished: {worker.Counts} would be deleted." : $"Cleanup of {folder} folder succeeded: {worker.Counts} were deleted.", stopwatch.Elapsed);
         }
 
-        // Decides from the listing alone (with the folder above's, for a RAW folder itself), as FolderInfo's status does, so the
-        // only disk calls after the listing are the deletes: whether a hash or error file's photo is there, and whether a deleted
-        // RAW has a hash or error file, is looked up in the listing's paths. So a simulation, which leaves out the deletes, decides
-        // exactly as a cleanup.
+        // Decides from the listing alone (with the other folder's, for a RAW or a JPG folder itself), as FolderInfo's status does,
+        // so the only disk calls after the listing are the deletes: whether a hash or error file's photo is there, and whether a
+        // deleted RAW has a hash or error file, is looked up in the listing's paths. So a simulation, which leaves out the deletes,
+        // decides exactly as a cleanup.
         private sealed class CleanupWorker
         {
-            internal CleanupWorker(DirectoryInfo folder, List<ExifFile> files, List<ExifFile> filesAbove, bool simulate, IReporter reporter)
+            internal CleanupWorker(Raw rules, DirectoryInfo folder, List<ExifFile> files, List<ExifFile> filesOfTheOtherFolder, bool simulate, IReporter reporter)
             {
+                Rules = rules;
                 Folder = folder;
                 Files = files;
-                WithFilesAbove = files.Concat(filesAbove).ToList();
-                Listed = new HashSet<string>(WithFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+                FilesOfTheOtherFolder = filesOfTheOtherFolder;
+                WithFilesOfTheOtherFolder = files.Concat(filesOfTheOtherFolder).ToList();
+                Listed = new HashSet<string>(WithFilesOfTheOtherFolder.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
                 Simulate = simulate;
                 this.reporter = reporter;
             }
@@ -168,15 +204,20 @@ namespace FDR.Tools.Library
 
             private readonly IReporter reporter;
 
+            // The JPG and RAW folders of the run
+            private Raw Rules { get; }
+
             private DirectoryInfo Folder { get; }
 
             private List<ExifFile> Files { get; }
 
-            // The listing with the files of the folder above, for a RAW folder itself (see FilesAboveRawFolder): its JPGs for the
-            // RAWs' decision, and its hash and error files whose files are gone to delete; its RAWs aren't the RAW folder's
-            private List<ExifFile> WithFilesAbove { get; }
+            // For a RAW or a JPG folder itself, the files of the other folder (see FilesOfTheOtherFolder): the JPG folder's JPGs or
+            // the RAW folder's RAWs for the decision, and their hash and error files whose files are gone to delete
+            private List<ExifFile> FilesOfTheOtherFolder { get; }
 
-            // The paths of the listing (with the folder above's), in any letter case, as the paths are compared everywhere
+            private List<ExifFile> WithFilesOfTheOtherFolder { get; }
+
+            // The paths of the listing (with the other folder's), in any letter case, as the paths are compared everywhere
             private HashSet<string> Listed { get; }
 
             private int rawCount = 0;
@@ -235,15 +276,15 @@ namespace FDR.Tools.Library
 
             public void CleanupRawFiles(CancellationToken token)
             {
-                var files = Common.GetFiles(Files, Folder, RawContent.FileFilter, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
-                var (culled, ofUnconvertedTypes) = CulledAndUnconvertedRaws(files, WithFilesAbove);
+                var files = Rules.RawsToCheck(Files, Folder, FilesOfTheOtherFolder);
+                var (culled, ofUnconvertedTypes) = Rules.CulledAndUnconvertedRaws(files, WithFilesOfTheOtherFolder);
                 var culledRaws = culled.ToHashSet();
                 var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
 
                 CheckFiles(files, "raw", () => RawCount, token, file =>
                 {
                     // A RAW found invalid stays (see IsCulledRaw), said in the details
-                    if (IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
+                    if (Rules.IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
                     {
                         Keep("marked invalid", file);
                         return;
@@ -284,7 +325,7 @@ namespace FDR.Tools.Library
             public void CleanupHashFiles(CancellationToken token)
             {
                 // Only Hash and Verify's own hash files (see Verify.IsHashFileName), as FolderInfo's status counts them
-                var files = WithFilesAbove.Where(f => Verify.IsHashFileName(f.Name)).ToList();
+                var files = WithFilesOfTheOtherFolder.Where(f => Verify.IsHashFileName(f.Name)).ToList();
 
                 CheckFiles(files, "hash", () => HashCount, token, file =>
                 {
@@ -298,7 +339,7 @@ namespace FDR.Tools.Library
 
             public void CleanupErrorFiles(CancellationToken token)
             {
-                var files = WithFilesAbove.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
+                var files = WithFilesOfTheOtherFolder.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
 
                 CheckFiles(files, "error", () => ErrCount, token, file =>
                 {
@@ -313,8 +354,8 @@ namespace FDR.Tools.Library
 
         // Each folder's files by type, then the whole tree's, then its status (see PrintStatus). It writes nothing, and everything
         // comes from one listing, besides a look for the folder's own import marker and for waiting imports in the folders above
-        // (one request each), and for a RAW folder itself the listing of the folder above alone, so it costs little more on the
-        // NAS than listing the folder.
+        // (one request each), and for a RAW or a JPG folder itself the listing of the other folder alone, so it costs little more
+        // on the NAS than listing the folder.
         public void PrintFolderInfo(DirectoryInfo folder, CancellationToken token)
         {
             reporter.Info($"Printing folder info for {folder}");
@@ -351,20 +392,21 @@ namespace FDR.Tools.Library
 
         // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the ones
         // without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules, so with
-        // the folder above's files for a RAW folder itself) and the RAWs it would keep as their type has no JPG, the imports and
+        // the other folder's files for a RAW or a JPG folder itself) and the RAWs it would keep as their type has no JPG, the imports and
         // the renames that didn't finish. With -verbose, each file is named.
         private void PrintStatus(DirectoryInfo folder, List<ExifFile> files, CancellationToken token)
         {
-            var withFilesAbove = files.Concat(FilesAboveRawFolder(folder, token)).ToList();
-            var listed = new HashSet<string>(withFilesAbove.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+            var filesOfTheOtherFolder = FilesOfTheOtherFolder(folder, token);
+            var withFilesOfTheOtherFolder = files.Concat(filesOfTheOtherFolder).ToList();
+            var listed = new HashSet<string>(withFilesOfTheOtherFolder.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
             var photos = Common.GetFiles(files, folder, Verify.DEFAULT_FILTER, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList();
             // An empty hash file is none (see Verify.ListedHashFile)
-            var hashFiles = new HashSet<string>(withFilesAbove.Where(f => f.FileInfo.Length > 0).Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
+            var hashFiles = new HashSet<string>(withFilesOfTheOtherFolder.Where(f => f.FileInfo.Length > 0).Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
             var withoutHash = photos.Where(f => !hashFiles.Contains(Verify.GetMd5FileName(f.FileInfo))).ToList();
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
-            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(Common.GetFiles(files, folder, RawContent.FileFilter, true).Where(f => !Common.IsHiddenByName(f.Name)).ToList(), withFilesAbove);
-            var orphans = withFilesAbove.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
+            var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(RawsToCheck(files, folder, filesOfTheOtherFolder), withFilesOfTheOtherFolder);
+            var orphans = withFilesOfTheOtherFolder.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
             var unfinishedDays = files.Where(f => f.Name.StartsWith('.') && f.Name.EndsWith(ImportMarkerEnd, StringComparison.OrdinalIgnoreCase))

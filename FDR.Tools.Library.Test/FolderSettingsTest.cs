@@ -39,6 +39,24 @@ namespace FDR.Tools.Library.Test
             configurations.RawFolder.Should().Be(rawFolder);
         }
 
+        // An older program's Cleanup has the RAWs in RAW, in any letter case, and their JPGs in the folder above, whatever the
+        // file says, so it has to refuse a file with any other; with the defaults it reads the file as before
+        [TestCase("""{ "RawFolder": "" }""", 3)]
+        [TestCase("""{ "JpgFolder": "JPG" }""", 3)]
+        [TestCase("""{ "FormatVersion": 1, "RawFolder": "Raws" }""", 3)]
+        [TestCase("""{ "FormatVersion": 2, "Variables": { "library": null }, "JpgFolder": "JPG" }""", 3)]
+        [TestCase("""{ "JpgFolder": "", "RawFolder": "RAW" }""", null)]
+        [TestCase("""{ "FormatVersion": 1, "rawfolder": "raw" }""", 1)]
+        [TestCase("""{ "FormatVersion": 2, "Variables": { "library": null }, "RawFolder": "RAW" }""", 2)]
+        public void AFileWithOtherFoldersIsRaisedToFormat3(string text, int? formatVersion)
+        {
+            var file = Newtonsoft.Json.Linq.JObject.Parse(text);
+
+            AppConfig.RaiseFormatVersion(file);
+
+            ((int?)file["FormatVersion"]).Should().Be(formatVersion);
+        }
+
         [TestCase("RAW/2024")]
         [TestCase("RAW\\2024")]
         [TestCase("C:")]

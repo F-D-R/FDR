@@ -182,7 +182,7 @@ namespace FDR
                     case Operation.Cleanup:
                         ShowTitle("Cleanup", settings);
                         if (!IsFolderValid(folder)) return;
-                        new Raw(reporter).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), simulate, token);
+                        new Raw(reporter, ConfigurationsOf(settings)).CleanupFolder(new DirectoryInfo(Path.GetFullPath(folder)), simulate, token);
                         break;
 
                     case Operation.Rename:
@@ -280,7 +280,7 @@ namespace FDR
                     case Operation.FolderInfo:
                         ShowTitle("FolderInfo", settings);
                         if (!IsFolderValid(folder)) return;
-                        new Raw(reporter).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        new Raw(reporter, ConfigurationsOf(settings)).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
                     default:
@@ -312,12 +312,13 @@ namespace FDR
         // Keeps the computer from going to sleep while a command works (see KeepAwake)
         private static KeepAwake.Request? awake = null;
 
-        // The program and its configurations file tell which copy runs, as several may be installed. A run that uses the
-        // configurations syncs them with the central file first, if there's one; the others don't, so they never wait for the NAS.
+        // The program and its configurations file tell which copy runs, as several may be installed. A run that reads the
+        // configurations file (Cleanup and FolderInfo for the JPG and RAW folders) syncs it with the central file first, if
+        // there's one; the others don't, so they never wait for the NAS. The web syncs on its pages.
         private static void ShowTitle(string name, ConfigService settings)
         {
             reporter.Title($"FDR Tools {version} - {name}");
-            var sync = CommandLine.IsUsedBy(CommandLineOption.Config, operation) ? settings.Sync() : null;
+            var sync = operation != Operation.Web && CommandLine.IsUsedBy(CommandLineOption.ConfigFile, operation) ? settings.Sync() : null;
 
             if (operation == Operation.Help || verbose)
             {

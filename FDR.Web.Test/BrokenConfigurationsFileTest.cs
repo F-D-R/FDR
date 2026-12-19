@@ -144,12 +144,12 @@ namespace FDR.Web.Test
             PhotosIn(destination).Should().BeEmpty();
         }
 
-        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations());
+        // Not Cleanup, which needs the JPG and RAW folders of the file, as they decide what it deletes
+        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations()).Except([Operation.Cleanup]);
 
         public static IEnumerable<Operation> CommandsWithConfigurations() => PagesTest.CommandsWithConfigurations();
 
-        // Each on a folder it ends well with: photos hashed for Verify, a RAW whose JPG is there for Cleanup, the same photo hashed
-        // on both sides for Diff
+        // Each on a folder it ends well with: photos hashed for Verify, the same photo hashed on both sides for Diff
         [TestCaseSource(nameof(CommandsWithoutConfigurations))]
         public async Task ACommandWithoutConfigurationsRuns(Operation command)
         {
@@ -162,9 +162,6 @@ namespace FDR.Web.Test
                     break;
                 case Operation.Verify:
                     new Verify(new MemoryReporter()).HashFolder(new DirectoryInfo(folder));
-                    break;
-                case Operation.Cleanup:
-                    File.WriteAllText(Path.Combine(NewFolder(command.ToString().ToLowerInvariant(), "RAW"), "IMG_0001.CR2"), "raw");
                     break;
                 case Operation.Diff:
                     reference = NewFolder("reference");

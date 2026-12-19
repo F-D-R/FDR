@@ -686,7 +686,7 @@ namespace FDR.Tools.Library.Test
 
         private ConfigSaveOutcome SaveFolders(ConfigService service, params FolderSettingChange[] folderSettings) => service.Save([], null, [], null, [], folderSettings);
 
-        // An empty one too, which isn't the default; the format stays, as an older program reads the file all the same
+        // An empty one too, which isn't the default; format 3, as an older program's Cleanup would go on with the RAWs in RAW
         [Test]
         public void TheFolderSettingsAreSavedWithTheChangesInOneWrite()
         {
@@ -699,7 +699,7 @@ namespace FDR.Tools.Library.Test
             var file = SavedFile;
             ((string?)file[nameof(AppConfig.RawFolder)]).Should().BeEmpty();
             ((string?)file[nameof(AppConfig.JpgFolder)]).Should().Be("JPG");
-            ((int?)file["FormatVersion"]).Should().Be(1);
+            ((int?)file["FormatVersion"]).Should().Be(3);
             ((JObject)file["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
             File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
             service.Current.RawFolder.Should().BeEmpty();
@@ -744,6 +744,7 @@ namespace FDR.Tools.Library.Test
 
             SavedFile.Properties().Where(property => string.Equals(property.Name, nameof(AppConfig.RawFolder), StringComparison.OrdinalIgnoreCase)).Select(property => (property.Name, (string?)property.Value))
                 .Should().Equal(("rawfolder", "RAW"));
+            ((int?)SavedFile["FormatVersion"]).Should().Be(1, "RAW is the default, so an older program reads the file");
             service.Current.RawFolder.Should().Be("RAW");
         }
 

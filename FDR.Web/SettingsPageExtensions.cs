@@ -16,6 +16,12 @@ namespace FDR.Web
         // brought back.
         public static AppConfig? LoadSettings(this PageModel page, ConfigService configService)
         {
+            return LoadSettings(page, configService, "The predefined configurations can't be loaded");
+        }
+
+        // With the page's own start of the error, e.g. for a page that needs the file's settings to run
+        public static AppConfig? LoadSettings(this PageModel page, ConfigService configService, string cantBeLoaded)
+        {
             try
             {
                 return configService.Current;
@@ -23,7 +29,8 @@ namespace FDR.Web
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
                 var note = ex is InvalidDataException ? configService.NoteOnPreviousVersion() : null;
-                page.ModelState.AddModelError(FileErrorKey, note == null ? CantBeLoaded(ex) : $"{CantBeLoaded(ex)} {note}");
+                var error = $"{cantBeLoaded}: {ex.Message}";
+                page.ModelState.AddModelError(FileErrorKey, note == null ? error : $"{error} {note}");
                 return null;
             }
         }

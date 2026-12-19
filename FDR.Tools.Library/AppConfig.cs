@@ -19,8 +19,9 @@ namespace FDR.Tools.Library
     public sealed class AppConfig : IValidatable
     {
         // Raised only for a change an older program would misread, not for a new optional setting. Format 2: a variable can be
-        // without a value, e.g. a folder's a sync brought, which an older program takes for an error of the file.
-        public const int CurrentFormatVersion = 2;
+        // without a value, e.g. a folder's a sync brought, which an older program takes for an error of the file. Format 3: JPG
+        // and RAW folders other than the folder itself and RAW, which an older program's Cleanup doesn't follow.
+        public const int CurrentFormatVersion = 3;
 
         public static AppConfig Load(string configPath)
         {
@@ -100,7 +101,9 @@ namespace FDR.Tools.Library
         internal static void RaiseFormatVersion(JObject file)
         {
             ArgumentNullException.ThrowIfNull(file);
-            var needed = (file.GetValue(nameof(Variables), StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Any(variable => variable.Value.Type == JTokenType.Null) == true ? 2 : 1;
+            // A RAW folder raw is RAW to an older program too, as Cleanup ignores the letter case
+            var needed = FolderSettings.Any(setting => !string.Equals(FolderSettingOf(file, setting), DefaultOf(setting), StringComparison.OrdinalIgnoreCase)) ? 3
+                : (file.GetValue(nameof(Variables), StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Any(variable => variable.Value.Type == JTokenType.Null) == true ? 2 : 1;
             var formatVersion = file.Property("FormatVersion");
             if (formatVersion == null)
             {
@@ -139,7 +142,10 @@ namespace FDR.Tools.Library
 
         public static readonly IReadOnlyList<string> FolderSettings = [nameof(JpgFolder), nameof(RawFolder)];
 
-        public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Shared with your other computers through the central configurations file.";
+        public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Cleanup deletes the RAWs whose JPG was deleted from the JPG folder. " + RawFolderEmptyDescription + " Shared with your other computers through the central configurations file; any other than the JPGs in the folder itself and the RAWs in RAW needs this version or a newer one on each of them.";
+
+        // What Cleanup deletes then, for its help and the Settings page
+        public const string RawFolderEmptyDescription = "With the RAW folder empty, every folder with RAWs is a RAW folder, so a RAW without its JPG is deleted in any of them, also where a camera saved JPGs for only some of its RAWs.";
 
         // E.g. "RAW folder"
         public static string DisplayNameOf(string folderSetting) => PropertyOfFolderSetting(folderSetting).GetCustomAttribute<DisplayAttribute>()!.Name!;

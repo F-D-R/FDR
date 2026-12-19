@@ -138,8 +138,12 @@ namespace FDR.Test
             var copy = CopyWithACentralFile("fdr-sync", central);
             File.WriteAllText(Path.Combine(workFolderPath, "a.cr3"), "a");
 
-            RunFdr(copy, "-folderinfo", workFolderPath).ExitCode.Should().Be(0);
+            var empty = Path.Combine(tempFolderPath, "empty");
+            Directory.CreateDirectory(empty);
+            RunFdr(copy, "-hash", empty).ExitCode.Should().Be(0);
             File.Exists(central).Should().BeFalse();
+            RunFdr(copy, "-web");
+            File.Exists(central).Should().BeFalse("the web syncs on its pages, and the copy has no web, so it stops at once");
 
             var making = RunFdr(copy, "-rename", workFolderPath, "-config", "x");
             making.ExitCode.Should().Be(0);
@@ -157,6 +161,30 @@ namespace FDR.Test
             Directory.GetFiles(workFolderPath).Select(path => Path.GetFileName(path)).Should().Equal("a_x_y.cr3");
 
             RunFdr(copy, "-rename", workFolderPath, "-config", "x", "-verbose").Lines.Should().Contain($"Central configurations: {central}, up to date");
+        }
+
+        // As the JPG and RAW folders, which decide what Cleanup deletes, are shared through the central file
+        [TestCase("-folderinfo")]
+        [TestCase("-cleanup")]
+        public void FolderInfoAndCleanupSyncFirst(string command)
+        {
+            var central = Path.Combine(tempFolderPath, "nas" + command, "configurations.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(central)!);
+            File.WriteAllText(central, """{ "FormatVersion": 3, "RawFolder": "", "RenameConfigs": { "x": { "FilenamePattern": "{name}_x" } } }""");
+            var copy = CopyWithACentralFile("fdr" + command, central);
+            var culled = Path.Combine(workFolderPath, "culled.cr3");
+            File.WriteAllText(culled, "c");
+            File.WriteAllText(Path.Combine(workFolderPath, "kept.cr3"), "k");
+            File.WriteAllText(Path.Combine(workFolderPath, "kept.jpg"), "k");
+
+            var run = RunFdr(copy, command, workFolderPath);
+
+            run.ExitCode.Should().Be(0);
+            run.Lines.Should().Contain("The RAW folder is now empty, as in the central configurations file, in place of this computer's \"RAW\".");
+            if (command == "-folderinfo")
+                run.Lines.Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+            else
+                File.Exists(culled).Should().BeFalse();
         }
 
         // The run goes on with this computer's configurations

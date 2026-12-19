@@ -198,7 +198,7 @@ namespace FDR.Tools.Library.Test
             foreach (var name in new[] { "._IMG_0001.jpg", ".__MG_0002.jpg", "._test.mov" })
                 File.WriteAllBytes(Path.Combine(tempFolderPath, name), AppleDouble());
 
-            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            new Raw(reporter, new AppConfig()).PrintFolderInfo(tempFolder, default);
             reporter.Of(MessageType.Info).Should().Contain("    Photos and videos: 3 (2 .jpg, 1 .mov)").And.Contain("    Without a hash file: 2 (Hash or Verify would check and hash them)");
 
             new Verify(reporter).HashFolder(tempFolder);
@@ -260,7 +260,7 @@ namespace FDR.Tools.Library.Test
             File.WriteAllBytes(photoPath, ImageOf(extension, 100));
             File.WriteAllText(Path.Combine(tempFolderPath, "broken." + extension.ToUpperInvariant()), "not an image");
 
-            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            new Raw(reporter, new AppConfig()).PrintFolderInfo(tempFolder, default);
             reporter.Of(MessageType.Info).Should().Contain($"    Photos and videos: 3 ({types})").And.Contain("    Without a hash file: 2 (Hash or Verify would check and hash them)");
 
             new Verify(reporter).HashFolder(tempFolder);
@@ -885,7 +885,7 @@ namespace FDR.Tools.Library.Test
         {
             PhotoWithEmptyHashFile("photo.jpg", Jpeg(100));
 
-            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            new Raw(reporter, new AppConfig()).PrintFolderInfo(tempFolder, default);
 
             reporter.Of(MessageType.Info).Should().Contain("    Without a hash file: 1 (Hash or Verify would check and hash them)");
         }
@@ -1116,7 +1116,7 @@ namespace FDR.Tools.Library.Test
 
             Verify.MemoryToCheck(new FileInfo(whole)).Should().Be(0);
             Verify.HashTakesFileNamed("edit.psd").Should().BeTrue("the import hashes what Hash takes");
-            new Raw(reporter).PrintFolderInfo(tempFolder, default);
+            new Raw(reporter, new AppConfig()).PrintFolderInfo(tempFolder, default);
             reporter.Of(MessageType.Info).Should().Contain("    Without a hash file: 3 (Hash or Verify would check and hash them)");
 
             new Verify(reporter).HashFolder(tempFolder);

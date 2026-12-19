@@ -120,6 +120,30 @@ namespace FDR.Test
             File.Exists(Path.Combine(workFolderPath, "other.jpg")).Should().BeTrue();
         }
 
+        // With the JPG and RAW folders of the configurations file given: here the RAWs beside their JPGs
+        [Test]
+        public void FolderInfoAndCleanupTakeTheFoldersOfTheConfigurationsFile()
+        {
+            var configFile = Path.Combine(tempFolderPath, "beside.json");
+            File.WriteAllText(configFile, """{ "FormatVersion": 3, "RawFolder": "" }""");
+            var gone = Path.Combine(workFolderPath, "gone.cr3");
+            var other = Path.Combine(workFolderPath, "other.cr3");
+            CreateFile(gone, new DateTime(2022, 3, 1));
+            CreateFile(other, new DateTime(2022, 3, 1));
+            CreateFile(Path.Combine(workFolderPath, "other.jpg"), new DateTime(2022, 3, 1));
+
+            var info = Run("-folderinfo", workFolderPath, "-configfile", configFile);
+            info.ExitCode.Should().Be(0);
+            info.Lines.Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+            info.Lines.Should().NotContain(line => line.Contains(" has no effect with "));
+
+            var cleanup = Run("-cleanup", workFolderPath, "-configfile", configFile);
+            cleanup.ExitCode.Should().Be(0);
+            cleanup.Lines.Should().NotContain(line => line.Contains(" has no effect with "));
+            File.Exists(gone).Should().BeFalse();
+            File.Exists(other).Should().BeTrue();
+        }
+
         [Test]
         public void CleanupSimulation()
         {

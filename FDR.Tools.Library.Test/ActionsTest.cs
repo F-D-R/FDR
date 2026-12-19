@@ -98,6 +98,20 @@ namespace FDR.Tools.Library.Test
             files.ValidateExistance();
         }
 
+        // With the JPG and RAW folders of the configurations it runs with, as the command: here the RAWs beside their JPGs
+        [Test]
+        public void ACleanupActionTakesTheFoldersOfTheConfigurations()
+        {
+            files.Add(tempFolderPath, "keep.jpg", true);
+            files.Add(tempFolderPath, "keep.cr3", true);
+            files.Add(tempFolderPath, "culled.cr3", false);
+            files.CreateFiles();
+
+            new ActionRunner(new AppConfig() { RawFolder = "" }, reporter).Run(new Action() { Type = ActionType.cleanup }, tempFolder, token);
+
+            files.ValidateExistance();
+        }
+
         [Test]
         public void ResizeActionWithTheImportsList()
         {

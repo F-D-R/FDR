@@ -41,9 +41,10 @@ namespace FDR.Tools.Library
                 Operation.Cleanup =>
                 [
                     "Deletes, in the folder and its subfolders, the files left over:",
-                    $"- The RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the folder above. Until a RAW of the same type in that RAW folder has its JPG, that type hasn't been converted, so its RAWs stay, with a warning. A RAW marked {Verify.InvalidMarker} always stays.",
+                    $"- The RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the JPG folder. Until a RAW of the same type in that RAW folder has its JPG, that type hasn't been converted, so its RAWs stay, with a warning. A RAW marked {Verify.InvalidMarker} always stays.",
                     "- The hash and error files whose files are gone.",
-                    "Given a RAW folder, it also deletes the hash and error files of the folder above whose files are gone."
+                    "Given a RAW folder, it also deletes the hash and error files of the JPG folder whose files are gone. Given a JPG folder, it also cleans up the RAWs of the RAW folder beside it, and its hash and error files whose files are gone.",
+                    $"Where the RAW and the JPG folders are is set in the configurations file, on the web's Settings page: by default the RAWs are in a folder named {AppConfig.DefaultOf(nameof(AppConfig.RawFolder))}, with their JPGs in the folder above it. {AppConfig.RawFolderEmptyDescription}"
                 ],
                 Operation.Rename =>
                 [

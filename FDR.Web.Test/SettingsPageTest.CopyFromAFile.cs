@@ -87,11 +87,11 @@ namespace FDR.Web.Test
 
         [TestCase("none", "Choose the file to copy from.")]
         [TestCase("not there", "The configurations file {0} doesn't exist!")]
-        [TestCase("newer", "The configurations file {0} was saved by a newer version, in format 3, and this version reads up to format 2. Update to a newer version to use it.")]
+        [TestCase("newer", "The configurations file {0} was saved by a newer version, in format 4, and this version reads up to format 3. Update to a newer version to use it.")]
         [TestCase("without configurations", "There are no configurations to copy in {0}.")]
         public async Task AFileThatCantBeCopiedFromIsRefused(string file, string error)
         {
-            if (file == "newer") WriteTheOtherFile(other => other["FormatVersion"] = 3);
+            if (file == "newer") WriteTheOtherFile(other => other["FormatVersion"] = AppConfig.CurrentFormatVersion + 1);
             if (file == "without configurations") File.WriteAllText(OtherFile, """{ "FormatVersion": 2, "Variables": { "library": "X:/photos" } }""");
             var page = await OpenPage(Address);
 

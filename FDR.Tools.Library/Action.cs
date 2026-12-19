@@ -136,7 +136,7 @@ namespace FDR.Tools.Library
                     break;
 
                 case ActionType.cleanup:
-                    new Raw(reporter).CleanupFolder(folder, false, token);
+                    new Raw(reporter, appConfig).CleanupFolder(folder, false, token);
                     break;
             }
         }
