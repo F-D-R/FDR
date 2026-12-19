@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
@@ -163,10 +163,11 @@ namespace FDR.Test
             RunFdr(copy, "-rename", workFolderPath, "-config", "x", "-verbose").Lines.Should().Contain($"Central configurations: {central}, up to date");
         }
 
-        // As the JPG and RAW folders, which decide what Cleanup deletes, are shared through the central file
+        // As the JPG and RAW folders, which decide what Cleanup deletes and what Rate rates, are shared through the central file
         [TestCase("-folderinfo")]
         [TestCase("-cleanup")]
-        public void FolderInfoAndCleanupSyncFirst(string command)
+        [TestCase("-rate")]
+        public void TheCommandsThatTakeTheFoldersSyncFirst(string command)
         {
             var central = Path.Combine(tempFolderPath, "nas" + command, "configurations.json");
             Directory.CreateDirectory(Path.GetDirectoryName(central)!);
@@ -183,8 +184,14 @@ namespace FDR.Test
             run.Lines.Should().Contain("The RAW folder is now empty, as in the central configurations file, in place of this computer's \"RAW\".");
             if (command == "-folderinfo")
                 run.Lines.Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
-            else
+            else if (command == "-cleanup")
                 File.Exists(culled).Should().BeFalse();
+            else
+            {
+                // With the RAWs in RAW, the folder would have JPGs only, with no RAWs to warn of
+                run.Lines.Should().Contain("Photos to rate: 1, in 1 folder");
+                run.Lines.Should().Contain($"RAWs without their JPG, not rated until they're converted: 1 in {workFolderPath}");
+            }
         }
 
         // The run goes on with this computer's configurations

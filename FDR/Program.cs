@@ -211,6 +211,13 @@ namespace FDR
                         new Resize(reporter).ResizeFilesInFolder(new DirectoryInfo(Path.GetFullPath(folder)), resizeConfig, null, force, token);
                         break;
 
+                    case Operation.Rate:
+                        ShowTitle("Rate", settings);
+                        if (!IsFolderValid(folder)) return;
+                        appConfig = ConfigurationsOf(settings);
+                        new Rate(reporter, JpgAndRawFolders.Of(appConfig), appConfig.RateSettings).RateFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, token);
+                        break;
+
                     case Operation.Convert:
                         ShowTitle("Convert", settings);
                         if (!IsFolderValid(folder)) return;

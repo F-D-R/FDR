@@ -34,6 +34,11 @@ namespace FDR.Tools.Library
         Resize,
 
         [CommandLineValue("<folder>")]
+        [OptionalOptions(CommandLineOption.Force)]
+        [Display(Description = "Rate the photos in a folder, subfolders included, by how sharp they are, and find the best of each pose")]
+        Rate,
+
+        [CommandLineValue("<folder>")]
         [Display(Description = "Check and hash the files in a folder that have no hash yet")]
         Hash,
 

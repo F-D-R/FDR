@@ -13,63 +13,27 @@ namespace FDR.Tools.Library
     {
         private readonly IReporter reporter;
 
-        // Where the JPGs and the RAWs are within each folder of photos (AppConfig.JpgFolder and RawFolder): the name of a folder
-        // in it, matched in any letter case, or empty for the folder itself. Taken when the run starts, so a save meanwhile
-        // doesn't change what it deletes. Cleanup looks at the RAWs Convert takes (RawContent.FileFilter), as it deletes the
-        // ones whose JPG, made by Convert, was deleted.
-        private readonly string jpgFolder;
-        private readonly string rawFolder;
+        // Cleanup looks at the RAWs Convert takes (RawContent.FileFilter), as it deletes the ones whose JPG, made by Convert, was
+        // deleted
+        private readonly JpgAndRawFolders folders;
 
         public Raw(IReporter reporter, AppConfig configurations)
         {
             ArgumentNullException.ThrowIfNull(reporter);
             ArgumentNullException.ThrowIfNull(configurations);
             this.reporter = reporter;
-            jpgFolder = configurations.JpgFolder;
-            rawFolder = configurations.RawFolder;
-        }
-
-        private static bool IsNamed(DirectoryInfo folder, string name)
-        {
-            return string.Equals(folder.Name, name, StringComparison.OrdinalIgnoreCase);
-        }
-
-        // The folder of photos whose RAW folder this is: the one above it, or the folder itself with the RAW folder empty, so
-        // then every folder is one; null for any other folder
-        private DirectoryInfo? PhotoFolderOfRawFolder(DirectoryInfo? folder)
-        {
-            if (folder == null) return null;
-            if (rawFolder.Length == 0) return folder;
-            return IsNamed(folder, rawFolder) ? folder.Parent : null;
+            folders = JpgAndRawFolders.Of(configurations);
         }
 
         internal bool IsInRawFolder(ExifFile file)
         {
-            return PhotoFolderOfRawFolder(file.Directory) != null;
+            return folders.PhotoFolderOfRawFolder(file.Directory) != null;
         }
 
-        // The JPG folder's path; the listings' paths are compared in any letter case, so it's found as the folder is named
-        private string JpgFolderPathOf(DirectoryInfo photoFolder)
-        {
-            return jpgFolder.Length == 0 ? photoFolder.FullName : Path.Combine(photoFolder.FullName, jpgFolder);
-        }
-
-        // The files right in the other folder of the folder of photos, when the folder is its RAW or its JPG folder itself: a RAW
-        // folder's JPGs are in the JPG folder, a JPG folder's RAWs in the RAW folder, outside the listing, and a culling leaves
-        // hash and error files in either. So Cleanup and FolderInfo's status decide as for the folder of photos, with the RAW
-        // folder's RAWs, and take the hash and error files there whose files are gone too. One listing of that folder alone,
-        // not of its subfolders, after one of the folder above's subfolders when the other folder is one, to find it in any
-        // letter case; none for any other folder, nor when both are one folder.
-        private List<ExifFile> FilesOfTheOtherFolder(DirectoryInfo folder, CancellationToken token)
-        {
-            if (folder.Parent is not DirectoryInfo photoFolder || string.Equals(jpgFolder, rawFolder, StringComparison.OrdinalIgnoreCase)) return [];
-            string otherFolder;
-            if (rawFolder.Length > 0 && IsNamed(folder, rawFolder)) otherFolder = jpgFolder;
-            else if (jpgFolder.Length > 0 && IsNamed(folder, jpgFolder)) otherFolder = rawFolder;
-            else return [];
-            if (otherFolder.Length == 0) return Common.GetFiles(photoFolder, "*.*", false, token);
-            return photoFolder.EnumerateDirectories().Where(subfolder => IsNamed(subfolder, otherFolder)).SelectMany(subfolder => Common.GetFiles(subfolder, "*.*", false, token)).ToList();
-        }
+        // Given a RAW or a JPG folder itself, the other folder's files are outside the listing (see JpgAndRawFolders), and a
+        // culling leaves hash and error files in either. So Cleanup and FolderInfo's status decide as for the folder of photos,
+        // with the RAW folder's RAWs, and take the hash and error files there whose files are gone too.
+        private List<ExifFile> FilesOfTheOtherFolder(DirectoryInfo folder, CancellationToken token) => folders.FilesOfTheOtherFolder(folder, token);
 
         // The RAWs Cleanup checks: the listing's, and for a JPG folder itself those of its RAW folder (see FilesOfTheOtherFolder)
         private List<ExifFile> RawsToCheck(List<ExifFile> files, DirectoryInfo folder, List<ExifFile> filesOfTheOtherFolder)
@@ -144,9 +108,9 @@ namespace FDR.Tools.Library
         // (e.g. xxx_10m, xxx_10 crop; a digit after the name means another picture, as xxx_100 isn't xxx_10)
         private bool HasJpg(ExifFile raw, ILookup<string, string> jpgNamesByFolder)
         {
-            if (PhotoFolderOfRawFolder(raw.Directory) is not DirectoryInfo photoFolder) return false;
+            if (folders.PhotoFolderOfRawFolder(raw.Directory) is not DirectoryInfo photoFolder) return false;
             var rawName = Path.GetFileNameWithoutExtension(raw.Name);
-            return jpgNamesByFolder[JpgFolderPathOf(photoFolder)].Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
+            return jpgNamesByFolder[folders.JpgFolderPathOf(photoFolder)].Any(jpg => jpg.Length >= rawName.Length + 4 && jpg.StartsWith(rawName, StringComparison.OrdinalIgnoreCase) && IsJpgOf(Path.GetFileNameWithoutExtension(jpg), rawName));
         }
 
         // The JPG name starts with the RAW name (HasJpg ensures that), and either it's the same or no digit follows

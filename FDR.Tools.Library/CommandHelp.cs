@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace FDR.Tools.Library
@@ -44,7 +44,7 @@ namespace FDR.Tools.Library
                     $"- The RAW files ({RawContent.Names}) of a RAW folder whose JPG was deleted from the JPG folder. Until a RAW of the same type in that RAW folder has its JPG, that type hasn't been converted, so its RAWs stay, with a warning. A RAW marked {Verify.InvalidMarker} always stays.",
                     "- The hash and error files whose files are gone.",
                     "Given a RAW folder, it also deletes the hash and error files of the JPG folder whose files are gone. Given a JPG folder, it also cleans up the RAWs of the RAW folder beside it, and its hash and error files whose files are gone.",
-                    $"Where the RAW and the JPG folders are is set in the configurations file, on the web's Settings page: by default the RAWs are in a folder named {AppConfig.DefaultOf(nameof(AppConfig.RawFolder))}, with their JPGs in the folder above it. {AppConfig.RawFolderEmptyDescription}"
+                    $"{WhereTheFoldersAre} {AppConfig.RawFolderEmptyDescription}"
                 ],
                 Operation.Rename =>
                 [
@@ -55,6 +55,14 @@ namespace FDR.Tools.Library
                 [
                     "Resizes the files matching a filter in the folder based on the selected configuration and saves the resized files with a configurable new name.",
                     $"A photo marked {Verify.InvalidMarker} (by Hash or Verify) isn't resized, with a warning, as its picture may be damaged."
+                ],
+                Operation.Rate =>
+                [
+                    "Rates the photos of the folder, subfolders included, by how sharp they are, and finds the best of each pose.",
+                    "Each folder of photos is rated on its own: its photos are the JPGs of its JPG folder that have a RAW of the same name in its RAW folder. Its other JPGs aren't rated (crops, panoramas, a phone's photos), nor its RAWs without their JPG, which have to be converted first; each is warned of. A folder of JPGs only, e.g. of resized copies, is rated only when it's the folder given itself.",
+                    "Given a RAW or a JPG folder itself, it rates its folder of photos, the one above, as if that was given, without the folder's other subfolders.",
+                    WhereTheFoldersAre,
+                    "Being built: so far it finds the photos to rate; it measures nothing and marks nothing."
                 ],
                 Operation.Convert =>
                 [
@@ -80,6 +88,8 @@ namespace FDR.Tools.Library
                 _ => throw new ArgumentOutOfRangeException(nameof(command))
             };
         }
+
+        private static readonly string WhereTheFoldersAre = $"Where the RAW and the JPG folders are is set in the configurations file, on the web's Settings page: by default the RAWs are in a folder named {AppConfig.DefaultOf(nameof(AppConfig.RawFolder))}, with their JPGs in the folder above it.";
 
         public static bool IsPoint(string paragraph)
         {

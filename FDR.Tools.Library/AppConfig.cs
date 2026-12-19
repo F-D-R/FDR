@@ -142,6 +142,8 @@ namespace FDR.Tools.Library
 
         public static readonly IReadOnlyList<string> FolderSettings = [nameof(JpgFolder), nameof(RawFolder)];
 
+        public RateSettings RateSettings { get; } = new();
+
         public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Cleanup deletes the RAWs whose JPG was deleted from the JPG folder. " + RawFolderEmptyDescription + " Shared with your other computers through the central configurations file; any other than the JPGs in the folder itself and the RAWs in RAW needs this version or a newer one on each of them.";
 
         // What Cleanup deletes then, for its help and the Settings page
