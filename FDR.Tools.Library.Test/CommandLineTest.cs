@@ -69,12 +69,12 @@ namespace FDR.Tools.Library.Test
         {
             var commands = CommandLine.GetHelpList<Operation>();
             commands.Should().HaveCount(Enum.GetValues<Operation>().Length);
-            commands.Keys.Should().Contain("-help [<command>]", "-import [<folder>]", "-hash <folder>", "-web, -ui");
+            commands.Keys.Should().Contain(new[] { "-help [<command>]", "-import [<folder>]", "-hash <folder>", "-web, -ui" });
             commands["-hash <folder>"].Should().Be(CommandLine.DescriptionOf(Operation.Hash));
 
             var options = CommandLine.GetHelpList<CommandLineOption>();
             options.Should().HaveCount(Enum.GetValues<CommandLineOption>().Length);
-            options.Keys.Should().Contain("-config <config>", "-configfile <file>", "-verbose");
+            options.Keys.Should().Contain(new[] { "-config <config>", "-configfile <file>", "-verbose" });
         }
 
         [Test]
@@ -163,7 +163,7 @@ namespace FDR.Tools.Library.Test
         public void TheHelpsListShowsACommandWithItsValueOnly()
         {
             // The options a command takes, the required ones too, are in its own help, so the list stays short
-            CommandLine.GetHelpList<Operation>().Keys.Should().Contain("-diff <folder>", "-rename <folder>", "-hash <folder>").And.NotContain(key => key.Contains(" -config") || key.Contains(" -reference"));
+            CommandLine.GetHelpList<Operation>().Keys.Should().Contain(new[] { "-diff <folder>", "-rename <folder>", "-hash <folder>" }).And.NotContain(key => key.Contains(" -config") || key.Contains(" -reference"));
         }
 
         [Test]
