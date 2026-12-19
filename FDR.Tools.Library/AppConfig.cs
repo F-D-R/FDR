@@ -139,7 +139,7 @@ namespace FDR.Tools.Library
 
         public static readonly IReadOnlyList<string> FolderSettings = [nameof(JpgFolder), nameof(RawFolder)];
 
-        public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself.";
+        public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Shared with your other computers through the central configurations file.";
 
         // E.g. "RAW folder"
         public static string DisplayNameOf(string folderSetting) => PropertyOfFolderSetting(folderSetting).GetCustomAttribute<DisplayAttribute>()!.Name!;
