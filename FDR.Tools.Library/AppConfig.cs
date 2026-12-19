@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System.IO;
@@ -122,6 +123,58 @@ namespace FDR.Tools.Library
         // Named values, e.g. "library" with the folder this computer reaches the photos at: a setting that takes variables has
         // <library> filled in with it, so the configurations can be the same on computers that differ in such values
         public Dictionary<string, string?> Variables { get; } = new();
+
+        // Where the JPGs and the RAWs are within a folder of photos: one folder's name, matched in any letter case, or empty for the
+        // folder itself. A file without the RAW folder's setting has the RAWs in RAW, as before the setting; none in the file is
+        // empty.
+        [Display(Name = "JPG folder")]
+        public string JpgFolder { get => jpgFolder; set => jpgFolder = value ?? ""; }
+
+        private string jpgFolder = "";
+
+        [Display(Name = "RAW folder")]
+        public string RawFolder { get => rawFolder; set => rawFolder = value ?? ""; }
+
+        private string rawFolder = "RAW";
+
+        public static readonly IReadOnlyList<string> FolderSettings = [nameof(JpgFolder), nameof(RawFolder)];
+
+        public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself.";
+
+        // E.g. "RAW folder"
+        public static string DisplayNameOf(string folderSetting) => PropertyOfFolderSetting(folderSetting).GetCustomAttribute<DisplayAttribute>()!.Name!;
+
+        // As a file without the setting has it
+        public static string DefaultOf(string folderSetting) => (string)PropertyOfFolderSetting(folderSetting).GetValue(new AppConfig())!;
+
+        // As the file has it, in the property's name in any letter case, as it's read
+        internal static string FolderSettingOf(JObject file, string folderSetting)
+        {
+            var value = file.GetValue(folderSetting, StringComparison.OrdinalIgnoreCase);
+            return value == null ? DefaultOf(folderSetting) : value.Type == JTokenType.Null ? "" : value.ToString();
+        }
+
+        private static PropertyInfo PropertyOfFolderSetting(string folderSetting)
+        {
+            if (!FolderSettings.Contains(folderSetting, StringComparer.Ordinal)) throw new ArgumentException($"{folderSetting} isn't a folder setting.", nameof(folderSetting));
+            return typeof(AppConfig).GetProperty(folderSetting)!;
+        }
+
+        private static readonly char[] NotInFolderNames = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
+
+        // A name both Windows and Linux take for a folder, as the computers can share the configurations; null for an empty one
+        public static string? FolderNameErrorOf(string folderSetting, string? name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var displayName = DisplayNameOf(folderSetting);
+            if (name.IndexOfAny(NotInFolderNames) >= 0 || name.Any(char.IsControl))
+                return $"The {displayName} has to be one folder's name, without any of {string.Join(" ", NotInFolderNames)}.";
+            if (name.Trim() != name || name.EndsWith('.')) return $"The {displayName} can't start or end with a space, nor end with a dot.";
+            // As the commands going through the folders below skip them
+            if (Common.IsHiddenByName(name)) return $"The {displayName} can't start with a dot, as such a folder is hidden.";
+            if (Common.IsSystemFolder(name)) return $"The {displayName} can't be {name}, the system's own folder.";
+            return null;
+        }
 
         // An empty value, or one of spaces only, is none, as one emptied on the Settings page was saved before: a run filled
         // <library>/2024 in as /2024
@@ -276,6 +329,8 @@ namespace FDR.Tools.Library
             CopyWith(ConvertConfigs, copy.ConvertConfigs, nameof(ConvertConfigs), changes);
             CopyWith(ImportConfigs, copy.ImportConfigs, nameof(ImportConfigs), changes);
             foreach (var (name, value) in Variables) copy.Variables.Add(name, value);
+            copy.JpgFolder = JpgFolder;
+            copy.RawFolder = RawFolder;
             return copy;
         }
 
@@ -318,6 +373,8 @@ namespace FDR.Tools.Library
 
         public void Validate()
         {
+            foreach (var folderSetting in FolderSettings)
+                if (FolderNameErrorOf(folderSetting, (string)PropertyOfFolderSetting(folderSetting).GetValue(this)!) is string error) throw new InvalidDataException($"{folderSetting}: {error}");
             ValidateVariables();
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));

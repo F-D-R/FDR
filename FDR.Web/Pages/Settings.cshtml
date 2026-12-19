@@ -87,6 +87,8 @@
             <input type="hidden" asp-for="LoadedFileSetting">
             <input type="hidden" asp-for="LoadedCentralFile">
             <input type="hidden" asp-for="LoadedWebAddress">
+            <input type="hidden" asp-for="LoadedJpgFolder">
+            <input type="hidden" asp-for="LoadedRawFolder">
             @if (Model.FileHasError)
             {
                 <div class="alert alert-warning">
@@ -167,6 +169,22 @@
                     {
                         <div class="form-text">The web runs at @string.Join(", ", Model.RunningWebAddresses) now.</div>
                     }
+                </div>
+            </div>
+            <hr>
+            <div class="row mb-3">
+                <label asp-for="JpgFolder" class="col-sm-3 col-form-label">@AppConfig.DisplayNameOf(nameof(AppConfig.JpgFolder))</label>
+                <div class="col-sm-9 col-md-3 mb-3 mb-md-0">
+                    <input asp-for="JpgFolder" class="form-control" autocomplete="off" disabled="@(!Model.FolderSettingsCanBeChanged)">
+                    <div id="JpgFolderError" class="invalid-feedback"></div>
+                </div>
+                <label asp-for="RawFolder" class="col-sm-3 col-form-label">@AppConfig.DisplayNameOf(nameof(AppConfig.RawFolder))</label>
+                <div class="col-sm-9 col-md-3">
+                    <input asp-for="RawFolder" class="form-control" autocomplete="off" disabled="@(!Model.FolderSettingsCanBeChanged)">
+                    <div id="RawFolderError" class="invalid-feedback"></div>
+                </div>
+                <div class="col-sm-9 offset-sm-3">
+                    <div class="form-text">@(Model.FolderSettingsCanBeChanged ? AppConfig.FolderSettingsDescription : "They can't be changed while the configurations can't be loaded.")</div>
                 </div>
             </div>
         </div>
@@ -365,7 +383,8 @@
             const fileField = form.elements['FileSetting'];
             const centralField = form.elements['CentralFile'];
             const addressField = form.elements['WebAddress'];
-            const errors = { file: false, central: false, address: false };
+            const folderFields = ['JpgFolder', 'RawFolder'].map(name => form.elements[name]);
+            const errors = { file: false, central: false, address: false, JpgFolder: false, RawFolder: false };
             const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
@@ -476,8 +495,9 @@
                     || variableRows().some(isChangedVariable) || (variablesTable !== null && isOrderChanged(variablesTable))
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
-                    || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim();
-                save.disabled = !changed || errors.file || errors.central || errors.address || variableError;
+                    || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim()
+                    || folderFields.some(field => field.value.trim() !== form.elements[`Loaded${field.name}`].value.trim());
+                save.disabled = !changed || errors.file || errors.central || errors.address || errors.JpgFolder || errors.RawFolder || variableError;
                 buttons.classList.toggle('invisible', !changed);
                 copyFromFile.classList.toggle('invisible', changed);
             }
@@ -557,6 +577,16 @@
             checkWhileTyping(fileField, checkFile);
             checkWhileTyping(centralField, checkCentral);
             checkWhileTyping(addressField, checkAddress);
+            for (const field of folderFields) {
+                checkWhileTyping(field, async text => {
+                    const answer = await (await fetch(`?handler=FolderName&setting=${field.name}&name=${encodeURIComponent(text)}`)).json();
+                    return () => {
+                        errors[field.name] = !!answer.error;
+                        showError(field, answer.error);
+                        refresh();
+                    };
+                });
+            }
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
             document.getElementById('CentralFileSelect').addEventListener('click', () => CentralFileSelectFileClick(centralField.value.trim(), '@ConfigService.FileName'));
 

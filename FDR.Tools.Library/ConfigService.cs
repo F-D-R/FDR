@@ -29,9 +29,14 @@ namespace FDR.Tools.Library
     // A section's configurations, or the variables, in the order to save, saved over the order they were loaded in
     public sealed record ConfigOrderChange(string Section, IReadOnlyList<string> Names, IReadOnlyList<string> LoadedNames);
 
+    // A folder setting's new value (see AppConfig.FolderSettings), saved over its value as it was loaded
+    public sealed record FolderSettingChange(string Setting, string Value, string LoadedValue);
+
     public sealed record ConfigSaveOutcome(List<ConfigChange> ChangedMeanwhile, bool WebAddressChangedMeanwhile, List<VariableChange> VariablesChangedMeanwhile, bool CentralConfigurationsFileChangedMeanwhile)
     {
         public List<ConfigOrderChange> OrdersChangedMeanwhile { get; init; } = [];
+
+        public List<FolderSettingChange> FolderSettingsChangedMeanwhile { get; init; } = [];
     }
 
     // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
@@ -340,16 +345,25 @@ namespace FDR.Tools.Library
             return Save(changes, webAddress, variables, centralFile, []);
         }
 
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders)
+        {
+            return Save(changes, webAddress, variables, centralFile, orders, []);
+        }
+
         // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
-        // (a new name taken) are returned then, and so is a web address or a central configurations file changed meanwhile, and
-        // an order of the configurations both know. An entry or variable deleted meanwhile needs no delete, and one added
+        // (a new name taken) are returned then, and so is a web address, a central configurations file or a folder setting
+        // changed meanwhile, and an order of the configurations both know. An entry or variable deleted meanwhile needs no delete, and one added
         // meanwhile comes after the ones ordered. A configuration an import's actions name, or a variable it has, isn't deleted
         // unless the import goes too, so the file never names one it hasn't got.
-        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders)
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings)
         {
             ArgumentNullException.ThrowIfNull(changes);
             ArgumentNullException.ThrowIfNull(variables);
             ArgumentNullException.ThrowIfNull(orders);
+            ArgumentNullException.ThrowIfNull(folderSettings);
+            foreach (var folderSetting in folderSettings)
+                if (AppConfig.FolderNameErrorOf(folderSetting.Setting, folderSetting.Value) is string folderError) throw new ArgumentException(folderError, nameof(folderSettings));
+            if (folderSettings.GroupBy(change => change.Setting).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a folder setting only once.", nameof(folderSettings));
             foreach (var order in orders)
             {
                 if (order.Section != nameof(AppConfig.Variables) && !AppConfig.Sections.Contains(order.Section, StringComparer.Ordinal)) throw new ArgumentException($"{order.Section} isn't a section of configurations, nor the variables.", nameof(orders));
@@ -456,8 +470,25 @@ namespace FDR.Tools.Library
                 }
                 foreach (var order in orders)
                     if (file[order.Section] is JObject entries && Ordered(entries, order.Names, NameComparisonOf(order.Section))) anyChange = true;
-                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || !anyChange)
-                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile };
+                // Written only when changed, so a file without the RAW folder's setting keeps having the RAWs in RAW
+                var folderSettingsChangedMeanwhile = new List<FolderSettingChange>();
+                foreach (var change in folderSettings)
+                {
+                    var saved = AppConfig.FolderSettingOf(file, change.Setting);
+                    if (saved != change.LoadedValue)
+                        folderSettingsChangedMeanwhile.Add(change);
+                    else if (saved != change.Value)
+                    {
+                        var property = file.Properties().FirstOrDefault(property => string.Equals(property.Name, change.Setting, StringComparison.OrdinalIgnoreCase));
+                        if (property != null)
+                            property.Value = change.Value;
+                        else
+                            file.Add(change.Setting, change.Value);
+                        anyChange = true;
+                    }
+                }
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || folderSettingsChangedMeanwhile.Count > 0 || !anyChange)
+                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile, FolderSettingsChangedMeanwhile = folderSettingsChangedMeanwhile };
                 RefuseDeletingUsed(file, changes, variables, path);
 
                 AppConfig.RaiseFormatVersion(file);

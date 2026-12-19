@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -103,6 +104,23 @@ namespace FDR.Web.Pages
 
         public bool CentralFileCanBeChanged { get; private set; }
 
+        // The configurations file's own, RAW for the RAW folder while the file hasn't the setting, so it's never emptied by
+        // accident, which would put the RAWs beside the JPGs. An empty field stays empty, so a field that wasn't sent changes
+        // nothing.
+        [BindProperty, DisplayFormat(ConvertEmptyStringToNull = false)]
+        public string? JpgFolder { get; set; }
+
+        [BindProperty, DisplayFormat(ConvertEmptyStringToNull = false)]
+        public string? LoadedJpgFolder { get; set; }
+
+        [BindProperty, DisplayFormat(ConvertEmptyStringToNull = false)]
+        public string? RawFolder { get; set; }
+
+        [BindProperty, DisplayFormat(ConvertEmptyStringToNull = false)]
+        public string? LoadedRawFolder { get; set; }
+
+        public bool FolderSettingsCanBeChanged { get; private set; }
+
         // As the web took them when it started: the configurations file's Kestrel endpoints, else ASP.NET Core's default
         public IReadOnlyList<string> RunningWebAddresses
         {
@@ -138,7 +156,7 @@ namespace FDR.Web.Pages
         // The settings as they are in the files now; their errors are shown with the configurations'
         private void LoadGeneral()
         {
-            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress) }) ModelState.Remove(field);
+            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress), nameof(JpgFolder), nameof(LoadedJpgFolder), nameof(RawFolder), nameof(LoadedRawFolder) }) ModelState.Remove(field);
             FilePath = null;
             FileSettingCanBeChanged = false;
             try
@@ -160,9 +178,12 @@ namespace FDR.Web.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
             }
-            WebAddressCanBeChanged = CentralFileCanBeChanged = false;
-            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = "";
+            WebAddressCanBeChanged = CentralFileCanBeChanged = FolderSettingsCanBeChanged = false;
+            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = JpgFolder = LoadedJpgFolder = RawFolder = LoadedRawFolder = "";
             if (AppConfig == null) return;
+            JpgFolder = LoadedJpgFolder = AppConfig.JpgFolder;
+            RawFolder = LoadedRawFolder = AppConfig.RawFolder;
+            FolderSettingsCanBeChanged = true;
             try
             {
                 WebAddress = LoadedWebAddress = ConfigService.WebAddress ?? "";
@@ -210,6 +231,22 @@ namespace FDR.Web.Pages
         public JsonResult OnGetWebAddress(string? address)
         {
             return new JsonResult(new { Error = WebAddressSetting.ErrorOf(address), Reachable = WebAddressSetting.IsReachableFromOtherComputers(address) });
+        }
+
+        // As Save takes it, without the spaces around it
+        public IActionResult OnGetFolderName(string? setting, string? name)
+        {
+            if (!FDR.Tools.Library.AppConfig.FolderSettings.Contains(setting)) return BadRequest();
+            return new JsonResult(new { Error = FDR.Tools.Library.AppConfig.FolderNameErrorOf(setting!, Normalized(name)) });
+        }
+
+        // The ones changed on the page; a field that wasn't sent isn't changed
+        private List<FolderSettingChange> FolderSettingChanges()
+        {
+            var changes = new List<FolderSettingChange>();
+            foreach (var (setting, value, loadedValue) in new[] { (nameof(FDR.Tools.Library.AppConfig.JpgFolder), JpgFolder, LoadedJpgFolder), (nameof(FDR.Tools.Library.AppConfig.RawFolder), RawFolder, LoadedRawFolder) })
+                if (value != null && Normalized(value) != Normalized(loadedValue)) changes.Add(new FolderSettingChange(setting, Normalized(value), Normalized(loadedValue)));
+            return changes;
         }
 
         // E.g. "2 import and 1 rename configurations"
@@ -387,13 +424,14 @@ namespace FDR.Web.Pages
             var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
             var centralFile = Normalized(CentralFile);
             var centralFileChanged = centralFile != Normalized(LoadedCentralFile);
+            var folderSettings = FolderSettingChanges();
             var changes = ReadChanges();
 
             // Without the configurations only the configurations file can be changed, e.g. to one that can be loaded. Other
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || centralFileChanged || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -462,6 +500,8 @@ namespace FDR.Web.Pages
             }
             if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
             if (centralFileChanged && centralFile.Length > 0 && ConfigSync.SettingErrorOf(centralFile, ConfigService.ConfigPath) is string centralFileError) return NotSaved($"Nothing was saved. {centralFileError}");
+            foreach (var folderSetting in folderSettings)
+                if (FDR.Tools.Library.AppConfig.FolderNameErrorOf(folderSetting.Setting, folderSetting.Value) is string folderError) return NotSaved($"Nothing was saved. {folderError}");
             if (fileSettingChanged)
             {
                 var error = FileSettingError(fileSetting);
@@ -470,15 +510,15 @@ namespace FDR.Web.Pages
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             var orders = changes.Orders.Select(order => new ConfigOrderChange(order.Section!, order.Names!.Select(name => name!).ToList(), order.LoadedNames!.Select(name => name!).ToList())).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || webAddressChanged || centralFileChanged)
+            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || webAddressChanged || centralFileChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
                     outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
-                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders);
+                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -496,6 +536,7 @@ namespace FDR.Web.Pages
                 changedMeanwhile.AddRange(outcome.OrdersChangedMeanwhile.Select(order => order.Section == nameof(AppConfig.Variables) ? "changed the order of the variables" : $"changed the order of the {TabOf(order.Section)!.TypeName} configurations"));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
+                changedMeanwhile.AddRange(outcome.FolderSettingsChangedMeanwhile.Select(change => $"changed the {FDR.Tools.Library.AppConfig.DisplayNameOf(change.Setting)}"));
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
                 if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");

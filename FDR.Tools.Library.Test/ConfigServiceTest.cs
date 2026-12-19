@@ -680,6 +680,88 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
+        private static FolderSettingChange JpgFolder(string value, string loadedValue) => new(nameof(AppConfig.JpgFolder), value, loadedValue);
+
+        private static FolderSettingChange RawFolder(string value, string loadedValue) => new(nameof(AppConfig.RawFolder), value, loadedValue);
+
+        private ConfigSaveOutcome SaveFolders(ConfigService service, params FolderSettingChange[] folderSettings) => service.Save([], null, [], null, [], folderSettings);
+
+        // An empty one too, which isn't the default; the format stays, as an older program reads the file all the same
+        [Test]
+        public void TheFolderSettingsAreSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], null, [], [RawFolder("", "RAW"), JpgFolder("JPG", "")]);
+
+            outcome.FolderSettingsChangedMeanwhile.Should().BeEmpty();
+            var file = SavedFile;
+            ((string?)file[nameof(AppConfig.RawFolder)]).Should().BeEmpty();
+            ((string?)file[nameof(AppConfig.JpgFolder)]).Should().Be("JPG");
+            ((int?)file["FormatVersion"]).Should().Be(1);
+            ((JObject)file["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
+            File.ReadAllText(PlaceFilePath + ".bak").Should().Be(Saved, "the file was written once");
+            service.Current.RawFolder.Should().BeEmpty();
+            service.Current.JpgFolder.Should().Be("JPG");
+        }
+
+        // So the file keeps having the RAWs in RAW without the setting
+        [Test]
+        public void TheSameFolderSettingsWriteNothing()
+        {
+            var service = WithSavedFile(Saved);
+
+            var outcome = SaveFolders(service, RawFolder("RAW", "RAW"), JpgFolder("", ""));
+
+            outcome.FolderSettingsChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        [Test]
+        public void AFolderSettingChangedMeanwhileStopsAllTheChanges()
+        {
+            var service = WithSavedFile(Saved);
+            var loaded = service.Current;
+            var meanwhile = Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"RawFolder\": \"\",");
+            File.WriteAllText(PlaceFilePath, meanwhile);
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], null, [], [RawFolder("RAWs", "RAW"), JpgFolder("JPG", "")]);
+
+            outcome.FolderSettingsChangedMeanwhile.Should().Equal(RawFolder("RAWs", "RAW"));
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(meanwhile);
+        }
+
+        // As the file is read, in any letter case
+        [Test]
+        public void AFolderSettingIsSavedOverTheOneInTheFile()
+        {
+            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"rawfolder\": \"Raws\",", StringComparison.Ordinal));
+
+            SaveFolders(service, RawFolder("RAW", "Raws")).FolderSettingsChangedMeanwhile.Should().BeEmpty();
+
+            SavedFile.Properties().Where(property => string.Equals(property.Name, nameof(AppConfig.RawFolder), StringComparison.OrdinalIgnoreCase)).Select(property => (property.Name, (string?)property.Value))
+                .Should().Equal(("rawfolder", "RAW"));
+            service.Current.RawFolder.Should().Be("RAW");
+        }
+
+        [Test]
+        public void AFolderSettingThatCantBeSavedIsRefused()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action notAFoldersName = () => SaveFolders(service, RawFolder("RAW/2024", "RAW"));
+            System.Action notAFolderSetting = () => SaveFolders(service, new FolderSettingChange("WebAddress", "RAW", ""));
+            System.Action twice = () => SaveFolders(service, RawFolder("RAWs", "RAW"), RawFolder("Raws", "RAW"));
+
+            notAFoldersName.Should().Throw<ArgumentException>().WithMessage("The RAW folder has to be one folder's name*");
+            notAFolderSetting.Should().Throw<ArgumentException>();
+            twice.Should().Throw<ArgumentException>();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
         private string CentralFilePath => Path.Combine(tempFolderPath, "nas", "configurations.json");
 
         private static string SavedWithCentralFile(string path) => Saved.Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, \"{ConfigSync.CentralFileSetting}\": {JsonConvert.ToString(path)},");
