@@ -60,6 +60,25 @@ namespace FDR.Web.Test
             page.QuerySelector("footer")!.TextContent.Trim().Should().Be($"© 2023 - FDR, version {typeof(WebApp).Assembly.GetName().Version}");
         }
 
+        // The help lists the commands in the menu's order (the menu is written by hand), so a command added to one has its place
+        // in the other too
+        [Test]
+        public async Task TheMenuListsTheCommandsInTheHelpsOrder()
+        {
+            var page = await OpenPage("/");
+
+            var inMenu = page.QuerySelectorAll("nav a.nav-link").Select(link => link.GetAttribute("href")!.TrimStart('/'))
+                .Select(address => Enum.TryParse(address, false, out Operation command) ? command : (Operation?)null).OfType<Operation>().ToList();
+            inMenu.Should().Equal(CommandLine.GetHelpList<Operation>().Keys.Select(CommandOf).Where(inMenu.Contains));
+
+            // A help line starts with the command's name, e.g. "-import [<folder>]" or "-web, -ui"
+            static Operation CommandOf(string helpLine)
+            {
+                CommandLine.TryFind(helpLine.Split(' ', ',')[0], out Operation command).Should().BeTrue();
+                return command;
+            }
+        }
+
         // The title, and the command's description in the info icon's popover: its paragraphs, and its points as a list
         [TestCaseSource(nameof(CommandsWithPages))]
         public async Task ACommandPageShowsItsCommandsHelp(Operation command)

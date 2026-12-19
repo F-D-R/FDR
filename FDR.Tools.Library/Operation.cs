@@ -1,9 +1,9 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Tools.Library
 {
     // What FDR does: on the command line these are the commands (see CommandLine), in the web the runs. Help and Web are the
-    // command line's own, as the web is the web. The order is the help's order. A command names its own options, the ones it
+    // command line's own, as the web is the web. The order is the help's, the same as the web's menu. A command names its own options, the ones it
     // can't run without and the ones it may take (MandatoryOptions, OptionalOptions); the shared ones are in CommandLineOption.
     public enum Operation
     {
@@ -15,6 +15,23 @@ namespace FDR.Tools.Library
         [OptionalOptions(CommandLineOption.Config, CommandLineOption.Auto, CommandLineOption.NoActions, CommandLineOption.Force)]
         [Display(Description = "Import memory card content or optionally the content of a folder")]
         Import,
+
+        [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
+        [Display(Description = "Convert RAW files to JPGs (their embedded JPEG images with their EXIF data) based on a given configuration")]
+        Convert,
+
+        [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
+        [OptionalOptions(CommandLineOption.Simulate)]
+        [Display(Description = "Rename the files in a folder, or move them, based on a given configuration")]
+        Rename,
+
+        [CommandLineValue("<folder>")]
+        [MandatoryOptions(CommandLineOption.Config)]
+        [OptionalOptions(CommandLineOption.Force)]
+        [Display(Description = "Resize image files based on a given configuration")]
+        Resize,
 
         [CommandLineValue("<folder>")]
         [Display(Description = "Check and hash the files in a folder that have no hash yet")]
@@ -33,23 +50,6 @@ namespace FDR.Tools.Library
         [OptionalOptions(CommandLineOption.Simulate)]
         [Display(Description = "Delete the RAW files whose JPG was deleted, and the hash and error files whose files are gone")]
         Cleanup,
-
-        [CommandLineValue("<folder>")]
-        [MandatoryOptions(CommandLineOption.Config)]
-        [OptionalOptions(CommandLineOption.Simulate)]
-        [Display(Description = "Rename the files in a folder, or move them, based on a given configuration")]
-        Rename,
-
-        [CommandLineValue("<folder>")]
-        [MandatoryOptions(CommandLineOption.Config)]
-        [OptionalOptions(CommandLineOption.Force)]
-        [Display(Description = "Resize image files based on a given configuration")]
-        Resize,
-
-        [CommandLineValue("<folder>")]
-        [MandatoryOptions(CommandLineOption.Config)]
-        [Display(Description = "Convert RAW files to JPGs (their embedded JPEG images with their EXIF data) based on a given configuration")]
-        Convert,
 
         [CommandLineValue("<folder>")]
         [Display(Description = "Count a folder's files by type, and show its status: hashes, marked files, what Cleanup would delete")]
