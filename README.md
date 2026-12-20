@@ -80,4 +80,4 @@ Debug builds work without the ImageSharp key, with a warning.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The libraries it uses are under their own licences: ImageSharp under the Six Labors Split License, the others under MIT or Apache 2.0, and Font Awesome Free's icons under CC BY 4.0 and its fonts under the SIL OFL 1.1.
+MIT, see [LICENSE](LICENSE). The libraries it uses are under their own licences: ImageSharp under the Six Labors Split License, XmpCore (which comes with MetadataExtractor) under the BSD 3-Clause License, the others under MIT or Apache 2.0, and Font Awesome Free's icons under CC BY 4.0 and its fonts under the SIL OFL 1.1.
