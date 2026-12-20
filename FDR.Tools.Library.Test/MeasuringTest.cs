@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
@@ -21,6 +22,26 @@ namespace FDR.Tools.Library.Test
 
         private static AutofocusPlace EyeAt(int imageWidth, int imageHeight, int centreX, int centreY) =>
             Tracking(imageWidth, imageHeight, TrackedPart.Eye, new AutofocusBox(centreX, centreY, 40, 40));
+
+        // Nothing tracked, the points in focus given, the AF area a small box at the picture's centre
+        private static AutofocusPlace PointsInFocus(int imageWidth, int imageHeight, params AutofocusBox[] points) =>
+            new(imageWidth, imageHeight, new AutofocusBox(imageWidth / 2, imageHeight / 2, 10, 10), "Whole Area AF", FocusMode.Single, TrackedPart.Nothing, DetectedSubject.Nothing, null, points);
+
+        // Four parts of 200 columns, from 50 to 200 in the middle of each: a ramp over 3 pixels at 100, an ideal step at 300, a
+        // ramp over 6 pixels at 500, and flat at 50 from 600; each part starts dark again, 100 pixels from the last one's middle
+        private static byte FourEdges(int x, int y)
+        {
+            int offset = x % 200 - 100;
+            return (x / 200) switch
+            {
+                0 => (byte)Math.Clamp(50 + 50 * (offset + 1), 50, 200),
+                1 => offset < 0 ? (byte)50 : (byte)200,
+                2 => (byte)Math.Clamp(50 + 25 * (offset + 1), 50, 200),
+                _ => 50,
+            };
+        }
+
+        private static AutofocusBox PointAt(int centreX, int centreY) => new(centreX, centreY, 100, 100);
 
         private static PhotoMeasures MeasureAt(Func<int, int, byte> brightness, int width, int height, AutofocusPlace place)
         {
@@ -188,6 +209,119 @@ namespace FDR.Tools.Library.Test
             var measures = MeasureAt(Step, 400, 300, place);
 
             measures.Sharpness.Should().Be(new SharpnessMeasure(210, 150, 0.375, 768));
+            measures.Points.Should().BeNull();
+        }
+
+        // Nothing tracked, the AF points in focus are measured, each in its square: the median of the sharpest three of enough
+        // strong edges, the flat one left out, as the prototype's port measures them (0.2917 the ramp over 3 pixels); the light and
+        // the detail around that one, the middle square, its ramp at its middle
+        [Test]
+        public void ThePointsInFocusAreMeasuredByTheMedianOfTheSharpestThree()
+        {
+            var measures = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(700, 150), PointAt(500, 150), PointAt(100, 150), PointAt(300, 150)));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(100, 150, 0.2917, 512));
+            measures.Points.Should().BeEquivalentTo(new PointsMeasure(4, 4, [new(300, 150, 0.375, 768), new(100, 150, 0.2917, 512), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
+            measures.Light.Should().Be(new LightMeasure(75, 200, 0, 0));
+            measures.Detail.Should().Be(26.0);
+        }
+
+        // With two squares of enough strong edges their average, the light and the detail around the softer one; with one its own
+        [Test]
+        public void WithTwoSquaresOfEnoughEdgesTheirAverageWithOneItsOwn()
+        {
+            var two = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(300, 150), PointAt(700, 150), PointAt(500, 150)));
+            var one = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(700, 150), PointAt(300, 150)));
+
+            two.Sharpness.Should().Be(new SharpnessMeasure(500, 150, Math.Round((0.375 + 0.1667) / 2, 4), 640));
+            two.Points.Should().BeEquivalentTo(new PointsMeasure(3, 3, [new(300, 150, 0.375, 768), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
+            (two.Light, two.Detail).Should().Be((new LightMeasure(62.5, 200, 0, 0), 6.5));
+            one.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.375, 768));
+            one.Points.Should().BeEquivalentTo(new PointsMeasure(2, 2, [new(300, 150, 0.375, 768)]));
+        }
+
+        // With no square of enough strong edges, no steepness, at the square of the most: the dark pixels 5 before a bright line 60
+        // rows below a square's centre, 10 of them as the prototype counts them, though the flat one is the first
+        [Test]
+        public void WithNoSquareOfEnoughEdgesTheOneOfTheMostWithoutSteepness()
+        {
+            var measures = MeasureAt((x, y) => x >= 268 && x < 400 && y == 210 ? (byte)200 : (byte)50, 800, 300, PointsInFocus(800, 300, PointAt(650, 150), PointAt(200, 150)));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, null, 10));
+            measures.Points.Should().BeEquivalentTo(new PointsMeasure(2, 2, []));
+        }
+
+        // A point of two squares or more across or down is split into as many as fit, spread evenly, e.g. a zone of 568×569 into 4
+        // by 4, the ideal edge at column 613 in four of them, the middle of the first three from the top the sharpness's; points of
+        // 256 and 180 pixels, flat, have 2 and 1 across and down
+        [Test]
+        public void APointOfTwoSquaresOrMoreIsSplitIntoSquares()
+        {
+            var place = PointsInFocus(1400, 800, new AutofocusBox(400, 400, 568, 569), new AutofocusBox(1000, 200, 256, 256), new AutofocusBox(1000, 600, 180, 173));
+
+            var measures = MeasureAt((x, y) => x < 613 ? (byte)50 : (byte)200, 1400, 800, place);
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(613, 329, 0.375, 768));
+            measures.Points.Should().BeEquivalentTo(new PointsMeasure(3, 21, [new(613, 187, 0.375, 768), new(613, 329, 0.375, 768), new(613, 471, 0.375, 768)]), options => options.WithStrictOrdering());
+        }
+
+        // A tracked eye, face or head is measured at its box though points are in focus; with the tracking not recorded the points
+        // are; with none in focus, or none recorded, the AF area at its centre
+        [Test]
+        public void ThePointsInFocusAreMeasuredOnlyWithNothingTracked()
+        {
+            var points = new[] { PointAt(300, 150) };
+            var eye = new AutofocusPlace(800, 300, new AutofocusBox(400, 150, 10, 10), null, FocusMode.Continuous, TrackedPart.Eye, DetectedSubject.Animal, new AutofocusBox(500, 150, 40, 40), points);
+            var notRecorded = new AutofocusPlace(800, 300, new AutofocusBox(400, 150, 10, 10), null, FocusMode.Continuous, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null, points);
+
+            var atEye = MeasureAt(FourEdges, 800, 300, eye);
+            var atPoints = MeasureAt(FourEdges, 800, 300, notRecorded);
+            var noneInFocus = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300) with { Area = new AutofocusBox(500, 150, 10, 10) });
+            var noneRecorded = MeasureAt(FourEdges, 800, 300, notRecorded with { Area = new AutofocusBox(500, 150, 10, 10), PointsInFocus = null });
+
+            (atEye.Sharpness, atEye.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
+            atPoints.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.375, 768));
+            atPoints.Points.Should().NotBeNull();
+            (noneInFocus.Sharpness, noneInFocus.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
+            (noneRecorded.Sharpness, noneRecorded.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
+        }
+
+        // A picture of more rows than the calibration's is measured as the picture scaled down to that many, bicubic, part by part:
+        // the same measures as on the whole picture scaled, at the eye, at a face's sharpest spot and at the points in focus, the
+        // places in its own pixels. Coloured blocks of 3 pixels, so the scaling mixes them.
+        [Test]
+        public void APictureOfMoreRowsThanTheCalibrationsIsMeasuredScaledDown()
+        {
+            int width = 600, height = 2 * Measuring.ReferenceHeight;
+            using var picture = new Image<Rgb24>(width, height);
+            picture.ProcessPixelRows(accessor =>
+            {
+                for (int y = 0; y < height; y++)
+                {
+                    var row = accessor.GetRowSpan(y);
+                    for (int x = 0; x < width; x++)
+                    {
+                        long hash = (x / 3 * 73856093L) ^ (y / 3 * 19349663L);
+                        row[x] = new Rgb24((byte)((hash >> 4) & 255), (byte)((hash >> 12) & 255), (byte)((hash >> 20) & 255));
+                    }
+                }
+            });
+            using var scaled = picture.Clone(context => context.Resize(width / 2, height / 2, KnownResamplers.Bicubic));
+            AutofocusPlace[] places = [Tracking(width, height, TrackedPart.Eye, new AutofocusBox(300, 5000, 80, 80)),
+                Tracking(width, height, TrackedPart.Face, new AutofocusBox(310, 8000, 500, 420)),
+                PointsInFocus(width, height, new AutofocusBox(100, 400, 180, 173), new AutofocusBox(500, 10800, 568, 569), new AutofocusBox(250, 3000, 360, 360))];
+
+            foreach (var place in places)
+            {
+                var measures = Measuring.MeasurePicture(picture, null, NoExposure, place, null, false);
+                var expected = Measuring.MeasurePicture(scaled, null, NoExposure, place, null, false);
+
+                (measures.Width, measures.Height).Should().Be((width, height));
+                measures.Sharpness.Should().Be(expected.Sharpness! with { CentreX = 2 * expected.Sharpness.CentreX, CentreY = 2 * expected.Sharpness.CentreY });
+                measures.Sharpness!.Steepness.Should().NotBeNull();
+                (measures.Light, measures.Detail).Should().Be((expected.Light, expected.Detail));
+                measures.Points?.Sharpest.Should().Equal(expected.Points!.Sharpest.Select(square => square with { CentreX = 2 * square.CentreX, CentreY = 2 * square.CentreY }));
+            }
         }
 
         // Without an AF place only the averages are measured

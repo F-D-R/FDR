@@ -22,7 +22,10 @@ namespace FDR.Tools.Library.Test
         public sealed record Point(short X, short Y, ushort Width, ushort Height, bool InFocus, bool Selected);
 
         // The AF info of a camera with the given number of AF points, the first ones given, of which the first valid ones count
-        public static ushort[] AutofocusInfo(ushort areaMode, int points, int valid, params Point[] given)
+        public static ushort[] AutofocusInfo(ushort areaMode, int points, int valid, params Point[] given) => AutofocusInfo(ImageWidth, ImageHeight, areaMode, points, valid, given);
+
+        // The same for a picture of the size given, e.g. one as large as a test's JPEG, so that's the camera's own picture
+        public static ushort[] AutofocusInfo(ushort imageWidth, ushort imageHeight, ushort areaMode, int points, int valid, params Point[] given)
         {
             int words = (points + 15) / 16;
             var values = new ushort[8 + 4 * points + 2 * words + 3];
@@ -30,8 +33,8 @@ namespace FDR.Tools.Library.Test
             values[1] = areaMode;
             values[2] = (ushort)points;
             values[3] = (ushort)valid;
-            values[4] = values[6] = ImageWidth;
-            values[5] = values[7] = ImageHeight;
+            values[4] = values[6] = imageWidth;
+            values[5] = values[7] = imageHeight;
             for (int point = 0; point < given.Length; point++)
             {
                 values[8 + point] = given[point].Width;

@@ -8,6 +8,7 @@ using MetadataExtractor.Formats.Exif;
 using Newtonsoft.Json;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tools.Library
 {
@@ -22,9 +23,13 @@ namespace FDR.Tools.Library
     }
 
     // How sharp the photo is at its AF place: the steepness of the edges in the square of Measuring.SquareSize pixels centred at
-    // CentreX, CentreY of the picture measured (0.31 for 31%, see Measuring.Steepness), null with too few strong edges, and how
+    // CentreX, CentreY of the picture measured (0.31, shown as 310, see Measuring.Steepness), null with too few strong edges, and how
     // many strong edges it's of
     internal sealed record SharpnessMeasure(int CentreX, int CentreY, double? Steepness, int StrongEdges);
+
+    // The sharpness at the AF points in focus: how many points were measured, in how many squares (a point larger than two
+    // squares, e.g. a zone, is split into squares), and the sharpest three squares of enough strong edges, the sharpest first
+    internal sealed record PointsMeasure(int Points, int Squares, SharpnessMeasure[] Sharpest);
 
     // The light in the square of Measuring.AroundSize pixels around the sharpness square's centre: the median brightness and
     // that of its brightest tenth, 0 to 255, the share burnt out (a colour at 250 or more) and the share dark (below 25)
@@ -32,17 +37,20 @@ namespace FDR.Tools.Library
 
     // What's measured of a photo: the size of the picture measured, the shooting time to the hundredth, the exposure, the AF
     // place (or why there's none, and whether that's because it can't be read), the sharpness, the light and the detail
-    // energy at the AF place (null without one), and each colour's averages across and down the picture (see
-    // Measuring.Averages)
+    // energy at the AF place (null without one), what was measured at the AF points in focus if the sharpness was measured
+    // there, and each colour's averages across and down the picture (see Measuring.Averages)
     internal sealed record PhotoMeasures(int Width, int Height, DateTime? Taken, Exposure Exposure, AutofocusPlace? Place, string? WhyNoPlace, bool PlaceUnreadable,
-        SharpnessMeasure? Sharpness, LightMeasure? Light, double? Detail, int[][] ColumnAverages, int[][] RowAverages);
+        SharpnessMeasure? Sharpness, LightMeasure? Light, double? Detail, int[][] ColumnAverages, int[][] RowAverages, PointsMeasure? Points = null);
 
     // Measures a photo without the model, as calibrated on the user's judgements of eyes at 200% (see docs/analysis.md): at the
-    // picture's own pixels, never resampled, so the measures mean the same look at 100% on every camera
+    // picture's own pixels up to the calibration's size, ReferenceHeight rows, as the steepness is a measure of the pixels; a
+    // larger picture is measured scaled down to that size, so a camera of more pixels isn't measured softer
     internal static class Measuring
     {
         // Raised when a measure changes, so the photos measured the older way are measured again; not by every program update
-        internal const int Version = 1;
+        internal const int Version = 2;
+
+        internal const int ReferenceHeight = 5464;
 
         internal const int SquareSize = 128;
         internal const int AroundSize = 192;
@@ -145,32 +153,78 @@ namespace FDR.Tools.Library
             return taken;
         }
 
-        // The AF place's box is in the camera's pixels, scaled to the picture's, as a camera's largest JPEG may be smaller. An
-        // eye is measured in the square at its centre, as calibrated; a face, a head or a body at its sharpest spot, the square
-        // moved across it in steps; the AF area alone at its centre.
+        // The AF place's box is in the camera's pixels, scaled to the picture's as measured, as a camera's largest JPEG may be
+        // smaller. An eye is measured in the square at its centre, as calibrated; a face, a head or a body at its sharpest spot,
+        // the square moved across it in steps; with nothing tracked, at the AF points in focus, their median of the sharpest
+        // three squares, as a few points may be on leaves moved by the wind, and the ones at the near or far end of the
+        // points' depth softer; with no point in focus either, the AF area at its centre. The light and the detail are measured
+        // around the sharpness's square, the middle one of the points'. The places are in the picture's own pixels.
         internal static PhotoMeasures MeasurePicture(Image<Rgb24> picture, DateTime? taken, Exposure exposure, AutofocusPlace? place, string? whyNoPlace, bool placeUnreadable)
         {
             ArgumentNullException.ThrowIfNull(picture);
             ArgumentNullException.ThrowIfNull(exposure);
             var (columns, rows) = Averages(picture);
             SharpnessMeasure? sharpness = null;
+            PointsMeasure? points = null;
             LightMeasure? light = null;
             double? detail = null;
             if (place?.Box is { } box && place.ImageWidth > 0 && place.ImageHeight > 0)
             {
-                double scaleX = (double)picture.Width / place.ImageWidth, scaleY = (double)picture.Height / place.ImageHeight;
-                int centreX = (int)Math.Round(box.CentreX * scaleX), centreY = (int)Math.Round(box.CentreY * scaleY);
-                int width = Math.Max(1, (int)Math.Round(box.Width * scaleX)), height = Math.Max(1, (int)Math.Round(box.Height * scaleY));
-                bool atSharpestSpot = place is { TracksAPart: true, TrackedBox: not null } && place.Tracked != TrackedPart.Eye;
-                var xs = atSharpestSpot ? CentresAcross(centreX - width / 2, width) : [centreX];
-                var ys = atSharpestSpot ? CentresAcross(centreY - height / 2, height) : [centreY];
-                int[] lightAndDetail = [PatchSize, AroundSize, AroundSize + 2];
-                var gray = new GrayArea(picture, Covering([xs[0], xs[^1], centreX], lightAndDetail, picture.Width), Covering([ys[0], ys[^1], centreY], lightAndDetail, picture.Height));
-                sharpness = Sharpest(gray, xs, ys, centreX, centreY);
+                var view = new View(picture);
+                double scaleX = (double)view.Width / place.ImageWidth, scaleY = (double)view.Height / place.ImageHeight;
+                AutofocusBox Scaled(AutofocusBox camera) => new((int)Math.Round(camera.CentreX * scaleX), (int)Math.Round(camera.CentreY * scaleY),
+                    Math.Max(1, (int)Math.Round(camera.Width * scaleX)), Math.Max(1, (int)Math.Round(camera.Height * scaleY)));
+                if (place is { TracksAPart: true, TrackedBox: { } trackedBox })
+                    sharpness = AtBox(view, Scaled(trackedBox), place.Tracked != TrackedPart.Eye);
+                else if (place.PointsInFocus is { Count: > 0 } pointsInFocus)
+                    (sharpness, points) = AtPoints(view, pointsInFocus.Select(Scaled).ToList());
+                else
+                    sharpness = AtBox(view, Scaled(box), false);
+                var gray = view.Gray(Place(sharpness.CentreX, AroundSize + 2, view.Width), Place(sharpness.CentreY, AroundSize + 2, view.Height));
                 light = LightAround(gray, sharpness.CentreX, sharpness.CentreY);
                 detail = DetailAround(gray, sharpness.CentreX, sharpness.CentreY);
+                sharpness = view.InPicture(sharpness);
+                if (points != null) points = points with { Sharpest = points.Sharpest.Select(view.InPicture).ToArray() };
             }
-            return new PhotoMeasures(picture.Width, picture.Height, taken, exposure, place, whyNoPlace, placeUnreadable, sharpness, light, detail, columns, rows);
+            return new PhotoMeasures(picture.Width, picture.Height, taken, exposure, place, whyNoPlace, placeUnreadable, sharpness, light, detail, columns, rows, points);
+        }
+
+        // In the square at the box's centre, or at the sharpest spot of the squares across the box
+        private static SharpnessMeasure AtBox(View view, AutofocusBox box, bool atSharpestSpot)
+        {
+            var xs = atSharpestSpot ? CentresAcross(box.CentreX - box.Width / 2, box.Width) : [box.CentreX];
+            var ys = atSharpestSpot ? CentresAcross(box.CentreY - box.Height / 2, box.Height) : [box.CentreY];
+            var gray = view.Gray(Covering([xs[0], xs[^1], box.CentreX], PatchSize, view.Width), Covering([ys[0], ys[^1], box.CentreY], PatchSize, view.Height));
+            return Sharpest(gray, xs, ys, box.CentreX, box.CentreY);
+        }
+
+        // Every point in focus, each in its squares: the median of the sharpest three of enough strong edges, the average of two,
+        // or the one; with none, the square of the most strong edges, without a value
+        private static (SharpnessMeasure Sharpness, PointsMeasure Points) AtPoints(View view, List<AutofocusBox> pointsInFocus)
+        {
+            var squares = new List<SharpnessMeasure>();
+            foreach (var point in pointsInFocus)
+                foreach (var y in SquaresAcross(point.CentreY - point.Height / 2, point.Height))
+                    foreach (var x in SquaresAcross(point.CentreX - point.Width / 2, point.Width))
+                    {
+                        var gray = view.Gray(Place(x, PatchSize, view.Width), Place(y, PatchSize, view.Height));
+                        squares.Add(new Edges(gray).SteepnessAround(x, y));
+                    }
+            var sharpest = squares.Where(square => square.Steepness != null).OrderByDescending(square => square.Steepness).Take(3).ToArray();
+            var sharpness = sharpest.Length switch
+            {
+                0 => squares.MaxBy(square => square.StrongEdges)!,
+                2 => sharpest[1] with { Steepness = Math.Round((sharpest[0].Steepness!.Value + sharpest[1].Steepness!.Value) / 2, 4) },
+                _ => sharpest[sharpest.Length / 2],
+            };
+            return (sharpness, new PointsMeasure(pointsInFocus.Count, squares.Count, sharpest));
+        }
+
+        // The centres of a point's squares across a side: as many as fit, spread evenly, so a point of up to two squares has one
+        private static int[] SquaresAcross(int start, int length)
+        {
+            int count = Math.Max(1, length / SquareSize);
+            return Enumerable.Range(0, count).Select(square => start + (2 * square + 1) * length / (2 * count)).ToArray();
         }
 
         // Each colour's average over every 8 columns and every 8 rows, in tenths (183.4 as 1834), red, green and blue: the picture
@@ -226,19 +280,17 @@ namespace FDR.Tools.Library
             return (Math.Clamp(centre - size / 2, 0, side - length), length);
         }
 
-        // The part of a side the squares of the sizes around the centres take: the first and the last square's, and the one at
-        // the box's centre, which isn't always among them; for the steepness its patch, for the light and the detail their squares
-        // too, the detail's a pixel larger
-        private static (int Start, int Length) Covering(int[] centres, int[] sizes, int side)
+        // The part of a side the squares of a size around the centres take: the first and the last square's, and the one at the
+        // box's centre, which isn't always among them
+        private static (int Start, int Length) Covering(int[] centres, int size, int side)
         {
             int start = side, end = 0;
             foreach (var centre in centres)
-                foreach (var size in sizes)
-                {
-                    var (from, length) = Place(centre, size, side);
-                    start = Math.Min(start, from);
-                    end = Math.Max(end, from + length);
-                }
+            {
+                var (from, length) = Place(centre, size, side);
+                start = Math.Min(start, from);
+                end = Math.Max(end, from + length);
+            }
             return (start, end - start);
         }
 
@@ -246,9 +298,7 @@ namespace FDR.Tools.Library
         // edges, the one at the box's centre, which may have them only when it isn't among the centres
         private static SharpnessMeasure Sharpest(GrayArea gray, int[] xs, int[] ys, int centreX, int centreY)
         {
-            var (left, width) = Covering([xs[0], xs[^1], centreX], [PatchSize], gray.PictureWidth);
-            var (top, height) = Covering([ys[0], ys[^1], centreY], [PatchSize], gray.PictureHeight);
-            var edges = new Edges(gray, left, top, width, height);
+            var edges = new Edges(gray);
 
             SharpnessMeasure? sharpest = null;
             foreach (var y in ys)
@@ -308,28 +358,73 @@ namespace FDR.Tools.Library
             return ordered[below] + (ordered[above] - ordered[below]) * (position - below);
         }
 
-        // The brightness of a part of the picture, a byte a pixel (0.2126 red, 0.7152 green and 0.0722 blue, as calibrated), and
-        // each pixel's brightest colour, for the share burnt out
+        // The picture as it's measured: as it is up to ReferenceHeight rows, a taller one scaled down to that many (bicubic, as
+        // checked against the scaled pictures of 80 eyes), only the parts measured, each with a margin, so their edges are as in
+        // the whole picture scaled
+        private sealed class View
+        {
+            private readonly Image<Rgb24> picture;
+            private readonly double scale;
+
+            public View(Image<Rgb24> picture)
+            {
+                this.picture = picture;
+                scale = picture.Height > ReferenceHeight ? (double)ReferenceHeight / picture.Height : 1;
+                Width = scale == 1 ? picture.Width : Math.Max(1, (int)Math.Round(picture.Width * scale));
+                Height = scale == 1 ? picture.Height : ReferenceHeight;
+            }
+
+            public int Width { get; }
+
+            public int Height { get; }
+
+            // A part of it, in its own pixels
+            public GrayArea Gray((int Start, int Length) across, (int Start, int Length) down)
+            {
+                if (scale == 1) return new GrayArea(picture, (across.Start, down.Start), across, down, Width, Height);
+                int margin = (int)Math.Ceiling(3 / scale);
+                var (fromX, toX, outLeft, outWidth) = Source(across, picture.Width, Width, margin);
+                var (fromY, toY, outTop, outHeight) = Source(down, picture.Height, Height, margin);
+                using var part = picture.Clone(context => context.Crop(new Rectangle(fromX, fromY, toX - fromX, toY - fromY)).Resize(outWidth, outHeight, KnownResamplers.Bicubic));
+                return new GrayArea(part, (0, 0), (outLeft, outWidth), (outTop, outHeight), Width, Height);
+            }
+
+            // The picture's pixels a part needs, with the margin, and where they are in the view
+            private (int From, int To, int OutStart, int OutLength) Source((int Start, int Length) part, int side, int viewSide, int margin)
+            {
+                int from = Math.Max(0, (int)Math.Floor(part.Start / scale) - margin);
+                int to = Math.Min(side, (int)Math.Ceiling((part.Start + part.Length) / scale) + margin);
+                int outStart = (int)Math.Round(from * scale);
+                int outEnd = to == side ? viewSide : (int)Math.Round(to * scale);
+                return (from, to, outStart, outEnd - outStart);
+            }
+
+            public SharpnessMeasure InPicture(SharpnessMeasure measure) =>
+                scale == 1 ? measure : measure with { CentreX = (int)Math.Round(measure.CentreX / scale), CentreY = (int)Math.Round(measure.CentreY / scale) };
+        }
+
+        // The brightness of a part of the picture as measured, a byte a pixel (0.2126 red, 0.7152 green and 0.0722 blue, as
+        // calibrated), and each pixel's brightest colour, for the share burnt out. Read from the source from its pixel From on:
+        // the picture, or a part of it scaled down.
         private sealed class GrayArea
         {
             private readonly byte[] gray;
             private readonly byte[] brightest;
-            private readonly int left, top, width;
 
-            public GrayArea(Image<Rgb24> picture, (int Start, int Length) across, (int Start, int Length) down)
+            public GrayArea(Image<Rgb24> source, (int X, int Y) from, (int Start, int Length) across, (int Start, int Length) down, int pictureWidth, int pictureHeight)
             {
-                PictureWidth = picture.Width;
-                PictureHeight = picture.Height;
-                (left, width) = across;
-                top = down.Start;
-                int height = down.Length;
+                PictureWidth = pictureWidth;
+                PictureHeight = pictureHeight;
+                (Left, Width) = across;
+                (Top, Height) = down;
+                int width = Width, height = Height, fromX = from.X, fromY = from.Y;
                 gray = new byte[width * height];
                 brightest = new byte[width * height];
-                picture.ProcessPixelRows(accessor =>
+                source.ProcessPixelRows(accessor =>
                 {
                     for (int y = 0; y < height; y++)
                     {
-                        var row = accessor.GetRowSpan(top + y).Slice(left, width);
+                        var row = accessor.GetRowSpan(fromY + y).Slice(fromX, width);
                         for (int x = 0; x < width; x++)
                         {
                             var pixel = row[x];
@@ -344,9 +439,17 @@ namespace FDR.Tools.Library
 
             public int PictureHeight { get; }
 
-            public byte At(int x, int y) => gray[(y - top) * width + x - left];
+            public int Left { get; }
 
-            public byte BrightestAt(int x, int y) => brightest[(y - top) * width + x - left];
+            public int Top { get; }
+
+            public int Width { get; }
+
+            public int Height { get; }
+
+            public byte At(int x, int y) => gray[(y - Top) * Width + x - Left];
+
+            public byte BrightestAt(int x, int y) => brightest[(y - Top) * Width + x - Left];
         }
 
         // How steep the edges are: each strong edge's step from one pixel to the next against the whole rise around it, after a
@@ -355,12 +458,13 @@ namespace FDR.Tools.Library
         // way), as a square leaves out the border its own blur and maxima would differ in.
         private sealed class Edges
         {
-            private readonly int left, top, width, height, pictureWidth, pictureHeight;
+            private readonly int left, top, pictureWidth, pictureHeight;
             private readonly List<(int X, int Y, double Steepness)>[,] cells;
 
-            public Edges(GrayArea gray, int left, int top, int width, int height)
+            public Edges(GrayArea gray)
             {
-                (this.left, this.top, this.width, this.height) = (left, top, width, height);
+                int width = gray.Width, height = gray.Height;
+                (left, top) = (gray.Left, gray.Top);
                 (pictureWidth, pictureHeight) = (gray.PictureWidth, gray.PictureHeight);
                 var blurred = new float[width * height];
                 for (int y = 0; y < height; y++)

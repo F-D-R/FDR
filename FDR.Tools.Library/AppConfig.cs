@@ -394,6 +394,7 @@ namespace FDR.Tools.Library
             foreach (var folderSetting in FolderSettings)
                 if (FolderNameErrorOf(folderSetting, (string)PropertyOfFolderSetting(folderSetting).GetValue(this)!) is string error) throw new InvalidDataException($"{folderSetting}: {error}");
             ValidateVariables();
+            RateSettings.Validate();
             ValidateSection(RenameConfigs, nameof(RenameConfigs));
             ValidateSection(ResizeConfigs, nameof(ResizeConfigs));
             ValidateSection(ConvertConfigs, nameof(ConvertConfigs));

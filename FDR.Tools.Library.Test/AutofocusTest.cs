@@ -31,7 +31,7 @@ namespace FDR.Tools.Library.Test
         {
             var place = Read(Cr3(MakerNote(), null));
 
-            place.Should().Be(new AutofocusPlace(ImageWidth, ImageHeight, AfInfoBox, "Flexible Zone AF 3", FocusMode.Continuous, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null));
+            place.Should().BeEquivalentTo(new AutofocusPlace(ImageWidth, ImageHeight, AfInfoBox, "Flexible Zone AF 3", FocusMode.Continuous, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null, [AfInfoBox]));
             place.Box.Should().Be(AfInfoBox);
         }
 
@@ -45,7 +45,7 @@ namespace FDR.Tools.Library.Test
         {
             var place = Read(Cr3(MakerNote(), TimedMetadata(Animal, tracked, 4956, 3101, 156, 158)));
 
-            place.Should().Be(new AutofocusPlace(ImageWidth, ImageHeight, AfInfoBox, "Flexible Zone AF 3", FocusMode.Continuous, Enum.Parse<TrackedPart>(part), DetectedSubject.Animal, new AutofocusBox(4956, 3101, 156, 158)));
+            place.Should().BeEquivalentTo(new AutofocusPlace(ImageWidth, ImageHeight, AfInfoBox, "Flexible Zone AF 3", FocusMode.Continuous, Enum.Parse<TrackedPart>(part), DetectedSubject.Animal, new AutofocusBox(4956, 3101, 156, 158), [AfInfoBox]));
             place.Box.Should().Be(new AutofocusBox(4956, 3101, 156, 158));
         }
 
@@ -120,6 +120,17 @@ namespace FDR.Tools.Library.Test
             Read(Cr3(MakerNote(Servo, autofocusInfo), null)).Area.Should().Be(new AutofocusBox(4621, 2482, 1150, 600));
         }
 
+        // Each valid point in focus is kept with its box, as Rate measures at each of them; the first is at the picture's centre,
+        // the second at 5096, 2232 from the top left
+        [Test]
+        public void EachValidPointInFocusIsKeptWithItsBox()
+        {
+            var autofocusInfo = AutofocusInfo(FlexibleZoneThree, 61, 3,
+                new Point(0, 0, 100, 100, true, true), new Point(1000, 500, 200, 100, true, false), new Point(-2000, 0, 100, 100, false, true), new Point(3000, 2000, 100, 100, true, true));
+
+            Read(Cr3(MakerNote(Servo, autofocusInfo), null)).PointsInFocus.Should().Equal(new AutofocusBox(4096, 2732, 100, 100), new AutofocusBox(5096, 2232, 200, 100));
+        }
+
         // With none in focus, the ones selected; with none selected either, no AF area and no place
         [Test]
         public void WithNoPointInFocusTheOnesSelectedAreTheAfArea()
@@ -127,10 +138,13 @@ namespace FDR.Tools.Library.Test
             var selected = AutofocusInfo(FlexibleZoneThree, 61, 2, new Point(0, 0, 100, 100, false, true), new Point(1000, 500, 200, 100, false, false));
             var neither = AutofocusInfo(FlexibleZoneThree, 61, 2, new Point(0, 0, 100, 100, false, false), new Point(1000, 500, 200, 100, false, false));
 
-            Read(Cr3(MakerNote(Servo, selected), null)).Area.Should().Be(new AutofocusBox(4096, 2732, 100, 100));
+            var selectedPlace = Read(Cr3(MakerNote(Servo, selected), null));
+            selectedPlace.Area.Should().Be(new AutofocusBox(4096, 2732, 100, 100));
+            selectedPlace.PointsInFocus.Should().BeEmpty();
             var place = Read(Cr3(MakerNote(Servo, neither), TimedMetadata(Animal, Nothing, 4956, 3101, 156, 156)));
             place.Area.Should().BeNull();
             place.Box.Should().BeNull();
+            place.PointsInFocus.Should().BeEmpty();
         }
 
         // By its make and model, in any letter case; another camera's RAW, with the same records, has no reader yet
@@ -182,7 +196,7 @@ namespace FDR.Tools.Library.Test
         public void TheHelpNamesTheCamerasReadAndWhatTheyTell()
         {
             CommandHelp.DescriptionOf(Operation.Rate).Should().Contain(
-                "The AF place is read from the RAWs of: Canon EOS R5 Mark II (the AF area, the AF area mode, the focus mode and what the camera detected and tracked, with its box).");
+                "The AF place is read from the RAWs of: Canon EOS R5 Mark II (the AF area, the AF points in focus, the AF area mode, the focus mode and what the camera detected and tracked, with its box).");
         }
     }
 }

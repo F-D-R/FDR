@@ -60,12 +60,14 @@ namespace FDR.Tools.Library
         None = 0,
         [Display(Name = "the AF area")]
         Area = 1,
+        [Display(Name = "the AF points in focus")]
+        PointsInFocus = 2,
         [Display(Name = "the AF area mode")]
-        AreaMode = 2,
+        AreaMode = 4,
         [Display(Name = "the focus mode")]
-        FocusMode = 4,
+        FocusMode = 8,
         [Display(Name = "what the camera detected and tracked, with its box")]
-        Tracking = 8,
+        Tracking = 16,
     }
 
     // A box in the picture, by its centre and its size, in pixels from the picture's top left corner
@@ -73,9 +75,11 @@ namespace FDR.Tools.Library
 
     // Where the camera focused, as its RAW records it, in the pixels of the camera's picture of ImageWidth by ImageHeight, in
     // the sensor's orientation (as the JPG made of the RAW is, before the orientation tag turns it). Both boxes are kept, so
-    // the choice of the place can change without reading the RAWs again.
+    // the choice of the place can change without reading the RAWs again. The AF points in focus, each its box (a zone recorded
+    // as one point is one), none if the camera recorded only points selected, or null if it doesn't record them, aren't kept
+    // with the measurements, which keep what was measured at them.
     internal sealed record AutofocusPlace(int ImageWidth, int ImageHeight, AutofocusBox? Area, string? AreaMode, FocusMode FocusMode,
-        TrackedPart Tracked, DetectedSubject Subject, AutofocusBox? TrackedBox)
+        TrackedPart Tracked, DetectedSubject Subject, AutofocusBox? TrackedBox, [property: JsonIgnore] IReadOnlyList<AutofocusBox>? PointsInFocus = null)
     {
         // The box of what the camera tracked, else the AF area
         [JsonIgnore]

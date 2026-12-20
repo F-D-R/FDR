@@ -1,0 +1,95 @@
+using AwesomeAssertions;
+using NUnit.Framework;
+
+namespace FDR.Tools.Library.Test
+{
+    // The levels without the model, from each photo's own sharpness and the limits of its place, or why it has none
+    [TestFixture]
+    public class LevelsTest
+    {
+        private static readonly AutofocusBox SomeBox = new(4000, 3000, 100, 100);
+
+        private static AutofocusPlace Tracked(TrackedPart part) => new(8192, 5464, SomeBox, null, FocusMode.Continuous, part, DetectedSubject.Animal, SomeBox);
+
+        private static readonly AutofocusPlace NothingTracked = new(8192, 5464, SomeBox, null, FocusMode.Single, TrackedPart.Nothing, DetectedSubject.Nothing, null);
+
+        private static readonly PointsMeasure SomePoints = new(1, 16, []);
+
+        private static PhotoMeasures Measured(AutofocusPlace? place, double? steepness, PointsMeasure? points = null, int width = 8192, int height = 5464) =>
+            new(width, height, null, new Exposure(null, null, null, null), place, place == null ? "it has no RAW" : null, false,
+                place?.Box == null ? null : new SharpnessMeasure(4000, 3000, steepness, 50), null, null, [[]], [[]], points);
+
+        // In thousandths, cut, as shown, so each limit is as calibrated: 0.2499 is 249, Trash, and 0.3299 is 329, Soft. A face and
+        // a head have the eye's limits.
+        [TestCase("Eye", 0.2499, "Trash", false, "sharpness 249 at the eye, Trash below 250")]
+        [TestCase("Eye", 0.2500, "Soft", false, "sharpness 250 at the eye, Sharp from 330")]
+        [TestCase("Face", 0.3299, "Soft", false, "sharpness 329 at the face, Sharp from 330")]
+        [TestCase("Head", 0.3300, "Sharp", false, "sharpness 330 at the head, Sharp from 330")]
+        [TestCase("Eye", 0.3799, "Sharp", false, "sharpness 379 at the eye, Sharp from 330")]
+        [TestCase("Eye", 0.3800, "Sharp", true, "sharpness 380 at the eye, very sharp from 380")]
+        public void ATrackedEyeFaceOrHeadHasItsLimits(string part, double steepness, string level, bool verySharp, string reason)
+        {
+            Levels.Of(Measured(Tracked(System.Enum.Parse<TrackedPart>(part)), steepness), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
+        }
+
+        // Their own limits, never Trash by default; 0.345 is 345, though 0.345 × 10000 is a hair under 3450 as the computer works
+        // it out, and the fourth decimal is cut, not rounded
+        [TestCase(0.0, "Soft", false, "sharpness 0 at the AF points in focus, Sharp from 330")]
+        [TestCase(0.345, "Sharp", false, "sharpness 345 at the AF points in focus, Sharp from 330")]
+        [TestCase(0.3300, "Sharp", false, "sharpness 330 at the AF points in focus, Sharp from 330")]
+        [TestCase(0.3799, "Sharp", false, "sharpness 379 at the AF points in focus, Sharp from 330")]
+        [TestCase(0.3800, "Sharp", true, "sharpness 380 at the AF points in focus, very sharp from 380")]
+        public void ThePointsInFocusHaveTheirOwnLimits(double steepness, string level, bool verySharp, string reason)
+        {
+            Levels.Of(Measured(NothingTracked, steepness, SomePoints), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
+        }
+
+        // Each place's limits as set: the eye's without Trash, the points' with it
+        [Test]
+        public void TheLimitsAreTheSettings()
+        {
+            var settings = new RateSettings();
+            (settings.TrackedEyeFaceOrHeadLimits.TrashBelow, settings.TrackedEyeFaceOrHeadLimits.SharpFrom, settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom) = (null, 200, 300);
+            (settings.AutofocusPointsInFocusLimits.TrashBelow, settings.AutofocusPointsInFocusLimits.SharpFrom, settings.AutofocusPointsInFocusLimits.VerySharpFrom) = (150, 220, 350);
+
+            Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.01), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 10 at the eye, Sharp from 200"));
+            Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.30), settings).Should().Be(new PhotoLevel(Level.Sharp, true, null, "sharpness 300 at the eye, very sharp from 300"));
+            Levels.Of(Measured(NothingTracked, 0.14, SomePoints), settings).Should().Be(new PhotoLevel(Level.Trash, false, null, "sharpness 140 at the AF points in focus, Trash below 150"));
+            Levels.Of(Measured(NothingTracked, 0.21, SomePoints), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 210 at the AF points in focus, Sharp from 220"));
+        }
+
+        // A body tracked, the AF area alone (no point in focus, or a part tracked without its box), no AF place, or too few clear
+        // edges where the level would come from: no level, and why
+        [Test]
+        public void WithoutAPlaceThatTellsTheSharpnessNoLevel()
+        {
+            var settings = new RateSettings();
+            var noBox = NothingTracked with { Area = null };
+            var eyeWithoutBox = Tracked(TrackedPart.Eye) with { TrackedBox = null };
+
+            Levels.Of(Measured(Tracked(TrackedPart.Body), 0.38), settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.BodyTracked, "the camera tracked the body, which doesn't tell how sharp the eye is"));
+            Levels.Of(Measured(NothingTracked, 0.38), settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.AreaAlone, "only the AF area is recorded, with no AF point in focus, which doesn't tell where the camera focused"));
+            Levels.Of(Measured(eyeWithoutBox, 0.38), settings).WhyNone.Should().Be(WhyNoLevel.AreaAlone);
+            Levels.Of(Measured(null, null), settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.NoPlace, "no AF place: it has no RAW"));
+            Levels.Of(Measured(noBox, null) with { WhyNoPlace = "the camera recorded no AF area" }, settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.NoPlace, "no AF place: the camera recorded no AF area"));
+            Levels.Of(Measured(Tracked(TrackedPart.Head), null), settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.TooFewEdges, "too few clear edges at the head for a sharpness value"));
+            Levels.Of(Measured(NothingTracked, null, SomePoints), settings).Should().Be(new PhotoLevel(null, false, WhyNoLevel.TooFewEdges, "too few clear edges at the AF points in focus for a sharpness value"));
+        }
+
+        // A picture smaller than the camera's by more than a tenth, across or down, is a small preview: 0.9 × 8192 is 7372.8 and
+        // 0.9 × 5464 is 4917.6
+        [TestCase(7372, 5464, true)]
+        [TestCase(8192, 4917, true)]
+        [TestCase(7373, 4918, false)]
+        [TestCase(1024, 683, true)]
+        public void ASmallPreviewHasNoLevel(int width, int height, bool small)
+        {
+            var level = Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.38, null, width, height), new RateSettings());
+
+            if (small)
+                level.Should().Be(new PhotoLevel(null, false, WhyNoLevel.SmallPreview, $"the RAW holds only a small preview, {width}×{height} pixels of the camera's 8192×5464"));
+            else
+                level.Level.Should().Be(Level.Sharp);
+        }
+    }
+}

@@ -71,5 +71,16 @@ namespace FDR.Tools.Library.Test
             // Convert's, from the one list of the RAW formats (RawContentTest checks how the list is named)
             CommandHelp.DescriptionOf(Operation.Cleanup).Should().Contain(paragraph => paragraph.Contains($"The RAW files ({RawContent.Names}) of a RAW folder"));
         }
+
+        // Rate's levels and the places with limits of their own, from the program's list of levels and its settings; the size the
+        // sharpness was calibrated on
+        [Test]
+        public void RateNamesTheLevelsAndThePlacesWithLimitsOfTheirOwn()
+        {
+            var description = CommandHelp.DescriptionOf(Operation.Rate);
+
+            description.Should().Contain(paragraph => paragraph.StartsWith("Each photo gets a level from its own sharpness: Trash, Soft or Sharp, by the limits in the settings, a set of them for each of these places: Tracked eye, face or head; AF points in focus. The sharpness is shown in thousandths: "));
+            description.Should().Contain(paragraph => paragraph.Contains("A picture of more than 5464 rows is measured scaled down to that many"));
+        }
     }
 }

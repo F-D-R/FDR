@@ -75,8 +75,8 @@ namespace FDR.Tools.Library
         // ones, the picture's width and height twice (the second the AF's, which the places are in), N widths, N heights, N x
         // and N y places, from the picture's centre with y upwards, then the points in focus and the points selected, a bit each.
         // The AF area is the box around the valid points in focus, else around the ones selected, else none; the newer cameras
-        // keep their area in the first point only.
-        internal static (int ImageWidth, int ImageHeight, AutofocusBox? Area, string AreaMode) AutofocusInfoOf(List<TiffEntry> entries)
+        // keep their area in the first point only. The valid points in focus are given each with its box.
+        internal static (int ImageWidth, int ImageHeight, AutofocusBox? Area, string AreaMode, List<AutofocusBox> PointsInFocus) AutofocusInfoOf(List<TiffEntry> entries)
         {
             ArgumentNullException.ThrowIfNull(entries);
             var values = entries.FirstOrDefault(entry => entry.Tag == AutofocusInfoTag && entry.Type == TiffEntry.ShortType)?.Numbers()
@@ -91,20 +91,22 @@ namespace FDR.Tools.Library
             int inFocusAt = 8 + 4 * points;
             int selectedAt = inFocusAt + words;
             bool IsSet(int maskAt, int point) => ((values[maskAt + point / 16] >> (point % 16)) & 1) == 1;
-            var chosen = Enumerable.Range(0, valid).Where(point => IsSet(inFocusAt, point)).ToList();
-            if (chosen.Count == 0) chosen = Enumerable.Range(0, valid).Where(point => IsSet(selectedAt, point)).ToList();
+            (int Left, int Top, int Right, int Bottom) BoxOf(int point)
+            {
+                int width = (int)values[8 + point];
+                int height = (int)values[8 + points + point];
+                int left = imageWidth / 2 + unchecked((short)values[8 + 2 * points + point]) - width / 2;
+                int top = imageHeight / 2 - unchecked((short)values[8 + 3 * points + point]) - height / 2;
+                return (left, top, left + width, top + height);
+            }
+            var inFocus = Enumerable.Range(0, valid).Where(point => IsSet(inFocusAt, point)).ToList();
+            var chosen = inFocus.Count > 0 ? inFocus : Enumerable.Range(0, valid).Where(point => IsSet(selectedAt, point)).ToList();
+            var pointsInFocus = inFocus.Select(BoxOf).Select(box => new AutofocusBox((box.Left + box.Right) / 2, (box.Top + box.Bottom) / 2, box.Right - box.Left, box.Bottom - box.Top)).ToList();
 
             AutofocusBox? area = null;
             if (chosen.Count > 0)
             {
-                var boxes = chosen.Select(point =>
-                {
-                    int width = (int)values[8 + point];
-                    int height = (int)values[8 + points + point];
-                    int left = imageWidth / 2 + unchecked((short)values[8 + 2 * points + point]) - width / 2;
-                    int top = imageHeight / 2 - unchecked((short)values[8 + 3 * points + point]) - height / 2;
-                    return (Left: left, Top: top, Right: left + width, Bottom: top + height);
-                }).ToList();
+                var boxes = chosen.Select(BoxOf).ToList();
                 int boxLeft = boxes.Min(box => box.Left);
                 int boxTop = boxes.Min(box => box.Top);
                 int boxRight = boxes.Max(box => box.Right);
@@ -113,7 +115,7 @@ namespace FDR.Tools.Library
             }
             var mode = (ushort)values[1];
             var areaMode = Enum.IsDefined(typeof(CanonAutofocusAreaMode), mode) ? ((CanonAutofocusAreaMode)mode).GetDisplayName() : $"AF area mode {mode}";
-            return (imageWidth, imageHeight, area, areaMode);
+            return (imageWidth, imageHeight, area, areaMode, pointsInFocus);
         }
 
         // The focus mode, from the camera settings (signed 16-bit numbers): the ones of the live view and of the movies alike
@@ -183,17 +185,17 @@ namespace FDR.Tools.Library
 
         public IReadOnlyList<AutofocusCamera> Cameras { get; } = [new AutofocusCamera("Canon", "Canon EOS R5m2", "Canon EOS R5 Mark II")];
 
-        public AutofocusFeatures Features => AutofocusFeatures.Area | AutofocusFeatures.AreaMode | AutofocusFeatures.FocusMode | AutofocusFeatures.Tracking;
+        public AutofocusFeatures Features => AutofocusFeatures.Area | AutofocusFeatures.PointsInFocus | AutofocusFeatures.AreaMode | AutofocusFeatures.FocusMode | AutofocusFeatures.Tracking;
 
         public AutofocusPlace Read(FileParts file, RawContent content)
         {
             ArgumentNullException.ThrowIfNull(file);
             ArgumentNullException.ThrowIfNull(content);
             var entries = CanonMakerNote.EntriesOf(file, content);
-            var (imageWidth, imageHeight, area, areaMode) = CanonMakerNote.AutofocusInfoOf(entries);
+            var (imageWidth, imageHeight, area, areaMode, pointsInFocus) = CanonMakerNote.AutofocusInfoOf(entries);
             var focusMode = CanonMakerNote.FocusModeOf(entries);
             if (CanonMakerNote.CameraInfoOf(file, content) is not { } cameraInfo)
-                return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, focusMode, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null);
+                return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, focusMode, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null, pointsInFocus);
 
             var info = cameraInfo.Value;
             if (info.Length < TrackedBoxAt + 8) throw new InvalidDataException("Its AF tracking record is cut short.");
@@ -216,7 +218,7 @@ namespace FDR.Tools.Library
             int width = NumberAt(TrackedBoxAt + 4);
             int height = NumberAt(TrackedBoxAt + 6);
             var trackedBox = width > 0 && height > 0 ? new AutofocusBox(NumberAt(TrackedBoxAt), NumberAt(TrackedBoxAt + 2), width, height) : null;
-            return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, focusMode, tracked, subject, trackedBox);
+            return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, focusMode, tracked, subject, trackedBox, pointsInFocus);
         }
     }
 }

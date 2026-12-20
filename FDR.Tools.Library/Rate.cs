@@ -201,7 +201,11 @@ namespace FDR.Tools.Library
             finally
             {
                 WriteMeasurements(folder, earlier, outcomes, present, setAside, out var newlyGone);
-                if (!token.IsCancellationRequested) ReportMeasurements(folderToRate, outcomes, newlyGone);
+                if (!token.IsCancellationRequested)
+                {
+                    ReportMeasurements(folderToRate, outcomes, newlyGone);
+                    ReportLevels(folderToRate, outcomes);
+                }
             }
         }
 
@@ -256,7 +260,8 @@ namespace FDR.Tools.Library
             var places = new List<string>();
             foreach (var part in new[] { TrackedPart.Eye, TrackedPart.Face, TrackedPart.Head, TrackedPart.Body })
                 places.Add($"{part.GetDisplayName()} in {measures.Count(measure => measure?.Place is { TracksAPart: true, TrackedBox: not null } place && place.Tracked == part)}");
-            places.Add($"the AF area in {measures.Count(measure => measure?.Place?.Box != null && measure.Place is not { TracksAPart: true, TrackedBox: not null })}");
+            places.Add($"the AF points in focus in {measures.Count(measure => measure?.Points != null)}");
+            places.Add($"the AF area in {measures.Count(measure => measure?.Place?.Box != null && measure.Place is not { TracksAPart: true, TrackedBox: not null } && measure.Points == null)}");
             places.Add($"none in {measures.Count(measure => measure?.Place?.Box == null)}");
             reporter.Info($"AF places of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", places.Where(place => !place.EndsWith(" in 0", StringComparison.Ordinal)))}");
 
@@ -278,7 +283,7 @@ namespace FDR.Tools.Library
                 if (measure.PlaceUnreadable)
                     reporter.Verbose($"Can't read the AF place of {MeasuredFileOf(photo).FullName}: {measure.WhyNoPlace}");
                 else if (measure.Place?.Box is { } box)
-                    reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box)}");
+                    reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box, measure.Points)}");
                 else
                     reporter.Verbose($"No AF place for {photo.Jpg.FullName}: {measure.WhyNoPlace}");
                 var how = outcome.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "");
@@ -286,7 +291,31 @@ namespace FDR.Tools.Library
             }
         }
 
-        // E.g. "sharpness 31% in the 128-pixel square at the eye, centred at 4120, 2210; brightness 142 of 255 there; 1/1000 s,
+        // Each folder's levels, how many of each and of the photos without one why, each photo's in the details; worked out from
+        // the measurements in every run, so a changed limit counts at once
+        private void ReportLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes)
+        {
+            var photos = folderToRate.Photos;
+            var levels = outcomes.Select(outcome => outcome?.Entry?.Measures is { } measures ? Levels.Of(measures, settings) : null).ToList();
+            var counts = Enum.GetValues<Level>().Select(level => (Level: level, Count: levels.Count(photoLevel => photoLevel?.Level == level))).Where(count => count.Count > 0)
+                .Select(count => $"{count.Count} {count.Level.GetDisplayName()}" + (count.Level == Level.Sharp && levels.Count(photoLevel => photoLevel?.VerySharp == true) is > 0 and var verySharp ? $" ({verySharp} of them very sharp)" : "")).ToList();
+            var whyNone = Enum.GetValues<WhyNoLevel>().Select(why => (Why: why, Count: levels.Count(photoLevel => photoLevel?.WhyNone == why))).Where(count => count.Count > 0)
+                .Select(count => $"{count.Count} {count.Why.GetDisplayName()}").ToList();
+            if (whyNone.Count > 0) counts.Add($"{levels.Count(photoLevel => photoLevel?.WhyNone != null)} without a level ({string.Join(", ", whyNone)})");
+            var notMeasured = levels.Count(photoLevel => photoLevel == null);
+            if (notMeasured > 0) counts.Add($"{notMeasured} not measured");
+            reporter.Info($"Levels of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folderToRate.Folder.FullName}: {string.Join(", ", counts)}");
+            for (int index = 0; index < photos.Count; index++)
+            {
+                if (levels[index] is not { } photoLevel) continue;
+                if (photoLevel.Level is { } level)
+                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: {level.GetDisplayName()}{(photoLevel.VerySharp ? ", very sharp" : "")} ({photoLevel.Reason})");
+                else
+                    reporter.Verbose($"No level for {photos[index].Jpg.FullName}: {photoLevel.Reason}");
+            }
+        }
+
+        // E.g. "sharpness 310 in the 128-pixel square at the eye, centred at 4120, 2210; brightness 142 of 255 there; 1/1000 s,
         // f/4, ISO 1600, 600 mm"
         internal static string Described(PhotoMeasures measures)
         {
@@ -296,8 +325,8 @@ namespace FDR.Tools.Library
             {
                 var where = place is { TracksAPart: true, TrackedBox: not null }
                     ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
-                    : "at the AF area's centre";
-                var value = sharpness.Steepness is { } steepness ? $"sharpness {Math.Round(steepness * 100):0}%" : "too few clear edges for a sharpness value";
+                    : measures.Points is { } points ? $"at the AF points in focus ({SquaresDescribed(points)})" : "at the AF area's centre";
+                var value = sharpness.Steepness is { } steepness ? $"sharpness {Levels.ThousandthsOf(steepness)}" : "too few clear edges for a sharpness value";
                 parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
             }
             if (measures.Light is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
@@ -310,10 +339,25 @@ namespace FDR.Tools.Library
             return parts.Count > 0 ? string.Join("; ", parts) : "nothing to tell";
         }
 
-        // E.g. "the eye, 156×156 pixels centred at 4956, 3101 (an animal; Flexible Zone AF 3, continuous AF)"
-        private static string Described(AutofocusPlace place, AutofocusBox box)
+        // E.g. "the median of the sharpest 3 of 16 squares"
+        private static string SquaresDescribed(PointsMeasure points)
         {
-            var what = place is { TracksAPart: true, TrackedBox: not null } ? place.Tracked.GetDisplayName() : "the AF area";
+            var squares = $"{points.Squares} {(points.Squares == 1 ? "square" : "squares")}";
+            return points.Sharpest.Length switch
+            {
+                0 => $"none of {squares} with enough clear edges",
+                1 => $"the 1 of {squares} with enough clear edges",
+                2 => $"the average of the 2 of {squares} with enough clear edges",
+                _ => $"the median of the sharpest 3 of {squares}",
+            };
+        }
+
+        // E.g. "the eye, 156×156 pixels centred at 4956, 3101 (an animal; Flexible Zone AF 3, continuous AF)", or "12 AF points
+        // in focus, within 2340×1384 pixels centred at 4100, 2900 (nothing tracked; Whole Area AF, single AF)"
+        private static string Described(AutofocusPlace place, AutofocusBox box, PointsMeasure? points)
+        {
+            var what = place is { TracksAPart: true, TrackedBox: not null } ? place.Tracked.GetDisplayName()
+                : points == null ? "the AF area" : points.Points == 1 ? "the AF point in focus" : $"{points.Points} AF points in focus, within";
             var tracking = new List<string>();
             if (place.Subject is not (DetectedSubject.NotRecorded or DetectedSubject.Nothing)) tracking.Add(place.Subject.GetDisplayName());
             if (place.Tracked == TrackedPart.Nothing) tracking.Add("nothing tracked");
