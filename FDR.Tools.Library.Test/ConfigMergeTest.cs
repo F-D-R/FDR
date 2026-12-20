@@ -419,7 +419,7 @@ namespace FDR.Tools.Library.Test
 
             FoldersIn(outcome.Local).Should().Be(("JPG", ""));
             FoldersIn(outcome.Central).Should().Be(("JPG", ""));
-            outcome.FolderSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().BeEmpty();
         }
 
         // As a configuration keeps its name there; this computer's is told, as it decides what Cleanup deletes
@@ -431,8 +431,8 @@ namespace FDR.Tools.Library.Test
 
             FoldersIn(differently.Local).Should().Be((null, ""));
             FoldersIn(differently.Central).Should().Be((null, ""));
-            differently.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(RawFolder, "", "Raws"));
-            alike.FolderSettingsReplaced.Should().BeEmpty();
+            differently.SettingsReplaced.Should().Equal(new SettingReplaced(RawFolder, "", "Raws"));
+            alike.SettingsReplaced.Should().BeEmpty();
         }
 
         // A file without the RAW folder's setting has the RAWs in RAW, so it needn't get it
@@ -443,7 +443,7 @@ namespace FDR.Tools.Library.Test
 
             outcome.Local.ToString().Should().Be(JObject.Parse(WithFolders("")).ToString());
             outcome.Central.ToString().Should().Be(JObject.Parse(WithFolders(", \"rawfolder\": \"RAW\", \"JpgFolder\": \"\"")).ToString());
-            outcome.FolderSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().BeEmpty();
         }
 
         // Over the one the file has in any letter case
@@ -464,8 +464,8 @@ namespace FDR.Tools.Library.Test
 
             FoldersIn(outcome.Local).Should().Be(("JPG", "RAW"));
             FoldersIn(outcome.Central).Should().Be(("JPG", null));
-            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(RawFolder, "RAW", ""));
-            same.FolderSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced(RawFolder, "RAW", ""));
+            same.SettingsReplaced.Should().BeEmpty();
             FoldersIn(same.Local).Should().Be((null, "RAW"));
         }
 
@@ -484,7 +484,7 @@ namespace FDR.Tools.Library.Test
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
                 (RateOf(file).Poses.LikenessPercent, Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead)).Should().Be((85, (250, 340, 380)));
-            outcome.RateSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().BeEmpty();
         }
 
         // As a configuration keeps its name there; this computer's is told, as its change is lost
@@ -496,8 +496,8 @@ namespace FDR.Tools.Library.Test
 
             RateOf(differently.Local).Poses.LikenessPercent.Should().Be(80);
             RateOf(differently.Central).Poses.LikenessPercent.Should().Be(80);
-            differently.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "80", "85"));
-            alike.RateSettingsReplaced.Should().BeEmpty();
+            differently.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.Poses.LikenessPercent", "80", "85"));
+            alike.SettingsReplaced.Should().BeEmpty();
         }
 
         // Each is checked on its own, so both changes are kept
@@ -509,7 +509,7 @@ namespace FDR.Tools.Library.Test
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
                 (RateOf(file).Poses.LikenessPercent, RateOf(file).Poses.TimeWindowSeconds, RateOf(file).Movements.BestPerMovement, RateOf(file).Movements.ShortestSeconds).Should().Be((85, 60, 2, 2.5));
-            outcome.RateSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().BeEmpty();
         }
 
         // A limit set's limits are checked together, so one changed on each side could make an error: the set is taken whole
@@ -521,7 +521,7 @@ namespace FDR.Tools.Library.Test
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
                 (Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead), Of(RateOf(file).SharpnessLimits.AutofocusPointsInFocus)).Should().Be(((250, 330, 335), (null, 300, 380)));
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("SharpnessLimits.TrackedEyeFaceOrHead",
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.SharpnessLimits.TrackedEyeFaceOrHead",
                 """{"TrashBelow":250,"SharpFrom":330,"VerySharpFrom":335}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""));
         }
 
@@ -537,9 +537,9 @@ namespace FDR.Tools.Library.Test
 
             outcome.Local.ToString().Should().Be(JObject.Parse(local).ToString());
             outcome.Central.ToString().Should().Be(JObject.Parse(central).ToString());
-            outcome.RateSettingsReplaced.Should().BeEmpty();
+            outcome.SettingsReplaced.Should().BeEmpty();
             withoutThem.Local.ToString().Should().Be(JObject.Parse(WithRate("")).ToString());
-            withoutThem.RateSettingsReplaced.Should().BeEmpty();
+            withoutThem.SettingsReplaced.Should().BeEmpty();
         }
 
         // Over the one the file has in any letter case; a limit set whole, its empty Trash below kept, as it means never Trash
@@ -578,9 +578,9 @@ namespace FDR.Tools.Library.Test
             var same = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 90 } }""")), JObject.Parse(WithRate("")), Computer);
 
             (RateOf(outcome.Local).Poses.LikenessPercent, RateOf(outcome.Local).Movements.BestPerMovement).Should().Be((90, 2));
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "90", "85"), new RateSettingReplaced("Movements.BestPerMovement", "2", "3"));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.Poses.LikenessPercent", "90", "85"), new SettingReplaced("RateSettings.Movements.BestPerMovement", "2", "3"));
             without.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Movements":{"BestPerMovement":2}}""");
-            same.RateSettingsReplaced.Should().BeEmpty();
+            same.SettingsReplaced.Should().BeEmpty();
             same.Local.ToString().Should().Be(JObject.Parse(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 90 } }""")).ToString());
         }
 

@@ -12,25 +12,21 @@ namespace FDR.Tools.Library
     // A configuration or a variable (its section Variables) one side deleted, kept as import configurations kept use it
     public sealed record DeleteDropped(string Section, string Name, List<string> UsedBy);
 
-    // A folder setting this computer had its own value of, which the central file's took the place of
-    public sealed record FolderSettingReplaced(string Setting, string Value, string ValueOfThisComputers);
-
-    // One of Rate's settings this computer had its own value of, which the central file's took the place of, each as JSON
-    public sealed record RateSettingReplaced(string Setting, string Value, string ValueOfThisComputers);
+    // A setting this computer had its own value of, which the central file's took the place of, by its path (see SharedSettings),
+    // each value as SharedSettings.TextOf gives it
+    public sealed record SettingReplaced(string Setting, string Value, string ValueOfThisComputers);
 
     public sealed record ConfigMergeOutcome(JObject Local, JObject Central, List<KeptBoth> KeptBoth, List<DeleteDropped> DeletesDropped)
     {
         // The variables this computer got without a value, which it needs before a run that fills them in
         public List<string> VariablesWithoutValue { get; init; } = [];
 
-        public List<FolderSettingReplaced> FolderSettingsReplaced { get; init; } = [];
-
-        public List<RateSettingReplaced> RateSettingsReplaced { get; init; } = [];
+        public List<SettingReplaced> SettingsReplaced { get; init; } = [];
     }
 
     // This computer's configurations file and the central one, each compared with the central file as of the last sync,
     // configuration by configuration, so what one side changed reaches the other; variable by variable, but only their names;
-    // the folder settings and Rate's settings.
+    // the settings the Sync marks share (see SharedSettings), e.g. the folder settings and Rate's.
     // Each file keeps its own order (the user's call), a new configuration at its end.
     public static class ConfigMerge
     {
@@ -48,10 +44,9 @@ namespace FDR.Tools.Library
             ArgumentException.ThrowIfNullOrWhiteSpace(computer);
             var keptBoth = new List<KeptBoth>();
             var namesInOtherCapitals = new List<NameInOtherCapitals>();
-            // Only the configurations, the variables' names, the folder settings and Rate's settings are shared. The rest belongs to
-            // the computer: ASP.NET Core's settings (the web's address, its allowed hosts, its logging), the variables' values, the
-            // central file's place, the format its program writes; and a newer version's settings are shared by the newer versions,
-            // which know them.
+            // Only the configurations, the variables' names and the shared settings are shared. The rest belongs to the computer:
+            // ASP.NET Core's settings (the web's address, its allowed hosts, its logging), the variables' values, the central file's
+            // place, the format its program writes; and a newer version's settings are shared by the newer versions, which know them.
             var merged = new OrderedDictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
             foreach (var section in AppConfig.Sections)
             {
@@ -64,46 +59,25 @@ namespace FDR.Tools.Library
             var (localVariables, centralVariables, withoutValue) = MergeVariables(local, lastSynced, central, merged, deletesDropped);
             var mergedLocal = keepLocalOrder ? InOrderOf(local, merged, keptBoth, namesInOtherCapitals) : merged;
             var (assembledLocal, assembledCentral) = (Assembled(local, mergedLocal, localVariables), Assembled(central, merged, centralVariables));
-            var folderSettingsReplaced = MergeFolderSettings(local, lastSynced, central, assembledLocal, assembledCentral, !keepLocalOrder);
-            var rateSettingsReplaced = MergeRateSettings(local, lastSynced, central, assembledLocal, assembledCentral, !keepLocalOrder);
-            return new ConfigMergeOutcome(assembledLocal, assembledCentral, keptBoth, deletesDropped)
-            {
-                VariablesWithoutValue = withoutValue,
-                FolderSettingsReplaced = folderSettingsReplaced,
-                RateSettingsReplaced = rateSettingsReplaced
-            };
+            var settingsReplaced = MergeSettings(local, lastSynced, central, assembledLocal, assembledCentral, !keepLocalOrder);
+            return new ConfigMergeOutcome(assembledLocal, assembledCentral, keptBoth, deletesDropped) { VariablesWithoutValue = withoutValue, SettingsReplaced = settingsReplaced };
         }
 
-        // As the program reads them, a missing one as its default, which a file keeps while it has that value. Changed on both
-        // sides, the central one is taken, as a configuration keeps its name there; joining takes the central file's. Either way
-        // this computer's own value is told, as it decides what Cleanup deletes.
-        private static List<FolderSettingReplaced> MergeFolderSettings(JObject local, JObject lastSynced, JObject central, JObject mergedLocal, JObject mergedCentral, bool joining)
+        // Each shared setting (see SharedSettings) as the program reads it, a missing one as its default, which a file keeps while it
+        // has that value. Changed on both sides, the central one is taken, as a configuration keeps its name there; joining takes the
+        // central file's. Either way this computer's own value is told, as its change is lost, e.g. a folder setting, which
+        // decides what Cleanup deletes.
+        private static List<SettingReplaced> MergeSettings(JObject local, JObject lastSynced, JObject central, JObject mergedLocal, JObject mergedCentral, bool joining)
         {
-            var replaced = new List<FolderSettingReplaced>();
-            foreach (var setting in AppConfig.FolderSettings)
+            var replaced = new List<SettingReplaced>();
+            foreach (var setting in SharedSettings.Paths)
             {
-                var (here, before, there) = (AppConfig.FolderSettingOf(local, setting), AppConfig.FolderSettingOf(lastSynced, setting), AppConfig.FolderSettingOf(central, setting));
-                var value = here == before ? there : there == before ? here : there;
-                if (here != value && (joining || here != before)) replaced.Add(new FolderSettingReplaced(setting, value, here));
-                if (here != value) AppConfig.SetFolderSettingInto(mergedLocal, setting, value);
-                if (there != value) AppConfig.SetFolderSettingInto(mergedCentral, setting, value);
-            }
-            return replaced;
-        }
-
-        // As the folder settings, each setting whole, a limit set's limits together, as they're checked together: changed one on
-        // each side, they could make an error
-        private static List<RateSettingReplaced> MergeRateSettings(JObject local, JObject lastSynced, JObject central, JObject mergedLocal, JObject mergedCentral, bool joining)
-        {
-            var replaced = new List<RateSettingReplaced>();
-            foreach (var setting in RateSettings.Shared)
-            {
-                var (here, before, there) = (RateSettings.SettingOf(local, setting), RateSettings.SettingOf(lastSynced, setting), RateSettings.SettingOf(central, setting));
+                var (here, before, there) = (SharedSettings.ValueIn(local, setting), SharedSettings.ValueIn(lastSynced, setting), SharedSettings.ValueIn(central, setting));
                 var value = JToken.DeepEquals(here, before) ? there : JToken.DeepEquals(there, before) ? here : there;
                 if (!JToken.DeepEquals(here, value) && (joining || !JToken.DeepEquals(here, before)))
-                    replaced.Add(new RateSettingReplaced(setting, value.ToString(Formatting.None), here.ToString(Formatting.None)));
-                if (!JToken.DeepEquals(here, value)) RateSettings.SetSettingInto(mergedLocal, setting, value);
-                if (!JToken.DeepEquals(there, value)) RateSettings.SetSettingInto(mergedCentral, setting, value);
+                    replaced.Add(new SettingReplaced(setting, SharedSettings.TextOf(value), SharedSettings.TextOf(here)));
+                if (!JToken.DeepEquals(here, value)) SharedSettings.SetInto(mergedLocal, setting, value);
+                if (!JToken.DeepEquals(there, value)) SharedSettings.SetInto(mergedCentral, setting, value);
             }
             return replaced;
         }

@@ -745,7 +745,7 @@ namespace FDR.Tools.Library.Test
 
             var outcome = Sync();
 
-            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"));
             FolderSettingIn(LocalPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
             FolderSettingIn(CentralPath, nameof(AppConfig.RawFolder)).Should().BeEmpty();
         }
@@ -759,7 +759,7 @@ namespace FDR.Tools.Library.Test
             var outcome = Sync();
 
             outcome.Type.Should().Be(ConfigSyncType.Joined);
-            outcome.FolderSettingsReplaced.Should().Equal(new FolderSettingReplaced(nameof(AppConfig.RawFolder), "RAW", ""));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced(nameof(AppConfig.RawFolder), "RAW", ""));
             FolderSettingIn(LocalPath, nameof(AppConfig.RawFolder)).Should().Be("RAW");
         }
 
@@ -818,7 +818,7 @@ namespace FDR.Tools.Library.Test
 
             var outcome = Sync();
 
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "80", "85"));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.Poses.LikenessPercent", "80", "85"));
             ((int?)RateSettingIn(LocalPath, "Poses", "LikenessPercent")).Should().Be(80);
             ((int?)RateSettingIn(CentralPath, "Poses", "LikenessPercent")).Should().Be(80);
         }
@@ -832,7 +832,7 @@ namespace FDR.Tools.Library.Test
             var outcome = Sync();
 
             outcome.Type.Should().Be(ConfigSyncType.Joined);
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "90", "85"));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.Poses.LikenessPercent", "90", "85"));
             ((int?)RateSettingIn(LocalPath, "Poses", "LikenessPercent")).Should().Be(90);
         }
 
@@ -897,7 +897,7 @@ namespace FDR.Tools.Library.Test
         {
             var synced = Outcome(ConfigSyncType.Synced) with
             {
-                FolderSettingsReplaced = [new FolderSettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"), new FolderSettingReplaced(nameof(AppConfig.JpgFolder), "JPG", "")]
+                SettingsReplaced = [new SettingReplaced(nameof(AppConfig.RawFolder), "", "Raws"), new SettingReplaced(nameof(AppConfig.JpgFolder), "JPG", "")]
             };
 
             ConfigSync.MessagesOf(synced).Should().Equal(
@@ -905,20 +905,22 @@ namespace FDR.Tools.Library.Test
                 new ConfigSyncMessage(MessageType.Warning, "The JPG folder is now \"JPG\", as in the central configurations file, in place of this computer's empty one."));
         }
 
-        // A limit set in words, any other as the file has it
+        // A limit set in words, any other as the file has it, even one that looks like a limit set
         [Test]
         public void TheMessagesTellTheRateSettingsReplacedHere()
         {
             var synced = Outcome(ConfigSyncType.Synced) with
             {
-                RateSettingsReplaced = [new RateSettingReplaced("Poses.LikenessPercent", "80", "85"),
-                    new RateSettingReplaced("SharpnessLimits.TrackedEyeFaceOrHead", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
-                    new RateSettingReplaced("SharpnessLimits.AutofocusPointsInFocus", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"SharpFrom":"high"}"""),
-                    new RateSettingReplaced("Movements.ShortestSeconds", "2.0", "\"long\"")]
+                SettingsReplaced = [new SettingReplaced("RateSettings.Poses.LikenessPercent", "80", "85"),
+                    new SettingReplaced("RateSettings.Poses.FrameShiftPercent", "10", """{"SharpFrom":330}"""),
+                    new SettingReplaced("RateSettings.SharpnessLimits.TrackedEyeFaceOrHead", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
+                    new SettingReplaced("RateSettings.SharpnessLimits.AutofocusPointsInFocus", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"SharpFrom":"high"}"""),
+                    new SettingReplaced("RateSettings.Movements.ShortestSeconds", "2.0", "\"long\"")]
             };
 
             ConfigSync.MessagesOf(synced).Should().Equal(
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.Poses.LikenessPercent is now 80, as in the central configurations file, in place of this computer's 85."),
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.Poses.FrameShiftPercent is now 10, as in the central configurations file, in place of this computer's {\"SharpFrom\":330}."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's Trash below 250, sharp from 340, very sharp from 380."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.AutofocusPointsInFocus is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's {\"SharpFrom\":\"high\"}."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.Movements.ShortestSeconds is now 2.0, as in the central configurations file, in place of this computer's \"long\"."));

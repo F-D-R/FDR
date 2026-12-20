@@ -16,6 +16,7 @@ namespace FDR.Tools.Library
         public void Validate();
     }
 
+    [EveryPropertyMarkedForSync]
     public sealed class AppConfig : IValidatable
     {
         // Raised only for a change an older program would misread, not for a new optional setting. Format 2: a variable can be
@@ -115,33 +116,42 @@ namespace FDR.Tools.Library
 
         // The configurations are plain data: none of them knows the AppConfig it's in. Whatever runs an import's actions gets
         // the AppConfig and looks up the configurations the actions name (see ActionRunner).
+        [Sync(SyncType.ByName)]
         public Dictionary<string, RenameConfig> RenameConfigs { get; } = new();
 
+        [Sync(SyncType.ByName)]
         public Dictionary<string, ResizeConfig> ResizeConfigs { get; } = new();
 
+        [Sync(SyncType.ByName)]
         public Dictionary<string, ConvertConfig> ConvertConfigs { get; } = new();
 
+        [Sync(SyncType.ByName)]
         public Dictionary<string, ImportConfig> ImportConfigs { get; } = new();
 
         // Named values, e.g. "library" with the folder this computer reaches the photos at: a setting that takes variables has
-        // <library> filled in with it, so the configurations can be the same on computers that differ in such values
+        // <library> filled in with it, so the configurations can be the same on computers that differ in such values; only their
+        // names are shared
+        [Sync(SyncType.ByName)]
         public Dictionary<string, string?> Variables { get; } = new();
 
         // Where the JPGs and the RAWs are within a folder of photos: one folder's name, matched in any letter case, or empty for the
         // folder itself. A file without the RAW folder's setting has the RAWs in RAW, as before the setting; none in the file is
         // empty.
         [Display(Name = "JPG folder")]
+        [Sync(SyncType.EachSettingOnItsOwn)]
         public string JpgFolder { get => jpgFolder; set => jpgFolder = value ?? ""; }
 
         private string jpgFolder = "";
 
         [Display(Name = "RAW folder")]
+        [Sync(SyncType.EachSettingOnItsOwn)]
         public string RawFolder { get => rawFolder; set => rawFolder = value ?? ""; }
 
         private string rawFolder = "RAW";
 
         public static readonly IReadOnlyList<string> FolderSettings = [nameof(JpgFolder), nameof(RawFolder)];
 
+        [Sync(SyncType.EachSettingOnItsOwn)]
         public RateSettings RateSettings { get; } = new();
 
         public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Cleanup deletes the RAWs whose JPG was deleted from the JPG folder. " + RawFolderEmptyDescription + " Shared with your other computers through the central configurations file; any other than the JPGs in the folder itself and the RAWs in RAW needs this version or a newer one on each of them.";

@@ -1,12 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Reflection;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library
 {
@@ -27,99 +22,11 @@ namespace FDR.Tools.Library
             Movements.Validate();
         }
 
-        // Shared with the other computers through the central configurations file, as none of them depends on the computer: each
-        // setting of a group on its own, as Poses.LikenessPercent changed here and Poses.TimeWindowSeconds there are both kept, but
-        // a class marked so as one (e.g. SharpnessLimits.TrackedEyeFaceOrHead)
-        internal static readonly IReadOnlyList<string> Shared = SharedIn(typeof(RateSettings)).ToList();
-
-        // As the nearest mark says, the property's before its class's
-        internal static IEnumerable<string> SharedIn(Type group, string start = "")
-        {
-            foreach (var property in group.GetProperties())
-            {
-                var type = property.PropertyType;
-                var sync = (property.GetCustomAttribute<SyncAttribute>() ?? type.GetCustomAttribute<SyncAttribute>())?.Type ?? SyncType.EachSettingOnItsOwn;
-                if (sync == SyncType.EachSettingOnItsOwn && type.IsClass && type != typeof(string))
-                    foreach (var setting in SharedIn(type, $"{start}{property.Name}.")) yield return setting;
-                else
-                    yield return start + property.Name;
-            }
-        }
-
-        // As the program reads it, e.g. Poses.LikenessPercent, a missing one as its default; one that can't be read as the file has
-        // it, which the check of the merged file then names
-        internal static JToken SettingOf(JObject file, string setting)
-        {
-            var names = setting.Split('.');
-            var settings = new RateSettings();
-            JToken? written = file.GetValue(nameof(AppConfig.RateSettings), StringComparison.OrdinalIgnoreCase);
-            foreach (var name in names) written = (written as JObject)?.GetValue(name, StringComparison.OrdinalIgnoreCase);
-            if (written != null)
-            {
-                var given = written.DeepClone();
-                foreach (var name in names.Reverse()) given = new JObject(new JProperty(name, given));
-                try
-                {
-                    JsonConvert.PopulateObject(given.ToString(), settings);
-                }
-                catch (JsonException)
-                {
-                    return written.DeepClone();
-                }
-            }
-            object value = settings;
-            foreach (var name in names) value = value.GetType().GetProperty(name)!.GetValue(value)!;
-            return JToken.FromObject(value);
-        }
-
-        internal static JToken DefaultOf(string setting) => SettingOf(new JObject(), setting);
-
-        // Over the one the file has in any letter case, else added, with its groups, which take the place of what isn't a group
-        internal static void SetSettingInto(JObject file, string setting, JToken value)
-        {
-            var names = setting.Split('.');
-            var group = file;
-            foreach (var name in names.SkipLast(1).Prepend(nameof(AppConfig.RateSettings))) group = GroupIn(group, name);
-            var property = PropertyIn(group, names[^1]);
-            if (property != null)
-                property.Value = value.DeepClone();
-            else
-                group.Add(names[^1], value.DeepClone());
-        }
-
-        private static JObject GroupIn(JObject file, string name)
-        {
-            var property = PropertyIn(file, name);
-            if (property?.Value is JObject group) return group;
-            group = new JObject();
-            if (property != null)
-                property.Value = group;
-            else
-                file.Add(name, group);
-            return group;
-        }
-
-        private static JProperty? PropertyIn(JObject group, string name) => group.Properties().FirstOrDefault(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase));
-
         internal static void CheckRange(string setting, double value, double least, double most)
         {
             if (value < least || value > most || double.IsNaN(value))
                 throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"{nameof(RateSettings)}.{setting}: It has to be from {least} to {most}, not {value}."));
         }
-    }
-
-    internal enum SyncType
-    {
-        EachSettingOnItsOwn,
-        // For settings checked against each other: changed one on each side, they could make an error
-        AsOne,
-    }
-
-    // How the sync shares a class's settings, or a property's, which overrides its class's
-    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property)]
-    internal sealed class SyncAttribute(SyncType type) : Attribute
-    {
-        public SyncType Type { get; } = type;
     }
 
     // A set of limits for each place the sharpness is measured at

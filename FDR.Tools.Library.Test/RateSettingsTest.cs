@@ -102,49 +102,5 @@ namespace FDR.Tools.Library.Test
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
                 .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.SharpnessLimits.{setting}: {error}");
         }
-
-        // Each one the sync shares, so a new setting is decided on: each on its own, a limit set as one, as its limits are checked
-        // together
-        [Test]
-        public void TheSharedSettingsAreListed()
-        {
-            RateSettings.Shared.Should().Equal("SharpnessLimits.TrackedEyeFaceOrHead", "SharpnessLimits.AutofocusPointsInFocus",
-                "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds", "Poses.LikenessPercent", "Movements.ShortestSeconds", "Movements.BestPerMovement");
-        }
-
-        [Sync(SyncType.AsOne)]
-        private sealed class Together
-        {
-            public int First { get; set; }
-
-            public int Second { get; set; }
-        }
-
-        private sealed class Group
-        {
-            public string Name { get; set; } = "";
-
-            public Together Together { get; } = new();
-
-            [Sync(SyncType.EachSettingOnItsOwn)]
-            public Together Apart { get; } = new();
-
-            [Sync(SyncType.AsOne)]
-            public Inner Whole { get; } = new();
-
-            public Inner Inner { get; } = new();
-        }
-
-        private sealed class Inner
-        {
-            public int Value { get; set; }
-        }
-
-        // The nearest mark says how a setting is shared: a property's before its class's; a text is a setting, not a group
-        [Test]
-        public void ThePropertysMarkOverridesItsClasss()
-        {
-            RateSettings.SharedIn(typeof(Group)).Should().Equal("Name", "Together", "Apart.First", "Apart.Second", "Whole", "Inner.Value");
-        }
     }
 }

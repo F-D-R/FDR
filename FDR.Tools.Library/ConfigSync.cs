@@ -17,9 +17,7 @@ namespace FDR.Tools.Library
     {
         public List<string> VariablesWithoutValue { get; init; } = [];
 
-        public List<FolderSettingReplaced> FolderSettingsReplaced { get; init; } = [];
-
-        public List<RateSettingReplaced> RateSettingsReplaced { get; init; } = [];
+        public List<SettingReplaced> SettingsReplaced { get; init; } = [];
     }
 
     // What a run or a page tells of a sync
@@ -100,8 +98,7 @@ namespace FDR.Tools.Library
             {
                 File.Delete(unreachablePath);
                 var lastSynced = LastSyncedWith(LastSyncedPathOf(localPath), centralPath);
-                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced) && HaveTheSameVariables(local, lastSynced) && HaveTheSameFolderSettings(local, lastSynced)
-                    && HaveTheSameRateSettings(local, lastSynced))
+                if (lastSynced != null && seen.FileExists && IsAsWritten(lastSynced, seen.WriteTime, seen.Length) && HaveTheSameConfigurations(local, lastSynced) && HaveTheSameVariables(local, lastSynced) && HaveTheSameSettings(local, lastSynced))
                     return new ConfigSyncOutcome(ConfigSyncType.UpToDate, centralPath, [], [], null, null);
                 using var localLock = ConfigLock.Take(localPath, ConfigLock.LeftoverAge);
                 using var centralLock = ConfigLock.Take(centralPath, ConfigLock.LeftoverAge);
@@ -122,16 +119,14 @@ namespace FDR.Tools.Library
             var lastSyncedPath = LastSyncedPathOf(localPath);
             if (!File.Exists(centralPath))
             {
-                // Only the configurations, the variables' starting values, and the folder settings and Rate's settings that aren't
-                // their defaults, in this computer's format, or the one they need
+                // Only the configurations, the variables' starting values and the shared settings that aren't their defaults, in this
+                // computer's format, or the one they need
                 var created = new JObject(new JProperty("FormatVersion", formatVersion));
                 if (ConfigMerge.StartingVariablesOf(local) is JObject variables) created.Add(nameof(AppConfig.Variables), variables);
                 foreach (var section in local.Properties().Where(setting => AppConfig.Sections.Contains(setting.Name, StringComparer.OrdinalIgnoreCase)))
                     created.Add(section.Name, section.Value.DeepClone());
-                foreach (var folderSetting in AppConfig.FolderSettings)
-                    if (AppConfig.FolderSettingOf(local, folderSetting) is var value && value != AppConfig.DefaultOf(folderSetting)) created.Add(folderSetting, value);
-                foreach (var rateSetting in RateSettings.Shared)
-                    if (RateSettings.SettingOf(local, rateSetting) is var value && !JToken.DeepEquals(value, RateSettings.DefaultOf(rateSetting))) RateSettings.SetSettingInto(created, rateSetting, value);
+                foreach (var setting in SharedSettings.Paths)
+                    if (SharedSettings.ValueIn(local, setting) is var value && !JToken.DeepEquals(value, SharedSettings.DefaultOf(setting))) SharedSettings.SetInto(created, setting, value);
                 AppConfig.RaiseFormatVersion(created);
                 CheckAsThisComputerReadsIt(created, local, centralPath, $"Made of this computer's configurations, the central configurations file {centralPath} would have an error");
                 ConfigService.WriteUnderLock(ConfigService.TextOf(created), centralPath, centralLock, true);
@@ -171,7 +166,7 @@ namespace FDR.Tools.Library
                 var backupPath = ConfigService.BackupPathOf(localPath);
                 if (File.Exists(backupPath) && CanBeLoaded(backupPath)) File.Delete(backupPath);
                 WriteLastSynced(lastSyncedPath, joinedCentral, centralPath);
-                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null) { VariablesWithoutValue = joining.VariablesWithoutValue, FolderSettingsReplaced = joining.FolderSettingsReplaced, RateSettingsReplaced = joining.RateSettingsReplaced };
+                return new ConfigSyncOutcome(ConfigSyncType.Joined, centralPath, [], [], ownCopyPath, null) { VariablesWithoutValue = joining.VariablesWithoutValue, SettingsReplaced = joining.SettingsReplaced };
             }
 
             var merged = ConfigMerge.Merge(local, lastSynced, central, computer);
@@ -186,7 +181,7 @@ namespace FDR.Tools.Library
             if (localChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Local), localPath, localLock, true);
             if (centralChanged) ConfigService.WriteUnderLock(ConfigService.TextOf(merged.Central), centralPath, centralLock, true);
             WriteLastSynced(lastSyncedPath, merged.Central, centralPath);
-            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null) { VariablesWithoutValue = merged.VariablesWithoutValue, FolderSettingsReplaced = merged.FolderSettingsReplaced, RateSettingsReplaced = merged.RateSettingsReplaced };
+            return new ConfigSyncOutcome(localChanged || centralChanged ? ConfigSyncType.Synced : ConfigSyncType.UpToDate, centralPath, merged.KeptBoth, merged.DeletesDropped, null, null) { VariablesWithoutValue = merged.VariablesWithoutValue, SettingsReplaced = merged.SettingsReplaced };
         }
 
         private static bool CanBeLoaded(string path)
@@ -323,9 +318,7 @@ namespace FDR.Tools.Library
             static IEnumerable<string> NamesIn(JObject file, string section) => (file.GetValue(section, StringComparison.OrdinalIgnoreCase) as JObject)?.Properties().Select(config => config.Name) ?? [];
         }
 
-        private static bool HaveTheSameRateSettings(JObject file, JObject other) => RateSettings.Shared.All(setting => JToken.DeepEquals(RateSettings.SettingOf(file, setting), RateSettings.SettingOf(other, setting)));
-
-        private static bool HaveTheSameFolderSettings(JObject file, JObject other) => AppConfig.FolderSettings.All(setting => AppConfig.FolderSettingOf(file, setting) == AppConfig.FolderSettingOf(other, setting));
+        private static bool HaveTheSameSettings(JObject file, JObject other) => SharedSettings.Paths.All(setting => JToken.DeepEquals(SharedSettings.ValueIn(file, setting), SharedSettings.ValueIn(other, setting)));
 
         // Only the variables' names are synced
         private static bool HaveTheSameVariables(JObject file, JObject other) => HasTheVariablesOf(file, other) && HasTheVariablesOf(other, file);
@@ -436,19 +429,20 @@ namespace FDR.Tools.Library
                     : $"The {TypeNameOf(dropped.Section)} configuration \"{dropped.Name}\" was deleted, but it's kept, as {ConfigService.UsedBy(dropped.UsedBy)}."));
             foreach (var name in outcome.VariablesWithoutValue)
                 messages.Add(new(MessageType.Warning, $"The variable \"{name}\" came from the central configurations file without a value: set this computer's value on the Settings page's Variables tab."));
-            foreach (var replaced in outcome.FolderSettingsReplaced)
-                messages.Add(new(MessageType.Warning, $"The {AppConfig.DisplayNameOf(replaced.Setting)} is now {Shown(replaced.Value)}, as in the central configurations file, in place of this computer's {(replaced.ValueOfThisComputers.Length == 0 ? "empty one" : Shown(replaced.ValueOfThisComputers))}."));
-            foreach (var replaced in outcome.RateSettingsReplaced)
-                messages.Add(new(MessageType.Warning, $"{nameof(RateSettings)}.{replaced.Setting} is now {ShownRateSetting(replaced.Value)}, as in the central configurations file, in place of this computer's {ShownRateSetting(replaced.ValueOfThisComputers)}."));
+            foreach (var replaced in outcome.SettingsReplaced)
+                messages.Add(new(MessageType.Warning, AppConfig.FolderSettings.Contains(replaced.Setting, StringComparer.Ordinal)
+                    ? $"The {AppConfig.DisplayNameOf(replaced.Setting)} is now {Shown(replaced.Value)}, as in the central configurations file, in place of this computer's {(replaced.ValueOfThisComputers.Length == 0 ? "empty one" : Shown(replaced.ValueOfThisComputers))}."
+                    : $"{replaced.Setting} is now {Shown(replaced.Setting, replaced.Value)}, as in the central configurations file, in place of this computer's {Shown(replaced.Setting, replaced.ValueOfThisComputers)}."));
             return messages;
         }
 
-        // E.g. "Trash below 250, sharp from 330, very sharp from 380" for a limit set, any other as the file has it
-        private static string ShownRateSetting(string value)
+        // E.g. "Trash below 250, sharp from 330, very sharp from 380" for a limit set, any other as the file has it, as the settings
+        // have no labels yet
+        private static string Shown(string setting, string value)
         {
             try
             {
-                if (JToken.Parse(value) is JObject written && written.ToObject<SharpnessLimits>() is { } limits)
+                if (SharedSettings.TypeOf(setting) == typeof(SharpnessLimits) && JToken.Parse(value) is JObject written && written.ToObject<SharpnessLimits>() is { } limits)
                 {
                     var trash = limits.TrashBelow is { } trashBelow ? $"{SharpnessLimits.DisplayNameOf(nameof(SharpnessLimits.TrashBelow))} {trashBelow}" : "never Trash";
                     return $"{trash}, {SharpnessLimits.DisplayNameOf(nameof(SharpnessLimits.SharpFrom)).ToLowerInvariant()} {limits.SharpFrom}, {SharpnessLimits.DisplayNameOf(nameof(SharpnessLimits.VerySharpFrom)).ToLowerInvariant()} {limits.VerySharpFrom}";
