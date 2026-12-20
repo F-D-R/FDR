@@ -20,7 +20,7 @@ namespace FDR.Tools.Library.Test
         {
             SharedSettings.Paths.Should().Equal("JpgFolder", "RawFolder", "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead", "RateSettings.SharpnessLimits.AutofocusPointsInFocus",
                 "RateSettings.Poses.FrameShiftPercent", "RateSettings.Poses.TimeWindowSeconds", "RateSettings.Poses.LikenessPercent", "RateSettings.Movements.ShortestSeconds", "RateSettings.Movements.BestPerMovement",
-                "RateSettings.CsvList");
+                "RateSettings.CsvList", "RateSettings.XmpSidecars");
         }
 
         // So a new one is decided on too; the named configurations and the variables have their own merge, by name

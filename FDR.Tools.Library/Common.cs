@@ -128,6 +128,24 @@ namespace FDR.Tools.Library
             return false;
         }
 
+        // Whole into a hidden temporary file first, which then takes its place, so a run stopped while writing never leaves half a
+        // file
+        internal static void WriteThroughAHiddenFile(string path, byte[] content)
+        {
+            var temporaryPath = Path.Combine(Path.GetDirectoryName(path)!, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                File.WriteAllBytes(temporaryPath, content);
+                File.SetAttributes(temporaryPath, File.GetAttributes(temporaryPath) | FileAttributes.Hidden);
+                ConfigService.MoveOver(temporaryPath, path);
+                File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.Hidden);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
+            }
+        }
+
         // A name starting with a dot is hidden, as on Linux and a Mac: never a photo, whatever its extension, e.g. a Mac's ._ files
         // (its notes on the files it copied to another system's drive). A camera's names don't start with one (Adobe RGB's: _MG_).
         public static bool IsHiddenByName(ReadOnlySpan<char> name)

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
@@ -19,12 +20,15 @@ namespace FDR.Tools.Library
 
         public CsvListSettings CsvList { get; } = new();
 
+        public XmpSidecarSettings XmpSidecars { get; } = new();
+
         internal void Validate()
         {
             SharpnessLimits.Validate();
             Poses.Validate();
             Movements.Validate();
             CsvList.Validate();
+            XmpSidecars.Ratings.Validate();
         }
 
         internal static void CheckRange(string setting, double value, double least, double most)
@@ -108,6 +112,64 @@ namespace FDR.Tools.Library
                 throw new InvalidDataException($"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".");
             if (Name.StartsWith('.')) throw new InvalidDataException($"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".");
             if (!Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{setting}: It has to end with .csv, not \"{Name}\".");
+        }
+    }
+
+    // The ratings written into the RAWs' XMP sidecars (see XmpSidecar), shared as one but for the on/off
+    [Sync(SyncType.AsOne)]
+    public sealed class XmpSidecarSettings
+    {
+        // Each computer's own, as the CSV list's
+        [Sync(SyncType.ThisComputersOwn)]
+        public bool Write { get; set; }
+
+        public XmpRatings Ratings { get; } = new();
+
+        // A rating set by hand or by another program is kept unless this is on; Rate's own are updated either way
+        public bool ReplaceRatings { get; set; }
+    }
+
+    // XMP's rating for each level: -1 rejected, 0 no rating, 1 to 5 stars, or empty to leave the photo's rating alone
+    public sealed class XmpRatings
+    {
+        internal const int Lowest = -1;
+        internal const int Highest = 5;
+
+        public int? Trash { get; set; } = -1;
+
+        public int? Soft { get; set; } = 1;
+
+        public int? Sharp { get; set; } = 2;
+
+        public int? Best { get; set; } = 3;
+
+        internal int? Of(Level level) => level switch
+        {
+            Level.Trash => Trash,
+            Level.Soft => Soft,
+            Level.Sharp => Sharp,
+            Level.Best => Best,
+            _ => throw new ArgumentOutOfRangeException(nameof(level)),
+        };
+
+        // What a level's rating can be set to, as the Rate page offers them: leaving it alone, then from rejected to 5 stars
+        public static IReadOnlyList<int?> Choices => [null, .. Enumerable.Range(Lowest, Highest - Lowest + 1).Select(rating => (int?)rating)];
+
+        public static string WordsOf(int? rating) => rating switch
+        {
+            null => "(leave alone)",
+            -1 => "Rejected",
+            0 => "No rating",
+            1 => "1 star",
+            _ => string.Create(CultureInfo.InvariantCulture, $"{rating} stars"),
+        };
+
+        internal void Validate()
+        {
+            foreach (var level in Enum.GetValues<Level>())
+                if (Of(level) is { } rating && (rating < Lowest || rating > Highest))
+                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                        $"{nameof(RateSettings)}.{nameof(RateSettings.XmpSidecars)}.{nameof(XmpSidecarSettings.Ratings)}.{level}: It has to be from {Lowest} to {Highest}, or empty to leave it alone, not {rating}."));
         }
     }
 

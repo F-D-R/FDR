@@ -7,6 +7,7 @@ using System.Threading;
 using AwesomeAssertions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using XmpCore;
 using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
@@ -406,7 +407,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(1);
+            json.Value<int>("format").Should().Be(2);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");
@@ -726,6 +727,482 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Status).Should().EndWith("CSV lists: 1 written, 1 unchanged");
         }
 
+        // A photo of an R5 Mark II whose eye is on the ideal edge, sharpness 375: Sharp by the default limits, not very sharp
+        private static void WriteSharpPhoto(string jpgPath, string rawPath, string name)
+        {
+            Write(jpgPath, name + ".jpg");
+            Directory.CreateDirectory(rawPath);
+            File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), OwnSizeCr3(new Point(112, -47, 180, 173, true, true), Eye, 624, 388, 40, 40));
+        }
+
+        private Rate RateWithSidecars(string jpgFolder, string rawFolder, RateSettings? settings = null)
+        {
+            settings ??= new RateSettings();
+            settings.XmpSidecars.Write = true;
+            return new Rate(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), settings);
+        }
+
+        private static RateSettings TrashBelow390()
+        {
+            var settings = new RateSettings();
+            (settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom) = (390, 400, 410);
+            return settings;
+        }
+
+        private static string? RatingIn(string sidecarPath) => XmpMetaFactory.ParseFromBuffer(File.ReadAllBytes(sidecarPath)).GetPropertyString(XmpConstants.NsXmp, "Rating");
+
+        private static XmpSidecar.Note? SidecarNoteIn(string folderPath, string raw) => MeasurementsFile.NoteOf<XmpSidecar.Note>(MeasuredIn(folderPath).Single(photo => photo.File == raw), XmpSidecar.NoteName);
+
+        // As Lightroom writes one, with a develop setting and a keyword
+        private static void WriteLightroomSidecar(string path, string rating) => File.WriteAllText(path, $"""
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"
+               xmp:Rating="{rating}" crs:Exposure2012="+0.35">
+               <dc:subject><rdf:Bag><rdf:li>bird</rdf:li></rdf:Bag></dc:subject>
+              </rdf:Description>
+             </rdf:RDF>
+            </x:xmpmeta>
+            """);
+
+        private static void LightroomsAreKept(string path)
+        {
+            var xmp = XmpMetaFactory.ParseFromBuffer(File.ReadAllBytes(path));
+            xmp.GetPropertyString("http://ns.adobe.com/camera-raw-settings/1.0/", "Exposure2012").Should().Be("+0.35");
+            xmp.GetArrayItem(XmpConstants.NsDC, "subject", 1).Value.Should().Be("bird");
+        }
+
+        // A RAW whose photo has a level gets its rating in a new sidecar beside it, named as the RAW with .xmp, a photo without a
+        // level none; the start tells the sidecars are written, each folder how many, each photo's in the details, and the
+        // measurements note it. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void EachRawGetsItsLevelsRatingInItsSidecar(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            var rawPath = Path.Combine(folderPath, rawFolder);
+            WriteSharpPhoto(jpgPath, rawPath, "a");
+            WritePhoto(jpgPath, rawPath, "b");
+
+            RateWithSidecars(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("2");
+            Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().Equal(Path.Combine(rawPath, "a.xmp"));
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 written (1 new)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), in a new sidecar")
+                .And.NotContain(message => message.Contains("b.cr3", StringComparison.Ordinal) && message.StartsWith("Sidecar", StringComparison.Ordinal));
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+            SidecarNoteIn(folderPath, "b.cr3").Should().BeNull();
+            reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("XMP", StringComparison.Ordinal));
+        }
+
+        // Each level's rating as the table says it; an empty one leaves that level's photos alone
+        [Test]
+        public void TheRatingsAreTheTablesAndAnEmptyOneLeavesItsLevelAlone()
+        {
+            var folderPath = NewFolder("250607");
+            var settings = WriteAMovement(folderPath);
+            (settings.XmpSidecars.Ratings.Sharp, settings.XmpSidecars.Ratings.Best) = (null, 5);
+
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(Path.Combine(folderPath, "RAW"), "*.xmp").Should().HaveCount(2);
+            RatingIn(Path.Combine(folderPath, "RAW", "a.xmp")).Should().Be("5");
+            File.Exists(Path.Combine(folderPath, "RAW", "c.xmp")).Should().BeFalse();
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 2 written (2 new)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(folderPath, "RAW", "a.cr3")}: 5 stars (Best), in a new sidecar");
+        }
+
+        // Rate's own ratings follow the levels in each run: rejected as Trash by other limits, then, as Trash is left alone, put
+        // back, deleting the sidecars made for them
+        [Test]
+        public void RatesOwnRatingsFollowTheLevels()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            WriteSharpPhoto(folderPath, rawPath, "b");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("-1");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 2 written");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: Rejected (Trash), written");
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(-1, null, true));
+
+            reporter = new RecordingReporter();
+            var settings = TrashBelow390();
+            settings.XmpSidecars.Ratings.Trash = null;
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(rawPath, "*.xmp").Should().BeEmpty();
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 2 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, no sidecar, so it's deleted");
+            MeasuredIn(folderPath).Should().OnlyContain(photo => photo.Outputs == null);
+        }
+
+        // A note this version can't read is taken for none, so the rating there is kept as set by hand
+        [Test]
+        public void ANoteThatCantBeReadIsTakenForNone()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", photo => photo with { Outputs = new() { [XmpSidecar.NoteName] = JObject.Parse("""{"rating":"many"}""") } });
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(folderPath, "RAW", "a.xmp")).Should().Be("2");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 kept as set by hand");
+        }
+
+        // A rating as a sidecar has it, in the words of the ratings' choices, any other as it is
+        [TestCase(null, "no rating")]
+        [TestCase("0", "no rating")]
+        [TestCase("-1", "rejected")]
+        [TestCase("1", "1 star")]
+        [TestCase("5", "5 stars")]
+        [TestCase("6", "rating 6")]
+        [TestCase("-2", "rating -2")]
+        [TestCase("2.5", "rating 2.5")]
+        [TestCase("high", "rating high")]
+        public void ASidecarsRatingIsToldInWords(string? rating, string words)
+        {
+            Rate.WordsOfWritten(rating).Should().Be(words);
+        }
+
+        // Written only when it changes, so an unchanged sidecar keeps its date, and so do the measurements
+        [Test]
+        public void AnUnchangedSidecarKeepsItsDate()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var sidecar = Path.Combine(folderPath, "RAW", "a.xmp");
+            var measurements = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(sidecar, old);
+            File.SetLastWriteTimeUtc(measurements, old);
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.GetLastWriteTimeUtc(sidecar).Should().Be(old);
+            File.GetLastWriteTimeUtc(measurements).Should().Be(old);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(folderPath, "RAW", "a.cr3")}: 2 stars (Sharp), unchanged");
+        }
+
+        // One set by hand or by another program is kept, replaced when asked, everything else kept; Rate's then is put back to
+        // what was there when its level is left alone
+        [Test]
+        public void ARatingSetByHandIsKeptUnlessReplaced()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            var sidecar = Path.Combine(rawPath, "a.xmp");
+            WriteLightroomSidecar(sidecar, "4");
+            var bytes = File.ReadAllBytes(sidecar);
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.ReadAllBytes(sidecar).Should().Equal(bytes);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 kept as set by hand");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 4 stars kept, as set by hand, rather than 2 stars (Sharp)");
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { ReplaceRatings = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("2");
+            LightroomsAreKept(sidecar);
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars, replacing ratings already set");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 replaced");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), replacing 4 stars");
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("4");
+            LightroomsAreKept(sidecar);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, 4 stars");
+        }
+
+        // Rate's changed by hand since is the user's: kept, also when Rate would have none now
+        [Test]
+        public void RatesRatingChangedByHandIsKept()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var sidecar = Path.Combine(rawPath, "a.xmp");
+            WriteLightroomSidecar(sidecar, "0");
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("0");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: no rating kept, as set by hand, rather than Rejected (Trash)");
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("0");
+            LightroomsAreKept(sidecar);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+        }
+
+        // An unrated one, as Lightroom writes 0 for it, gets the rating, everything else kept, and gets back its 0
+        [Test]
+        public void AnUnratedSidecarGetsTheRating()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            var sidecar = Path.Combine(rawPath, "a.xmp");
+            WriteLightroomSidecar(sidecar, "0");
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("2");
+            LightroomsAreKept(sidecar);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 written");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), written");
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(sidecar).Should().Be("0");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, no rating");
+        }
+
+        // Found by its name in any letter case, also when hidden, and written into, no second one made
+        [Test]
+        public void ASidecarInAnyLetterCaseIsWrittenInto()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            var sidecar = Path.Combine(rawPath, "A.XMP");
+            WriteLightroomSidecar(sidecar, "4");
+            if (OperatingSystem.IsWindows()) File.SetAttributes(sidecar, FileAttributes.Hidden);
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(rawPath, "*", new EnumerationOptions { AttributesToSkip = 0 }).Select(Path.GetFileName).Should().BeEquivalentTo("a.cr3", "A.XMP");
+            RatingIn(sidecar).Should().Be("4");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 kept as set by hand");
+        }
+
+        // Where the file system tells the letter cases apart, the one named as the RAW is written into, the other left alone
+        [Test]
+        public void OfTwoSidecarsInOtherLetterCasesTheOneNamedAsTheRawIsWritten()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            WriteLightroomSidecar(Path.Combine(rawPath, "A.XMP"), "4");
+            WriteLightroomSidecar(Path.Combine(rawPath, "a.XMP"), "0");
+            WriteLightroomSidecar(Path.Combine(rawPath, "a.xmp"), "0");
+            if (Directory.GetFiles(rawPath).Length < 4) Assert.Ignore("The file system doesn't tell the letter cases apart");
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("2");
+            RatingIn(Path.Combine(rawPath, "A.XMP")).Should().Be("4");
+            RatingIn(Path.Combine(rawPath, "a.XMP")).Should().Be("0");
+
+            File.Delete(Path.Combine(rawPath, "a.xmp"));
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "A.XMP")).Should().Be("4");
+            RatingIn(Path.Combine(rawPath, "a.XMP")).Should().Be("0");
+        }
+
+        // Left alone, with a warning, why in the details; the others are written
+        [Test]
+        public void ASidecarThatCantBeReadIsLeftAlone()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            WriteSharpPhoto(folderPath, rawPath, "b");
+            File.WriteAllText(Path.Combine(rawPath, "a.xmp"), "not XMP at all");
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.ReadAllText(Path.Combine(rawPath, "a.xmp")).Should().Be("not XMP at all");
+            RatingIn(Path.Combine(rawPath, "b.xmp")).Should().Be("2");
+            reporter.Of(MessageType.Warning).Should().Equal($"XMP sidecars that can't be read, left alone: 1 in {folderPath}");
+            reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't read the XMP sidecar {Path.Combine(rawPath, "a.xmp")}: ", StringComparison.Ordinal));
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 written (1 new)");
+        }
+
+        // An error with the first's name and why, what to do, as the measurements are kept; the run goes on with the next folder.
+        // A run of several folders tells the totals at the end.
+        [Test]
+        public void ASidecarThatCantBeWrittenIsAnError()
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607");
+            var second = Path.Combine(rootPath, "250608");
+            WriteSharpPhoto(first, Path.Combine(first, "RAW"), "a");
+            WriteSharpPhoto(second, Path.Combine(second, "RAW"), "a");
+            Directory.CreateDirectory(Path.Combine(first, "RAW", "a.xmp"));
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"XMP sidecars that can't be written: 1 in {first}, e.g. a.xmp: ")
+                .And.EndWith(" Rate the folder again once they can be written, which takes seconds, as its measurements are kept.");
+            reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't write the XMP sidecar {Path.Combine(first, "RAW", "a.xmp")}: ", StringComparison.Ordinal));
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith($"XMP sidecars in {first}", StringComparison.Ordinal));
+            SidecarNoteIn(first, "a.cr3").Should().BeNull();
+            RatingIn(Path.Combine(second, "RAW", "a.xmp")).Should().Be("2");
+            reporter.Of(MessageType.Status).Should().EndWith("XMP sidecars: 1 written (1 new), 1 can't be written");
+
+            Directory.Delete(Path.Combine(first, "RAW", "a.xmp"));
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().EndWith("XMP sidecars: 1 written (1 new), 1 unchanged");
+        }
+
+        // No photo with a rating to write: each folder says so, the totals too; with the CSV list both outputs are told
+        [Test]
+        public void NoRatingToWriteIsTold()
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+            var second = NewFolder("250608");
+            WritePhoto(second, Path.Combine(second, "RAW"), "a");
+
+            RateWithSidecars("", "RAW", new RateSettings { CsvList = { Write = true } }).RateFolder(new DirectoryInfo(tempFolderPath), false, token);
+
+            Directory.GetFiles(tempFolderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the CSV list, ratings.csv in each folder rated; the RAWs' XMP sidecars")
+                .And.EndWith("XMP sidecars: none written, as no photo has a rating to write");
+            reporter.Of(MessageType.Info).Should().Contain($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
+        }
+
+        // A folder of JPGs only, rated as the folder given, has no RAWs for sidecars
+        [Test]
+        public void AFolderOfJpgsOnlyGetsNoSidecars()
+        {
+            var folderPath = NewFolder("250607");
+            Write(folderPath, "a.jpg");
+
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
+            reporter.Of(MessageType.Info).Should().EndWith($"No XMP sidecars in {folderPath}, as it has no RAWs: they're written for the RAWs only");
+        }
+
+        // Off by default, so nothing is written, nor told
+        [Test]
+        public void NoSidecarIsWrittenWhenItsOff()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSixPlaces(folderPath);
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
+            reporter.Messages.Should().NotContain(message => message.Message.Contains("XMP", StringComparison.Ordinal) || message.Message.Contains("idecar", StringComparison.Ordinal));
+            SidecarNoteIn(folderPath, "eye.cr3").Should().BeNull();
+        }
+
+        // The note follows its photo, renamed with its sidecar, as Rename takes it along, or measured again; one that can't be
+        // measured now is left alone, its sidecar and note kept
+        [Test]
+        public void TheNoteFollowsItsPhoto()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            WriteHashFile(rawPath, "a.cr3", "AAAA");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            RenamePhoto(folderPath, rawPath, "a", "c");
+            File.Move(Path.Combine(rawPath, "a.xmp"), Path.Combine(rawPath, "c.xmp"));
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 found renamed").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
+            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), true, token);
+
+            reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 measured again as asked").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
+            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+
+            File.WriteAllText(Path.Combine(rawPath, "c.cr3"), "This is no RAW at all.");
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "c.xmp")).Should().Be("2");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
+            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+        }
+
+        // In the measurements file, among the photo's outputs, what was there before left out when there was none; an output's
+        // note this version doesn't know is kept, also when the sidecars are off
+        [Test]
+        public void TheNotesAreKeptWithTheMeasurements()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            WriteSharpPhoto(folderPath, rawPath, "b");
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            using (var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8))
+                JObject.Parse(reader.ReadToEnd())["photos"]![0]!["outputs"]!.ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"xmpSidecar":{"rating":2,"made":true}}""");
+
+            var unknown = JObject.Parse("""{"tag":"green"}""");
+            Tamper(folderPath, "a.cr3", photo => photo with { Outputs = new(photo.Outputs!) { ["fastStone"] = unknown } });
+            reporter = new RecordingReporter();
+            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            MeasuredIn(folderPath)[0].Outputs!.Keys.Should().BeEquivalentTo("fastStone", "xmpSidecar");
+            MeasuredIn(folderPath)[0].Outputs!["fastStone"].ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"tag":"green"}""");
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(-1, null, true));
+
+            File.Delete(Path.Combine(folderPath, "b.jpg"));
+            reporter = new RecordingReporter();
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            MeasuredIn(folderPath)[0].Outputs!["fastStone"].ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"tag":"green"}""");
+            MeasuredIn(folderPath)[1].Gone.Should().NotBeNull();
+        }
+
+        // Cancelled once the levels are known, no sidecar is written, the measurements kept
+        [Test]
+        public void CancelledWhileWritingTheSidecarsItSaysSo()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "Levels of the 1 photo", 1, MessageType.Info);
+
+            FluentActions.Invoking(() => RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled while writing the XMP sidecars in {folderPath}; what was written so far is noted with its measurements.");
+
+            Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
+            MeasuredIn(folderPath).Should().ContainSingle();
+        }
+
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.
         // In each of the four ways the folders can be set.
         [TestCase("", "RAW")]
@@ -1039,12 +1516,12 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
             var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
-            WriteGzipped(path, "{\"format\":2,\"photos\":\"of another shape\"}");
+            WriteGzipped(path, "{\"format\":3,\"photos\":\"of another shape\"}");
             var bytes = File.ReadAllBytes(path);
 
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format 2, which only a newer version can read.");
+            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format 3, which only a newer version can read.");
             reporter.Of(MessageType.Info).Should().BeEmpty();
             File.ReadAllBytes(path).Should().Equal(bytes);
         }
@@ -1058,7 +1535,7 @@ namespace FDR.Tools.Library.Test
             var second = Path.Combine(rootPath, "250608");
             WritePhoto(first, Path.Combine(first, "RAW"), "a");
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
-            WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), "{\"format\":2}");
+            WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), "{\"format\":3}");
 
             RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
 

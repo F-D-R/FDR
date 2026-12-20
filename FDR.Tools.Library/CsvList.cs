@@ -37,8 +37,7 @@ namespace FDR.Tools.Library
         private static string Quoted(string value) => value.IndexOfAny(['"', ';', '\r', '\n']) < 0 ? value : $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
         // Only when it differs from the list there, so an unchanged one keeps its date, read also while another program has it open,
-        // as Excel does; whole into a hidden temporary file first, which then takes its place, so a run stopped while writing never
-        // leaves half a list. True if written.
+        // as Excel does. True if written.
         internal static bool Write(DirectoryInfo folder, string name, byte[] content)
         {
             var path = Path.Combine(folder.FullName, name);
@@ -49,18 +48,7 @@ namespace FDR.Tools.Library
                 stream.CopyTo(written);
                 if (written.ToArray().AsSpan().SequenceEqual(content)) return false;
             }
-            var temporaryPath = Path.Combine(folder.FullName, $".{name}.{Guid.NewGuid():N}.tmp");
-            try
-            {
-                File.WriteAllBytes(temporaryPath, content);
-                File.SetAttributes(temporaryPath, File.GetAttributes(temporaryPath) | FileAttributes.Hidden);
-                ConfigService.MoveOver(temporaryPath, path);
-                File.SetAttributes(path, File.GetAttributes(path) & ~FileAttributes.Hidden);
-            }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
+            Common.WriteThroughAHiddenFile(path, content);
             return true;
         }
     }

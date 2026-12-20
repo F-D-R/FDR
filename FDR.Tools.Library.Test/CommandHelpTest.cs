@@ -92,7 +92,7 @@ namespace FDR.Tools.Library.Test
             description.Should().Contain(paragraph => paragraph.Contains("Two shots taken within 120 seconds of each other are one pose when they're 90% alike or more, with the frame moved up to 10% of its width and height, and the camera focused on the same spot")
                 && paragraph.Contains("when it lasts at least 1.5 s, with 8 shots for each of these seconds."));
             description.Should().Contain(paragraph => paragraph.StartsWith("Best means the best of its pose, not a good picture: ") && paragraph.Contains("in a movement, up to 3 of its sharpest shots"));
-            description.Should().Contain("Being built: so far it measures the photos, works out their levels, finds the poses and writes the CSV list, but doesn't mark anything yet.");
+            description.Should().Contain("Being built: so far it measures the photos, works out their levels, finds the poses, and writes the CSV list and the ratings into the RAWs' XMP sidecars; the poses as keywords and FastStone's marks come later.");
         }
 
         // The CSV list's settings with their defaults, its columns and the levels' numbers from the program's lists, and that its
@@ -101,6 +101,14 @@ namespace FDR.Tools.Library.Test
         public void RateTellsTheCsvList()
         {
             CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The CSV list, turned on in the settings (RateSettings.CsvList.Write, off by default): each folder of photos gets one, named ratings.csv unless set otherwise (RateSettings.CsvList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Excel splits it into columns on a double click where the regional settings' list separator is a semicolon, as in most of continental Europe; with English settings use Excel's Data › From Text/CSV. Its columns and format may change without notice.");
+        }
+
+        // The sidecars' settings with their defaults, the ratings in their words and numbers from the program's list, which programs
+        // read them, what's kept and what's put back
+        [Test]
+        public void RateTellsTheXmpSidecars()
+        {
+            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The XMP sidecars, turned on in the settings (RateSettings.XmpSidecars.Write, off by default): each photo's RAW gets its level's rating in its sidecar, named as the RAW with .xmp in place of its extension (260823_0101.xmp beside 260823_0101.CR3), as Lightroom, Bridge and Capture One read them, and digiKam with its option for it; darktable doesn't, as it reads its own 260823_0101.CR3.xmp. A JPG gets none. The rating of each level is set in the settings (RateSettings.XmpSidecars.Ratings), by default Trash: Rejected, Soft: 1 star, Sharp: 2 stars, Best: 3 stars; each one of these: Rejected (-1), No rating (0), 1 star (1), 2 stars (2), 3 stars (3), 4 stars (4), 5 stars (5), or empty (null) to leave that level's photos alone. Only the rating changes, everything else in a sidecar is kept. A rating already set, by hand or by another program, is kept unless set otherwise (RateSettings.XmpSidecars.ReplaceRatings, off by default); No rating, 0, counts as none. Its own ratings are updated in each run, unless changed by hand since. When one no longer applies, e.g. as its level is left alone now, what was there before is put back, and a sidecar made for the rating alone is deleted, as what was written and what was there before are kept with the measurements. A sidecar is written only when it changes, so an unchanged one keeps its date.");
         }
     }
 }

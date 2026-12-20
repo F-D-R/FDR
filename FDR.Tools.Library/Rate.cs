@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using SixLabors.ImageSharp;
 
 namespace FDR.Tools.Library
@@ -64,6 +65,9 @@ namespace FDR.Tools.Library
             NotWritten,
         }
 
+        // How many of a folder's sidecars had each outcome, by the outcomes' order, and how many of the written ones were made
+        private sealed record SidecarCounts(int[] ByOutcome, int Made);
+
         // A photo's measures in a run, how it got them, the file's entry they replace and the name it had before if it was renamed,
         // or why it couldn't be measured (its entry null then)
         private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
@@ -91,14 +95,28 @@ namespace FDR.Tools.Library
             var total = toRate.Sum(folderToRate => folderToRate.Photos.Count);
             var folderCount = $"{toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}";
             reporter.Status($"Photos to rate: {total}, in {folderCount}");
-            reporter.Status(settings.CsvList.Write ? $"Outputs: the CSV list, {settings.CsvList.Name} in each folder rated" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
+            var outputs = new List<string>();
+            if (settings.CsvList.Write) outputs.Add($"the CSV list, {settings.CsvList.Name} in each folder rated");
+            if (settings.XmpSidecars.Write) outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
+            reporter.Status(outputs.Count > 0 ? $"Outputs: {string.Join("; ", outputs)}" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
             var stopwatch = Stopwatch.StartNew();
             var lists = new List<CsvListOutcome?>();
-            foreach (var folderToRate in toRate) lists.Add(MeasureFolder(folderToRate, reanalyze, token));
+            var sidecars = new List<SidecarCounts>();
+            foreach (var folderToRate in toRate)
+            {
+                var (list, folderSidecars) = MeasureFolder(folderToRate, reanalyze, token);
+                lists.Add(list);
+                if (folderSidecars != null) sidecars.Add(folderSidecars);
+            }
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
             if (settings.CsvList.Write && toRate.Count > 1)
                 reporter.Status($"CSV lists: {string.Join(", ", Enum.GetValues<CsvListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
                     .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.Type.GetDisplayName()}"))}");
+            if (settings.XmpSidecars.Write && toRate.Count > 1)
+            {
+                var totals = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select((_, index) => sidecars.Sum(counts => counts.ByOutcome[index])).ToArray(), sidecars.Sum(counts => counts.Made));
+                reporter.Status($"XMP sidecars: {Described(totals, true) ?? "none written, as no photo has a rating to write"}");
+            }
         }
 
         // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
@@ -140,8 +158,8 @@ namespace FDR.Tools.Library
 
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
-        // writes its CSV list if it's turned on
-        private CsvListOutcome? MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
+        // writes the outputs turned on
+        private (CsvListOutcome? List, SidecarCounts? Sidecars) MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -153,7 +171,7 @@ namespace FDR.Tools.Library
             catch (NewerMeasurementsFileException exception)
             {
                 reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
-                return CsvListOutcome.NotWritten;
+                return (CsvListOutcome.NotWritten, null);
             }
             catch (InvalidDataException exception)
             {
@@ -194,6 +212,7 @@ namespace FDR.Tools.Library
 
             int done = 0;
             CsvListOutcome? list = null;
+            SidecarCounts? sidecars = null;
             try
             {
                 if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
@@ -207,7 +226,7 @@ namespace FDR.Tools.Library
                         try
                         {
                             var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo);
-                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, null, null, measures);
+                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, null, null, measures, item.Earlier?.Outputs);
                             outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
                         }
                         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException)
@@ -219,15 +238,16 @@ namespace FDR.Tools.Library
             }
             finally
             {
-                WriteMeasurements(folder, earlier, outcomes, present, setAside, out var newlyGone);
+                var kept = WriteMeasurements(folder, earlier, outcomes, present, setAside, out var newlyGone);
                 if (!token.IsCancellationRequested)
                 {
                     ReportMeasurements(folderToRate, outcomes, newlyGone);
                     var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, token);
                     if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
+                    if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, levels, kept, token);
                 }
             }
-            return list;
+            return (list, sidecars);
         }
 
         // How a photo of the file gets its measures: again when asked, when its file changed since or when it was measured an
@@ -241,8 +261,8 @@ namespace FDR.Tools.Library
 
         // The measured photos, those taken from the file and the rest of the file's, the ones whose file is gone marked with the
         // time they were found so; a photo that came back loses its mark. Only written when something changed, so an unchanged
-        // folder's file keeps its date.
-        private static void WriteMeasurements(DirectoryInfo folder, List<MeasuredPhoto> earlier, PhotoOutcome?[] outcomes, HashSet<string> present, bool setAside, out int newlyGone)
+        // folder's file keeps its date. The photos as written, or as they would have been.
+        private static List<MeasuredPhoto> WriteMeasurements(DirectoryInfo folder, List<MeasuredPhoto> earlier, PhotoOutcome?[] outcomes, HashSet<string> present, bool setAside, out int newlyGone)
         {
             var now = DateTime.UtcNow;
             var superseded = outcomes.Where(outcome => outcome?.Entry != null && outcome.Earlier != null).Select(outcome => outcome!.Earlier!).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -267,6 +287,7 @@ namespace FDR.Tools.Library
             bool changed = setAside || gone > 0 || cameBack > 0 || outcomes.Any(outcome => outcome?.Entry != null
                 && (outcome.How != MeasurementType.FromTheEarlier || outcome.Earlier!.Gone != null || outcome.Earlier.File != outcome.Entry.File));
             if (changed && (kept.Count > 0 || earlier.Count > 0)) MeasurementsFile.Write(folder, kept);
+            return kept;
         }
 
         private void ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone)
@@ -403,6 +424,104 @@ namespace FDR.Tools.Library
                 return CsvListOutcome.NotWritten;
             }
         }
+
+        // Once the levels are known, each RAW's sidecar gets its level's rating, several at a time, as the NAS answers many small
+        // requests at once better than one after another; what each got is noted with the measurements, also when the run is
+        // cancelled meanwhile, so the next run knows Rate's own ratings. A photo that can't be measured is left alone.
+        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, List<MeasuredPhoto> kept, CancellationToken token)
+        {
+            var photos = folderToRate.Photos;
+            var folder = folderToRate.Folder.FullName;
+            if (photos.All(photo => photo.Raw == null))
+            {
+                reporter.Info($"No XMP sidecars in {folder}, as it has no RAWs: they're written for the RAWs only");
+                return null;
+            }
+            // Each RAW folder's sidecars in any letter case, hidden ones too, the name's own first, as Linux may have both a.xmp and
+            // a.XMP; compared here, as Windows matches "*.xmp" in a folder that tells the cases apart in its letter case only
+            var sidecarsThere = photos.Select(photo => photo.Raw?.DirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(directory => Directory.EnumerateFiles(directory, "*", new EnumerationOptions { AttributesToSkip = 0 }))
+                .Where(path => path.EndsWith(".xmp", StringComparison.OrdinalIgnoreCase)).ToLookup(path => path, StringComparer.OrdinalIgnoreCase);
+            var paths = new string?[photos.Count];
+            var results = new XmpSidecar.Result?[photos.Count];
+            var noted = new MeasuredPhoto?[photos.Count];
+            try
+            {
+                Parallel.For(0, photos.Count, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, index =>
+                {
+                    if (photos[index].Raw is not { } raw || outcomes[index]?.Entry is not { } entry) return;
+                    var path = Path.Combine(raw.DirectoryName!, XmpSidecar.NameOf(raw.Name));
+                    var existing = sidecarsThere[path].OrderBy(there => there != path).ThenBy(there => there, StringComparer.Ordinal).FirstOrDefault();
+                    var rating = levels[index]?.Level is { } level ? settings.XmpSidecars.Ratings.Of(level) : null;
+                    var note = MeasurementsFile.NoteOf<XmpSidecar.Note>(entry, XmpSidecar.NoteName);
+                    paths[index] = existing ?? path;
+                    results[index] = XmpSidecar.Update(existing ?? path, existing != null, rating, note, settings.XmpSidecars.ReplaceRatings);
+                    if (results[index]!.Note != note) noted[index] = MeasurementsFile.WithNote(entry, XmpSidecar.NoteName, results[index]!.Note);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                throw new OperationCanceledException($"Rate cancelled while writing the XMP sidecars in {folder}; what was written so far is noted with its measurements.");
+            }
+            finally
+            {
+                var replaced = new Dictionary<MeasuredPhoto, MeasuredPhoto>(ReferenceEqualityComparer.Instance);
+                for (int index = 0; index < photos.Count; index++)
+                    if (noted[index] is { } photo) replaced[outcomes[index]!.Entry!] = photo;
+                if (replaced.Count > 0) MeasurementsFile.Write(folderToRate.Folder, kept.Select(entry => replaced.GetValueOrDefault(entry, entry)));
+            }
+
+            var counts = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select(outcome => results.Count(result => result?.Outcome == outcome)).ToArray(),
+                results.Count(result => result is { Outcome: XmpSidecar.Outcome.Written, Made: true }));
+            if (Described(counts, false) is { } described)
+                reporter.Info($"XMP sidecars in {folder}: {described}");
+            else if (results.All(result => result?.Outcome == null))
+                reporter.Info($"XMP sidecars in {folder}: none written, as none of its photos has a rating to write");
+            for (int index = 0; index < photos.Count; index++)
+            {
+                if (results[index] is not { Outcome: { } outcome } result) continue;
+                var raw = photos[index].Raw!.FullName;
+                var level = levels[index]?.Level;
+                var rating = level is { } given ? settings.XmpSidecars.Ratings.Of(given) : null;
+                var ratingText = level is { } shown ? $"{XmpRatings.WordsOf(rating)} ({shown.GetDisplayName()})" : "";
+                reporter.Verbose(outcome switch
+                {
+                    XmpSidecar.Outcome.Written => $"Sidecar of {raw}: {ratingText}, {(result.Made ? "in a new sidecar" : "written")}",
+                    XmpSidecar.Outcome.Replaced => $"Sidecar of {raw}: {ratingText}, replacing {WordsOfWritten(result.Was)}",
+                    XmpSidecar.Outcome.Unchanged => $"Sidecar of {raw}: {ratingText}, unchanged",
+                    XmpSidecar.Outcome.KeptAsSetByHand => $"Sidecar of {raw}: {WordsOfWritten(result.Was)} kept, as set by hand, rather than {ratingText}",
+                    XmpSidecar.Outcome.PutBack => $"Sidecar of {raw}: put back as it was before, " + (result.Deleted ? "no sidecar, so it's deleted"
+                        : WordsOfWritten(MeasurementsFile.NoteOf<XmpSidecar.Note>(outcomes[index]!.Entry!, XmpSidecar.NoteName)?.Before)),
+                    XmpSidecar.Outcome.CantRead => $"Can't read the XMP sidecar {paths[index]}: {result.Failure}",
+                    _ => $"Can't write the XMP sidecar {paths[index]}: {result.Failure}",
+                });
+            }
+            var unreadable = counts.ByOutcome[(int)XmpSidecar.Outcome.CantRead];
+            if (unreadable > 0) reporter.Warning($"XMP sidecars that can't be read, left alone: {unreadable} in {folder}");
+            var unwritten = counts.ByOutcome[(int)XmpSidecar.Outcome.CantWrite];
+            if (unwritten > 0)
+            {
+                var first = Array.FindIndex(results, result => result?.Outcome == XmpSidecar.Outcome.CantWrite);
+                reporter.Error($"XMP sidecars that can't be written: {unwritten} in {folder}, e.g. {Path.GetFileName(paths[first])}: {results[first]!.Failure} Rate the folder again once they can be written, which takes seconds, as its measurements are kept.");
+            }
+            return counts;
+        }
+
+        // E.g. "812 written (120 new), 300 unchanged, 25 kept as set by hand, 3 put back", the ones that failed only if asked, as
+        // a folder tells them on their own; null if none
+        private static string? Described(SidecarCounts counts, bool withFailures)
+        {
+            var parts = Enum.GetValues<XmpSidecar.Outcome>().Where(outcome => withFailures || outcome is not (XmpSidecar.Outcome.CantRead or XmpSidecar.Outcome.CantWrite))
+                .Where(outcome => counts.ByOutcome[(int)outcome] > 0)
+                .Select(outcome => $"{counts.ByOutcome[(int)outcome]} {outcome.GetDisplayName()}" + (outcome == XmpSidecar.Outcome.Written && counts.Made > 0 ? $" ({counts.Made} new)" : "")).ToList();
+            return parts.Count > 0 ? string.Join(", ", parts) : null;
+        }
+
+        // A rating as a sidecar has it, in the words of the ratings' choices: e.g. "4 stars", "rejected", "no rating"
+        internal static string WordsOfWritten(string? rating) =>
+            rating == null ? XmpRatings.WordsOf(0).ToLowerInvariant()
+            : int.TryParse(rating, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= XmpRatings.Lowest && value <= XmpRatings.Highest ? XmpRatings.WordsOf(value).ToLowerInvariant()
+            : $"rating {rating}";
 
         // Where the sharpness was measured, as the levels take it, in the words of the AF places' counts
         internal static string? MeasuredAtOf(PhotoMeasures measures) =>

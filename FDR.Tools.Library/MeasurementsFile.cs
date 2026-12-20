@@ -22,9 +22,10 @@ namespace FDR.Tools.Library
 
     // A photo's measurements as the file keeps them: its measured file (the RAW, or the JPG of a photo without one) by its name,
     // size and last change, its hash from its hash file if it had one, when it was measured, in which way (Measuring.Version)
-    // and with which model (none yet), and when it was found gone, if it is
+    // and with which model (none yet), and when it was found gone, if it is; and the notes of the outputs that marked it, by their
+    // names, kept as they are, so a version keeps those of an output it doesn't know
     internal sealed record MeasuredPhoto(string File, long Size, DateTime LastChange, string? Hash, DateTime Measured, int MeasuringVersion, string? Model, DateTime? Gone,
-        PhotoMeasures Measures);
+        PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null);
 
     // The measurements of a folder of photos, a hidden file in it, beside ratings.csv. Rate takes a photo's from it while its file
     // hasn't changed, finds a renamed one in it, and keeps those of the photos gone (deleted while culling), as what was deleted
@@ -32,7 +33,8 @@ namespace FDR.Tools.Library
     internal static class MeasurementsFile
     {
         internal const string FileName = ".ratings.json.gz";
-        internal const int CurrentFormat = 1;
+        // 2 since the outputs' notes, which an older version would drop, as it writes the file without what it doesn't know
+        internal const int CurrentFormat = 2;
 
         private sealed record Content(int Format, string? Program, List<MeasuredPhoto>? Photos);
 
@@ -98,6 +100,33 @@ namespace FDR.Tools.Library
             {
                 if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
             }
+        }
+
+        // An output's note of the photo, or null if it has none, or one this version can't read
+        internal static T? NoteOf<T>(MeasuredPhoto photo, string output) where T : class
+        {
+            ArgumentNullException.ThrowIfNull(photo);
+            if (photo.Outputs?.GetValueOrDefault(output) is not { } note) return null;
+            try
+            {
+                return note.ToObject<T>(serializer);
+            }
+            catch (Exception exception) when (exception is JsonException or FormatException or InvalidCastException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        // The photo with the output's note, without one if it's null
+        internal static MeasuredPhoto WithNote(MeasuredPhoto photo, string output, object? note)
+        {
+            ArgumentNullException.ThrowIfNull(photo);
+            var outputs = new Dictionary<string, JToken>(photo.Outputs ?? []);
+            if (note == null)
+                outputs.Remove(output);
+            else
+                outputs[output] = JToken.FromObject(note, serializer);
+            return photo with { Outputs = outputs.Count > 0 ? outputs : null };
         }
 
         // A file that can't be read is kept under another name, so nothing is lost: ".ratings-unreadable-20261220-101500.json.gz",

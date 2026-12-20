@@ -841,6 +841,24 @@ namespace FDR.Tools.Library.Test
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 
+        // The sidecars' settings shared as one, an empty rating too, which leaves its level alone, the on/off kept here
+        [Test]
+        public void TheXmpSidecarsRatingsChangedThereKeepTheirOnOffHere()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "XmpSidecars": { "Write": true } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "XmpSidecars": { "Write": false, "Ratings": { "Soft": null }, "ReplaceRatings": true } }"""));
+
+            Sync().Type.Should().Be(ConfigSyncType.Synced);
+
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"XmpSidecars":{"Write":true,"Ratings":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"ReplaceRatings":true}}""");
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "XmpSidecars": { "Write": true } }"""));
+            File.Delete(CentralPath);
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+            Read(CentralPath)[nameof(AppConfig.RateSettings)].Should().BeNull();
+        }
+
         [Test]
         public void ARateSettingReplacedHereIsTold()
         {

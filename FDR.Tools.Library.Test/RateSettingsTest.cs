@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
+using System.Linq;
 using AwesomeAssertions;
 using NUnit.Framework;
 
@@ -158,6 +160,73 @@ namespace FDR.Tools.Library.Test
 
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
                 .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.SharpnessLimits.{setting}: {error}");
+        }
+
+        private static (bool, bool, int?, int?, int?, int?) Of(XmpSidecarSettings sidecars) =>
+            (sidecars.Write, sidecars.ReplaceRatings, sidecars.Ratings.Trash, sidecars.Ratings.Soft, sidecars.Ratings.Sharp, sidecars.Ratings.Best);
+
+        // Off by default, as each output is, and a rating set by hand kept; Trash rejected, Soft 1 star, Sharp 2, Best 3
+        [Test]
+        public void TheXmpSidecarsHaveDefaults()
+        {
+            var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
+
+            Of(settings.XmpSidecars).Should().Be((false, false, -1, 1, 2, 3));
+        }
+
+        // In any letter case; a rating empty leaves that level's rating alone, one missing is its default
+        [TestCase("null")]
+        [TestCase("\"\"")]
+        public void TheXmpSidecarsSettingsGivenReplaceTheirDefaults(string empty)
+        {
+            var text = $$"""{ "RateSettings": { "xmpsidecars": { "WRITE": true, "replaceratings": true, "ratings": { "trash": {{empty}}, "SOFT": 0, "Best": 5 } } } }""";
+
+            var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
+
+            Of(settings.XmpSidecars).Should().Be((true, true, null, 0, 2, 5));
+        }
+
+        [TestCase("Trash", -2, "-2")]
+        [TestCase("Soft", 6, "6")]
+        [TestCase("Sharp", -100, "-100")]
+        [TestCase("Best", 6, "6")]
+        public void AnXmpRatingOutOfRangeIsAnError(string level, int rating, string shown)
+        {
+            var text = $$"""{ "RateSettings": { "XmpSidecars": { "Ratings": { "{{level}}": {{rating}} } } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.XmpSidecars.Ratings.{level}: It has to be from -1 to 5, or empty to leave it alone, not {shown}.");
+        }
+
+        // From rejected to 5 stars, each allowed
+        [TestCase(-1)]
+        [TestCase(5)]
+        public void AnXmpRatingAtTheEndsOfTheRangeIsAllowed(int rating)
+        {
+            var text = $$"""{ "RateSettings": { "XmpSidecars": { "Ratings": { "Trash": {{rating}}, "Soft": {{rating}}, "Sharp": {{rating}}, "Best": {{rating}} } } } }""";
+
+            var ratings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings.XmpSidecars.Ratings;
+
+            Enum.GetValues<Level>().Select(ratings.Of).Should().AllBeEquivalentTo(rating);
+        }
+
+        // A level's rating is the setting of its name, so a new level needs one
+        [Test]
+        public void EachLevelHasItsRating()
+        {
+            var ratings = new XmpRatings { Trash = 4, Soft = 5, Sharp = 0, Best = null };
+
+            foreach (var level in Enum.GetValues<Level>())
+                ratings.Of(level).Should().Be((int?)typeof(XmpRatings).GetProperty(level.ToString())!.GetValue(ratings), level.ToString());
+            Enum.GetValues<Level>().Select(ratings.Of).Should().Equal(4, 5, 0, null);
+        }
+
+        // The words the Rate page shows them in, the help too
+        [Test]
+        public void TheRatingsChoicesHaveTheirWords()
+        {
+            XmpRatings.Choices.Should().Equal(null, -1, 0, 1, 2, 3, 4, 5);
+            XmpRatings.Choices.Select(XmpRatings.WordsOf).Should().Equal("(leave alone)", "Rejected", "No rating", "1 star", "2 stars", "3 stars", "4 stars", "5 stars");
         }
     }
 }
