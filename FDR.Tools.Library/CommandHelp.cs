@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 
@@ -70,7 +71,9 @@ namespace FDR.Tools.Library
                     $"It measures the sharpness at each photo's AF place on the RAW's own picture, as a JPG may be edited or cropped: in the {Measuring.SquareSize}-pixel square at the eye, at the sharpest spot of the face, the head or the body; with nothing tracked, at every AF point in focus, taking the median of the sharpest three squares; else at the centre of the AF area. A picture of more than {Measuring.ReferenceHeight} rows is measured scaled down to that many, the size the sharpness was calibrated on. It also measures the light there, reads the exposure, and keeps each colour's averages across the picture, to find the shots of a pose later.",
                     $"Each photo gets a level from its own sharpness: {LevelsDescription}, by the limits in the settings, a set of them for each of these places: {LimitsDescription}. The sharpness is shown in thousandths: a perfectly sharp edge, from dark to light from one pixel to the next, measures 375, a sharpened one more. A photo whose camera tracked the body, or recorded only its AF area with no point in focus, gets none, as that doesn't tell how sharp the eye is or where the camera focused, nor one whose RAW holds only a small preview. Each folder says how many photos have each level, each photo's in the details.",
                     $"The measurements are kept in a hidden file in each folder of photos, {MeasurementsFile.FileName}, and taken from it in the next run while the photo's file is unchanged; a renamed photo is found by its hash file, or by its size, date and shooting time. Each folder says how its photos were measured, each photo's measures in the details.",
-                    "Being built: so far it measures the photos and works out their levels, but doesn't find the poses yet, nor write or mark anything."
+                    $"The shots of a pose are found by each colour's averages across and down the picture, the background's slow change taken off. Two shots taken within {DefaultRateSettings.PoseTimeWindowSeconds} seconds of each other are one pose when they're {DefaultRateSettings.PoseLikenessPercent}% alike or more, with the frame moved up to {DefaultRateSettings.PoseFrameShiftPercent}% of its width and height, and the camera focused on the same spot, moved with the frame; these are the defaults, set in the settings. Each pose gathers around its sharpest shot not in one yet, so it holds the shots alike to that one. A run of shots each of whose neighbours within a second are mostly of other poses is a movement, e.g. a bird flying, when it lasts at least {DefaultRateSettings.ShortestMovementSeconds.ToString(CultureInfo.InvariantCulture)} s, with {Poses.LeastShotsASecond} shots for each of these seconds.",
+                    $"Best means the best of its pose, not a good picture: the sharpest shot of a pose that has the pose's usual light, not much darker nor burnt out, only if it's very sharp; in a movement, up to {DefaultRateSettings.BestPerMovement} of its sharpest shots, each of another pose and very sharp, instead of the best of each pose. A photo without a level is never Best, but it belongs to its pose. Each folder says how many poses and movements it has, each photo's pose in the details.",
+                    "Being built: so far it measures the photos, works out their levels and finds the poses, but doesn't write or mark anything yet."
                 ],
                 Operation.Convert =>
                 [
@@ -102,12 +105,14 @@ namespace FDR.Tools.Library
         {
             get
             {
-                var levels = Enum.GetValues<Level>().Select(level => level.GetDisplayName()).ToList();
+                var levels = Enum.GetValues<Level>().Where(level => level != Level.Best).Select(level => level.GetDisplayName()).ToList();
                 return $"{string.Join(", ", levels.Take(levels.Count - 1))} or {levels[^1]}";
             }
         }
 
         // The places with limits of their own, e.g. "Tracked eye, face or head; AF points in focus"
+        private static readonly RateSettings DefaultRateSettings = new();
+
         private static string LimitsDescription => string.Join("; ", typeof(RateSettings).GetProperties().Where(property => property.PropertyType == typeof(SharpnessLimits))
             .Select(property => property.GetCustomAttribute<DisplayAttribute>()!.Name));
 

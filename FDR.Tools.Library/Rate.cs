@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -204,7 +205,7 @@ namespace FDR.Tools.Library
                 if (!token.IsCancellationRequested)
                 {
                     ReportMeasurements(folderToRate, outcomes, newlyGone);
-                    ReportLevels(folderToRate, outcomes);
+                    ReportPosesAndLevels(folderToRate, outcomes, token);
                 }
             }
         }
@@ -291,29 +292,69 @@ namespace FDR.Tools.Library
             }
         }
 
-        // Each folder's levels, how many of each and of the photos without one why, each photo's in the details; worked out from
-        // the measurements in every run, so a changed limit counts at once
-        private void ReportLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes)
+        // Each folder's poses and movements, and its levels, how many of each and of the photos without one why, each photo's in
+        // the details; worked out from the measurements in every run, so a changed setting counts at once
+        private void ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, CancellationToken token)
         {
             var photos = folderToRate.Photos;
-            var levels = outcomes.Select(outcome => outcome?.Entry?.Measures is { } measures ? Levels.Of(measures, settings) : null).ToList();
+            var folder = folderToRate.Folder.FullName;
+            var measures = outcomes.Select(outcome => outcome?.Entry?.Measures).ToList();
+            var levels = measures.Select(measure => measure != null ? Levels.Of(measure, settings) : null).ToList();
+            PosesFound found;
+            try
+            {
+                found = Poses.Find(measures, levels, settings, token);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new OperationCanceledException($"Rate cancelled while finding the poses in {folder}; its measurements are kept.");
+            }
+            for (int index = 0; index < photos.Count; index++)
+                if (found.Photos[index]?.Best != null) levels[index] = levels[index]! with { Level = Level.Best };
+
+            int measured = found.Photos.Count(photo => photo != null);
+            var poseSizes = found.Photos.OfType<PhotoInPoses>().GroupBy(photo => photo.Pose).Select(pose => pose.Count()).ToList();
+            var movementsText = found.Movements.Count == 0 ? "no movement"
+                : $"{found.Movements.Count} {(found.Movements.Count == 1 ? "movement" : "movements")}, of {AutofocusReaders.ListOf(found.Movements.Select(movement => movement.Photos.Length.ToString(CultureInfo.InvariantCulture)).ToList())} photos";
+            if (found.PoseCount > 0)
+            {
+                int largest = poseSizes.Max(), single = poseSizes.Count(size => size == 1);
+                var posesText = found.PoseCount == 1 ? (largest == 1 ? "1 pose of a single photo" : $"1 pose of {largest} photos")
+                    : largest == 1 ? $"{found.PoseCount} poses, each of a single photo"
+                    : single == 0 ? $"{found.PoseCount} poses, the largest of {largest} photos"
+                    : $"{found.PoseCount} poses, {single} of them of a single photo, the largest of {largest}";
+                reporter.Info($"Poses of the {measured} {(measured == 1 ? "photo" : "photos")} measured in {folder}: {posesText}; {movementsText}");
+            }
+            for (int number = 0; number < found.Movements.Count; number++)
+            {
+                var movement = found.Movements[number];
+                reporter.Verbose($"Movement {number + 1} in {folder}: {movement.Photos.Length} photos in {movement.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s, from {photos[movement.Photos[0]].Jpg.Name} to {photos[movement.Photos[^1]].Jpg.Name}");
+            }
+
             var counts = Enum.GetValues<Level>().Select(level => (Level: level, Count: levels.Count(photoLevel => photoLevel?.Level == level))).Where(count => count.Count > 0)
-                .Select(count => $"{count.Count} {count.Level.GetDisplayName()}" + (count.Level == Level.Sharp && levels.Count(photoLevel => photoLevel?.VerySharp == true) is > 0 and var verySharp ? $" ({verySharp} of them very sharp)" : "")).ToList();
+                .Select(count => $"{count.Count} {count.Level.GetDisplayName()}" + (count.Level == Level.Sharp && levels.Count(photoLevel => photoLevel is { Level: Level.Sharp, VerySharp: true }) is > 0 and var verySharp ? $" ({verySharp} of them very sharp)" : "")).ToList();
             var whyNone = Enum.GetValues<WhyNoLevel>().Select(why => (Why: why, Count: levels.Count(photoLevel => photoLevel?.WhyNone == why))).Where(count => count.Count > 0)
                 .Select(count => $"{count.Count} {count.Why.GetDisplayName()}").ToList();
             if (whyNone.Count > 0) counts.Add($"{levels.Count(photoLevel => photoLevel?.WhyNone != null)} without a level ({string.Join(", ", whyNone)})");
             var notMeasured = levels.Count(photoLevel => photoLevel == null);
             if (notMeasured > 0) counts.Add($"{notMeasured} not measured");
-            reporter.Info($"Levels of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folderToRate.Folder.FullName}: {string.Join(", ", counts)}");
+            reporter.Info($"Levels of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts)}");
             for (int index = 0; index < photos.Count; index++)
             {
-                if (levels[index] is not { } photoLevel) continue;
-                if (photoLevel.Level is { } level)
-                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: {level.GetDisplayName()}{(photoLevel.VerySharp ? ", very sharp" : "")} ({photoLevel.Reason})");
+                if (levels[index] is not { } photoLevel || found.Photos[index] is not { } inPoses) continue;
+                var where = $"pose {inPoses.Pose}" + (inPoses.Movement is { } movement ? $", movement {movement}" : "");
+                if (inPoses.Best is { } best)
+                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: Best, {BestDescribed(best)}, {where} ({photoLevel.Reason})");
+                else if (photoLevel.Level is { } level)
+                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: {level.GetDisplayName()}{(photoLevel.VerySharp ? ", very sharp" : "")}, {where} ({photoLevel.Reason})");
                 else
-                    reporter.Verbose($"No level for {photos[index].Jpg.FullName}: {photoLevel.Reason}");
+                    reporter.Verbose($"No level for {photos[index].Jpg.FullName}, {where}: {photoLevel.Reason}");
             }
         }
+
+        // E.g. "one of the 3 sharpest of its movement, each of another pose"
+        private string BestDescribed(BestType best) => best == BestType.OneOfTheSharpestOfTheMovement
+            ? $"one of the {settings.BestPerMovement} sharpest of its movement, each of another pose" : best.GetDisplayName();
 
         // E.g. "sharpness 310 in the 128-pixel square at the eye, centred at 4120, 2210; brightness 142 of 255 there; 1/1000 s,
         // f/4, ISO 1600, 600 mm"

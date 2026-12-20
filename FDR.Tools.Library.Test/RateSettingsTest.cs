@@ -42,6 +42,53 @@ namespace FDR.Tools.Library.Test
             Of(settings.AutofocusPointsInFocusLimits).Should().Be((200, 200, 200));
         }
 
+        // The poses' and the movements' by default, as settled with the user
+        [Test]
+        public void ThePosesSettingsHaveDefaults()
+        {
+            var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
+
+            (settings.PoseFrameShiftPercent, settings.PoseTimeWindowSeconds, settings.PoseLikenessPercent, settings.ShortestMovementSeconds, settings.BestPerMovement)
+                .Should().Be((10, 120, 90, 1.5, 3));
+        }
+
+        // A setting given replaces its default only, in any letter case; each at the ends of its range allowed
+        [Test]
+        public void APosesSettingGivenReplacesItsDefaultOnly()
+        {
+            var text = """{ "RateSettings": { "PoseLikenessPercent": 85, "shortestmovementseconds": 2.5 } }""";
+            var ends = """{ "RateSettings": { "PoseFrameShiftPercent": 40, "PoseTimeWindowSeconds": 1, "PoseLikenessPercent": 0, "ShortestMovementSeconds": 60, "BestPerMovement": 10 } }""";
+            var otherEnds = """{ "RateSettings": { "PoseFrameShiftPercent": 0, "PoseTimeWindowSeconds": 600, "PoseLikenessPercent": 100, "ShortestMovementSeconds": 0.5, "BestPerMovement": 0 } }""";
+
+            var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
+
+            (settings.PoseFrameShiftPercent, settings.PoseTimeWindowSeconds, settings.PoseLikenessPercent, settings.ShortestMovementSeconds, settings.BestPerMovement)
+                .Should().Be((10, 120, 85, 2.5, 3));
+            FluentActions.Invoking(() => AppConfig.Parse(ends, "configurations.json", "The configurations file has an error")).Should().NotThrow();
+            FluentActions.Invoking(() => AppConfig.Parse(otherEnds, "configurations.json", "The configurations file has an error")).Should().NotThrow();
+        }
+
+        // The frame moved as far as the colour averages were compared, up to 40%; up to 10 minutes apart, as shots 2 minutes apart
+        // were never alike
+        [TestCase("PoseFrameShiftPercent", "-1", "from 0 to 40, not -1")]
+        [TestCase("PoseFrameShiftPercent", "41", "from 0 to 40, not 41")]
+        [TestCase("PoseTimeWindowSeconds", "0", "from 1 to 600, not 0")]
+        [TestCase("PoseTimeWindowSeconds", "601", "from 1 to 600, not 601")]
+        [TestCase("PoseLikenessPercent", "-1", "from 0 to 100, not -1")]
+        [TestCase("PoseLikenessPercent", "101", "from 0 to 100, not 101")]
+        [TestCase("ShortestMovementSeconds", "0.4", "from 0.5 to 60, not 0.4")]
+        [TestCase("ShortestMovementSeconds", "60.5", "from 0.5 to 60, not 60.5")]
+        [TestCase("ShortestMovementSeconds", "NaN", "from 0.5 to 60, not NaN")]
+        [TestCase("BestPerMovement", "-1", "from 0 to 10, not -1")]
+        [TestCase("BestPerMovement", "11", "from 0 to 10, not 11")]
+        public void APosesSettingOutOfRangeIsAnError(string setting, string value, string range)
+        {
+            var text = $$"""{ "RateSettings": { "{{setting}}": {{value}} } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{setting}: It has to be {range}.");
+        }
+
         // Each in thousandths, from 0 to 1000, Trash below not above sharp from, nor that above very sharp from
         [TestCase("TrackedEyeFaceOrHeadLimits", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
         [TestCase("TrackedEyeFaceOrHeadLimits", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]

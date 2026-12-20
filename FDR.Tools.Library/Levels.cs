@@ -12,6 +12,9 @@ namespace FDR.Tools.Library
         Soft = 1,
         [Display(Name = "Sharp")]
         Sharp = 2,
+        // Given by the poses (see Poses), not by the sharpness alone
+        [Display(Name = "Best")]
+        Best = 3,
     }
 
     // Why a photo has no level, as each folder counts them

@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 
@@ -16,10 +17,37 @@ namespace FDR.Tools.Library
         [Display(Name = "AF points in focus")]
         public SharpnessLimits AutofocusPointsInFocusLimits { get; } = new(null, 330, 380);
 
+        // Two shots are compared with the frame moved up to this share of the width and of the height: a bird in the middle and
+        // one at the side are different compositions, though the pose is the same
+        public int PoseFrameShiftPercent { get; set; } = 10;
+
+        // Only shots taken within this time of each other are compared, as the same pose minutes later wasn't found alike
+        public int PoseTimeWindowSeconds { get; set; } = 120;
+
+        // Two shots at least this alike are one pose, as splitting a pose is the smaller harm than merging two
+        public int PoseLikenessPercent { get; set; } = 90;
+
+        // A run of fast shots at least this long, with 8 shots a second of it, is a movement
+        public double ShortestMovementSeconds { get; set; } = 1.5;
+
+        public int BestPerMovement { get; set; } = 3;
+
         internal void Validate()
         {
             TrackedEyeFaceOrHeadLimits.Validate(nameof(TrackedEyeFaceOrHeadLimits));
             AutofocusPointsInFocusLimits.Validate(nameof(AutofocusPointsInFocusLimits));
+            // The colour averages were compared up to 40%; shots more than 2 minutes apart never matched over 0.8
+            CheckRange(nameof(PoseFrameShiftPercent), PoseFrameShiftPercent, 0, 40);
+            CheckRange(nameof(PoseTimeWindowSeconds), PoseTimeWindowSeconds, 1, 600);
+            CheckRange(nameof(PoseLikenessPercent), PoseLikenessPercent, 0, 100);
+            CheckRange(nameof(ShortestMovementSeconds), ShortestMovementSeconds, 0.5, 60);
+            CheckRange(nameof(BestPerMovement), BestPerMovement, 0, 10);
+        }
+
+        private static void CheckRange(string setting, double value, double least, double most)
+        {
+            if (value < least || value > most || double.IsNaN(value))
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"{nameof(RateSettings)}.{setting}: It has to be from {least} to {most}, not {value}."));
         }
     }
 

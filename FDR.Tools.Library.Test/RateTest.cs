@@ -123,9 +123,9 @@ namespace FDR.Tools.Library.Test
             FoldersToRate(RateWith(jpgFolder, rawFolder), yearPath).Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count))
                 .Should().Equal((dayPath, 2), (otherDayPath, 1));
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {dayPath}: 2 measured", $"AF places of the 2 photos in {dayPath}: none in 2",
-                $"Levels of the 2 photos in {dayPath}: 2 without a level (2 no AF place)",
+                $"Poses of the 2 photos measured in {dayPath}: 1 pose of 2 photos; no movement", $"Levels of the 2 photos in {dayPath}: 2 without a level (2 no AF place)",
                 $"Measurements of the 1 photo in {otherDayPath}: 1 measured", $"AF places of the 1 photo in {otherDayPath}: none in 1",
-                $"Levels of the 1 photo in {otherDayPath}: 1 without a level (1 no AF place)");
+                $"Poses of the 1 photo measured in {otherDayPath}: 1 pose of a single photo; no movement", $"Levels of the 1 photo in {otherDayPath}: 1 without a level (1 no AF place)");
         }
 
         // E.g. a phone's photos, or resized copies to be rated; also given with a separator at the end. Its subfolders of JPGs only
@@ -147,9 +147,9 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Warning).Should().BeEmpty();
             FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Should().OnlyContain(photo => photo.Raw == null);
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: none in 2",
-                $"Levels of the 2 photos in {folderPath}: 2 without a level (2 no AF place)");
+                $"Poses of the 2 photos measured in {folderPath}: 2 poses, each of a single photo; no movement", $"Levels of the 2 photos in {folderPath}: 2 without a level (2 no AF place)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"No AF place for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}: it has no RAW",
-                $"No level for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}: no AF place: it has no RAW" });
+                $"No level for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}, pose 1: no AF place: it has no RAW" });
             MeasurementsFile.Read(new DirectoryInfo(folderPath))!.Select(photo => photo.File).Should().Equal("PXL_1.jpg", "PXL_2.jpg");
         }
 
@@ -186,6 +186,7 @@ namespace FDR.Tools.Library.Test
                 $"Measurements of the 8 photos in {folderPath}: 7 measured",
                 $"AF places of the 8 photos in {folderPath}: the eye in 1, the face in 1, the AF points in focus in 1, the AF area in 1, none in 4",
                 $"Photos with too few clear edges at their AF place for a sharpness value: 4 in {folderPath}",
+                $"Poses of the 7 photos measured in {folderPath}: 1 pose of 7 photos; no movement",
                 $"Levels of the 8 photos in {folderPath}: 7 without a level (3 no AF place, 4 a small preview only), 1 not measured");
             reporter.Of(MessageType.Warning).Should().Equal($"RAWs whose AF place can't be read: 1 in {folderPath}", $"Photos that can't be measured: 1 in {folderPath}");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
@@ -368,9 +369,9 @@ namespace FDR.Tools.Library.Test
             RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: the eye in 2",
-                $"Levels of the 2 photos in {folderPath}: 2 without a level (2 a small preview only)");
+                $"Poses of the 2 photos measured in {folderPath}: 1 pose of 2 photos; no movement", $"Levels of the 2 photos in {folderPath}: 2 without a level (2 a small preview only)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured: {EyeMeasures}", $"Measures of {Path.Combine(jpgPath, "b.jpg")}, measured: {EyeMeasures}",
-                $"No level for {Path.Combine(jpgPath, "a.jpg")}: the RAW holds only a small preview, 1024×683 pixels of the camera's 8192×5464" });
+                $"No level for {Path.Combine(jpgPath, "a.jpg")}, pose 1: the RAW holds only a small preview, 1024×683 pixels of the camera's 8192×5464" });
             reporter.Of(MessageType.Status).Should().Contain("Measuring done: 2 photos in 1 folder");
             reporter.ReportedProgress.Should().Contain((2, 2));
             var photos = MeasuredIn(folderPath);
@@ -451,12 +452,12 @@ namespace FDR.Tools.Library.Test
 
             reporter.Of(MessageType.Info).Should().Contain($"Levels of the 6 photos in {folderPath}: 3 Sharp, 3 without a level (1 the body tracked, 1 the AF area alone, 1 too few clear edges)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
-                $"No level for {Path.Combine(folderPath, "alone.jpg")}: only the AF area is recorded, with no AF point in focus, which doesn't tell where the camera focused",
-                $"No level for {Path.Combine(folderPath, "body.jpg")}: the camera tracked the body, which doesn't tell how sharp the eye is",
-                $"Level of {Path.Combine(folderPath, "eye.jpg")}: Sharp (sharpness 375 at the eye, Sharp from 330)",
-                $"Level of {Path.Combine(folderPath, "face.jpg")}: Sharp (sharpness 375 at the face, Sharp from 330)",
-                $"No level for {Path.Combine(folderPath, "flat.jpg")}: too few clear edges at the eye for a sharpness value",
-                $"Level of {Path.Combine(folderPath, "points.jpg")}: Sharp (sharpness 375 at the AF points in focus, Sharp from 330)" });
+                $"No level for {Path.Combine(folderPath, "alone.jpg")}, pose 1: only the AF area is recorded, with no AF point in focus, which doesn't tell where the camera focused",
+                $"No level for {Path.Combine(folderPath, "body.jpg")}, pose 1: the camera tracked the body, which doesn't tell how sharp the eye is",
+                $"Level of {Path.Combine(folderPath, "eye.jpg")}: Sharp, pose 1 (sharpness 375 at the eye, Sharp from 330)",
+                $"Level of {Path.Combine(folderPath, "face.jpg")}: Sharp, pose 2 (sharpness 375 at the face, Sharp from 330)",
+                $"No level for {Path.Combine(folderPath, "flat.jpg")}, pose 1: too few clear edges at the eye for a sharpness value",
+                $"Level of {Path.Combine(folderPath, "points.jpg")}: Sharp, pose 1 (sharpness 375 at the AF points in focus, Sharp from 330)" });
 
             reporter = new RecordingReporter();
             var settings = new RateSettings();
@@ -467,8 +468,97 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 6 photos in {folderPath}: 6 from the earlier measurements",
                 $"Levels of the 6 photos in {folderPath}: 2 Trash, 1 Sharp (1 of them very sharp), 3 without a level (1 the body tracked, 1 the AF area alone, 1 too few clear edges)" });
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
-                $"Level of {Path.Combine(folderPath, "eye.jpg")}: Trash (sharpness 375 at the eye, Trash below 390)",
-                $"Level of {Path.Combine(folderPath, "points.jpg")}: Sharp, very sharp (sharpness 375 at the AF points in focus, very sharp from 375)" });
+                $"Level of {Path.Combine(folderPath, "eye.jpg")}: Trash, pose 1 (sharpness 375 at the eye, Trash below 390)",
+                $"Level of {Path.Combine(folderPath, "points.jpg")}: Sharp, very sharp, pose 1 (sharpness 375 at the AF points in focus, very sharp from 375)" });
+        }
+
+        // An R5 Mark II's photo of the ideal edge at the eye, as OwnSizeCr3's, with a bright bar across it at the place given, shot
+        // the hundredths given after the test RAWs' date taken
+        private static byte[] BarCr3(int barAt, string hundredths) =>
+            Cr3(TestPictures.GrayJpeg(1024, 683, (x, y) => Math.Abs(x - barAt) < 4 ? (byte)255 : x < 624 ? (byte)50 : (byte)200),
+                MakerNote(Servo, AutofocusInfo(1024, 683, FlexibleZoneThree, 1053, 1, new Point(112, -47, 180, 173, true, true))), TimedMetadata(Animal, Eye, 624, 388, 40, 40), Exposure600(hundredths));
+
+        // Each folder says how many poses and movements it has, each photo's pose and movement in the details, and its Best: the
+        // sharpest very sharp shot of a pose, the AF place on the same spot (the face's sharpest spot is elsewhere), a photo
+        // without a level in the pose by its frame
+        [Test]
+        public void EachFolderTellsItsPosesAndTheirBest()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            Write(folderPath, "body.jpg", "eye.jpg", "face.jpg", "points.jpg");
+            Directory.CreateDirectory(rawPath);
+            var atTheEdge = new Point(112, -47, 180, 173, true, true);
+            File.WriteAllBytes(Path.Combine(rawPath, "body.cr3"), OwnSizeCr3(atTheEdge, 3, 600, 400, 500, 300));
+            File.WriteAllBytes(Path.Combine(rawPath, "eye.cr3"), OwnSizeCr3(atTheEdge, Eye, 624, 388, 40, 40));
+            File.WriteAllBytes(Path.Combine(rawPath, "face.cr3"), OwnSizeCr3(atTheEdge, Face, 624, 300, 300, 200));
+            File.WriteAllBytes(Path.Combine(rawPath, "points.cr3"), OwnSizeCr3(atTheEdge, Nothing, 0, 0, 0, 0));
+            var settings = new RateSettings();
+            settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom = 375;
+            settings.AutofocusPointsInFocusLimits.VerySharpFrom = 375;
+
+            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 4 photos measured in {folderPath}: 2 poses, 1 of them of a single photo, the largest of 3; no movement",
+                $"Levels of the 4 photos in {folderPath}: 1 Sharp (1 of them very sharp), 2 Best, 1 without a level (1 the body tracked)" });
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"No level for {Path.Combine(folderPath, "body.jpg")}, pose 1: the camera tracked the body, which doesn't tell how sharp the eye is",
+                $"Level of {Path.Combine(folderPath, "eye.jpg")}: Best, the sharpest of its pose, pose 1 (sharpness 375 at the eye, very sharp from 375)",
+                $"Level of {Path.Combine(folderPath, "face.jpg")}: Best, the sharpest of its pose, pose 2 (sharpness 375 at the face, very sharp from 375)",
+                $"Level of {Path.Combine(folderPath, "points.jpg")}: Sharp, very sharp, pose 1 (sharpness 375 at the AF points in focus, very sharp from 375)" });
+        }
+
+        // Several poses, none of a single photo
+        [Test]
+        public void EachFolderTellsItsPosesOfSeveralPhotos()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            Write(folderPath, "a.jpg", "b.jpg", "c.jpg", "d.jpg");
+            Directory.CreateDirectory(rawPath);
+            foreach (var (name, barAt, hundredths) in new[] { ("a", 50, "00"), ("b", 50, "30"), ("c", 500, "60"), ("d", 500, "90") })
+                File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), BarCr3(barAt, hundredths));
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Contain($"Poses of the 4 photos measured in {folderPath}: 2 poses, the largest of 2 photos; no movement");
+        }
+
+        // A folder whose photos can't be measured has no poses
+        [Test]
+        public void AFolderWithNoPhotoMeasuredHasNoPoses()
+        {
+            var folderPath = NewFolder("250607");
+            Write(folderPath, "a.jpg");
+            File.WriteAllText(Path.Combine(folderPath, "a.cr3"), "This is no RAW at all.");
+
+            RateWith("", "").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 1 photo in {folderPath}: none in 1", $"Levels of the 1 photo in {folderPath}: 1 not measured");
+        }
+
+        // Shots of other poses within half a second, the shortest movement set to it, are a movement, whose Best are its sharpest of
+        // other poses, as many as the setting
+        [Test]
+        public void EachFolderTellsItsMovementsAndTheirBest()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            Write(folderPath, "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg");
+            Directory.CreateDirectory(rawPath);
+            foreach (var (name, barAt, hundredths) in new[] { ("a", 50, "00"), ("b", 200, "12"), ("c", 350, "25"), ("d", 500, "37"), ("e", 800, "50") })
+                File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), BarCr3(barAt, hundredths));
+            var settings = new RateSettings { ShortestMovementSeconds = 0.5, BestPerMovement = 2 };
+            settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom = 375;
+
+            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 5 photos measured in {folderPath}: 5 poses, each of a single photo; 1 movement, of 5 photos",
+                $"Levels of the 5 photos in {folderPath}: 3 Sharp (3 of them very sharp), 2 Best" });
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"Movement 1 in {folderPath}: 5 photos in 0.5 s, from a.jpg to e.jpg",
+                $"Level of {Path.Combine(folderPath, "a.jpg")}: Best, one of the 2 sharpest of its movement, each of another pose, pose 1, movement 1 (sharpness 375 at the eye, very sharp from 375)",
+                $"Level of {Path.Combine(folderPath, "c.jpg")}: Sharp, very sharp, pose 3, movement 1 (sharpness 375 at the eye, very sharp from 375)" });
         }
 
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.
@@ -817,6 +907,21 @@ namespace FDR.Tools.Library.Test
             File.ReadAllBytes(aside).Should().Equal(bytes);
             reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured");
             MeasuredIn(folderPath).Should().HaveCount(2);
+        }
+
+        // Cancelled while finding the poses, it says so, and the photos' measurements are kept
+        [Test]
+        public void CancelledWhileFindingThePosesItSaysSo()
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAt(tokenSource, "AF places of the 2 photos", 1, MessageType.Info);
+
+            FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled while finding the poses in {folderPath}; its measurements are kept.");
+
+            MeasuredIn(folderPath).Should().HaveCount(2);
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Poses of") || message.StartsWith("Levels of"));
         }
 
         // Cancelled while measuring, the photos measured so far are kept

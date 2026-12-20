@@ -82,5 +82,17 @@ namespace FDR.Tools.Library.Test
             description.Should().Contain(paragraph => paragraph.StartsWith("Each photo gets a level from its own sharpness: Trash, Soft or Sharp, by the limits in the settings, a set of them for each of these places: Tracked eye, face or head; AF points in focus. The sharpness is shown in thousandths: "));
             description.Should().Contain(paragraph => paragraph.Contains("A picture of more than 5464 rows is measured scaled down to that many"));
         }
+
+        // The poses' and the movements' rules with the settings' defaults, and what Best means, as Settled 15 has the help say
+        [Test]
+        public void RateTellsThePosesMovementsAndBestWithTheSettingsDefaults()
+        {
+            var description = CommandHelp.DescriptionOf(Operation.Rate);
+
+            description.Should().Contain(paragraph => paragraph.Contains("Two shots taken within 120 seconds of each other are one pose when they're 90% alike or more, with the frame moved up to 10% of its width and height, and the camera focused on the same spot")
+                && paragraph.Contains("when it lasts at least 1.5 s, with 8 shots for each of these seconds."));
+            description.Should().Contain(paragraph => paragraph.StartsWith("Best means the best of its pose, not a good picture: ") && paragraph.Contains("in a movement, up to 3 of its sharpest shots"));
+            description.Should().Contain("Being built: so far it measures the photos, works out their levels and finds the poses, but doesn't write or mark anything yet.");
+        }
     }
 }
