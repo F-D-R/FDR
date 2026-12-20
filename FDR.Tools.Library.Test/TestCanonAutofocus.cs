@@ -108,5 +108,15 @@ namespace FDR.Tools.Library.Test
         {
             return TestRaws.Cr3(R5MarkII, makerNote, timedMetadata);
         }
+
+        // The R5 Mark II's exposure entries beside the test RAWs' 1/250 s and ISO 400: f/4, 600 mm, the hundredths of a second after
+        // the date taken
+        public static (ushort, ushort, object)[] Exposure600(string hundredths = "56") => [(0x829D, 5, new (uint, uint)[] { (4, 1) }), (0x920A, 5, new (uint, uint)[] { (600, 1) }), (0x9291, 2, hundredths)];
+
+        // An R5 Mark II's CR3 with its full-size JPEG and Exif entries beside the usual ones
+        public static byte[] Cr3(byte[] full, byte[] makerNote, byte[]? timedMetadata, params (ushort, ushort, object)[] exif)
+        {
+            return TestRaws.Cr3(R5MarkII, full, makerNote, timedMetadata, exif);
+        }
     }
 }

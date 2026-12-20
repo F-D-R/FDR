@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
+using Newtonsoft.Json;
 
 namespace FDR.Tools.Library
 {
@@ -77,8 +78,10 @@ namespace FDR.Tools.Library
         TrackedPart Tracked, DetectedSubject Subject, AutofocusBox? TrackedBox)
     {
         // The box of what the camera tracked, else the AF area
+        [JsonIgnore]
         public AutofocusBox? Box => TracksAPart && TrackedBox != null ? TrackedBox : Area;
 
+        [JsonIgnore]
         public bool TracksAPart => Tracked is TrackedPart.Eye or TrackedPart.Face or TrackedPart.Head or TrackedPart.Body;
     }
 

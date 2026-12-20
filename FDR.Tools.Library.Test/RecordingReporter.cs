@@ -20,6 +20,8 @@ namespace FDR.Tools.Library.Test
         private int cancelOccurrence;
         private MessageType cancelType;
         private int cancelCount;
+        private CancellationTokenSource? progressCancelSource;
+        private int progressCancelDone;
         private (MessageType Type, string Start, System.Action Action)? hook;
 
         // Cancels the token when a message of the given type starting with the given text is reported for the given time, so a
@@ -100,6 +102,14 @@ namespace FDR.Tools.Library.Test
         {
             lock (sync) progress.Add((done, total));
             console.Progress(done, total);
+            if (progressCancelSource != null && done == progressCancelDone) progressCancelSource.Cancel();
+        }
+
+        // Cancels when the progress reaches the count done, e.g. once the first file is done
+        public void CancelAtProgress(CancellationTokenSource tokenSource, int done)
+        {
+            progressCancelSource = tokenSource;
+            progressCancelDone = done;
         }
 
         public IDisposable Step(string start, Func<string> end, MessageType type = MessageType.Detail)

@@ -1,14 +1,18 @@
 ﻿using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using AwesomeAssertions;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
 {
-    // Which photos Rate finds to rate, and what it says about the others; what it reads of their AF places
+    // Which photos Rate finds to rate, and what it says about the others; what it reads of their AF places; how it measures them,
+    // keeps the measurements in each folder and takes them from there again
     [TestFixture]
     public class RateTest : TempFolderTestBase
     {
@@ -24,7 +28,9 @@ namespace FDR.Tools.Library.Test
         // A CR3 of a camera whose AF place isn't read
         private static readonly byte[] TestCameraCr3 = TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12));
 
-        // A CR3 is one of the test camera, as Rate reads it; another file holds its name
+        private static readonly byte[] SmallJpeg = TestRaws.Jpeg(16, 12);
+
+        // A CR3 is one of the test camera, a JPG a small picture, as Rate measures them; another file holds its name
         private static void Write(string folderPath, params string[] names)
         {
             Directory.CreateDirectory(folderPath);
@@ -32,10 +38,22 @@ namespace FDR.Tools.Library.Test
             {
                 if (name.EndsWith(".cr3", StringComparison.OrdinalIgnoreCase))
                     File.WriteAllBytes(Path.Combine(folderPath, name), TestCameraCr3);
+                else if (name.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
+                    File.WriteAllBytes(Path.Combine(folderPath, name), SmallJpeg);
                 else
                     File.WriteAllText(Path.Combine(folderPath, name), name);
             }
         }
+
+        // A photo of an R5 Mark II whose eye is on an ideal edge, shot the hundredths given after the test RAWs' date taken
+        private static void WritePhoto(string jpgPath, string rawPath, string name, string hundredths = "56")
+        {
+            Write(jpgPath, name + ".jpg");
+            Directory.CreateDirectory(rawPath);
+            File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), EyeCr3(hundredths));
+        }
+
+        private static byte[] EyeCr3(string hundredths) => Cr3(TestPictures.EdgeAtTheEye, MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 158), Exposure600(hundredths));
 
         private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
 
@@ -104,7 +122,8 @@ namespace FDR.Tools.Library.Test
                 $"RAWs without their JPG, not rated until they're converted: 1 in {notConvertedPath}");
             FoldersToRate(RateWith(jpgFolder, rawFolder), yearPath).Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count))
                 .Should().Equal((dayPath, 2), (otherDayPath, 1));
-            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 2 photos in {dayPath}: none in 2", $"AF places of the 1 photo in {otherDayPath}: none in 1");
+            reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {dayPath}: 2 measured", $"AF places of the 2 photos in {dayPath}: none in 2",
+                $"Measurements of the 1 photo in {otherDayPath}: 1 measured", $"AF places of the 1 photo in {otherDayPath}: none in 1");
         }
 
         // E.g. a phone's photos, or resized copies to be rated; also given with a separator at the end. Its subfolders of JPGs only
@@ -125,12 +144,15 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
             FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Should().OnlyContain(photo => photo.Raw == null);
-            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 2 photos in {folderPath}: none in 2");
+            reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: none in 2");
             reporter.Of(MessageType.Verbose).Should().Contain($"No AF place for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}: it has no RAW");
+            MeasurementsFile.Read(new DirectoryInfo(folderPath))!.Select(photo => photo.File).Should().Equal("PXL_1.jpg", "PXL_2.jpg");
         }
 
         // Each folder says what its photos' AF places are, each photo's in the details: the box of what the camera tracked, else its
-        // AF area, else none and why; a RAW that can't be read is warned of. In each of the four ways the folders can be set.
+        // AF area, else none and why; an AF record that can't be read is warned of, the photo measured all the same, and a RAW that
+        // can't be read at all isn't measured. The photos whose small pictures are flat at their place have no sharpness value. In
+        // each of the four ways the folders can be set.
         [TestCase("", "RAW")]
         [TestCase("", "")]
         [TestCase("JPG", "RAW")]
@@ -140,7 +162,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             var jpgPath = Path.Combine(folderPath, jpgFolder);
             var rawPath = Path.Combine(folderPath, rawFolder);
-            Write(jpgPath, "broken.jpg", "eye.jpg", "face.jpg", "noarea.jpg", "nothing.jpg", "other.jpg");
+            Write(jpgPath, "broken.jpg", "eye.jpg", "face.jpg", "noarea.jpg", "noinfo.jpg", "nothing.jpg", "other.jpg");
             Write(rawPath, "other.cr3");
             File.WriteAllText(Path.Combine(rawPath, "broken.cr3"), "This is no RAW at all.");
             File.WriteAllBytes(Path.Combine(rawPath, "eye.cr3"), Cr3(MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 158)));
@@ -148,23 +170,29 @@ namespace FDR.Tools.Library.Test
             File.WriteAllBytes(Path.Combine(rawPath, "nothing.cr3"), Cr3(MakerNote(), TimedMetadata(0, Nothing, 0, 0, 0, 0)));
             var noPointInFocus = AutofocusInfo(FlexibleZoneThree, 1053, 1, new Point(859, -347, 227, 227, false, false));
             File.WriteAllBytes(Path.Combine(rawPath, "noarea.cr3"), Cr3(MakerNote(Servo, noPointInFocus), TimedMetadata(Animal, Nothing, 0, 0, 0, 0)));
+            var settingsOnly = new TestTiff(true).Directory("maker note", null, (0x0001, 3, new ushort[49])).ToArray();
+            File.WriteAllBytes(Path.Combine(rawPath, "noinfo.cr3"), Cr3(settingsOnly, null));
 
             RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Info).Should().Equal($"AF places of the 6 photos in {folderPath}: the eye in 1, the face in 1, the AF area in 1, none in 3");
-            reporter.Of(MessageType.Warning).Should().Equal($"RAWs whose AF place can't be read: 1 in {folderPath}");
+            reporter.Of(MessageType.Info).Should().Equal(
+                $"Measurements of the 7 photos in {folderPath}: 6 measured",
+                $"AF places of the 7 photos in {folderPath}: the eye in 1, the face in 1, the AF area in 1, none in 4",
+                $"Photos with too few clear edges at their AF place for a sharpness value: 3 in {folderPath}");
+            reporter.Of(MessageType.Warning).Should().Equal($"RAWs whose AF place can't be read: 1 in {folderPath}", $"Photos that can't be measured: 1 in {folderPath}");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
                 $"AF place of {Path.Combine(jpgPath, "eye.jpg")}: the eye, 156×158 pixels centred at 4956, 3101 (an animal; Flexible Zone AF 3, continuous AF)",
                 $"AF place of {Path.Combine(jpgPath, "face.jpg")}: the face, 400×420 pixels centred at 4000, 3000 (a person; Flexible Zone AF 3, continuous AF)",
                 $"AF place of {Path.Combine(jpgPath, "nothing.jpg")}: the AF area, 227×227 pixels centred at 4955, 3079 (nothing tracked; Flexible Zone AF 3, continuous AF)",
                 $"No AF place for {Path.Combine(jpgPath, "noarea.jpg")}: the camera recorded no AF area",
                 $"No AF place for {Path.Combine(jpgPath, "other.jpg")}: the AF place of its camera isn't read yet (Canon EOS Test)" });
-            reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't read the AF place of {Path.Combine(rawPath, "broken.cr3")}: The box "));
+            reporter.Of(MessageType.Verbose).Should().Contain($"Can't read the AF place of {Path.Combine(rawPath, "noinfo.cr3")}: Its maker note has no AF info.");
+            reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't measure {Path.Combine(rawPath, "broken.cr3")}: The box "));
         }
 
-        // Cancelled while the AF places are read, it says how far it got
+        // Cancelled before measuring, it says how far it got, and writes no measurements
         [Test]
-        public void CancelledWhileReadingTheAfPlacesItSaysHowFarItGot()
+        public void CancelledWhileMeasuringItSaysHowFarItGot()
         {
             var folderPath = NewFolder("250607");
             Write(folderPath, "a.jpg", "b.jpg");
@@ -173,7 +201,8 @@ namespace FDR.Tools.Library.Test
             reporter.CancelAt(tokenSource, "Photos to rate", 1, MessageType.Status);
 
             FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
-                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after reading the AF places of 0 of 2 photos in {folderPath}.");
+                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after measuring 0 of 2 photos in {folderPath}; the measurements so far are kept.");
+            File.Exists(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))).Should().BeFalse();
         }
 
         // A folder of JPGs only below isn't rated; in each of the four ways the folders can be set
@@ -286,6 +315,514 @@ namespace FDR.Tools.Library.Test
 
             var expected = photos == 0 ? new (string, int)[0] : new[] { (folderPath, photos) };
             foldersToRate.Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count)).Should().Equal(expected);
+        }
+        private (string Folder, string Jpgs, string Raws) TwoPhotos(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            var rawPath = Path.Combine(folderPath, rawFolder);
+            WritePhoto(jpgPath, rawPath, "a", "56");
+            WritePhoto(jpgPath, rawPath, "b", "57");
+            return (folderPath, jpgPath, rawPath);
+        }
+
+        private const string EyeMeasures = "sharpness 38% in the 128-pixel square at the eye, centred at 620, 388; brightness 50 of 255 there; 1/250 s, f/4, ISO 400, 600 mm";
+
+        // Runs Rate with a new reporter, so its messages are the run's own
+        private void RunAgain(string jpgFolder, string rawFolder, string folderPath, bool reanalyze = false)
+        {
+            reporter = new RecordingReporter();
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), reanalyze, token);
+        }
+
+        // The file's measurements of a photo changed, so a test can tell whether a run took them from the file or measured again
+        private static void Tamper(string folderPath, string file, Func<MeasuredPhoto, MeasuredPhoto> change)
+        {
+            var folder = new DirectoryInfo(folderPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo.File == file ? change(photo) : photo).ToList());
+        }
+
+        private static MeasuredPhoto Sharpness50(MeasuredPhoto photo) => photo with { Measures = photo.Measures with { Sharpness = photo.Measures.Sharpness! with { Steepness = 0.5 } } };
+
+        private static MeasuredPhoto[] MeasuredIn(string folderPath) => MeasurementsFile.Read(new DirectoryInfo(folderPath))!.ToArray();
+
+        // Each photo is measured on its RAW and kept in the hidden file of its folder of photos, with its RAW's name, size and last
+        // change; each photo's measures in the details. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void EachPhotoIsMeasuredAndKeptInItsFolder(string jpgFolder, string rawFolder)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
+
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: the eye in 2");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured: {EyeMeasures}", $"Measures of {Path.Combine(jpgPath, "b.jpg")}, measured: {EyeMeasures}" });
+            reporter.Of(MessageType.Status).Should().Contain("Measuring done: 2 photos in 1 folder");
+            reporter.ReportedProgress.Should().Contain((2, 2));
+            var photos = MeasuredIn(folderPath);
+            var raw = new FileInfo(Path.Combine(rawPath, "a.cr3"));
+            photos.Select(photo => (photo.File, photo.Size, photo.LastChange, photo.Hash, photo.MeasuringVersion, photo.Model, photo.Gone))
+                .Should().Equal(("a.cr3", raw.Length, raw.LastWriteTimeUtc, null, Measuring.Version, null, null), ("b.cr3", raw.Length, new FileInfo(Path.Combine(rawPath, "b.cr3")).LastWriteTimeUtc, null, Measuring.Version, null, null));
+            photos.Select(photo => photo.Measures.Taken).Should().Equal(new DateTime(2024, 5, 17, 6, 12, 34, 560), new DateTime(2024, 5, 17, 6, 12, 34, 570));
+            photos[0].Measures.Sharpness.Should().Be(new SharpnessMeasure(620, 388, 0.375, 768));
+            photos[0].Measured.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+            if (OperatingSystem.IsWindows()) File.GetAttributes(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))).Should().HaveFlag(FileAttributes.Hidden);
+            Directory.GetFiles(folderPath, ".ratings*").Select(Path.GetFileName).Should().Equal(".ratings.json.gz");
+        }
+
+        // Gzipped JSON: its format, the version that wrote it, the names in camel case, the enumerations by name, nothing worked out
+        // from the rest (the AF place's box, the light value)
+        [Test]
+        public void TheFileIsGzippedJsonOfItsFormat()
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
+            var json = JObject.Parse(reader.ReadToEnd());
+            json.Value<int>("format").Should().Be(1);
+            json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
+            var photo = (JObject)json["photos"]![0]!;
+            photo.Value<string>("file").Should().Be("a.cr3");
+            photo.ContainsKey("hash").Should().BeFalse("nulls are left out");
+            photo.Value<int>("measuringVersion").Should().Be(Measuring.Version);
+            var place = (JObject)photo["measures"]!["place"]!;
+            (place.Value<string>("tracked"), place.Value<string>("subject"), place.Value<string>("focusMode")).Should().Be(("eye", "animal", "continuous"));
+            place.ContainsKey("box").Should().BeFalse();
+            ((JObject)photo["measures"]!["exposure"]!).ContainsKey("lightValue").Should().BeFalse();
+            photo["measures"]!["columnAverages"]!.Count().Should().Be(3);
+        }
+
+        // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.
+        // In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void AnUnchangedPhotoIsTakenFromTheFile(string jpgFolder, string rawFolder)
+        {
+            var (folderPath, jpgPath, _) = TwoPhotos(jpgFolder, rawFolder);
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", Sharpness50);
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            var written = File.GetLastWriteTimeUtc(path);
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 from the earlier measurements");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "a.jpg")}, from the earlier measurements: {EyeMeasures.Replace("38%", "50%")}");
+            File.GetLastWriteTimeUtc(path).Should().Be(written);
+            reporter.ReportedProgress.Should().BeEmpty();
+        }
+
+        // A RAW whose date or size changed since, e.g. by a recipe saved in DPP, is measured again
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AChangedPhotoIsMeasuredAgain(bool sizeChanged)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", Sharpness50);
+            var raw = Path.Combine(rawPath, "a.cr3");
+            var date = File.GetLastWriteTimeUtc(raw);
+            if (sizeChanged)
+            {
+                File.AppendAllText(raw, "recipe");
+                File.SetLastWriteTimeUtc(raw, date);
+            }
+            else
+                File.SetLastWriteTimeUtc(raw, date.AddMinutes(1));
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 1 measured again as changed since, 1 from the earlier measurements");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured again as changed since: {EyeMeasures}");
+            var measured = MeasuredIn(folderPath)[0];
+            (measured.Size, measured.LastChange).Should().Be((new FileInfo(raw).Length, File.GetLastWriteTimeUtc(raw)));
+        }
+
+        // Re-analyze measures every photo again
+        [Test]
+        public void ReanalyzeMeasuresEveryPhotoAgain()
+        {
+            var (folderPath, jpgPath, _) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", Sharpness50);
+
+            RunAgain("", "RAW", folderPath, true);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured again as asked");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured again as asked: {EyeMeasures}");
+            MeasuredIn(folderPath)[0].Measures.Sharpness!.Steepness.Should().Be(0.375);
+        }
+
+        // Measured an older way, a photo is measured again, as a pose's shots are compared by their measures
+        [Test]
+        public void APhotoMeasuredAnOlderWayIsMeasuredAgain()
+        {
+            var (folderPath, jpgPath, _) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { MeasuringVersion = Measuring.Version - 1 });
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 1 measured again as measured an older way, 1 from the earlier measurements");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured again as measured an older way: {EyeMeasures}");
+            MeasuredIn(folderPath)[0].MeasuringVersion.Should().Be(Measuring.Version);
+        }
+
+        private static void WriteHashFile(string rawPath, string raw, string contentHash) =>
+            File.WriteAllText(Path.Combine(rawPath, $".{raw}.md5"), $"FDR hash 2\nfile md5 F{contentHash}\ncontent md5 {contentHash}\n");
+
+        private static void RenamePhoto(string jpgPath, string rawPath, string from, string to)
+        {
+            File.Move(Path.Combine(jpgPath, from + ".jpg"), Path.Combine(jpgPath, to + ".jpg"));
+            File.Move(Path.Combine(rawPath, from + ".cr3"), Path.Combine(rawPath, to + ".cr3"));
+            if (File.Exists(Path.Combine(rawPath, $".{from}.cr3.md5"))) File.Move(Path.Combine(rawPath, $".{from}.cr3.md5"), Path.Combine(rawPath, $".{to}.cr3.md5"));
+        }
+
+        // A renamed photo is found by the content's hash in its hash file, which Rename takes along, though its shooting time had
+        // been read otherwise; it keeps its measurements. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void ARenamedPhotoIsFoundByItsHash(string jpgFolder, string rawFolder)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
+            WriteHashFile(rawPath, "a.cr3", "AAAA");
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasuredIn(folderPath)[0].Hash.Should().Be("AAAA");
+            Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { Measures = Sharpness50(photo).Measures with { Taken = null } });
+            RenamePhoto(jpgPath, rawPath, "a", "c");
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 1 from the earlier measurements, 1 found renamed");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "c.jpg")}, found renamed from a.cr3: {EyeMeasures.Replace("38%", "50%")}");
+            MeasuredIn(folderPath).Select(photo => (photo.File, photo.Hash, photo.Gone)).Should().Equal(("b.cr3", null, null), ("c.cr3", "AAAA", null));
+        }
+
+        // A phone's JPG with the test RAWs' shooting time and exposure in its EXIF data
+        private byte[] JpgWithExif()
+        {
+            var raw = Path.Combine(NewFolder("source"), "source.cr3");
+            File.WriteAllBytes(raw, Cr3(TestPictures.EdgeAtTheEye, MakerNote(), null, Exposure600()));
+            using var handle = File.OpenHandle(raw);
+            var file = new FileParts(handle, 256 * 1024);
+            var content = RawContent.Read(file, "source.cr3", true);
+            var jpeg = content.ReadLargestJpeg(file, out int width, out int height, out _);
+            return ExifBlock.WithExif(jpeg, width, height, content.Metadata, false);
+        }
+
+        // In a folder of JPGs only, a renamed JPG without a hash file is found by its size, date and the shooting time of its own
+        // EXIF data. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void ARenamedJpgWithoutARawIsFoundByItsShootingTime(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("phone");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            Directory.CreateDirectory(jpgPath);
+            File.WriteAllBytes(Path.Combine(jpgPath, "PXL_1.jpg"), JpgWithExif());
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasuredIn(folderPath).Single().Measures.Taken.Should().Be(new DateTime(2024, 5, 17, 6, 12, 34, 560));
+            Tamper(folderPath, "PXL_1.jpg", photo => photo with { Measures = photo.Measures with { Detail = 1 } });
+            File.Move(Path.Combine(jpgPath, "PXL_1.jpg"), Path.Combine(jpgPath, "PXL_2.jpg"));
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 1 photo in {folderPath}: 1 found renamed");
+            MeasuredIn(folderPath).Select(photo => (photo.File, photo.Measures.Detail)).Should().Equal(("PXL_2.jpg", 1.0));
+        }
+
+        // A renamed photo measured again as asked takes the renamed one's place in the file, which isn't marked gone
+        [Test]
+        public void ARenamedPhotoMeasuredAgainTakesItsPlace()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", Sharpness50);
+            RenamePhoto(jpgPath, rawPath, "a", "c");
+
+            RunAgain("", "RAW", folderPath, true);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured again as asked");
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Photos gone"));
+            MeasuredIn(folderPath).Select(photo => (photo.File, photo.Gone, photo.Measures.Sharpness!.Steepness)).Should().Equal(("b.cr3", null, 0.375), ("c.cr3", null, 0.375));
+        }
+
+        // A hash file that can't be read, here of a newer format, gives no hash, and the photo is measured all the same
+        [Test]
+        public void APhotoWhoseHashFileCantBeReadIsMeasured()
+        {
+            var (folderPath, _, rawPath) = TwoPhotos("", "RAW");
+            File.WriteAllText(Path.Combine(rawPath, ".a.cr3.md5"), "FDR hash 9\nof another shape\n");
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured");
+            MeasuredIn(folderPath).Select(photo => photo.Hash).Should().Equal(new string?[] { null, null });
+        }
+
+        // A RAW of the size and date of a gone photo, whose shooting time can't be read, is no renamed photo
+        [Test]
+        public void ARawWhoseShootingTimeCantBeReadIsntTakenForARenamedPhoto()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            File.Delete(Path.Combine(jpgPath, "a.jpg"));
+            File.Delete(Path.Combine(rawPath, "a.cr3"));
+            Write(jpgPath, "c.jpg");
+            var broken = new FileInfo(Path.Combine(rawPath, "c.cr3"));
+            File.WriteAllText(broken.FullName, "This is no RAW at all.");
+            broken.Refresh();
+            Tamper(folderPath, "a.cr3", photo => photo with { Size = broken.Length, LastChange = broken.LastWriteTimeUtc });
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos that can't be measured: 1 in {folderPath}");
+            reporter.Of(MessageType.Info).Should().Contain($"Photos gone since they were measured: 1 in {folderPath}");
+        }
+
+        // Another content's hash isn't the photo's, though its size, date and shooting time are the same
+        [Test]
+        public void AnotherHashIsAnotherPhoto()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            WriteHashFile(rawPath, "a.cr3", "AAAA");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            RenamePhoto(jpgPath, rawPath, "a", "c");
+            WriteHashFile(rawPath, "c.cr3", "CCCC");
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 2 photos in {folderPath}: 1 measured, 1 from the earlier measurements", $"Photos gone since they were measured: 1 in {folderPath}" });
+        }
+
+        // Without a hash file, a renamed photo is found by its size, date and shooting time to the hundredth. In each of the four
+        // ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void ARenamedPhotoWithoutAHashFileIsFoundBySizeDateAndShootingTime(string jpgFolder, string rawFolder)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            Tamper(folderPath, "a.cr3", Sharpness50);
+            RenamePhoto(jpgPath, rawPath, "a", "c");
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 1 from the earlier measurements, 1 found renamed");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "c.jpg")}, found renamed from a.cr3: {EyeMeasures.Replace("38%", "50%")}");
+            MeasuredIn(folderPath).Select(photo => photo.File).Should().Equal("b.cr3", "c.cr3");
+        }
+
+        // Of the same size and date, but shot at another hundredth, it's another photo; the one gone is marked so
+        [Test]
+        public void AnotherShootingTimeIsAnotherPhoto()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var date = File.GetLastWriteTimeUtc(Path.Combine(rawPath, "a.cr3"));
+            File.Delete(Path.Combine(rawPath, "a.cr3"));
+            File.Delete(Path.Combine(jpgPath, "a.jpg"));
+            WritePhoto(jpgPath, rawPath, "c", "58");
+            File.SetLastWriteTimeUtc(Path.Combine(rawPath, "c.cr3"), date);
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 2 photos in {folderPath}: 1 measured, 1 from the earlier measurements", $"Photos gone since they were measured: 1 in {folderPath}" });
+            MeasuredIn(folderPath).Select(photo => (photo.File, photo.Gone != null)).Should().Equal(("a.cr3", true), ("b.cr3", false), ("c.cr3", false));
+        }
+
+        // A photo whose JPG or RAW is deleted, e.g. while culling, keeps its measurements, marked with when it was found gone,
+        // once; back again, it takes them from the file. In each of the four ways the folders can be set.
+        [TestCase("", "RAW", true)]
+        [TestCase("", "", true)]
+        [TestCase("JPG", "RAW", true)]
+        [TestCase("JPG", "", true)]
+        [TestCase("", "RAW", false)]
+        public void AGonePhotoKeepsItsMeasurementsMarked(string jpgFolder, string rawFolder, bool jpgDeleted)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            var deleted = jpgDeleted ? Path.Combine(jpgPath, "a.jpg") : Path.Combine(rawPath, "a.cr3");
+            var bytes = File.ReadAllBytes(deleted);
+            var date = File.GetLastWriteTimeUtc(deleted);
+            File.Delete(deleted);
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 1 photo in {folderPath}: 1 from the earlier measurements", $"Photos gone since they were measured: 1 in {folderPath}" });
+            var gone = MeasuredIn(folderPath)[0].Gone;
+            gone.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            var written = File.GetLastWriteTimeUtc(path);
+
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Photos gone"));
+            MeasuredIn(folderPath)[0].Gone.Should().Be(gone);
+            File.GetLastWriteTimeUtc(path).Should().Be(written);
+
+            File.WriteAllBytes(deleted, bytes);
+            File.SetLastWriteTimeUtc(deleted, date);
+            RunAgain(jpgFolder, rawFolder, folderPath);
+
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 from the earlier measurements");
+            MeasuredIn(folderPath).Select(photo => photo.Gone).Should().Equal(new DateTime?[] { null, null });
+        }
+
+        // A photo that can't be measured again keeps its earlier measurements, without a gone mark
+        [Test]
+        public void APhotoThatCantBeMeasuredAgainKeepsItsMeasurements()
+        {
+            var (folderPath, _, rawPath) = TwoPhotos("", "RAW");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var before = MeasuredIn(folderPath)[0];
+            File.WriteAllText(Path.Combine(rawPath, "a.cr3"), "This is no RAW at all.");
+
+            RunAgain("", "RAW", folderPath);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos that can't be measured: 1 in {folderPath}");
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Photos gone"));
+            MeasuredIn(folderPath)[0].Should().BeEquivalentTo(before);
+        }
+
+        private static void WriteGzipped(string path, string text)
+        {
+            using var stream = new GZipStream(File.Create(path), CompressionLevel.Optimal);
+            stream.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        // Measurements of a newer format are left as they are, and the folder isn't rated
+        [Test]
+        public void MeasurementsOfANewerFormatAreLeftAlone()
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            WriteGzipped(path, "{\"format\":2,\"photos\":\"of another shape\"}");
+            var bytes = File.ReadAllBytes(path);
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format 2, which only a newer version can read.");
+            reporter.Of(MessageType.Info).Should().BeEmpty();
+            File.ReadAllBytes(path).Should().Equal(bytes);
+        }
+
+        // Measurements that can't be read are kept under another name, and the photos measured afresh
+        [TestCase(null)]
+        [TestCase("not JSON")]
+        [TestCase("[1, 2]")]
+        [TestCase("{\"format\":1}")]
+        [TestCase("{\"format\":0,\"photos\":[]}")]
+        [TestCase("{\"format\":1,\"photos\":[{\"file\":\"a.cr3\"}]}")]
+        [TestCase("{\"format\":1,\"photos\":[{\"file\":\"a.cr3\",\"lastChange\":\"yesterday\"}]}")]
+        public void MeasurementsThatCantBeReadAreSetAside(string? json)
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            if (json == null) File.WriteAllText(path, "not gzipped");
+            else WriteGzipped(path, json);
+            var bytes = File.ReadAllBytes(path);
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            var aside = Directory.GetFiles(folderPath, ".ratings-unreadable-*.json.gz").Should().ContainSingle().Subject;
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The measurements in {folderPath} can't be read, so its photos are measured afresh; the file is kept as {Path.GetFileName(aside)}. ");
+            File.ReadAllBytes(aside).Should().Equal(bytes);
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured");
+            MeasuredIn(folderPath).Should().HaveCount(2);
+        }
+
+        // Cancelled while measuring, the photos measured so far are kept
+        [Test]
+        public void CancelledWhileMeasuringTheMeasuredPhotosAreKept()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            WritePhoto(jpgPath, rawPath, "c", "58");
+            using var tokenSource = new CancellationTokenSource();
+            reporter.CancelAtProgress(tokenSource, 1);
+            var memory = Common.MemoryForFilesAtATime;
+            Common.MemoryForFilesAtATime = 1;
+            try
+            {
+                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                    .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after measuring 1 of 3 photos in {folderPath}; the measurements so far are kept.");
+            }
+            finally
+            {
+                Common.MemoryForFilesAtATime = memory;
+            }
+
+            MeasuredIn(folderPath).Should().ContainSingle();
+            reporter.Of(MessageType.Info).Should().BeEmpty();
+        }
+
+        // Cancelled while measuring again as asked, the photos not measured yet keep their earlier measurements, not marked gone
+        [Test]
+        public void CancelledWhileMeasuringAgainThePhotosNotMeasuredYetKeepTheirMeasurements()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            WritePhoto(jpgPath, rawPath, "c", "58");
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var before = MeasuredIn(folderPath);
+            using var tokenSource = new CancellationTokenSource();
+            reporter = new RecordingReporter();
+            reporter.CancelAtProgress(tokenSource, 1);
+            var memory = Common.MemoryForFilesAtATime;
+            Common.MemoryForFilesAtATime = 1;
+            try
+            {
+                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), true, tokenSource.Token))
+                    .Should().Throw<OperationCanceledException>();
+            }
+            finally
+            {
+                Common.MemoryForFilesAtATime = memory;
+            }
+
+            var after = MeasuredIn(folderPath);
+            after.Select(photo => (photo.File, photo.Gone)).Should().Equal(("a.cr3", null), ("b.cr3", null), ("c.cr3", null));
+            after.Select(photo => photo.Measured).Except(before.Select(photo => photo.Measured)).Should().ContainSingle();
+        }
+
+        // What each photo's measures are, in the details
+        [TestCase("Eye", 0.312, "sharpness 31% in the 128-pixel square at the eye, centred at 456, 164; brightness 200 of 255 there")]
+        [TestCase("Face", 0.312, "sharpness 31% at the sharpest spot of the face, centred at 456, 164; brightness 200 of 255 there")]
+        [TestCase("Body", null, "too few clear edges for a sharpness value at the sharpest spot of the body, centred at 456, 164; brightness 200 of 255 there")]
+        [TestCase("Nothing", 0.4, "sharpness 40% at the AF area's centre, centred at 456, 164; brightness 200 of 255 there")]
+        public void EachPhotosMeasuresAreDescribed(string tracked, double? steepness, string expected)
+        {
+            var box = new AutofocusBox(456, 164, 100, 100);
+            var part = Enum.Parse<TrackedPart>(tracked);
+            var place = new AutofocusPlace(800, 400, box, null, FocusMode.Continuous, part, DetectedSubject.Animal, part == TrackedPart.Nothing ? null : box);
+            var measures = new PhotoMeasures(800, 400, null, new Exposure(null, null, null, null), place, null, false, new SharpnessMeasure(456, 164, steepness, 100),
+                new LightMeasure(200.4, 220, 0, 0), 100, [[], [], []], [[], [], []]);
+
+            Rate.Described(measures).Should().Be(expected);
+        }
+
+        [TestCase(1 / 250.0, 4.0, 400, 600.0, "1/250 s, f/4, ISO 400, 600 mm")]
+        [TestCase(0.5, 5.6, 12800, 70.5, "1/2 s, f/5.6, ISO 12800, 70.5 mm")]
+        [TestCase(2.0, null, null, null, "2 s")]
+        [TestCase(1.3, null, 100, null, "1.3 s, ISO 100")]
+        [TestCase(null, null, null, null, "nothing to tell")]
+        public void TheExposureIsDescribed(double? time, double? fNumber, int? iso, double? focalLength, string expected)
+        {
+            var measures = new PhotoMeasures(800, 400, null, new Exposure(time, fNumber, iso, focalLength), null, "it has no RAW", false, null, null, null, [[], [], []], [[], [], []]);
+
+            Rate.Described(measures).Should().Be(expected);
         }
     }
 }

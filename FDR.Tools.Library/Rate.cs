@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using SixLabors.ImageSharp;
 
 namespace FDR.Tools.Library
 {
@@ -25,15 +28,33 @@ namespace FDR.Tools.Library
             this.settings = settings;
         }
 
-        // A photo is a JPG, as Rate measures it; its RAW is null in a folder of JPGs only
+        // A photo: its JPG, and its RAW, which is measured; null in a folder of JPGs only, whose JPG is measured
         internal sealed record PhotoToRate(ExifFile Jpg, ExifFile? Raw);
 
         // A folder of photos to rate, and what it leaves out: the JPGs without a RAW of the same name (crops, panoramas, a phone's
         // photos) and the RAWs without their JPG (not converted yet)
         internal sealed record FolderToRate(DirectoryInfo Folder, List<PhotoToRate> Photos, List<ExifFile> JpgsWithoutRaw, List<ExifFile> RawsWithoutJpg);
 
-        // A photo's AF place, or why it has none, and whether that's because its RAW couldn't be read
-        internal sealed record AutofocusReading(AutofocusPlace? Place, string? WhyNone, bool Failed);
+        // How a photo got its measures in a run, as each folder counts them
+        internal enum MeasurementType
+        {
+            [Display(Name = "measured")]
+            New,
+            [Display(Name = "measured again as changed since")]
+            Changed,
+            [Display(Name = "measured again as measured an older way")]
+            OlderWay,
+            [Display(Name = "measured again as asked")]
+            Asked,
+            [Display(Name = "from the earlier measurements")]
+            FromTheEarlier,
+            [Display(Name = "found renamed")]
+            Renamed,
+        }
+
+        // A photo's measures in a run, how it got them, the file's entry they replace and the name it had before if it was renamed,
+        // or why it couldn't be measured (its entry null then)
+        private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
 
         public void RateFolder(DirectoryInfo folder, bool reanalyze, CancellationToken token)
         {
@@ -55,38 +76,238 @@ namespace FDR.Tools.Library
                 return;
             }
             foreach (var folderToRate in toRate) reporter.Verbose($"Photos to rate in {folderToRate.Folder.FullName}: {folderToRate.Photos.Count}");
-            reporter.Status($"Photos to rate: {toRate.Sum(folderToRate => folderToRate.Photos.Count)}, in {toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}");
-            foreach (var folderToRate in toRate) ReportAutofocusPlaces(folderToRate, token);
+            var total = toRate.Sum(folderToRate => folderToRate.Photos.Count);
+            var folderCount = $"{toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}";
+            reporter.Status($"Photos to rate: {total}, in {folderCount}");
+            var stopwatch = Stopwatch.StartNew();
+            foreach (var folderToRate in toRate) MeasureFolder(folderToRate, reanalyze, token);
+            reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
         }
 
-        // Each folder says what its photos' AF places are, each photo's in the details; the RAWs that can't be read are warned of
-        private void ReportAutofocusPlaces(FolderToRate folderToRate, CancellationToken token)
+        // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
+        private static FileInfo MeasuredFileOf(PhotoToRate photo) => (photo.Raw ?? photo.Jpg).FileInfo;
+
+        // The content's hash from the file's hash file (the whole file's in an older one), or null if it has none that can be read
+        private static string? HashOf(FileInfo file)
+        {
+            try
+            {
+                var path = Verify.GetMd5FileName(file);
+                if (!File.Exists(path)) return null;
+                var hashFile = HashFile.Parse(File.ReadAllText(path));
+                return hashFile.ContentHash ?? hashFile.FileHash;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        // A photo the file doesn't name may be one renamed since, among those whose file is gone: the same content by the hashes of
+        // both, else the same size, last change and shooting time to the hundredth, read from the file's metadata
+        private static MeasuredPhoto? FindRenamed(PhotoToRate photo, FileInfo file, string? hash, List<MeasuredPhoto> away)
+        {
+            if (hash != null && away.FirstOrDefault(entry => entry.Hash == hash) is { } byHash) return byHash;
+            var alike = away.Where(entry => (hash == null || entry.Hash == null) && entry.Size == file.Length && entry.LastChange == file.LastWriteTimeUtc && entry.Measures.Taken != null).ToList();
+            if (alike.Count == 0) return null;
+            try
+            {
+                var taken = Measuring.ReadTaken(photo.Raw?.FileInfo, photo.Jpg.FileInfo);
+                return taken == null ? null : alike.FirstOrDefault(entry => entry.Measures.Taken == taken);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or MetadataExtractor.ImageProcessingException)
+            {
+                return null;
+            }
+        }
+
+        // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
+        // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details
+        private void MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
+        {
+            var folder = folderToRate.Folder;
+            List<MeasuredPhoto> earlier;
+            bool setAside = false;
+            try
+            {
+                earlier = MeasurementsFile.Read(folder) ?? [];
+            }
+            catch (NewerMeasurementsFileException exception)
+            {
+                reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
+                return;
+            }
+            catch (InvalidDataException exception)
+            {
+                var asidePath = MeasurementsFile.SetAside(folder);
+                reporter.Warning($"The measurements in {folder.FullName} can't be read, so its photos are measured afresh; the file is kept as {Path.GetFileName(asidePath)}. {exception.Message}");
+                earlier = [];
+                setAside = true;
+            }
+
+            var photos = folderToRate.Photos;
+            var outcomes = new PhotoOutcome?[photos.Count];
+            var byName = earlier.GroupBy(entry => entry.File, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+            var present = photos.Select(photo => MeasuredFileOf(photo).Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var away = earlier.Where(entry => !present.Contains(entry.File)).ToList();
+            var toMeasure = new List<(int Index, MeasurementType How, MeasuredPhoto? Earlier, string? Hash)>();
+            for (int index = 0; index < photos.Count; index++)
+            {
+                var file = MeasuredFileOf(photos[index]);
+                if (byName.TryGetValue(file.Name, out var entry))
+                {
+                    var how = HowFor(entry, file, reanalyze, MeasurementType.FromTheEarlier);
+                    if (how == MeasurementType.FromTheEarlier) outcomes[index] = new PhotoOutcome(how, entry with { File = file.Name, Gone = null }, entry, null, null);
+                    else toMeasure.Add((index, how, entry, null));
+                    continue;
+                }
+                var hash = HashOf(file);
+                var renamed = FindRenamed(photos[index], file, hash, away);
+                if (renamed == null)
+                {
+                    toMeasure.Add((index, MeasurementType.New, null, hash));
+                    continue;
+                }
+                away.Remove(renamed);
+                var howRenamed = HowFor(renamed, file, reanalyze, MeasurementType.Renamed);
+                if (howRenamed == MeasurementType.Renamed) outcomes[index] = new PhotoOutcome(howRenamed, renamed with { File = file.Name, Hash = hash ?? renamed.Hash, Gone = null }, renamed, renamed.File, null);
+                else toMeasure.Add((index, howRenamed, renamed, hash));
+            }
+
+            int done = 0;
+            try
+            {
+                if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
+                // The decoded picture and the maps of its edges take about four times the RAW's size
+                Common.ParallelForEachWithinMemory(toMeasure, item => MeasuredFileOf(photos[item.Index]).Length * 4, token,
+                    measured => $"Rate cancelled after measuring {measured} of {toMeasure.Count} photos in {folder.FullName}; the measurements so far are kept.",
+                    item =>
+                    {
+                        var photo = photos[item.Index];
+                        var file = MeasuredFileOf(photo);
+                        try
+                        {
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo);
+                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, null, null, measures);
+                            outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
+                        }
+                        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException)
+                        {
+                            outcomes[item.Index] = new PhotoOutcome(item.How, null, null, null, exception.Message);
+                        }
+                        reporter.Progress(Interlocked.Increment(ref done), toMeasure.Count);
+                    });
+            }
+            finally
+            {
+                WriteMeasurements(folder, earlier, outcomes, present, setAside, out var newlyGone);
+                if (!token.IsCancellationRequested) ReportMeasurements(folderToRate, outcomes, newlyGone);
+            }
+        }
+
+        // How a photo of the file gets its measures: again when asked, when its file changed since or when it was measured an
+        // older way, else from the file
+        private static MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, MeasurementType unchanged)
+        {
+            if (reanalyze) return MeasurementType.Asked;
+            if (entry.Size != file.Length || entry.LastChange != file.LastWriteTimeUtc) return MeasurementType.Changed;
+            return entry.MeasuringVersion != Measuring.Version ? MeasurementType.OlderWay : unchanged;
+        }
+
+        // The measured photos, those taken from the file and the rest of the file's, the ones whose file is gone marked with the
+        // time they were found so; a photo that came back loses its mark. Only written when something changed, so an unchanged
+        // folder's file keeps its date.
+        private static void WriteMeasurements(DirectoryInfo folder, List<MeasuredPhoto> earlier, PhotoOutcome?[] outcomes, HashSet<string> present, bool setAside, out int newlyGone)
+        {
+            var now = DateTime.UtcNow;
+            var superseded = outcomes.Where(outcome => outcome?.Entry != null && outcome.Earlier != null).Select(outcome => outcome!.Earlier!).ToHashSet(ReferenceEqualityComparer.Instance);
+            var kept = outcomes.Where(outcome => outcome?.Entry != null).Select(outcome => outcome!.Entry!).ToList();
+            int gone = 0, cameBack = 0;
+            foreach (var entry in earlier.Where(entry => !superseded.Contains(entry)))
+            {
+                if (present.Contains(entry.File))
+                {
+                    if (entry.Gone != null) cameBack++;
+                    kept.Add(entry with { Gone = null });
+                }
+                else if (entry.Gone == null)
+                {
+                    gone++;
+                    kept.Add(entry with { Gone = now });
+                }
+                else
+                    kept.Add(entry);
+            }
+            newlyGone = gone;
+            bool changed = setAside || gone > 0 || cameBack > 0 || outcomes.Any(outcome => outcome?.Entry != null
+                && (outcome.How != MeasurementType.FromTheEarlier || outcome.Earlier!.Gone != null || outcome.Earlier.File != outcome.Entry.File));
+            if (changed && (kept.Count > 0 || earlier.Count > 0)) MeasurementsFile.Write(folder, kept);
+        }
+
+        private void ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
-            var readings = new AutofocusReading[photos.Count];
-            Common.ParallelForEach(Enumerable.Range(0, photos.Count), 8, token, done => $"Rate cancelled after reading the AF places of {done} of {photos.Count} photos in {folder}.",
-                index => readings[index] = ReadAutofocusPlace(photos[index]));
+            var counts = Enum.GetValues<MeasurementType>().Select(how => (How: how, Count: outcomes.Count(outcome => outcome?.Entry != null && outcome.How == how)))
+                .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.How.GetDisplayName()}").ToList();
+            if (counts.Count > 0) reporter.Info($"Measurements of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts)}");
 
-            var counts = new List<string>();
+            var measures = outcomes.Select(outcome => outcome?.Entry?.Measures).ToList();
+            var places = new List<string>();
             foreach (var part in new[] { TrackedPart.Eye, TrackedPart.Face, TrackedPart.Head, TrackedPart.Body })
-                counts.Add($"{part.GetDisplayName()} in {readings.Count(reading => reading.Place is { TracksAPart: true, TrackedBox: not null } place && place.Tracked == part)}");
-            counts.Add($"the AF area in {readings.Count(reading => reading.Place?.Box != null && reading.Place is not { TracksAPart: true, TrackedBox: not null })}");
-            counts.Add($"none in {readings.Count(reading => reading.Place?.Box == null)}");
-            reporter.Info($"AF places of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts.Where(count => !count.EndsWith(" in 0", StringComparison.Ordinal)))}");
+                places.Add($"{part.GetDisplayName()} in {measures.Count(measure => measure?.Place is { TracksAPart: true, TrackedBox: not null } place && place.Tracked == part)}");
+            places.Add($"the AF area in {measures.Count(measure => measure?.Place?.Box != null && measure.Place is not { TracksAPart: true, TrackedBox: not null })}");
+            places.Add($"none in {measures.Count(measure => measure?.Place?.Box == null)}");
+            reporter.Info($"AF places of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", places.Where(place => !place.EndsWith(" in 0", StringComparison.Ordinal)))}");
 
-            var failed = readings.Count(reading => reading.Failed);
-            if (failed > 0) reporter.Warning($"RAWs whose AF place can't be read: {failed} in {folder}");
+            var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.Sharpness?.Steepness == null);
+            if (fewEdges > 0) reporter.Info($"Photos with too few clear edges at their AF place for a sharpness value: {fewEdges} in {folder}");
+            if (newlyGone > 0) reporter.Info($"Photos gone since they were measured: {newlyGone} in {folder}");
+            var unreadable = measures.Count(measure => measure?.PlaceUnreadable == true);
+            if (unreadable > 0) reporter.Warning($"RAWs whose AF place can't be read: {unreadable} in {folder}");
+            var failed = outcomes.Count(outcome => outcome?.Failure != null);
+            if (failed > 0) reporter.Warning($"Photos that can't be measured: {failed} in {folder}");
+
             for (int index = 0; index < photos.Count; index++)
             {
-                var reading = readings[index];
-                if (reading.Failed)
-                    reporter.Verbose($"Can't read the AF place of {photos[index].Raw!.FullName}: {reading.WhyNone}");
-                else if (reading.Place?.Box is { } box)
-                    reporter.Verbose($"AF place of {photos[index].Jpg.FullName}: {Described(reading.Place, box)}");
+                var outcome = outcomes[index];
+                var photo = photos[index];
+                if (outcome?.Failure != null)
+                    reporter.Verbose($"Can't measure {MeasuredFileOf(photo).FullName}: {outcome.Failure}");
+                if (outcome?.Entry?.Measures is not { } measure) continue;
+                if (measure.PlaceUnreadable)
+                    reporter.Verbose($"Can't read the AF place of {MeasuredFileOf(photo).FullName}: {measure.WhyNoPlace}");
+                else if (measure.Place?.Box is { } box)
+                    reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box)}");
                 else
-                    reporter.Verbose($"No AF place for {photos[index].Jpg.FullName}: {reading.WhyNone}");
+                    reporter.Verbose($"No AF place for {photo.Jpg.FullName}: {measure.WhyNoPlace}");
+                var how = outcome.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "");
+                reporter.Verbose($"Measures of {photo.Jpg.FullName}, {how}: {Described(measure)}");
             }
+        }
+
+        // E.g. "sharpness 31% in the 128-pixel square at the eye, centred at 4120, 2210; brightness 142 of 255 there; 1/1000 s,
+        // f/4, ISO 1600, 600 mm"
+        internal static string Described(PhotoMeasures measures)
+        {
+            ArgumentNullException.ThrowIfNull(measures);
+            var parts = new List<string>();
+            if (measures.Place is { } place && measures.Sharpness is { } sharpness)
+            {
+                var where = place is { TracksAPart: true, TrackedBox: not null }
+                    ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
+                    : "at the AF area's centre";
+                var value = sharpness.Steepness is { } steepness ? $"sharpness {Math.Round(steepness * 100):0}%" : "too few clear edges for a sharpness value";
+                parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
+            }
+            if (measures.Light is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
+            var exposure = new List<string>();
+            if (measures.Exposure.ExposureTime is { } time) exposure.Add(time >= 1 ? $"{time:0.#} s" : $"1/{Math.Round(1 / time):0} s");
+            if (measures.Exposure.FNumber is { } fNumber) exposure.Add($"f/{fNumber:0.#}");
+            if (measures.Exposure.Iso is { } iso) exposure.Add($"ISO {iso}");
+            if (measures.Exposure.FocalLength is { } focalLength) exposure.Add($"{focalLength:0.#} mm");
+            if (exposure.Count > 0) parts.Add(string.Join(", ", exposure));
+            return parts.Count > 0 ? string.Join("; ", parts) : "nothing to tell";
         }
 
         // E.g. "the eye, 156×156 pixels centred at 4956, 3101 (an animal; Flexible Zone AF 3, continuous AF)"
@@ -101,29 +322,6 @@ namespace FDR.Tools.Library
             if (place.FocusMode != FocusMode.NotRecorded) settings.Add(place.FocusMode.GetDisplayName());
             var details = string.Join("; ", new[] { string.Join(", ", tracking), string.Join(", ", settings) }.Where(part => part.Length > 0));
             return $"{what}, {box.Width}×{box.Height} pixels centred at {box.CentreX}, {box.CentreY}{(details.Length > 0 ? $" ({details})" : "")}";
-        }
-
-        // The AF place from the photo's RAW, by the reader of its camera
-        internal static AutofocusReading ReadAutofocusPlace(PhotoToRate photo)
-        {
-            ArgumentNullException.ThrowIfNull(photo);
-            if (photo.Raw == null) return new AutofocusReading(null, "it has no RAW", false);
-            try
-            {
-                // The structures only: a CR3's lie in its first 200 KB, and the 1 MB a conversion reads, which brings the preview too,
-                // took half as long again from the NAS
-                using var handle = File.OpenHandle(photo.Raw.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-                var file = new FileParts(handle, 256 * 1024);
-                var content = RawContent.Read(file, photo.Raw.Name, true);
-                var reader = AutofocusReaders.For(content);
-                if (reader == null) return new AutofocusReading(null, $"the AF place of its camera isn't read yet ({AutofocusReaders.CameraOf(content)})", false);
-                var place = reader.Read(file, content);
-                return new AutofocusReading(place, place.Box == null ? "the camera recorded no AF area" : null, false);
-            }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                return new AutofocusReading(null, exception.Message, true);
-            }
         }
 
         private void WarnOfLeftOut(List<ExifFile> files, DirectoryInfo folder, string what, string why)

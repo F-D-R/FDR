@@ -42,6 +42,19 @@ namespace FDR.Tools.Library
             };
         }
 
+        // The value's fractions, for the rational types (e.g. the exposure time), NaN for one of denominator 0; none for the others
+        public double[] Rationals()
+        {
+            return Type switch
+            {
+                5 => Enumerable.Range(0, (int)Count).Select(n => Fraction(BinaryPrimitives.ReadUInt32LittleEndian(Value.AsSpan(n * 8, 4)), BinaryPrimitives.ReadUInt32LittleEndian(Value.AsSpan(n * 8 + 4, 4)))).ToArray(),
+                10 => Enumerable.Range(0, (int)Count).Select(n => Fraction(BinaryPrimitives.ReadInt32LittleEndian(Value.AsSpan(n * 8, 4)), BinaryPrimitives.ReadInt32LittleEndian(Value.AsSpan(n * 8 + 4, 4)))).ToArray(),
+                _ => []
+            };
+
+            static double Fraction(double numerator, double denominator) => denominator == 0 ? double.NaN : numerator / denominator;
+        }
+
         // The value's text, for a text entry (e.g. the camera's make and model); null for the others
         public string? Text()
         {

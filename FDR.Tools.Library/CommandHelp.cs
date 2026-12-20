@@ -64,7 +64,9 @@ namespace FDR.Tools.Library
                     WhereTheFoldersAre,
                     "Where the camera focused, its AF place, is read from the photo's RAW: the box of what the camera tracked (the eye, the face, the head or the body), else its AF area, in pixels from the picture's top left corner. Each folder says what its photos' AF places are, each photo's in the details.",
                     $"The AF place is read from the RAWs of: {AutofocusReaders.Description}.",
-                    "Being built: so far it finds the photos to rate and reads their AF places; it measures nothing and marks nothing."
+                    $"It measures the sharpness at each photo's AF place on the RAW's own picture, as a JPG may be edited or cropped: in the {Measuring.SquareSize}-pixel square at the eye, at the sharpest spot of the face, the head or the body, else at the centre of the AF area. It also measures the light there, reads the exposure, and keeps each colour's averages across the picture, to find the shots of a pose later.",
+                    $"The measurements are kept in a hidden file in each folder of photos, {MeasurementsFile.FileName}, and taken from it in the next run while the photo's file is unchanged; a renamed photo is found by its hash file, or by its size, date and shooting time. Each folder says how its photos were measured, each photo's measures in the details.",
+                    "Being built: so far it measures the photos, but doesn't rate or mark them."
                 ],
                 Operation.Convert =>
                 [
