@@ -127,6 +127,9 @@ namespace FDR.Tools.Library
 
         // A rating set by hand or by another program is kept unless this is on; Rate's own are updated either way
         public bool ReplaceRatings { get; set; }
+
+        // Each photo's pose and movement as keywords; off, as keywords go out with exported pictures and mix with the user's own
+        public bool PoseKeywords { get; set; }
     }
 
     // XMP's rating for each level: -1 rejected, 0 no rating, 1 to 5 stars, or empty to leave the photo's rating alone

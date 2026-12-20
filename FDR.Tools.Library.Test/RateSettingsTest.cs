@@ -162,16 +162,16 @@ namespace FDR.Tools.Library.Test
                 .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.SharpnessLimits.{setting}: {error}");
         }
 
-        private static (bool, bool, int?, int?, int?, int?) Of(XmpSidecarSettings sidecars) =>
-            (sidecars.Write, sidecars.ReplaceRatings, sidecars.Ratings.Trash, sidecars.Ratings.Soft, sidecars.Ratings.Sharp, sidecars.Ratings.Best);
+        private static (bool, bool, bool, int?, int?, int?, int?) Of(XmpSidecarSettings sidecars) =>
+            (sidecars.Write, sidecars.ReplaceRatings, sidecars.PoseKeywords, sidecars.Ratings.Trash, sidecars.Ratings.Soft, sidecars.Ratings.Sharp, sidecars.Ratings.Best);
 
-        // Off by default, as each output is, and a rating set by hand kept; Trash rejected, Soft 1 star, Sharp 2, Best 3
+        // Off by default, as each output is, a rating set by hand kept and no keywords; Trash rejected, Soft 1 star, Sharp 2, Best 3
         [Test]
         public void TheXmpSidecarsHaveDefaults()
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.XmpSidecars).Should().Be((false, false, -1, 1, 2, 3));
+            Of(settings.XmpSidecars).Should().Be((false, false, false, -1, 1, 2, 3));
         }
 
         // In any letter case; a rating empty leaves that level's rating alone, one missing is its default
@@ -179,11 +179,11 @@ namespace FDR.Tools.Library.Test
         [TestCase("\"\"")]
         public void TheXmpSidecarsSettingsGivenReplaceTheirDefaults(string empty)
         {
-            var text = $$"""{ "RateSettings": { "xmpsidecars": { "WRITE": true, "replaceratings": true, "ratings": { "trash": {{empty}}, "SOFT": 0, "Best": 5 } } } }""";
+            var text = $$"""{ "RateSettings": { "xmpsidecars": { "WRITE": true, "replaceratings": true, "posekeywords": true, "ratings": { "trash": {{empty}}, "SOFT": 0, "Best": 5 } } } }""";
 
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.XmpSidecars).Should().Be((true, true, null, 0, 2, 5));
+            Of(settings.XmpSidecars).Should().Be((true, true, true, null, 0, 2, 5));
         }
 
         [TestCase("Trash", -2, "-2")]

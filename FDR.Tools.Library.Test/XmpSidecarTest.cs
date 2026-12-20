@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -9,8 +10,9 @@ using static FDR.Tools.Library.XmpSidecar;
 
 namespace FDR.Tools.Library.Test
 {
-    // How a RAW's XMP sidecar gets its rating: a new one, one with other programs' fields, Rate's own ratings, the ones set by hand
-    // or by another program, putting back what was there, and sidecars that can't be read or written
+    // How a RAW's XMP sidecar gets its rating and Rate's keywords: a new one, one with other programs' fields, Rate's own ratings,
+    // the ones set by hand or by another program, putting back what was there, the user's keywords kept, and sidecars that can't
+    // be read or written
     [TestFixture]
     public class XmpSidecarTest : TempFolderTestBase
     {
@@ -155,11 +157,12 @@ namespace FDR.Tools.Library.Test
             var note = new Note(2, null, true);
 
             Update(path, true, 3, note, false).Should().Be(new Result(Outcome.KeptAsSetByHand, note, changed));
-            Update(path, true, null, note, false).Should().Be(new Result(null, note));
+            Update(path, true, null, note, false).Should().Be(new Result(null, note, changed));
 
             File.GetLastWriteTimeUtc(path).Should().Be(Old);
 
-            Update(path, true, 3, note, true).Should().Be(new Result(Outcome.Replaced, new Note(3, changed, false), changed));
+            // Still made by Rate, so deleted when nothing else is left in it
+            Update(path, true, 3, note, true).Should().Be(new Result(Outcome.Replaced, new Note(3, changed, true), changed));
 
             RatingThere().Should().Be("3");
         }
@@ -197,7 +200,7 @@ namespace FDR.Tools.Library.Test
         {
             Update(path, false, 2, null, false);
 
-            Update(path, true, null, new Note(2, null, true), false).Should().Be(new Result(Outcome.PutBack, null, "2", Deleted: true));
+            Update(path, true, null, new Note(2, null, true), false).Should().Be(new Result(Outcome.PutBack, null, "2", false, true));
 
             File.Exists(path).Should().BeFalse();
 
@@ -316,6 +319,206 @@ namespace FDR.Tools.Library.Test
         public void ASidecarIsNamedAsItsRaw(string raw, string sidecar)
         {
             NameOf(raw).Should().Be(sidecar);
+        }
+
+        private const string NsLightroom = "http://ns.adobe.com/lightroom/1.0/";
+
+        private static readonly IReadOnlyList<string> PoseKeywords = ["Rate|Pose 12", "Rate|Movement 3"];
+
+        private List<string> Items(string ns, string name)
+        {
+            var xmp = Read();
+            return Enumerable.Range(1, xmp.CountArrayItems(ns, name)).Select(index => xmp.GetArrayItem(ns, name, index).Value).ToList();
+        }
+
+        private List<string> Flat() => Items(XmpConstants.NsDC, "subject");
+
+        private List<string> WithPaths() => Items(NsLightroom, "hierarchicalSubject");
+
+        // As Lightroom writes one with keywords: the user's own and, if given, Rate's from an earlier run, each in both lists
+        private void WriteSidecarWithKeywords(string[] flat, string[] withPaths, string? rating = null) => WriteSidecar($"""
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+                xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" xmlns:other="http://example.com/a-program-nobody-knows/"
+               {(rating != null ? $"xmp:Rating=\"{rating}\"" : "")} crs:Exposure2012="+0.35" other:Mood="calm">
+               <dc:subject><rdf:Bag>{string.Concat(flat.Select(keyword => $"<rdf:li>{keyword}</rdf:li>"))}</rdf:Bag></dc:subject>
+               <lr:hierarchicalSubject><rdf:Bag>{string.Concat(withPaths.Select(keyword => $"<rdf:li>{keyword}</rdf:li>"))}</rdf:Bag></lr:hierarchicalSubject>
+              </rdf:Description>
+             </rdf:RDF>
+            </x:xmpmeta>
+            """, Old);
+
+        // The leaves in the flat list, the paths in the other, Rate not a keyword of its own; noted as Rate's, without a rating
+        [Test]
+        public void ANewSidecarHoldsJustTheKeywords()
+        {
+            Update(path, false, null, null, false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, true, PoseKeywords), null, KeywordStep.Written, null, true, false, null));
+
+            Flat().Should().Equal("Pose 12", "Movement 3");
+            WithPaths().Should().Equal("Rate|Pose 12", "Rate|Movement 3");
+            RatingThere().Should().BeNull();
+        }
+
+        // Added to the user's own, everything else kept, a rating set by hand too
+        [Test]
+        public void TheKeywordsAreAddedToTheUsersOwn()
+        {
+            WriteSidecar(LightroomSidecar("4"));
+
+            Update(path, true, 2, null, false, PoseKeywords).Should().Be(new Result(Outcome.KeptAsSetByHand, new Note(null, null, false, PoseKeywords), "4", KeywordStep.Written, null, false, false, null));
+
+            Flat().Should().Equal("bird", "Pose 12", "Movement 3");
+            WithPaths().Should().Equal(PoseKeywords);
+            RatingThere().Should().Be("4");
+            OthersAreKept();
+        }
+
+        // Everything under Rate is Rate's, also without a note, in any letter case, the parent alone too, with their leaves in the
+        // flat list; the user's own stay, also one that starts as Rate does
+        [Test]
+        public void RatesKeywordsThereAreReplaced()
+        {
+            WriteSidecarWithKeywords(["bird", "Pose 3", "Movement 1", "Rate", "Rating", "x"], ["Animals|bird", "rate|pose 3", "Rate|Movement 1", "Rate", "Rated|x"]);
+
+            Update(path, true, null, null, false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, false, PoseKeywords), null, KeywordStep.Replaced, "pose 3, Movement 1, Rate", false, false, null));
+
+            Flat().Should().Equal("bird", "Rating", "x", "Pose 12", "Movement 3");
+            WithPaths().Should().Equal("Animals|bird", "Rated|x", "Rate|Pose 12", "Rate|Movement 3");
+        }
+
+        // The same keywords leave the sidecar alone, in any order another program put them; one missing is written again
+        [Test]
+        public void TheSameKeywordsAreUnchanged()
+        {
+            WriteSidecarWithKeywords(["Movement 3", "bird", "Pose 12"], ["Rate|Movement 3", "Animals|bird", "Rate|Pose 12"]);
+            var note = new Note(null, null, false, PoseKeywords);
+
+            Update(path, true, null, note, false, PoseKeywords).Should().Be(new Result(null, note, null, KeywordStep.Unchanged, null, false, false, null));
+
+            File.GetLastWriteTimeUtc(path).Should().Be(Old);
+
+            WriteSidecarWithKeywords(["bird", "Pose 12"], ["Animals|bird", "Rate|Pose 12"]);
+
+            Update(path, true, null, note, false, PoseKeywords).Should().Be(new Result(null, note, null, KeywordStep.Written, null, false, false, null));
+
+            Flat().Should().Equal("bird", "Pose 12", "Movement 3");
+            WithPaths().Should().Equal("Animals|bird", "Rate|Pose 12", "Rate|Movement 3");
+        }
+
+        // Turned off, Rate's are taken out of both lists, a list left empty too, and the note goes
+        [Test]
+        public void TurnedOffTheKeywordsAreTakenOut()
+        {
+            WriteSidecarWithKeywords(["bird", "Pose 12", "Movement 3"], PoseKeywords.ToArray());
+
+            Update(path, true, null, new Note(null, null, false, PoseKeywords), false, null).Should().Be(new Result(null, null, null, KeywordStep.TakenOut, "Pose 12, Movement 3", false, false, null));
+
+            Flat().Should().Equal("bird");
+            Read().DoesPropertyExist(NsLightroom, "hierarchicalSubject").Should().BeFalse();
+            OthersAreKept();
+        }
+
+        // A leaf the note has is taken out, also when another program took its path away
+        [Test]
+        public void ANotedLeafIsTakenOutWithoutItsPath()
+        {
+            WriteSidecarWithKeywords(["bird", "Pose 12"], ["Animals|bird"]);
+
+            Update(path, true, null, new Note(null, null, false, PoseKeywords), false, null).Should().Be(new Result(null, null, null, KeywordStep.TakenOut, "Pose 12", false, false, null));
+
+            Flat().Should().Equal("bird");
+            WithPaths().Should().Equal("Animals|bird");
+        }
+
+        // Ones taken out by hand, turned off since: nothing to take out, so the sidecar isn't written, only the note goes
+        [Test]
+        public void KeywordsTakenOutByHandLeaveTheSidecarAlone()
+        {
+            WriteSidecar(LightroomSidecar("4"), Old);
+
+            Update(path, true, null, new Note(null, null, false, PoseKeywords), false, null).Should().Be(new Result(null, null, "4", null, null, false, false, null));
+
+            File.GetLastWriteTimeUtc(path).Should().Be(Old);
+        }
+
+        // Rate's rating put back to the one before, its keywords kept
+        [Test]
+        public void RatesRatingPutBackKeepsItsKeywords()
+        {
+            WriteSidecarWithKeywords(["bird", "Pose 12", "Movement 3"], PoseKeywords.ToArray(), "2");
+
+            Update(path, true, null, new Note(2, "4", false, PoseKeywords), false, PoseKeywords)
+                .Should().Be(new Result(Outcome.PutBack, new Note(null, null, false, PoseKeywords), "2", KeywordStep.Unchanged, null, false, false, null));
+
+            RatingThere().Should().Be("4");
+            Flat().Should().Equal("bird", "Pose 12", "Movement 3");
+        }
+
+        // A sidecar made for the keywords stays Rate's when a rating comes, the one there before none, and is deleted once both go
+        [Test]
+        public void ASidecarMadeForTheKeywordsIsDeletedOnceRatesMarksGo()
+        {
+            Update(path, false, null, null, false, PoseKeywords);
+
+            Update(path, true, 2, new Note(null, null, true, PoseKeywords), false, PoseKeywords)
+                .Should().Be(new Result(Outcome.Written, new Note(2, null, true, PoseKeywords), null, KeywordStep.Unchanged, null, false, false, null));
+            Update(path, true, null, new Note(2, null, true, PoseKeywords), false, null)
+                .Should().Be(new Result(Outcome.PutBack, null, "2", KeywordStep.TakenOut, "Pose 12, Movement 3", false, true, null));
+
+            File.Exists(path).Should().BeFalse();
+        }
+
+        // A keyword list that isn't one can't be read, so the sidecar is left alone; a rating alone doesn't read the keywords. Not
+        // the flat one, which XmpCore makes a list when it reads it, as it's a list in the standard.
+        [Test]
+        public void KeywordsThatArentAListCantBeRead()
+        {
+            WriteSidecar("""
+                <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                 <rdf:Description rdf:about="" xmlns:lr="http://ns.adobe.com/lightroom/1.0/" lr:hierarchicalSubject="Animals|bird"/>
+                </rdf:RDF></x:xmpmeta>
+                """, Old);
+
+            var result = Update(path, true, 2, null, false, PoseKeywords);
+
+            result.Outcome.Should().Be(Outcome.CantRead);
+            result.Note.Should().BeNull();
+            File.GetLastWriteTimeUtc(path).Should().Be(Old);
+
+            Update(path, true, 2, null, false).Should().Be(new Result(Outcome.Written, new Note(2, null, false), null));
+        }
+
+        // A sidecar counts by its rating, unless that needed nothing, by its keywords then
+        [TestCase("Written", "Unchanged", "Written")]
+        [TestCase("KeptAsSetByHand", "Written", "KeptAsSetByHand")]
+        [TestCase("Replaced", "TakenOut", "Replaced")]
+        [TestCase("PutBack", "Unchanged", "PutBack")]
+        [TestCase("Unchanged", "Written", "Written")]
+        [TestCase(null, "Replaced", "Written")]
+        [TestCase("Unchanged", "TakenOut", "PutBack")]
+        [TestCase(null, "Unchanged", "Unchanged")]
+        [TestCase("Unchanged", null, "Unchanged")]
+        [TestCase(null, null, null)]
+        [TestCase("CantRead", null, "CantRead")]
+        public void ASidecarCountsByItsRatingUnlessThatNeededNothing(string? rating, string? keywords, string? counted)
+        {
+            new Result(rating == null ? null : Enum.Parse<Outcome>(rating), null, null, keywords == null ? null : Enum.Parse<KeywordStep>(keywords), null, false, false, null)
+                .Counted.Should().Be(counted == null ? null : Enum.Parse<Outcome>(counted));
+        }
+
+        // Equal by their content, so an unchanged note doesn't write the measurements again
+        [Test]
+        public void NotesAreEqualByTheirKeywords()
+        {
+            var note = new Note(2, null, true, ["Rate|Pose 1"]);
+
+            note.Should().Be(new Note(2, null, true, ["Rate|Pose 1"]));
+            note.GetHashCode().Should().Be(new Note(2, null, true, ["Rate|Pose 1"]).GetHashCode());
+            note.Should().NotBe(new Note(2, null, true, ["Rate|Pose 2"]));
+            note.Should().NotBe(new Note(2, null, true));
+            new Note(2, null, true).Should().Be(new Note(2, null, true, null));
+            note.Should().NotBe(null);
         }
     }
 }

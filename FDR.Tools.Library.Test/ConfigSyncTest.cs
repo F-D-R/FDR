@@ -847,11 +847,11 @@ namespace FDR.Tools.Library.Test
         {
             Joined(Raw);
             File.WriteAllText(LocalPath, LocalWithRate("""{ "XmpSidecars": { "Write": true } }"""));
-            File.WriteAllText(CentralPath, CentralWithRate("""{ "XmpSidecars": { "Write": false, "Ratings": { "Soft": null }, "ReplaceRatings": true } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "XmpSidecars": { "Write": false, "Ratings": { "Soft": null }, "ReplaceRatings": true, "PoseKeywords": true } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
-            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"XmpSidecars":{"Write":true,"Ratings":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"ReplaceRatings":true}}""");
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"XmpSidecars":{"Write":true,"Ratings":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"ReplaceRatings":true,"PoseKeywords":true}}""");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
             File.WriteAllText(LocalPath, LocalWithRate("""{ "XmpSidecars": { "Write": true } }"""));
             File.Delete(CentralPath);

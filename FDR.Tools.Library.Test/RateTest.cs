@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -1201,6 +1202,157 @@ namespace FDR.Tools.Library.Test
 
             Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
             MeasuredIn(folderPath).Should().ContainSingle();
+        }
+
+        private static RateSettings MovementWithKeywords(string folderPath)
+        {
+            var settings = WriteAMovement(folderPath);
+            settings.XmpSidecars.PoseKeywords = true;
+            return settings;
+        }
+
+        private static List<string> KeywordsIn(string sidecarPath, string ns, string name)
+        {
+            var xmp = XmpMetaFactory.ParseFromBuffer(File.ReadAllBytes(sidecarPath));
+            return Enumerable.Range(1, xmp.CountArrayItems(ns, name)).Select(index => xmp.GetArrayItem(ns, name, index).Value).ToList();
+        }
+
+        private static List<string> FlatKeywordsIn(string sidecarPath) => KeywordsIn(sidecarPath, XmpConstants.NsDC, "subject");
+
+        private static List<string> KeywordsWithPathsIn(string sidecarPath) => KeywordsIn(sidecarPath, "http://ns.adobe.com/lightroom/1.0/", "hierarchicalSubject");
+
+        // Each photo measured gets its pose and its movement as keywords, also one whose level's rating is left alone, in a sidecar
+        // made for them; the start tells it, each photo's in the details, and the measurements note them
+        [Test]
+        public void EachPhotoGetsItsPoseAsKeywords()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            var settings = MovementWithKeywords(folderPath);
+            settings.XmpSidecars.Ratings.Sharp = null;
+
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            Directory.GetFiles(rawPath, "*.xmp").Should().HaveCount(5);
+            RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("3");
+            FlatKeywordsIn(Path.Combine(rawPath, "a.xmp")).Should().Equal("Pose 1", "Movement 1");
+            RatingIn(Path.Combine(rawPath, "c.xmp")).Should().BeNull();
+            FlatKeywordsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("Pose 3", "Movement 1");
+            KeywordsWithPathsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("Rate|Pose 3", "Rate|Movement 1");
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars, with the poses as keywords");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 written (5 new)");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 3 stars (Best), Pose 1, Movement 1, in a new sidecar",
+                $"Sidecar of {Path.Combine(rawPath, "c.cr3")}: Pose 3, Movement 1, in a new sidecar" });
+            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(null, null, true, ["Rate|Pose 3", "Rate|Movement 1"]));
+        }
+
+        // The same keywords again leave the sidecars alone, and the measurements
+        [Test]
+        public void TheSameKeywordsKeepTheSidecarsDate()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            var settings = MovementWithKeywords(folderPath);
+            settings.XmpSidecars.Ratings.Sharp = null;
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            var files = new[] { Path.Combine(rawPath, "a.xmp"), Path.Combine(rawPath, "c.xmp"), MeasurementsFile.PathIn(new DirectoryInfo(folderPath)) };
+            foreach (var file in files) File.SetLastWriteTimeUtc(file, old);
+
+            reporter = new RecordingReporter();
+            settings.XmpSidecars.ReplaceRatings = true;
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            files.Select(File.GetLastWriteTimeUtc).Should().AllBeEquivalentTo(old);
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars, with the poses as keywords, replacing ratings already set");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 unchanged");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 3 stars (Best), Pose 1, Movement 1, unchanged",
+                $"Sidecar of {Path.Combine(rawPath, "c.cr3")}: Pose 3, Movement 1, unchanged" });
+        }
+
+        // Turned off, they're taken out: a sidecar made for them alone is deleted, the others keep their rating
+        [Test]
+        public void TurnedOffThePosesKeywordsAreTakenOut()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            var settings = MovementWithKeywords(folderPath);
+            settings.XmpSidecars.Ratings.Sharp = null;
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter = new RecordingReporter();
+            settings.XmpSidecars.PoseKeywords = false;
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.Exists(Path.Combine(rawPath, "c.xmp")).Should().BeFalse();
+            RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("3");
+            FlatKeywordsIn(Path.Combine(rawPath, "a.xmp")).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 3 stars (Best), unchanged; Pose 1, Movement 1 taken out",
+                $"Sidecar of {Path.Combine(rawPath, "c.cr3")}: put back as it was before, no sidecar, so it's deleted" });
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(3, null, true));
+            SidecarNoteIn(folderPath, "c.cr3").Should().BeNull();
+        }
+
+        // Rate's keywords of another numbering are replaced, also without a note, the user's own kept
+        [Test]
+        public void KeywordsOfAnotherPoseAreReplaced()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            var settings = MovementWithKeywords(folderPath);
+            settings.XmpSidecars.Ratings.Sharp = null;
+            var sidecar = Path.Combine(rawPath, "c.xmp");
+            File.WriteAllText(sidecar, """
+                <x:xmpmeta xmlns:x="adobe:ns:meta/">
+                 <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+                  <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"
+                    xmlns:lr="http://ns.adobe.com/lightroom/1.0/" crs:Exposure2012="+0.35">
+                   <dc:subject><rdf:Bag><rdf:li>bird</rdf:li><rdf:li>Pose 7</rdf:li></rdf:Bag></dc:subject>
+                   <lr:hierarchicalSubject><rdf:Bag><rdf:li>Animals|bird</rdf:li><rdf:li>Rate|Pose 7</rdf:li></rdf:Bag></lr:hierarchicalSubject>
+                  </rdf:Description>
+                 </rdf:RDF>
+                </x:xmpmeta>
+                """);
+
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            FlatKeywordsIn(sidecar).Should().Equal("bird", "Pose 3", "Movement 1");
+            KeywordsWithPathsIn(sidecar).Should().Equal("Animals|bird", "Rate|Pose 3", "Rate|Movement 1");
+            LightroomsAreKept(sidecar);
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 written (4 new)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "c.cr3")}: Pose 3, Movement 1, in place of Pose 7");
+        }
+
+        // A rating set by hand is kept and the keywords written beside it, each told on its own
+        [Test]
+        public void ARatingKeptAsSetByHandGetsTheKeywords()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            var settings = MovementWithKeywords(folderPath);
+            WriteLightroomSidecar(Path.Combine(rawPath, "c.xmp"), "4");
+
+            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            RatingIn(Path.Combine(rawPath, "c.xmp")).Should().Be("4");
+            FlatKeywordsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("bird", "Pose 3", "Movement 1");
+            reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 4 written (4 new), 1 kept as set by hand");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "c.cr3")}: 4 stars kept, as set by hand, rather than 2 stars (Sharp); Pose 3, Movement 1, written");
+        }
+
+        // Numbered with as many digits as the folder has poses and movements, so they sort right; a photo not measured gets none
+        [Test]
+        public void TheKeywordsNumbersHaveTheFoldersDigits()
+        {
+            var found = new PosesFound([new PhotoInPoses(3, 2, null), null, new PhotoInPoses(112, null, BestType.SharpestOfThePose)], 120, Enumerable.Repeat(new Movement([0], 1), 10).ToList());
+
+            Rate.KeywordsOf(found).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 003", "Rate|Movement 02"], null, ["Rate|Pose 112"] }, options => options.WithStrictOrdering());
+            Rate.KeywordsOf(new PosesFound([new PhotoInPoses(9, 1, null)], 9, [new Movement([0], 1)])).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 9", "Rate|Movement 1"] });
         }
 
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.

@@ -97,7 +97,8 @@ namespace FDR.Tools.Library
             reporter.Status($"Photos to rate: {total}, in {folderCount}");
             var outputs = new List<string>();
             if (settings.CsvList.Write) outputs.Add($"the CSV list, {settings.CsvList.Name} in each folder rated");
-            if (settings.XmpSidecars.Write) outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
+            if (settings.XmpSidecars.Write)
+                outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.PoseKeywords ? ", with the poses as keywords" : "") + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
             reporter.Status(outputs.Count > 0 ? $"Outputs: {string.Join("; ", outputs)}" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
             var stopwatch = Stopwatch.StartNew();
             var lists = new List<CsvListOutcome?>();
@@ -244,7 +245,7 @@ namespace FDR.Tools.Library
                     ReportMeasurements(folderToRate, outcomes, newlyGone);
                     var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, token);
                     if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
-                    if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, levels, kept, token);
+                    if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
                 }
             }
             return (list, sidecars);
@@ -425,10 +426,11 @@ namespace FDR.Tools.Library
             }
         }
 
-        // Once the levels are known, each RAW's sidecar gets its level's rating, several at a time, as the NAS answers many small
-        // requests at once better than one after another; what each got is noted with the measurements, also when the run is
-        // cancelled meanwhile, so the next run knows Rate's own ratings. A photo that can't be measured is left alone.
-        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, List<MeasuredPhoto> kept, CancellationToken token)
+        // Once the levels are known, each RAW's sidecar gets its level's rating, and its pose as keywords if turned on, several at a
+        // time, as the NAS answers many small requests at once better than one after another; what each got is noted with the
+        // measurements, also when the run is cancelled meanwhile, so the next run knows Rate's own. A photo that can't be measured
+        // is left alone.
+        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels, List<MeasuredPhoto> kept, CancellationToken token)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
@@ -442,6 +444,7 @@ namespace FDR.Tools.Library
             var sidecarsThere = photos.Select(photo => photo.Raw?.DirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                 .SelectMany(directory => Directory.EnumerateFiles(directory, "*", new EnumerationOptions { AttributesToSkip = 0 }))
                 .Where(path => path.EndsWith(".xmp", StringComparison.OrdinalIgnoreCase)).ToLookup(path => path, StringComparer.OrdinalIgnoreCase);
+            var keywordsOf = settings.XmpSidecars.PoseKeywords ? KeywordsOf(found) : null;
             var paths = new string?[photos.Count];
             var results = new XmpSidecar.Result?[photos.Count];
             var noted = new MeasuredPhoto?[photos.Count];
@@ -455,7 +458,7 @@ namespace FDR.Tools.Library
                     var rating = levels[index]?.Level is { } level ? settings.XmpSidecars.Ratings.Of(level) : null;
                     var note = MeasurementsFile.NoteOf<XmpSidecar.Note>(entry, XmpSidecar.NoteName);
                     paths[index] = existing ?? path;
-                    results[index] = XmpSidecar.Update(existing ?? path, existing != null, rating, note, settings.XmpSidecars.ReplaceRatings);
+                    results[index] = XmpSidecar.Update(existing ?? path, existing != null, rating, note, settings.XmpSidecars.ReplaceRatings, keywordsOf?[index]);
                     if (results[index]!.Note != note) noted[index] = MeasurementsFile.WithNote(entry, XmpSidecar.NoteName, results[index]!.Note);
                 });
             }
@@ -471,29 +474,21 @@ namespace FDR.Tools.Library
                 if (replaced.Count > 0) MeasurementsFile.Write(folderToRate.Folder, kept.Select(entry => replaced.GetValueOrDefault(entry, entry)));
             }
 
-            var counts = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select(outcome => results.Count(result => result?.Outcome == outcome)).ToArray(),
-                results.Count(result => result is { Outcome: XmpSidecar.Outcome.Written, Made: true }));
+            var counts = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select(outcome => results.Count(result => result?.Counted == outcome)).ToArray(),
+                results.Count(result => result is { Counted: XmpSidecar.Outcome.Written, Made: true }));
             if (Described(counts, false) is { } described)
                 reporter.Info($"XMP sidecars in {folder}: {described}");
-            else if (results.All(result => result?.Outcome == null))
+            else if (results.All(result => result?.Counted == null))
                 reporter.Info($"XMP sidecars in {folder}: none written, as none of its photos has a rating to write");
             for (int index = 0; index < photos.Count; index++)
             {
-                if (results[index] is not { Outcome: { } outcome } result) continue;
-                var raw = photos[index].Raw!.FullName;
-                var level = levels[index]?.Level;
-                var rating = level is { } given ? settings.XmpSidecars.Ratings.Of(given) : null;
-                var ratingText = level is { } shown ? $"{XmpRatings.WordsOf(rating)} ({shown.GetDisplayName()})" : "";
+                if (results[index] is not { Counted: { } outcome } result) continue;
                 reporter.Verbose(outcome switch
                 {
-                    XmpSidecar.Outcome.Written => $"Sidecar of {raw}: {ratingText}, {(result.Made ? "in a new sidecar" : "written")}",
-                    XmpSidecar.Outcome.Replaced => $"Sidecar of {raw}: {ratingText}, replacing {WordsOfWritten(result.Was)}",
-                    XmpSidecar.Outcome.Unchanged => $"Sidecar of {raw}: {ratingText}, unchanged",
-                    XmpSidecar.Outcome.KeptAsSetByHand => $"Sidecar of {raw}: {WordsOfWritten(result.Was)} kept, as set by hand, rather than {ratingText}",
-                    XmpSidecar.Outcome.PutBack => $"Sidecar of {raw}: put back as it was before, " + (result.Deleted ? "no sidecar, so it's deleted"
-                        : WordsOfWritten(MeasurementsFile.NoteOf<XmpSidecar.Note>(outcomes[index]!.Entry!, XmpSidecar.NoteName)?.Before)),
                     XmpSidecar.Outcome.CantRead => $"Can't read the XMP sidecar {paths[index]}: {result.Failure}",
-                    _ => $"Can't write the XMP sidecar {paths[index]}: {result.Failure}",
+                    XmpSidecar.Outcome.CantWrite => $"Can't write the XMP sidecar {paths[index]}: {result.Failure}",
+                    _ => $"Sidecar of {photos[index].Raw!.FullName}: " + SidecarDescribed(result, levels[index]?.Level, keywordsOf?[index],
+                        MeasurementsFile.NoteOf<XmpSidecar.Note>(outcomes[index]!.Entry!, XmpSidecar.NoteName)?.Before),
                 });
             }
             var unreadable = counts.ByOutcome[(int)XmpSidecar.Outcome.CantRead];
@@ -505,6 +500,48 @@ namespace FDR.Tools.Library
                 reporter.Error($"XMP sidecars that can't be written: {unwritten} in {folder}, e.g. {Path.GetFileName(paths[first])}: {results[first]!.Failure} Rate the folder again once they can be written, which takes seconds, as its measurements are kept.");
             }
             return counts;
+        }
+
+        // Each photo's pose and movement under the keywords' parent, numbered with as many digits as the folder has poses and
+        // movements, so they sort right in a keyword list, as programs put "Pose 10" before "Pose 2"
+        internal static List<string>?[] KeywordsOf(PosesFound found)
+        {
+            var poseFormat = new string('0', found.PoseCount.ToString(CultureInfo.InvariantCulture).Length);
+            var movementFormat = new string('0', found.Movements.Count.ToString(CultureInfo.InvariantCulture).Length);
+            return found.Photos.Select(photo => photo == null ? null
+                : new List<string> { $"{XmpSidecar.Parent}|Pose {photo.Pose.ToString(poseFormat, CultureInfo.InvariantCulture)}" }
+                    .Concat(photo.Movement is { } movement ? [$"{XmpSidecar.Parent}|Movement {movement.ToString(movementFormat, CultureInfo.InvariantCulture)}"] : []).ToList()).ToArray();
+        }
+
+        // What became of a photo's sidecar, its rating's part and its keywords', sharing their ending when they have the same:
+        // e.g. "2 stars (Sharp), Pose 012, Movement 03, in a new sidecar", "4 stars kept, as set by hand, rather than 2 stars
+        // (Sharp); Pose 012, written", "Pose 015, in place of Pose 012"
+        private string SidecarDescribed(XmpSidecar.Result result, Level? level, List<string>? keywords, string? before)
+        {
+            if (result.Deleted) return "put back as it was before, no sidecar, so it's deleted";
+            var ratingText = level is { } shown ? $"{XmpRatings.WordsOf(settings.XmpSidecars.Ratings.Of(shown))} ({shown.GetDisplayName()})" : "";
+            var written = result.Made ? "in a new sidecar" : "written";
+            (string Text, string? Ending)? rating = result.Outcome switch
+            {
+                XmpSidecar.Outcome.Written => (ratingText, written),
+                XmpSidecar.Outcome.Unchanged => (ratingText, "unchanged"),
+                XmpSidecar.Outcome.Replaced => ($"{ratingText}, replacing {WordsOfWritten(result.Was)}", null),
+                XmpSidecar.Outcome.KeptAsSetByHand => ($"{WordsOfWritten(result.Was)} kept, as set by hand, rather than {ratingText}", null),
+                XmpSidecar.Outcome.PutBack => ($"put back as it was before, {WordsOfWritten(before)}", null),
+                _ => null,
+            };
+            var leaves = string.Join(", ", (keywords ?? []).Select(XmpSidecar.LeafOf));
+            (string Text, string? Ending)? keywordsPart = result.Keywords switch
+            {
+                XmpSidecar.KeywordStep.Written => (leaves, written),
+                XmpSidecar.KeywordStep.Unchanged => (leaves, "unchanged"),
+                XmpSidecar.KeywordStep.Replaced => ($"{leaves}, in place of {result.KeywordsWere}", null),
+                XmpSidecar.KeywordStep.TakenOut => ($"{result.KeywordsWere} taken out", null),
+                _ => null,
+            };
+            var parts = new[] { rating, keywordsPart }.OfType<(string Text, string? Ending)>().ToList();
+            if (parts.Count == 2 && parts[0].Ending is { } shared && parts[1].Ending == shared) return $"{parts[0].Text}, {parts[1].Text}, {shared}";
+            return string.Join("; ", parts.Select(part => part.Ending == null ? part.Text : $"{part.Text}, {part.Ending}"));
         }
 
         // E.g. "812 written (120 new), 300 unchanged, 25 kept as set by hand, 3 put back", the ones that failed only if asked, as
