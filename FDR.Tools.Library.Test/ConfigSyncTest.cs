@@ -809,6 +809,38 @@ namespace FDR.Tools.Library.Test
             Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Movements":{"BestPerMovement":2}}""");
         }
 
+        // Turned on or off here alone, there's nothing to sync, and a new central file never gets it, nor its name at its default
+        [Test]
+        public void TheCsvListsOnOffIsntSynced()
+        {
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true, "Name": "list.csv" } }"""));
+
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+
+            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Name":"list.csv"}}""");
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": false, "Name": "list.csv" } }"""));
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true } }"""));
+            File.Delete(CentralPath);
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+            Read(CentralPath)[nameof(AppConfig.RateSettings)].Should().BeNull();
+        }
+
+        // The name from there, the on/off kept here
+        [Test]
+        public void ACsvListsNameChangedThereKeepsItsOnOffHere()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "CsvList": { "Name": "list.csv" } }"""));
+
+            Sync().Type.Should().Be(ConfigSyncType.Synced);
+
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Write":true,"Name":"list.csv"}}""");
+            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Name":"list.csv"}}""");
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+        }
+
         [Test]
         public void ARateSettingReplacedHereIsTold()
         {

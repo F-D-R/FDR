@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using AwesomeAssertions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace FDR.Tools.Library.Test
@@ -12,12 +14,13 @@ namespace FDR.Tools.Library.Test
     public class SharedSettingsTest
     {
         // Each one, so a new setting is decided on: the folder settings and Rate's each on its own, a limit set as one, as its limits
-        // are checked together
+        // are checked together, an output's shared settings as one
         [Test]
         public void TheSharedSettingsAreListed()
         {
             SharedSettings.Paths.Should().Equal("JpgFolder", "RawFolder", "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead", "RateSettings.SharpnessLimits.AutofocusPointsInFocus",
-                "RateSettings.Poses.FrameShiftPercent", "RateSettings.Poses.TimeWindowSeconds", "RateSettings.Poses.LikenessPercent", "RateSettings.Movements.ShortestSeconds", "RateSettings.Movements.BestPerMovement");
+                "RateSettings.Poses.FrameShiftPercent", "RateSettings.Poses.TimeWindowSeconds", "RateSettings.Poses.LikenessPercent", "RateSettings.Movements.ShortestSeconds", "RateSettings.Movements.BestPerMovement",
+                "RateSettings.CsvList");
         }
 
         // So a new one is decided on too; the named configurations and the variables have their own merge, by name
@@ -58,6 +61,11 @@ namespace FDR.Tools.Library.Test
             [Sync(SyncType.ByName)]
             public Dictionary<string, Inner> Named { get; } = new();
 
+            [Sync(SyncType.ThisComputersOwn)]
+            public int Own { get; set; }
+
+            public Local Local { get; } = new();
+
             public static int Static { get; set; }
         }
 
@@ -66,12 +74,38 @@ namespace FDR.Tools.Library.Test
             public int Value { get; set; }
         }
 
+        [Sync(SyncType.ThisComputersOwn)]
+        private sealed class Local
+        {
+            public int Value { get; set; }
+        }
+
         // The nearest mark says how a setting is shared: a property's before its class's; a text is a setting, not a group; what's
-        // merged by name is left to its own merge
+        // merged by name is left to its own merge, and what's each computer's own isn't shared
         [Test]
         public void ThePropertysMarkOverridesItsClasss()
         {
             SharedSettings.In(typeof(Group)).Should().Equal("Name", "Together", "Apart.First", "Apart.Second", "Whole", "Inner.Value");
+        }
+
+        // A setting taken as one leaves out what's each computer's own, in any letter case, e.g. the CSV list's on/off: it's never
+        // compared, also when it can't be read, nor written, and a file keeps its own when the rest is written over it. What this
+        // version doesn't know of it goes then, as it can't be checked with the rest, as a limit set is written whole.
+        [Test]
+        public void TheComputersOwnIsLeftOutOfASettingTakenAsOne()
+        {
+            var file = JObject.Parse("""{ "RateSettings": { "CsvList": { "write": true, "Name": "list.csv", "Unknown": 1 } } }""");
+            var unreadable = JObject.Parse("""{ "RateSettings": { "CsvList": { "Write": "maybe", "write": true, "Name": "list.csv" } } }""");
+            var empty = new JObject();
+
+            SharedSettings.ValueIn(file, "RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"list.csv"}""");
+            SharedSettings.ValueIn(unreadable, "RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"list.csv"}""");
+            SharedSettings.DefaultOf("RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"ratings.csv"}""");
+            SharedSettings.SetInto(file, "RateSettings.CsvList", JObject.Parse("""{ "Name": "other.csv" }"""));
+            SharedSettings.SetInto(empty, "RateSettings.CsvList", JObject.Parse("""{ "Name": "other.csv" }"""));
+
+            file.ToString(Formatting.None).Should().Be("""{"RateSettings":{"CsvList":{"write":true,"Name":"other.csv"}}}""");
+            empty.ToString(Formatting.None).Should().Be("""{"RateSettings":{"CsvList":{"Name":"other.csv"}}}""");
         }
 
         [EveryPropertyMarkedForSync]

@@ -57,6 +57,16 @@ namespace FDR.Tools.Library.Test
 
         private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
 
+        private Rate RateWithList(string jpgFolder, string rawFolder, string name = "ratings.csv") =>
+            new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings { CsvList = { Write = true, Name = name } });
+
+        // The list's text after its byte order mark, which CsvListTest checks
+        private static string ListIn(string folderPath, string name = "ratings.csv")
+        {
+            var content = File.ReadAllBytes(Path.Combine(folderPath, name));
+            return Encoding.UTF8.GetString(content, 3, content.Length - 3);
+        }
+
         private Rate.FolderToRate[] FoldersToRate(Rate rate, string folderPath)
         {
             var folder = new DirectoryInfo(folderPath);
@@ -425,18 +435,29 @@ namespace FDR.Tools.Library.Test
             Rate.Described(measures).Should().Be(expected);
         }
 
+        // Where the sharpness was measured, as the levels take it: nowhere without an AF place, or without a sharpness measure there
+        [Test]
+        public void APhotoWithoutASharpnessMeasureIsMeasuredNowhere()
+        {
+            static PhotoMeasures Measures(AutofocusPlace? place, SharpnessMeasure? sharpness) =>
+                new(8192, 5464, null, new Exposure(null, null, null, null), place, null, false, sharpness, null, null, [[]], [[]]);
+            var place = new AutofocusPlace(8192, 5464, null, null, FocusMode.Single, TrackedPart.Nothing, DetectedSubject.Nothing, null);
+            var area = place with { Area = new AutofocusBox(100, 200, 568, 569) };
+
+            Rate.MeasuredAtOf(Measures(null, null)).Should().BeNull();
+            Rate.MeasuredAtOf(Measures(place, null)).Should().BeNull();
+            Rate.MeasuredAtOf(Measures(area, new SharpnessMeasure(100, 200, 0.33, 50))).Should().Be("the AF area");
+        }
+
         // A photo of an R5 Mark II whose AF info is in its picture's own pixels, so its picture is the camera's own: the ideal edge at
         // column 624 of 1024 (y 388 is 47 pixels below the centre), with its AF point and what was tracked
         private static byte[] OwnSizeCr3(Point point, byte tracked, ushort centreX, ushort centreY, ushort width, ushort height) =>
             Cr3(TestPictures.EdgeAtTheEye, MakerNote(Servo, AutofocusInfo(1024, 683, FlexibleZoneThree, 1053, 1, point)), TimedMetadata(Animal, tracked, centreX, centreY, width, height));
 
-        // Each folder says how many photos have each level, and of those without one why, each photo's in the details: a tracked eye,
-        // face or head and the AF points in focus by their own limits. Run again with other limits, the levels change, though nothing
-        // is measured again.
-        [Test]
-        public void EachFolderTellsItsPhotosLevelsByTheLimits()
+        // Photos measured at each place: the AF area alone, the body, the eye, the face, the eye with too few clear edges and the AF
+        // points in focus, their RAWs in the RAW folder
+        private static void WriteSixPlaces(string folderPath)
         {
-            var folderPath = NewFolder("250607");
             var rawPath = Path.Combine(folderPath, "RAW");
             Write(folderPath, "alone.jpg", "body.jpg", "eye.jpg", "face.jpg", "flat.jpg", "points.jpg");
             Directory.CreateDirectory(rawPath);
@@ -447,6 +468,16 @@ namespace FDR.Tools.Library.Test
             File.WriteAllBytes(Path.Combine(rawPath, "face.cr3"), OwnSizeCr3(atTheEdge, Face, 624, 300, 300, 200));
             File.WriteAllBytes(Path.Combine(rawPath, "flat.cr3"), OwnSizeCr3(atTheEdge, Eye, 200, 388, 40, 40));
             File.WriteAllBytes(Path.Combine(rawPath, "points.cr3"), OwnSizeCr3(atTheEdge, Nothing, 0, 0, 0, 0));
+        }
+
+        // Each folder says how many photos have each level, and of those without one why, each photo's in the details: a tracked eye,
+        // face or head and the AF points in focus by their own limits. Run again with other limits, the levels change, though nothing
+        // is measured again.
+        [Test]
+        public void EachFolderTellsItsPhotosLevelsByTheLimits()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSixPlaces(folderPath);
 
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
 
@@ -537,12 +568,9 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Equal($"AF places of the 1 photo in {folderPath}: none in 1", $"Levels of the 1 photo in {folderPath}: 1 not measured");
         }
 
-        // Shots of other poses within half a second, the shortest movement set to it, are a movement, whose Best are its sharpest of
-        // other poses, as many as the setting
-        [Test]
-        public void EachFolderTellsItsMovementsAndTheirBest()
+        // Five shots of other poses within half a second, and the settings that make them a movement with 2 Best
+        private static RateSettings WriteAMovement(string folderPath)
         {
-            var folderPath = NewFolder("250607");
             var rawPath = Path.Combine(folderPath, "RAW");
             Write(folderPath, "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg");
             Directory.CreateDirectory(rawPath);
@@ -550,6 +578,16 @@ namespace FDR.Tools.Library.Test
                 File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), BarCr3(barAt, hundredths));
             var settings = new RateSettings { Movements = { ShortestSeconds = 0.5, BestPerMovement = 2 } };
             settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom = 375;
+            return settings;
+        }
+
+        // Shots of other poses within half a second, the shortest movement set to it, are a movement, whose Best are its sharpest of
+        // other poses, as many as the setting
+        [Test]
+        public void EachFolderTellsItsMovementsAndTheirBest()
+        {
+            var folderPath = NewFolder("250607");
+            var settings = WriteAMovement(folderPath);
 
             new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
@@ -559,6 +597,133 @@ namespace FDR.Tools.Library.Test
                 $"Movement 1 in {folderPath}: 5 photos in 0.5 s, from a.jpg to e.jpg",
                 $"Level of {Path.Combine(folderPath, "a.jpg")}: Best, one of the 2 sharpest of its movement, each of another pose, pose 1, movement 1 (sharpness 375 at the eye, very sharp from 375)",
                 $"Level of {Path.Combine(folderPath, "c.jpg")}: Sharp, very sharp, pose 3, movement 1 (sharpness 375 at the eye, very sharp from 375)" });
+        }
+
+        private const string CsvListHeader = "Photo;Measured at;Size in frame;Sharpness;Pose;Movement;Level;Level text;No level reason\r\n";
+
+        // Each folder's list has a row for each photo measured, in the order of their names: where it was measured, its sharpness
+        // only with a level, its pose, its level as the number and in words, else why it has none. The start tells the list is
+        // written, each folder that it was.
+        [Test]
+        public void EachFolderGetsTheCsvListOfItsPhotos()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSixPlaces(folderPath);
+
+            RateWithList("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            ListIn(folderPath).Should().Be(CsvListHeader
+                + "alone;the AF area;;;1;;;;the AF area alone\r\n"
+                + "body;the body;;;1;;;;the body tracked\r\n"
+                + "eye;the eye;;375;1;;2;Sharp;\r\n"
+                + "face;the face;;375;2;;2;Sharp;\r\n"
+                + "flat;the eye;;;1;;;;too few clear edges\r\n"
+                + "points;the AF points in focus;;375;1;;2;Sharp;\r\n");
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the CSV list, ratings.csv in each folder rated");
+            reporter.Of(MessageType.Info).Should().EndWith($"CSV list written in {folderPath}: ratings.csv, 6 photos");
+            reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("CSV lists", StringComparison.Ordinal));
+        }
+
+        // A movement's number, and Best, the level 3
+        [Test]
+        public void TheCsvListTellsTheMovementsAndTheBest()
+        {
+            var folderPath = NewFolder("250607");
+            var settings = WriteAMovement(folderPath);
+            settings.CsvList.Write = true;
+
+            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            ListIn(folderPath).Should().Contain("\r\na;the eye;;375;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;375;3;1;2;Sharp;\r\n");
+        }
+
+        // Off by default, so nothing is written, and the start tells the photos are only measured; nor are lists counted
+        [Test]
+        public void NoCsvListIsWrittenWhenItsOff()
+        {
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
+            var second = NewFolder("250608");
+            WritePhoto(second, Path.Combine(second, "RAW"), "a");
+
+            RateWith("", "RAW").RateFolder(new DirectoryInfo(tempFolderPath), false, token);
+
+            File.Exists(Path.Combine(folderPath, "ratings.csv")).Should().BeFalse();
+            File.Exists(Path.Combine(second, "ratings.csv")).Should().BeFalse();
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: none turned on in the settings, so the photos are only measured, their levels told")
+                .And.NotContain(message => message.StartsWith("CSV", StringComparison.Ordinal));
+            reporter.Of(MessageType.Info).Should().NotContain(message => message.Contains("CSV", StringComparison.Ordinal));
+        }
+
+        // Written only when it changed, so an unchanged list keeps its date; under the name set; a photo gone has no row
+        [Test]
+        public void AnUnchangedCsvListKeepsItsDate()
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
+            var path = Path.Combine(folderPath, "Értékelés.CSV");
+            RateWithList("", "RAW", "Értékelés.CSV").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(path, old);
+
+            reporter = new RecordingReporter();
+            RateWithList("", "RAW", "Értékelés.CSV").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.GetLastWriteTimeUtc(path).Should().Be(old);
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the CSV list, Értékelés.CSV in each folder rated");
+            reporter.Of(MessageType.Info).Should().EndWith($"CSV list unchanged in {folderPath}: Értékelés.CSV");
+
+            File.Delete(Path.Combine(jpgPath, "b.jpg"));
+            File.Delete(Path.Combine(rawPath, "b.cr3"));
+            reporter = new RecordingReporter();
+            RateWithList("", "RAW", "Értékelés.CSV").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            File.GetLastWriteTimeUtc(path).Should().NotBe(old);
+            ListIn(folderPath, "Értékelés.CSV").Should().Be(CsvListHeader + "a;the eye;;;1;;;;a small preview only\r\n");
+            reporter.Of(MessageType.Info).Should().EndWith($"CSV list written in {folderPath}: Értékelés.CSV, 1 photo");
+        }
+
+        // Only the photos measured, so a folder whose photos can't be measured has a list of its header alone
+        [Test]
+        public void APhotoThatCantBeMeasuredHasNoRow()
+        {
+            var folderPath = NewFolder("250607");
+            Write(folderPath, "a.jpg");
+            File.WriteAllText(Path.Combine(folderPath, "a.cr3"), "This is no RAW at all.");
+
+            RateWithList("", "").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            ListIn(folderPath).Should().Be(CsvListHeader);
+            reporter.Of(MessageType.Info).Should().EndWith($"CSV list written in {folderPath}: ratings.csv, 0 photos");
+        }
+
+        // A list that can't be written, e.g. one open in Excel, is an error, with what to do, as the measurements are kept; the run
+        // goes on with the next folder and leaves no temporary file. A run of several folders tells at the end how many lists were
+        // written, unchanged and not written.
+        [Test]
+        public void ACsvListThatCantBeWrittenIsAnError()
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607");
+            var second = Path.Combine(rootPath, "250608");
+            WritePhoto(first, Path.Combine(first, "RAW"), "a");
+            WritePhoto(second, Path.Combine(second, "RAW"), "a");
+            Directory.CreateDirectory(Path.Combine(first, "ratings.csv"));
+
+            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"Can't write the CSV list {Path.Combine(first, "ratings.csv")}: ")
+                .And.EndWith(". Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
+            MeasuredIn(first).Should().ContainSingle();
+            Directory.GetFileSystemEntries(first).Select(Path.GetFileName).Should().BeEquivalentTo("a.jpg", "RAW", "ratings.csv", MeasurementsFile.FileName);
+            ListIn(second).Should().StartWith(CsvListHeader + "a;");
+            reporter.Of(MessageType.Info).Should().Contain($"CSV list written in {second}: ratings.csv, 1 photo");
+            reporter.Of(MessageType.Status).Should().EndWith("CSV lists: 1 written, 1 not written");
+
+            Directory.Delete(Path.Combine(first, "ratings.csv"));
+            reporter = new RecordingReporter();
+            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().EndWith("CSV lists: 1 written, 1 unchanged");
         }
 
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.
@@ -884,6 +1049,24 @@ namespace FDR.Tools.Library.Test
             File.ReadAllBytes(path).Should().Equal(bytes);
         }
 
+        // Nor gets a list, counted with the lists not written, the warning saying why, so the counts add up to the folders
+        [Test]
+        public void AFolderWhoseMeasurementsAreLeftAloneGetsNoList()
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607");
+            var second = Path.Combine(rootPath, "250608");
+            WritePhoto(first, Path.Combine(first, "RAW"), "a");
+            WritePhoto(second, Path.Combine(second, "RAW"), "a");
+            WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), "{\"format\":2}");
+
+            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            File.Exists(Path.Combine(first, "ratings.csv")).Should().BeFalse();
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().EndWith("CSV lists: 1 written, 1 not written");
+        }
+
         // Measurements that can't be read are kept under another name, and the photos measured afresh
         [TestCase(null)]
         [TestCase("not JSON")]
@@ -909,18 +1092,20 @@ namespace FDR.Tools.Library.Test
             MeasuredIn(folderPath).Should().HaveCount(2);
         }
 
-        // Cancelled while finding the poses, it says so, and the photos' measurements are kept
+        // Cancelled while finding the poses, it says so, and the photos' measurements are kept, the list as it was
         [Test]
         public void CancelledWhileFindingThePosesItSaysSo()
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
+            File.WriteAllText(Path.Combine(folderPath, "ratings.csv"), "the earlier list");
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "AF places of the 2 photos", 1, MessageType.Info);
 
-            FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+            FluentActions.Invoking(() => RateWithList("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
                 .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled while finding the poses in {folderPath}; its measurements are kept.");
 
             MeasuredIn(folderPath).Should().HaveCount(2);
+            File.ReadAllText(Path.Combine(folderPath, "ratings.csv")).Should().Be("the earlier list");
             reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Poses of") || message.StartsWith("Levels of"));
         }
 

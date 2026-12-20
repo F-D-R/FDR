@@ -53,6 +53,17 @@ namespace FDR.Tools.Library
             Renamed,
         }
 
+        // What became of a folder's CSV list, as a run of several folders counts them
+        private enum CsvListOutcome
+        {
+            [Display(Name = "written")]
+            Written,
+            [Display(Name = "unchanged")]
+            Unchanged,
+            [Display(Name = "not written")]
+            NotWritten,
+        }
+
         // A photo's measures in a run, how it got them, the file's entry they replace and the name it had before if it was renamed,
         // or why it couldn't be measured (its entry null then)
         private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
@@ -80,9 +91,14 @@ namespace FDR.Tools.Library
             var total = toRate.Sum(folderToRate => folderToRate.Photos.Count);
             var folderCount = $"{toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}";
             reporter.Status($"Photos to rate: {total}, in {folderCount}");
+            reporter.Status(settings.CsvList.Write ? $"Outputs: the CSV list, {settings.CsvList.Name} in each folder rated" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
             var stopwatch = Stopwatch.StartNew();
-            foreach (var folderToRate in toRate) MeasureFolder(folderToRate, reanalyze, token);
+            var lists = new List<CsvListOutcome?>();
+            foreach (var folderToRate in toRate) lists.Add(MeasureFolder(folderToRate, reanalyze, token));
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
+            if (settings.CsvList.Write && toRate.Count > 1)
+                reporter.Status($"CSV lists: {string.Join(", ", Enum.GetValues<CsvListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
+                    .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.Type.GetDisplayName()}"))}");
         }
 
         // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
@@ -123,8 +139,9 @@ namespace FDR.Tools.Library
         }
 
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
-        // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details
-        private void MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
+        // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
+        // writes its CSV list if it's turned on
+        private CsvListOutcome? MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -136,7 +153,7 @@ namespace FDR.Tools.Library
             catch (NewerMeasurementsFileException exception)
             {
                 reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
-                return;
+                return CsvListOutcome.NotWritten;
             }
             catch (InvalidDataException exception)
             {
@@ -176,6 +193,7 @@ namespace FDR.Tools.Library
             }
 
             int done = 0;
+            CsvListOutcome? list = null;
             try
             {
                 if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
@@ -205,9 +223,11 @@ namespace FDR.Tools.Library
                 if (!token.IsCancellationRequested)
                 {
                     ReportMeasurements(folderToRate, outcomes, newlyGone);
-                    ReportPosesAndLevels(folderToRate, outcomes, token);
+                    var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, token);
+                    if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
                 }
             }
+            return list;
         }
 
         // How a photo of the file gets its measures: again when asked, when its file changed since or when it was measured an
@@ -294,7 +314,7 @@ namespace FDR.Tools.Library
 
         // Each folder's poses and movements, and its levels, how many of each and of the photos without one why, each photo's in
         // the details; worked out from the measurements in every run, so a changed setting counts at once
-        private void ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, CancellationToken token)
+        private (PosesFound Found, List<PhotoLevel?> Levels) ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, CancellationToken token)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
@@ -350,7 +370,45 @@ namespace FDR.Tools.Library
                 else
                     reporter.Verbose($"No level for {photos[index].Jpg.FullName}, {where}: {photoLevel.Reason}");
             }
+            return (found, levels);
         }
+
+        // Once the poses are found, so a run cancelled before leaves the old list; one that can't be written is an error, as the
+        // measurements are kept, and the run goes on with the next folders
+        private CsvListOutcome WriteCsvList(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels)
+        {
+            var photos = folderToRate.Photos;
+            var rows = new List<CsvList.Row>();
+            for (int index = 0; index < photos.Count; index++)
+            {
+                if (outcomes[index]?.Entry?.Measures is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
+                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.Sharpness!.Steepness!.Value) : (int?)null;
+                rows.Add(new CsvList.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
+            }
+            var folder = folderToRate.Folder.FullName;
+            var name = settings.CsvList.Name;
+            try
+            {
+                if (!CsvList.Write(folderToRate.Folder, name, CsvList.ContentOf(rows)))
+                {
+                    reporter.Info($"CSV list unchanged in {folder}: {name}");
+                    return CsvListOutcome.Unchanged;
+                }
+                reporter.Info($"CSV list written in {folder}: {name}, {rows.Count} {(rows.Count == 1 ? "photo" : "photos")}");
+                return CsvListOutcome.Written;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                reporter.Error($"Can't write the CSV list {Path.Combine(folder, name)}: {exception.Message} Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
+                return CsvListOutcome.NotWritten;
+            }
+        }
+
+        // Where the sharpness was measured, as the levels take it, in the words of the AF places' counts
+        internal static string? MeasuredAtOf(PhotoMeasures measures) =>
+            measures.Place is not { } place || measures.Sharpness == null ? null
+            : place is { TracksAPart: true, TrackedBox: not null } ? place.Tracked.GetDisplayName()
+            : measures.Points != null ? "the AF points in focus" : "the AF area";
 
         // E.g. "one of the 3 sharpest of its movement, each of another pose"
         private string BestDescribed(BestType best) => best == BestType.OneOfTheSharpestOfTheMovement

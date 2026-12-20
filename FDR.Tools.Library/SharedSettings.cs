@@ -15,6 +15,8 @@ namespace FDR.Tools.Library
         AsOne,
         // Entries added, deleted and renamed, merged by their own code (see ConfigMerge)
         ByName,
+        // Never shared, e.g. whether an output is written, as one computer may only measure
+        ThisComputersOwn,
     }
 
     // How the sync shares a class's settings, or a property's, which overrides its class's
@@ -49,8 +51,8 @@ namespace FDR.Tools.Library
                 var mark = property.GetCustomAttribute<SyncAttribute>();
                 if (mark == null && everyPropertyMarked)
                     throw new InvalidDataException($"The setting {start}{property.Name} has no mark telling the sync whether it's shared, so this version can't sync the configurations safely.");
-                var sync = (mark ?? type.GetCustomAttribute<SyncAttribute>())?.Type ?? SyncType.EachSettingOnItsOwn;
-                if (sync == SyncType.ByName) continue;
+                var sync = SyncOf(property);
+                if (sync is SyncType.ByName or SyncType.ThisComputersOwn) continue;
                 if (sync == SyncType.EachSettingOnItsOwn && type.IsClass && type != typeof(string))
                     foreach (var setting in In(type, $"{start}{property.Name}.")) yield return setting;
                 else
@@ -76,27 +78,31 @@ namespace FDR.Tools.Library
                 }
                 catch (JsonException)
                 {
-                    return written.DeepClone();
+                    return WithoutTheComputersOwn(written.DeepClone(), setting);
                 }
             }
             object value = configurations;
             foreach (var name in names) value = value.GetType().GetProperty(name)!.GetValue(value)!;
-            return JToken.FromObject(value);
+            return WithoutTheComputersOwn(JToken.FromObject(value), setting);
         }
 
         internal static JToken DefaultOf(string setting) => ValueIn(new JObject(), setting);
 
-        // Over the one the file has in any letter case, else added, with its groups, which take the place of what isn't a group
+        // Over the one the file has in any letter case, else added, with its groups, which take the place of what isn't a group; a
+        // setting taken as one keeps the file's own, e.g. the CSV list's on/off
         internal static void SetInto(JObject file, string setting, JToken value)
         {
             var names = setting.Split('.');
             var group = file;
             foreach (var name in names.SkipLast(1)) group = GroupIn(group, name);
             var property = PropertyIn(group, names[^1]);
+            var written = value.DeepClone();
+            if (written is JObject shared && property?.Value is JObject before)
+                written = new JObject(before.Properties().Where(entry => IsTheComputersOwn(entry, setting)).Select(entry => entry.DeepClone()).Concat(shared.Properties().Select(entry => entry.DeepClone())));
             if (property != null)
-                property.Value = value.DeepClone();
+                property.Value = written;
             else
-                group.Add(names[^1], value.DeepClone());
+                group.Add(names[^1], written);
         }
 
         // A text as it is, e.g. a folder's name, any other as JSON
@@ -108,6 +114,21 @@ namespace FDR.Tools.Library
             Type? type = typeof(AppConfig);
             foreach (var name in setting.Split('.')) type = type?.GetProperty(name)?.PropertyType;
             return type;
+        }
+
+        // As the nearest mark says, the property's before its class's
+        private static SyncType SyncOf(PropertyInfo property) =>
+            (property.GetCustomAttribute<SyncAttribute>() ?? property.PropertyType.GetCustomAttribute<SyncAttribute>())?.Type ?? SyncType.EachSettingOnItsOwn;
+
+        private static bool IsTheComputersOwn(JProperty entry, string setting) =>
+            TypeOf(setting)?.GetProperties(BindingFlags.Public | BindingFlags.Instance).Any(property => SyncOf(property) == SyncType.ThisComputersOwn && string.Equals(property.Name, entry.Name, StringComparison.OrdinalIgnoreCase)) == true;
+
+        // A setting taken as one is compared and written without what's each computer's own, in any letter case
+        private static JToken WithoutTheComputersOwn(JToken value, string setting)
+        {
+            if (value is JObject group)
+                foreach (var entry in group.Properties().Where(entry => IsTheComputersOwn(entry, setting)).ToList()) entry.Remove();
+            return value;
         }
 
         private static JObject GroupIn(JObject file, string name)

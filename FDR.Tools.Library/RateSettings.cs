@@ -1,6 +1,8 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 
 namespace FDR.Tools.Library
@@ -15,11 +17,14 @@ namespace FDR.Tools.Library
 
         public MovementSettings Movements { get; } = new();
 
+        public CsvListSettings CsvList { get; } = new();
+
         internal void Validate()
         {
             SharpnessLimits.Validate();
             Poses.Validate();
             Movements.Validate();
+            CsvList.Validate();
         }
 
         internal static void CheckRange(string setting, double value, double least, double most)
@@ -79,6 +84,30 @@ namespace FDR.Tools.Library
         {
             RateSettings.CheckRange($"{nameof(RateSettings.Movements)}.{nameof(ShortestSeconds)}", ShortestSeconds, 0.5, 60);
             RateSettings.CheckRange($"{nameof(RateSettings.Movements)}.{nameof(BestPerMovement)}", BestPerMovement, 0, 10);
+        }
+    }
+
+    // The CSV list written into each folder rated (see CsvList), its settings shared as one but for its on/off
+    [Sync(SyncType.AsOne)]
+    public sealed class CsvListSettings
+    {
+        // Each computer's own, as one may only measure, e.g. a server overnight; off by default, as each output is
+        [Sync(SyncType.ThisComputersOwn)]
+        public bool Write { get; set; }
+
+        public string Name { get; set; } = "ratings.csv";
+
+        // A folder's separators and the characters Windows refuses in a file name, so every computer can write it
+        private static readonly char[] RefusedCharacters = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+
+        internal void Validate()
+        {
+            var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.CsvList)}.{nameof(Name)}";
+            if (string.IsNullOrEmpty(Name)) throw new InvalidDataException($"{setting}: It has to be a file name ending with .csv, not empty.");
+            if (Name.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
+                throw new InvalidDataException($"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".");
+            if (Name.StartsWith('.')) throw new InvalidDataException($"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".");
+            if (!Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{setting}: It has to end with .csv, not \"{Name}\".");
         }
     }
 

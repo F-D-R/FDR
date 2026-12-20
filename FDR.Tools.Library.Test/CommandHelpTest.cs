@@ -92,7 +92,15 @@ namespace FDR.Tools.Library.Test
             description.Should().Contain(paragraph => paragraph.Contains("Two shots taken within 120 seconds of each other are one pose when they're 90% alike or more, with the frame moved up to 10% of its width and height, and the camera focused on the same spot")
                 && paragraph.Contains("when it lasts at least 1.5 s, with 8 shots for each of these seconds."));
             description.Should().Contain(paragraph => paragraph.StartsWith("Best means the best of its pose, not a good picture: ") && paragraph.Contains("in a movement, up to 3 of its sharpest shots"));
-            description.Should().Contain("Being built: so far it measures the photos, works out their levels and finds the poses, but doesn't write or mark anything yet.");
+            description.Should().Contain("Being built: so far it measures the photos, works out their levels, finds the poses and writes the CSV list, but doesn't mark anything yet.");
+        }
+
+        // The CSV list's settings with their defaults, its columns and the levels' numbers from the program's lists, and that its
+        // format may change without notice (the user)
+        [Test]
+        public void RateTellsTheCsvList()
+        {
+            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The CSV list, turned on in the settings (RateSettings.CsvList.Write, off by default): each folder of photos gets one, named ratings.csv unless set otherwise (RateSettings.CsvList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Excel splits it into columns on a double click where the regional settings' list separator is a semicolon, as in most of continental Europe; with English settings use Excel's Data › From Text/CSV. Its columns and format may change without notice.");
         }
     }
 }

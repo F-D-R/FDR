@@ -89,6 +89,63 @@ namespace FDR.Tools.Library.Test
                 .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{group}.{setting}: It has to be {range}.");
         }
 
+        // Off by default, as each output is, so a computer writes nothing it wasn't asked to
+        [Test]
+        public void TheCsvListHasDefaults()
+        {
+            var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
+
+            (settings.CsvList.Write, settings.CsvList.Name).Should().Be((false, "ratings.csv"));
+        }
+
+        // In any letter case; any file name ending with .csv in any letter case, with spaces and accents
+        [Test]
+        public void TheCsvListsSettingsGivenReplaceTheirDefaults()
+        {
+            var text = """{ "RateSettings": { "csvlist": { "WRITE": true, "name": "Értékelés 2026.CSV" } } }""";
+
+            var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
+
+            (settings.CsvList.Write, settings.CsvList.Name).Should().Be((true, "Értékelés 2026.CSV"));
+        }
+
+        private const string NotAFileName = "It has to be a file name only, without \\ / : * ? \" < > | or an invisible character, not ";
+
+        // A file name only, in the folder rated, without the characters Windows refuses, so every computer can write it; not
+        // starting with a dot, which hides a file, as the measurements' file is
+        [TestCase("\"\"", "It has to be a file name ending with .csv, not empty.")]
+        [TestCase("null", "It has to be a file name ending with .csv, not empty.")]
+        [TestCase("\"ratings.txt\"", "It has to end with .csv, not \"ratings.txt\".")]
+        [TestCase("\"ratings\"", "It has to end with .csv, not \"ratings\".")]
+        [TestCase("\".ratings.csv\"", "It can't start with a dot, which would hide the list: \".ratings.csv\".")]
+        [TestCase("\".csv\"", "It can't start with a dot, which would hide the list: \".csv\".")]
+        [TestCase("\"lists/ratings.csv\"", NotAFileName + "\"lists/ratings.csv\".")]
+        [TestCase("\"lists\\\\ratings.csv\"", NotAFileName + "\"lists\\ratings.csv\".")]
+        [TestCase("\"F:ratings.csv\"", NotAFileName + "\"F:ratings.csv\".")]
+        [TestCase("\"rat*.csv\"", NotAFileName + "\"rat*.csv\".")]
+        [TestCase("\"rat?.csv\"", NotAFileName + "\"rat?.csv\".")]
+        [TestCase("\"\\\"ratings\\\".csv\"", NotAFileName + "\"\"ratings\".csv\".")]
+        [TestCase("\"<ratings>.csv\"", NotAFileName + "\"<ratings>.csv\".")]
+        [TestCase("\"a|b.csv\"", NotAFileName + "\"a|b.csv\".")]
+        public void ACsvListNameThatIsntAFileNameIsAnError(string name, string error)
+        {
+            var text = $$"""{ "RateSettings": { "CsvList": { "Name": {{name}} } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.CsvList.Name: {error}");
+        }
+
+        // Given by its number, as NUnit leaves out a case whose name holds such a character
+        [TestCase(0x09)]
+        [TestCase(0x1F)]
+        public void ACsvListNameWithAnInvisibleCharacterIsAnError(int character)
+        {
+            var text = $$"""{ "RateSettings": { "CsvList": { "Name": "a\u{{character:x4}}b.csv" } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.CsvList.Name: {NotAFileName}\"a{(char)character}b.csv\".");
+        }
+
         // Each in thousandths, from 0 to 1000, Trash below not above sharp from, nor that above very sharp from
         [TestCase("TrackedEyeFaceOrHead", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
         [TestCase("TrackedEyeFaceOrHead", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]
