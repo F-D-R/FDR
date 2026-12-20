@@ -1,7 +1,12 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library
 {
@@ -42,6 +47,50 @@ namespace FDR.Tools.Library
             CheckRange(nameof(PoseLikenessPercent), PoseLikenessPercent, 0, 100);
             CheckRange(nameof(ShortestMovementSeconds), ShortestMovementSeconds, 0.5, 60);
             CheckRange(nameof(BestPerMovement), BestPerMovement, 0, 10);
+        }
+
+        // Shared with the other computers through the central configurations file, as none of them depends on the computer
+        internal static readonly IReadOnlyList<string> Shared = typeof(RateSettings).GetProperties().Select(property => property.Name).ToList();
+
+        // As the program reads it, a missing one as its default; one that can't be read as the file has it, which the check of the
+        // merged file then names
+        internal static JToken SettingOf(JObject file, string setting)
+        {
+            var settings = new RateSettings();
+            var written = (file.GetValue(nameof(AppConfig.RateSettings), StringComparison.OrdinalIgnoreCase) as JObject)?.GetValue(setting, StringComparison.OrdinalIgnoreCase);
+            if (written != null)
+            {
+                try
+                {
+                    JsonConvert.PopulateObject(new JObject(new JProperty(setting, written.DeepClone())).ToString(), settings);
+                }
+                catch (JsonException)
+                {
+                    return written.DeepClone();
+                }
+            }
+            return JToken.FromObject(typeof(RateSettings).GetProperty(setting)!.GetValue(settings)!);
+        }
+
+        internal static JToken DefaultOf(string setting) => SettingOf(new JObject(), setting);
+
+        // Over the one the file has in any letter case, else after the file's Rate settings, which it gets when it has none
+        internal static void SetSettingInto(JObject file, string setting, JToken value)
+        {
+            var section = file.Properties().FirstOrDefault(property => string.Equals(property.Name, nameof(AppConfig.RateSettings), StringComparison.OrdinalIgnoreCase));
+            if (section?.Value is not JObject settings)
+            {
+                settings = new JObject();
+                if (section != null)
+                    section.Value = settings;
+                else
+                    file.Add(nameof(AppConfig.RateSettings), settings);
+            }
+            var property = settings.Properties().FirstOrDefault(property => string.Equals(property.Name, setting, StringComparison.OrdinalIgnoreCase));
+            if (property != null)
+                property.Value = value.DeepClone();
+            else
+                settings.Add(setting, value.DeepClone());
         }
 
         private static void CheckRange(string setting, double value, double least, double most)

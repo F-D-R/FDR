@@ -468,5 +468,115 @@ namespace FDR.Tools.Library.Test
             same.FolderSettingsReplaced.Should().BeEmpty();
             FoldersIn(same.Local).Should().Be((null, "RAW"));
         }
+
+        // A configurations file with Rate's settings given, as written
+        private static string WithRate(string rate) => $$"""{ "FormatVersion": 1{{rate}}, "RenameConfigs": {} }""";
+
+        // As the program reads them
+        private static RateSettings RateOf(JObject file) => AppConfig.Parse(file.ToString(), "configurations.json", "The configurations file has an error").RateSettings;
+
+        private static (int?, int, int) Of(SharpnessLimits limits) => (limits.TrashBelow, limits.SharpFrom, limits.VerySharpFrom);
+
+        [Test]
+        public void ARateSettingChangedOnOneSideIsTakenByBoth()
+        {
+            var outcome = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 340 } }"""));
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+                (RateOf(file).PoseLikenessPercent, Of(RateOf(file).TrackedEyeFaceOrHeadLimits)).Should().Be((85, (250, 340, 380)));
+            outcome.RateSettingsReplaced.Should().BeEmpty();
+        }
+
+        // As a configuration keeps its name there; this computer's is told, as its change is lost
+        [Test]
+        public void ARateSettingChangedOnBothSidesTakesTheCentralOne()
+        {
+            var differently = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "PoseLikenessPercent": 80 }"""));
+            var alike = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""));
+
+            RateOf(differently.Local).PoseLikenessPercent.Should().Be(80);
+            RateOf(differently.Central).PoseLikenessPercent.Should().Be(80);
+            differently.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "80", "85"));
+            alike.RateSettingsReplaced.Should().BeEmpty();
+        }
+
+        // A limit set's limits are checked together, so one changed on each side could make an error: the set is taken whole
+        [Test]
+        public void ALimitSetIsMergedWhole()
+        {
+            var outcome = Merge(WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 340 } }"""), WithRate(""),
+                WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "VerySharpFrom": 335 } }"""));
+
+            Of(RateOf(outcome.Local).TrackedEyeFaceOrHeadLimits).Should().Be((250, 330, 335));
+            Of(RateOf(outcome.Central).TrackedEyeFaceOrHeadLimits).Should().Be((250, 330, 335));
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.TrackedEyeFaceOrHeadLimits),
+                """{"TrashBelow":250,"SharpFrom":330,"VerySharpFrom":335}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""));
+        }
+
+        // A file without a setting has its default, so it needn't get it; in any letter case, a limit set given in part
+        [Test]
+        public void ARateSettingIsComparedAsTheProgramReadsIt()
+        {
+            var local = WithRate(""", "ratesettings": { "poselikenesspercent": 85 }""");
+            var central = WithRate(""", "RateSettings": { "PoseLikenessPercent": 85, "TrackedEyeFaceOrHeadLimits": { "sharpfrom": 330 }, "ShortestMovementSeconds": 1.50 }""");
+
+            var outcome = Merge(local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 85, "BestPerMovement": 3 }"""), central);
+            var withoutThem = Merge(WithRate(""), WithRate(""", "RateSettings": null"""), WithRate(""", "RateSettings": {}"""));
+
+            outcome.Local.ToString().Should().Be(JObject.Parse(local).ToString());
+            outcome.Central.ToString().Should().Be(JObject.Parse(central).ToString());
+            outcome.RateSettingsReplaced.Should().BeEmpty();
+            withoutThem.Local.ToString().Should().Be(JObject.Parse(WithRate("")).ToString());
+            withoutThem.RateSettingsReplaced.Should().BeEmpty();
+        }
+
+        // Over the one the file has in any letter case; a limit set whole, its empty Trash below kept, as it means never Trash
+        [Test]
+        public void ARateSettingIsWrittenOverTheOneInTheFile()
+        {
+            var local = WithRate(""", "ratesettings": { "poselikenesspercent": 85 }""");
+
+            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 80, "TrackedEyeFaceOrHeadLimits": { "TrashBelow": null } }"""));
+
+            outcome.Local["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"poselikenesspercent":80,"TrackedEyeFaceOrHeadLimits":{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}}""");
+            outcome.Local.Properties().Should().NotContain(setting => setting.Name == nameof(AppConfig.RateSettings));
+            Of(RateOf(outcome.Local).TrackedEyeFaceOrHeadLimits).Should().Be(((int?)null, 330, 380));
+        }
+
+        // A file whose Rate settings are empty (null) has them as an object then
+        [Test]
+        public void ARateSettingIsWrittenIntoEmptyRateSettings()
+        {
+            var local = WithRate(""", "RateSettings": null""");
+
+            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 80 }"""));
+
+            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"PoseLikenessPercent":80}""");
+        }
+
+        // As the configurations; this computer's own ones are told; a file without Rate's settings gets them
+        [Test]
+        public void JoiningTakesTheCentralFilesRateSettings()
+        {
+            var outcome = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }""")), JObject.Parse(WithRate(""", "RateSettings": { "BestPerMovement": 2 }""")), Computer);
+            var without = ConfigMerge.Join(JObject.Parse(WithRate("")), JObject.Parse(WithRate(""", "RateSettings": { "BestPerMovement": 2 }""")), Computer);
+            var same = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 90 }""")), JObject.Parse(WithRate("")), Computer);
+
+            (RateOf(outcome.Local).PoseLikenessPercent, RateOf(outcome.Local).BestPerMovement).Should().Be((90, 2));
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "90", "85"), new RateSettingReplaced(nameof(RateSettings.BestPerMovement), "2", "3"));
+            without.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"BestPerMovement":2}""");
+            same.RateSettingsReplaced.Should().BeEmpty();
+            same.Local.ToString().Should().Be(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 90 }""")).ToString());
+        }
+
+        // As the file has it, for the check of the merged file to name it
+        [Test]
+        public void ARateSettingThatCantBeReadIsComparedAsWritten()
+        {
+            var outcome = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": "most" }"""), WithRate(""), WithRate(""", "RateSettings": { "BestPerMovement": 2 }"""));
+
+            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"PoseLikenessPercent":"most","BestPerMovement":2}""");
+            outcome.Central[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"BestPerMovement":2,"PoseLikenessPercent":"most"}""");
+        }
     }
 }
