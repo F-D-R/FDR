@@ -480,10 +480,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingChangedOnOneSideIsTakenByBoth()
         {
-            var outcome = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 340 } }"""));
+            var outcome = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""), WithRate(""), WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340 } } }"""));
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
-                (RateOf(file).PoseLikenessPercent, Of(RateOf(file).TrackedEyeFaceOrHeadLimits)).Should().Be((85, (250, 340, 380)));
+                (RateOf(file).Poses.LikenessPercent, Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead)).Should().Be((85, (250, 340, 380)));
             outcome.RateSettingsReplaced.Should().BeEmpty();
         }
 
@@ -491,25 +491,37 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingChangedOnBothSidesTakesTheCentralOne()
         {
-            var differently = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "PoseLikenessPercent": 80 }"""));
-            var alike = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""), WithRate(""), WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }"""));
+            var differently = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""), WithRate(""), WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 } }"""));
+            var alike = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""), WithRate(""), WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""));
 
-            RateOf(differently.Local).PoseLikenessPercent.Should().Be(80);
-            RateOf(differently.Central).PoseLikenessPercent.Should().Be(80);
-            differently.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "80", "85"));
+            RateOf(differently.Local).Poses.LikenessPercent.Should().Be(80);
+            RateOf(differently.Central).Poses.LikenessPercent.Should().Be(80);
+            differently.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "80", "85"));
             alike.RateSettingsReplaced.Should().BeEmpty();
+        }
+
+        // Each is checked on its own, so both changes are kept
+        [Test]
+        public void TheSettingsOfAGroupAreMergedEachOnItsOwn()
+        {
+            var outcome = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "Movements": { "BestPerMovement": 2 } }"""), WithRate(""),
+                WithRate(""", "RateSettings": { "Poses": { "TimeWindowSeconds": 60 }, "Movements": { "ShortestSeconds": 2.5 } }"""));
+
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+                (RateOf(file).Poses.LikenessPercent, RateOf(file).Poses.TimeWindowSeconds, RateOf(file).Movements.BestPerMovement, RateOf(file).Movements.ShortestSeconds).Should().Be((85, 60, 2, 2.5));
+            outcome.RateSettingsReplaced.Should().BeEmpty();
         }
 
         // A limit set's limits are checked together, so one changed on each side could make an error: the set is taken whole
         [Test]
         public void ALimitSetIsMergedWhole()
         {
-            var outcome = Merge(WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 340 } }"""), WithRate(""),
-                WithRate(""", "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "VerySharpFrom": 335 } }"""));
+            var outcome = Merge(WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340 } } }"""), WithRate(""),
+                WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "VerySharpFrom": 335 }, "AutofocusPointsInFocus": { "SharpFrom": 300 } } }"""));
 
-            Of(RateOf(outcome.Local).TrackedEyeFaceOrHeadLimits).Should().Be((250, 330, 335));
-            Of(RateOf(outcome.Central).TrackedEyeFaceOrHeadLimits).Should().Be((250, 330, 335));
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.TrackedEyeFaceOrHeadLimits),
+            foreach (var file in new[] { outcome.Local, outcome.Central })
+                (Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead), Of(RateOf(file).SharpnessLimits.AutofocusPointsInFocus)).Should().Be(((250, 330, 335), (null, 300, 380)));
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("SharpnessLimits.TrackedEyeFaceOrHead",
                 """{"TrashBelow":250,"SharpFrom":330,"VerySharpFrom":335}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""));
         }
 
@@ -517,11 +529,11 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingIsComparedAsTheProgramReadsIt()
         {
-            var local = WithRate(""", "ratesettings": { "poselikenesspercent": 85 }""");
-            var central = WithRate(""", "RateSettings": { "PoseLikenessPercent": 85, "TrackedEyeFaceOrHeadLimits": { "sharpfrom": 330 }, "ShortestMovementSeconds": 1.50 }""");
+            var local = WithRate(""", "ratesettings": { "poses": { "likenesspercent": 85 } }""");
+            var central = WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "sharpfrom": 330 } }, "Movements": { "ShortestSeconds": 1.50 } }""");
 
-            var outcome = Merge(local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 85, "BestPerMovement": 3 }"""), central);
-            var withoutThem = Merge(WithRate(""), WithRate(""", "RateSettings": null"""), WithRate(""", "RateSettings": {}"""));
+            var outcome = Merge(local, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "Movements": { "BestPerMovement": 3 } }"""), central);
+            var withoutThem = Merge(WithRate(""), WithRate(""", "RateSettings": null"""), WithRate(""", "RateSettings": { "Poses": null, "Movements": {} }"""));
 
             outcome.Local.ToString().Should().Be(JObject.Parse(local).ToString());
             outcome.Central.ToString().Should().Be(JObject.Parse(central).ToString());
@@ -534,49 +546,52 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingIsWrittenOverTheOneInTheFile()
         {
-            var local = WithRate(""", "ratesettings": { "poselikenesspercent": 85 }""");
+            var local = WithRate(""", "ratesettings": { "poses": { "likenesspercent": 85 } }""");
 
-            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 80, "TrackedEyeFaceOrHeadLimits": { "TrashBelow": null } }"""));
+            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "TrashBelow": null } } }"""));
 
-            outcome.Local["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"poselikenesspercent":80,"TrackedEyeFaceOrHeadLimits":{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}}""");
+            outcome.Local["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"poses":{"likenesspercent":80},"SharpnessLimits":{"TrackedEyeFaceOrHead":{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}}}""");
             outcome.Local.Properties().Should().NotContain(setting => setting.Name == nameof(AppConfig.RateSettings));
-            Of(RateOf(outcome.Local).TrackedEyeFaceOrHeadLimits).Should().Be(((int?)null, 330, 380));
+            Of(RateOf(outcome.Local).SharpnessLimits.TrackedEyeFaceOrHead).Should().Be(((int?)null, 330, 380));
         }
 
-        // A file whose Rate settings are empty (null) has them as an object then
+        // A file whose Rate settings or group are empty (null) has them as an object then
         [Test]
-        public void ARateSettingIsWrittenIntoEmptyRateSettings()
+        public void ARateSettingIsWrittenIntoAnEmptyGroup()
         {
-            var local = WithRate(""", "RateSettings": null""");
+            var empty = WithRate(""", "RateSettings": null""");
+            var emptyGroup = WithRate(""", "RateSettings": { "poses": null }""");
 
-            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "PoseLikenessPercent": 80 }"""));
+            var outcome = Merge(empty, empty, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 } }"""));
+            var intoGroup = Merge(emptyGroup, emptyGroup, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 } }"""));
 
-            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"PoseLikenessPercent":80}""");
+            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Poses":{"LikenessPercent":80}}""");
+            intoGroup.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"poses":{"LikenessPercent":80}}""");
         }
 
         // As the configurations; this computer's own ones are told; a file without Rate's settings gets them
         [Test]
         public void JoiningTakesTheCentralFilesRateSettings()
         {
-            var outcome = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 85 }""")), JObject.Parse(WithRate(""", "RateSettings": { "BestPerMovement": 2 }""")), Computer);
-            var without = ConfigMerge.Join(JObject.Parse(WithRate("")), JObject.Parse(WithRate(""", "RateSettings": { "BestPerMovement": 2 }""")), Computer);
-            var same = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 90 }""")), JObject.Parse(WithRate("")), Computer);
+            var outcome = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }""")), JObject.Parse(WithRate(""", "RateSettings": { "Movements": { "BestPerMovement": 2 } }""")), Computer);
+            var without = ConfigMerge.Join(JObject.Parse(WithRate("")), JObject.Parse(WithRate(""", "RateSettings": { "Movements": { "BestPerMovement": 2 } }""")), Computer);
+            var same = ConfigMerge.Join(JObject.Parse(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 90 } }""")), JObject.Parse(WithRate("")), Computer);
 
-            (RateOf(outcome.Local).PoseLikenessPercent, RateOf(outcome.Local).BestPerMovement).Should().Be((90, 2));
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "90", "85"), new RateSettingReplaced(nameof(RateSettings.BestPerMovement), "2", "3"));
-            without.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"BestPerMovement":2}""");
+            (RateOf(outcome.Local).Poses.LikenessPercent, RateOf(outcome.Local).Movements.BestPerMovement).Should().Be((90, 2));
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "90", "85"), new RateSettingReplaced("Movements.BestPerMovement", "2", "3"));
+            without.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Movements":{"BestPerMovement":2}}""");
             same.RateSettingsReplaced.Should().BeEmpty();
-            same.Local.ToString().Should().Be(JObject.Parse(WithRate(""", "RateSettings": { "PoseLikenessPercent": 90 }""")).ToString());
+            same.Local.ToString().Should().Be(JObject.Parse(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 90 } }""")).ToString());
         }
 
         // As the file has it, for the check of the merged file to name it
         [Test]
         public void ARateSettingThatCantBeReadIsComparedAsWritten()
         {
-            var outcome = Merge(WithRate(""", "RateSettings": { "PoseLikenessPercent": "most" }"""), WithRate(""), WithRate(""", "RateSettings": { "BestPerMovement": 2 }"""));
+            var outcome = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": "most" } }"""), WithRate(""), WithRate(""", "RateSettings": { "Movements": { "BestPerMovement": 2 } }"""));
 
-            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"PoseLikenessPercent":"most","BestPerMovement":2}""");
-            outcome.Central[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"BestPerMovement":2,"PoseLikenessPercent":"most"}""");
+            outcome.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Poses":{"LikenessPercent":"most"},"Movements":{"BestPerMovement":2}}""");
+            outcome.Central[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Movements":{"BestPerMovement":2},"Poses":{"LikenessPercent":"most"}}""");
         }
     }
 }

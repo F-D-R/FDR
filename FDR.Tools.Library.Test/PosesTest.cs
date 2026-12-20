@@ -114,7 +114,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(15, 1)]
         public void TheFrameMovedFartherThanTheSettingIsAnotherPose(int shiftPercent, int poses)
         {
-            var settings = new RateSettings { PoseFrameShiftPercent = shiftPercent };
+            var settings = new RateSettings { Poses = { FrameShiftPercent = shiftPercent } };
 
             Found([(new Shot(0), Sharp()), (new Shot(1) { MovedAcross = 12, X = 496 }, Sharp())], settings).PoseCount.Should().Be(poses);
         }
@@ -124,7 +124,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(12, 1)]
         public void TheFrameMovedDownFartherThanTheSettingIsAnotherPose(int shiftPercent, int poses)
         {
-            var settings = new RateSettings { PoseFrameShiftPercent = shiftPercent };
+            var settings = new RateSettings { Poses = { FrameShiftPercent = shiftPercent } };
 
             Found([(new Shot(0), Sharp()), (new Shot(1) { MovedDown = 7, Y = 296 }, Sharp())], settings).PoseCount.Should().Be(poses);
         }
@@ -142,7 +142,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(60, 61, 2)]
         public void OnlyShotsWithinTheSettingsTimeAreCompared(int windowSeconds, double apart, int poses)
         {
-            var settings = new RateSettings { PoseTimeWindowSeconds = windowSeconds };
+            var settings = new RateSettings { Poses = { TimeWindowSeconds = windowSeconds } };
 
             Found([(new Shot(0), Sharp()), (new Shot(apart), Sharp())], settings).PoseCount.Should().Be(poses);
             Found([(new Shot(0) { Steepness = 0.3 }, Sharp()), (new Shot(apart), Sharp())], settings).PoseCount.Should().Be(poses);
@@ -154,7 +154,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(100, 2)]
         public void ShotsAreOnePoseFromTheSettingsLikeness(int likenessPercent, int poses)
         {
-            var settings = new RateSettings { PoseLikenessPercent = likenessPercent };
+            var settings = new RateSettings { Poses = { LikenessPercent = likenessPercent } };
 
             Found([(new Shot(0), Sharp()), (new Shot(1) { Seed = 5 }, Sharp())], settings).PoseCount.Should().Be(poses);
         }
@@ -163,7 +163,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheSameShotAgainIsOnePoseAtAnyLikeness()
         {
-            var settings = new RateSettings { PoseLikenessPercent = 100 };
+            var settings = new RateSettings { Poses = { LikenessPercent = 100 } };
             var again = new[] { new Shot(0), new Shot(1), new Shot(2) { Seed = 7, BumpAt = 20, DownBumpAt = 50 }, new Shot(3) { Seed = 7, BumpAt = 20, DownBumpAt = 50 } };
 
             PosesOf(Found(again.Select(shot => (shot, (PhotoLevel?)Sharp())), settings)).Should().Equal(1, 1, 2, 2);
@@ -280,7 +280,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(16, 1.99, 2, 0)]
         public void AMovementIsAsLongAsTheSettingWith8ShotsASecond(int shots, double seconds, double shortest, int movements)
         {
-            var settings = new RateSettings { ShortestMovementSeconds = shortest };
+            var settings = new RateSettings { Movements = { ShortestSeconds = shortest } };
 
             Found(Run(0, shots, seconds).Select(shot => (shot, (PhotoLevel?)Sharp())), settings).Movements.Should().HaveCount(movements);
         }
@@ -327,7 +327,7 @@ namespace FDR.Tools.Library.Test
         {
             var shots = Run(0, 12, 1.5, at => AnotherPose(at == 1 ? 0 : at)).Select((shot, at) => shot with { Steepness = 0.50 - at / 100.0 }).ToList();
             var levels = shots.Select((shot, at) => (PhotoLevel?)Sharp(at != 3)).ToList();
-            var settings = new RateSettings { BestPerMovement = bestPerMovement };
+            var settings = new RateSettings { Movements = { BestPerMovement = bestPerMovement } };
 
             var found = Found(shots.Zip(levels), settings);
 
@@ -405,7 +405,7 @@ namespace FDR.Tools.Library.Test
             run[0] = run[0] with { Steepness = 0.60 };
             var before = new Shot(0) { Steepness = 0.45 };
             var levels = Enumerable.Repeat((PhotoLevel?)Sharp(), 13).ToList();
-            var settings = new RateSettings { BestPerMovement = 0 };
+            var settings = new RateSettings { Movements = { BestPerMovement = 0 } };
 
             var found = Found(run.Prepend(before).Zip(levels), settings);
 

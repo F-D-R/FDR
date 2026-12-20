@@ -768,7 +768,7 @@ namespace FDR.Tools.Library.Test
 
         private string CentralWithRate(string rate) => Central(Raw).Replace("\"FormatVersion\": 2,", $"\"FormatVersion\": 2, \"RateSettings\": {rate},");
 
-        private static JToken? RateSettingIn(string path, string setting) => Read(path)[nameof(AppConfig.RateSettings)]?[setting];
+        private static JToken? RateSettingIn(string path, string group, string setting) => Read(path)[nameof(AppConfig.RateSettings)]?[group]?[setting];
 
         // The settings needn't change for the quick look, which compares the configurations, the variables and the folder settings
         // with the last sync; an older program reads the file without them, so its format stays
@@ -777,11 +777,11 @@ namespace FDR.Tools.Library.Test
         {
             Joined(Raw);
             var format = (int?)Read(CentralPath)["FormatVersion"];
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "PoseLikenessPercent": 85 }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 85 } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
-            ((int?)RateSettingIn(CentralPath, nameof(RateSettings.PoseLikenessPercent))).Should().Be(85);
+            ((int?)RateSettingIn(CentralPath, "Poses", "LikenessPercent")).Should().Be(85);
             ((int?)Read(CentralPath)["FormatVersion"]).Should().Be(format);
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
@@ -790,11 +790,11 @@ namespace FDR.Tools.Library.Test
         public void ARateSettingChangedThereReachesThisComputer()
         {
             Joined(Raw);
-            File.WriteAllText(CentralPath, CentralWithRate("""{ "BestPerMovement": 2 }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "Movements": { "BestPerMovement": 2 } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
-            ((int?)RateSettingIn(LocalPath, nameof(RateSettings.BestPerMovement))).Should().Be(2);
+            ((int?)RateSettingIn(LocalPath, "Movements", "BestPerMovement")).Should().Be(2);
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 
@@ -802,38 +802,38 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AMissingCentralFileGetsTheRateSettingsThatArentTheirDefaults()
         {
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "PoseLikenessPercent": 90, "BestPerMovement": 2, "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 330 } }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 90 }, "Movements": { "BestPerMovement": 2 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 330 } } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Created);
 
-            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"BestPerMovement":2}""");
+            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"Movements":{"BestPerMovement":2}}""");
         }
 
         [Test]
         public void ARateSettingReplacedHereIsTold()
         {
             Joined(Raw);
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "PoseLikenessPercent": 85 }"""));
-            File.WriteAllText(CentralPath, CentralWithRate("""{ "PoseLikenessPercent": 80 }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 85 } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "Poses": { "LikenessPercent": 80 } }"""));
 
             var outcome = Sync();
 
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "80", "85"));
-            ((int?)RateSettingIn(LocalPath, nameof(RateSettings.PoseLikenessPercent))).Should().Be(80);
-            ((int?)RateSettingIn(CentralPath, nameof(RateSettings.PoseLikenessPercent))).Should().Be(80);
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "80", "85"));
+            ((int?)RateSettingIn(LocalPath, "Poses", "LikenessPercent")).Should().Be(80);
+            ((int?)RateSettingIn(CentralPath, "Poses", "LikenessPercent")).Should().Be(80);
         }
 
         [Test]
         public void JoiningTellsARateSettingReplacedHere()
         {
             File.WriteAllText(CentralPath, Central(Raw));
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "PoseLikenessPercent": 85 }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 85 } }"""));
 
             var outcome = Sync();
 
             outcome.Type.Should().Be(ConfigSyncType.Joined);
-            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "90", "85"));
-            ((int?)RateSettingIn(LocalPath, nameof(RateSettings.PoseLikenessPercent))).Should().Be(90);
+            outcome.RateSettingsReplaced.Should().Equal(new RateSettingReplaced("Poses.LikenessPercent", "90", "85"));
+            ((int?)RateSettingIn(LocalPath, "Poses", "LikenessPercent")).Should().Be(90);
         }
 
         // Its error named as any other setting's, and nothing written
@@ -841,7 +841,7 @@ namespace FDR.Tools.Library.Test
         public void ARateSettingThatCantBeReadIsntSynced()
         {
             Joined(Raw);
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "PoseLikenessPercent": "most" }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": "most" } }"""));
             var before = new[] { LocalPath, CentralPath, LastSyncedPath }.Select(File.ReadAllBytes).ToList();
 
             var outcome = Sync();
@@ -911,17 +911,17 @@ namespace FDR.Tools.Library.Test
         {
             var synced = Outcome(ConfigSyncType.Synced) with
             {
-                RateSettingsReplaced = [new RateSettingReplaced(nameof(RateSettings.PoseLikenessPercent), "80", "85"),
-                    new RateSettingReplaced(nameof(RateSettings.TrackedEyeFaceOrHeadLimits), """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
-                    new RateSettingReplaced(nameof(RateSettings.AutofocusPointsInFocusLimits), """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"SharpFrom":"high"}"""),
-                    new RateSettingReplaced(nameof(RateSettings.ShortestMovementSeconds), "2.0", "\"long\"")]
+                RateSettingsReplaced = [new RateSettingReplaced("Poses.LikenessPercent", "80", "85"),
+                    new RateSettingReplaced("SharpnessLimits.TrackedEyeFaceOrHead", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
+                    new RateSettingReplaced("SharpnessLimits.AutofocusPointsInFocus", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"SharpFrom":"high"}"""),
+                    new RateSettingReplaced("Movements.ShortestSeconds", "2.0", "\"long\"")]
             };
 
             ConfigSync.MessagesOf(synced).Should().Equal(
-                new ConfigSyncMessage(MessageType.Warning, "RateSettings.PoseLikenessPercent is now 80, as in the central configurations file, in place of this computer's 85."),
-                new ConfigSyncMessage(MessageType.Warning, "RateSettings.TrackedEyeFaceOrHeadLimits is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's Trash below 250, sharp from 340, very sharp from 380."),
-                new ConfigSyncMessage(MessageType.Warning, "RateSettings.AutofocusPointsInFocusLimits is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's {\"SharpFrom\":\"high\"}."),
-                new ConfigSyncMessage(MessageType.Warning, "RateSettings.ShortestMovementSeconds is now 2.0, as in the central configurations file, in place of this computer's \"long\"."));
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.Poses.LikenessPercent is now 80, as in the central configurations file, in place of this computer's 85."),
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's Trash below 250, sharp from 340, very sharp from 380."),
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.AutofocusPointsInFocus is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's {\"SharpFrom\":\"high\"}."),
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.Movements.ShortestSeconds is now 2.0, as in the central configurations file, in place of this computer's \"long\"."));
         }
 
         // For a run's heading with -verbose: whether it used the central configurations

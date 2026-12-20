@@ -25,8 +25,8 @@ namespace FDR.Tools.Library.Test
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.TrackedEyeFaceOrHeadLimits).Should().Be((250, 330, 380));
-            Of(settings.AutofocusPointsInFocusLimits).Should().Be(((int?)null, 330, 380));
+            Of(settings.SharpnessLimits.TrackedEyeFaceOrHead).Should().Be((250, 330, 380));
+            Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be(((int?)null, 330, 380));
         }
 
         // A limit given replaces its default only, in any letter case; Trash below empty means never Trash. Equal limits leave a
@@ -34,12 +34,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ALimitGivenReplacesItsDefaultOnly()
         {
-            var text = """{ "RateSettings": { "TrackedEyeFaceOrHeadLimits": { "SharpFrom": 340, "TrashBelow": null }, "autofocuspointsinfocuslimits": { "trashbelow": 200, "SHARPFROM": 200, "VerySharpFrom": 200 } } }""";
+            var text = """{ "RateSettings": { "sharpnesslimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340, "TrashBelow": null }, "autofocuspointsinfocus": { "trashbelow": 200, "SHARPFROM": 200, "VerySharpFrom": 200 } } } }""";
 
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.TrackedEyeFaceOrHeadLimits).Should().Be(((int?)null, 340, 380));
-            Of(settings.AutofocusPointsInFocusLimits).Should().Be((200, 200, 200));
+            Of(settings.SharpnessLimits.TrackedEyeFaceOrHead).Should().Be(((int?)null, 340, 380));
+            Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be((200, 200, 200));
         }
 
         // The poses' and the movements' by default, as settled with the user
@@ -48,7 +48,7 @@ namespace FDR.Tools.Library.Test
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            (settings.PoseFrameShiftPercent, settings.PoseTimeWindowSeconds, settings.PoseLikenessPercent, settings.ShortestMovementSeconds, settings.BestPerMovement)
+            (settings.Poses.FrameShiftPercent, settings.Poses.TimeWindowSeconds, settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.Movements.BestPerMovement)
                 .Should().Be((10, 120, 90, 1.5, 3));
         }
 
@@ -56,13 +56,13 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void APosesSettingGivenReplacesItsDefaultOnly()
         {
-            var text = """{ "RateSettings": { "PoseLikenessPercent": 85, "shortestmovementseconds": 2.5 } }""";
-            var ends = """{ "RateSettings": { "PoseFrameShiftPercent": 40, "PoseTimeWindowSeconds": 1, "PoseLikenessPercent": 0, "ShortestMovementSeconds": 60, "BestPerMovement": 10 } }""";
-            var otherEnds = """{ "RateSettings": { "PoseFrameShiftPercent": 0, "PoseTimeWindowSeconds": 600, "PoseLikenessPercent": 100, "ShortestMovementSeconds": 0.5, "BestPerMovement": 0 } }""";
+            var text = """{ "RateSettings": { "Poses": { "LikenessPercent": 85 }, "movements": { "shortestseconds": 2.5 } } }""";
+            var ends = """{ "RateSettings": { "Poses": { "FrameShiftPercent": 40, "TimeWindowSeconds": 1, "LikenessPercent": 0 }, "Movements": { "ShortestSeconds": 60, "BestPerMovement": 10 } } }""";
+            var otherEnds = """{ "RateSettings": { "Poses": { "FrameShiftPercent": 0, "TimeWindowSeconds": 600, "LikenessPercent": 100 }, "Movements": { "ShortestSeconds": 0.5, "BestPerMovement": 0 } } }""";
 
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
-            (settings.PoseFrameShiftPercent, settings.PoseTimeWindowSeconds, settings.PoseLikenessPercent, settings.ShortestMovementSeconds, settings.BestPerMovement)
+            (settings.Poses.FrameShiftPercent, settings.Poses.TimeWindowSeconds, settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.Movements.BestPerMovement)
                 .Should().Be((10, 120, 85, 2.5, 3));
             FluentActions.Invoking(() => AppConfig.Parse(ends, "configurations.json", "The configurations file has an error")).Should().NotThrow();
             FluentActions.Invoking(() => AppConfig.Parse(otherEnds, "configurations.json", "The configurations file has an error")).Should().NotThrow();
@@ -70,37 +70,81 @@ namespace FDR.Tools.Library.Test
 
         // The frame moved as far as the colour averages were compared, up to 40%; up to 10 minutes apart, as shots 2 minutes apart
         // were never alike
-        [TestCase("PoseFrameShiftPercent", "-1", "from 0 to 40, not -1")]
-        [TestCase("PoseFrameShiftPercent", "41", "from 0 to 40, not 41")]
-        [TestCase("PoseTimeWindowSeconds", "0", "from 1 to 600, not 0")]
-        [TestCase("PoseTimeWindowSeconds", "601", "from 1 to 600, not 601")]
-        [TestCase("PoseLikenessPercent", "-1", "from 0 to 100, not -1")]
-        [TestCase("PoseLikenessPercent", "101", "from 0 to 100, not 101")]
-        [TestCase("ShortestMovementSeconds", "0.4", "from 0.5 to 60, not 0.4")]
-        [TestCase("ShortestMovementSeconds", "60.5", "from 0.5 to 60, not 60.5")]
-        [TestCase("ShortestMovementSeconds", "NaN", "from 0.5 to 60, not NaN")]
-        [TestCase("BestPerMovement", "-1", "from 0 to 10, not -1")]
-        [TestCase("BestPerMovement", "11", "from 0 to 10, not 11")]
-        public void APosesSettingOutOfRangeIsAnError(string setting, string value, string range)
+        [TestCase("Poses", "FrameShiftPercent", "-1", "from 0 to 40, not -1")]
+        [TestCase("Poses", "FrameShiftPercent", "41", "from 0 to 40, not 41")]
+        [TestCase("Poses", "TimeWindowSeconds", "0", "from 1 to 600, not 0")]
+        [TestCase("Poses", "TimeWindowSeconds", "601", "from 1 to 600, not 601")]
+        [TestCase("Poses", "LikenessPercent", "-1", "from 0 to 100, not -1")]
+        [TestCase("Poses", "LikenessPercent", "101", "from 0 to 100, not 101")]
+        [TestCase("Movements", "ShortestSeconds", "0.4", "from 0.5 to 60, not 0.4")]
+        [TestCase("Movements", "ShortestSeconds", "60.5", "from 0.5 to 60, not 60.5")]
+        [TestCase("Movements", "ShortestSeconds", "NaN", "from 0.5 to 60, not NaN")]
+        [TestCase("Movements", "BestPerMovement", "-1", "from 0 to 10, not -1")]
+        [TestCase("Movements", "BestPerMovement", "11", "from 0 to 10, not 11")]
+        public void APosesSettingOutOfRangeIsAnError(string group, string setting, string value, string range)
         {
-            var text = $$"""{ "RateSettings": { "{{setting}}": {{value}} } }""";
+            var text = $$"""{ "RateSettings": { "{{group}}": { "{{setting}}": {{value}} } } }""";
 
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
-                .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{setting}: It has to be {range}.");
+                .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{group}.{setting}: It has to be {range}.");
         }
 
         // Each in thousandths, from 0 to 1000, Trash below not above sharp from, nor that above very sharp from
-        [TestCase("TrackedEyeFaceOrHeadLimits", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
-        [TestCase("TrackedEyeFaceOrHeadLimits", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]
-        [TestCase("AutofocusPointsInFocusLimits", """{ "VerySharpFrom": 1001 }""", "Very sharp from has to be a number from 0 to 1000, not 1001.")]
-        [TestCase("TrackedEyeFaceOrHeadLimits", """{ "TrashBelow": 331 }""", "Trash below (331) can't be above sharp from (330).")]
-        [TestCase("AutofocusPointsInFocusLimits", """{ "SharpFrom": 381 }""", "Sharp from (381) can't be above very sharp from (380).")]
+        [TestCase("TrackedEyeFaceOrHead", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
+        [TestCase("TrackedEyeFaceOrHead", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]
+        [TestCase("AutofocusPointsInFocus", """{ "VerySharpFrom": 1001 }""", "Very sharp from has to be a number from 0 to 1000, not 1001.")]
+        [TestCase("TrackedEyeFaceOrHead", """{ "TrashBelow": 331 }""", "Trash below (331) can't be above sharp from (330).")]
+        [TestCase("AutofocusPointsInFocus", """{ "SharpFrom": 381 }""", "Sharp from (381) can't be above very sharp from (380).")]
         public void ALimitOutOfRangeOrOrderIsAnError(string setting, string limits, string error)
         {
-            var text = $$"""{ "RateSettings": { "{{setting}}": {{limits}} } }""";
+            var text = $$"""{ "RateSettings": { "SharpnessLimits": { "{{setting}}": {{limits}} } } }""";
 
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
-                .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{setting}: {error}");
+                .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.SharpnessLimits.{setting}: {error}");
+        }
+
+        // Each one the sync shares, so a new setting is decided on: each on its own, a limit set as one, as its limits are checked
+        // together
+        [Test]
+        public void TheSharedSettingsAreListed()
+        {
+            RateSettings.Shared.Should().Equal("SharpnessLimits.TrackedEyeFaceOrHead", "SharpnessLimits.AutofocusPointsInFocus",
+                "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds", "Poses.LikenessPercent", "Movements.ShortestSeconds", "Movements.BestPerMovement");
+        }
+
+        [Sync(SyncType.AsOne)]
+        private sealed class Together
+        {
+            public int First { get; set; }
+
+            public int Second { get; set; }
+        }
+
+        private sealed class Group
+        {
+            public string Name { get; set; } = "";
+
+            public Together Together { get; } = new();
+
+            [Sync(SyncType.EachSettingOnItsOwn)]
+            public Together Apart { get; } = new();
+
+            [Sync(SyncType.AsOne)]
+            public Inner Whole { get; } = new();
+
+            public Inner Inner { get; } = new();
+        }
+
+        private sealed class Inner
+        {
+            public int Value { get; set; }
+        }
+
+        // The nearest mark says how a setting is shared: a property's before its class's; a text is a setting, not a group
+        [Test]
+        public void ThePropertysMarkOverridesItsClasss()
+        {
+            RateSettings.SharedIn(typeof(Group)).Should().Equal("Name", "Together", "Apart.First", "Apart.Second", "Whole", "Inner.Value");
         }
     }
 }

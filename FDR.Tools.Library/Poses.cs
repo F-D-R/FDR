@@ -61,13 +61,13 @@ namespace FDR.Tools.Library
             var profiles = new Profile?[count];
             Parallel.For(0, count, new ParallelOptions { CancellationToken = token }, index =>
             {
-                if (measures[index] is { } measure) profiles[index] = new Profile(measure, settings.PoseFrameShiftPercent);
+                if (measures[index] is { } measure) profiles[index] = new Profile(measure, settings.Poses.FrameShiftPercent);
             });
 
             var poseOf = new int?[count];
             var poses = new List<List<int>>();
-            var window = TimeSpan.FromSeconds(settings.PoseTimeWindowSeconds);
-            double alikeFrom = settings.PoseLikenessPercent / 100.0;
+            var window = TimeSpan.FromSeconds(settings.Poses.TimeWindowSeconds);
+            double alikeFrom = settings.Poses.LikenessPercent / 100.0;
             foreach (int founder in FoundersInOrder(measures, levels))
             {
                 if (poseOf[founder] != null) continue;
@@ -100,7 +100,7 @@ namespace FDR.Tools.Library
             for (int number = 0; number < poses.Count; number++)
                 foreach (int photo in poses[number]) poseOf[photo] = number + 1;
 
-            var movements = MovementsOf(measures, poseOf, settings.ShortestMovementSeconds);
+            var movements = MovementsOf(measures, poseOf, settings.Movements.ShortestSeconds);
             var movementOf = new int?[count];
             for (int number = 0; number < movements.Count; number++)
                 foreach (int photo in movements[number].Photos) movementOf[photo] = number + 1;
@@ -111,7 +111,7 @@ namespace FDR.Tools.Library
                 var chosenPoses = new HashSet<int>();
                 foreach (int photo in BySharpness(movement.Photos.Where(photo => levels[photo]?.VerySharp == true), measures))
                 {
-                    if (chosenPoses.Count == settings.BestPerMovement) break;
+                    if (chosenPoses.Count == settings.Movements.BestPerMovement) break;
                     if (!chosenPoses.Add(poseOf[photo]!.Value)) continue;
                     best[photo] = BestType.OneOfTheSharpestOfTheMovement;
                 }

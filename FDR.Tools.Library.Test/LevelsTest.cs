@@ -49,8 +49,8 @@ namespace FDR.Tools.Library.Test
         public void TheLimitsAreTheSettings()
         {
             var settings = new RateSettings();
-            (settings.TrackedEyeFaceOrHeadLimits.TrashBelow, settings.TrackedEyeFaceOrHeadLimits.SharpFrom, settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom) = (null, 200, 300);
-            (settings.AutofocusPointsInFocusLimits.TrashBelow, settings.AutofocusPointsInFocusLimits.SharpFrom, settings.AutofocusPointsInFocusLimits.VerySharpFrom) = (150, 220, 350);
+            (settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom) = (null, 200, 300);
+            (settings.SharpnessLimits.AutofocusPointsInFocus.TrashBelow, settings.SharpnessLimits.AutofocusPointsInFocus.SharpFrom, settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom) = (150, 220, 350);
 
             Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.01), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 10 at the eye, Sharp from 200"));
             Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.30), settings).Should().Be(new PhotoLevel(Level.Sharp, true, null, "sharpness 300 at the eye, very sharp from 300"));

@@ -58,12 +58,12 @@ namespace FDR.Tools.Library
             if (place is { TracksAPart: true, TrackedBox: not null })
             {
                 if (place.Tracked == TrackedPart.Body) return None(WhyNoLevel.BodyTracked, "the camera tracked the body, which doesn't tell how sharp the eye is");
-                limits = settings.TrackedEyeFaceOrHeadLimits;
+                limits = settings.SharpnessLimits.TrackedEyeFaceOrHead;
                 where = $"at {place.Tracked.GetDisplayName()}";
             }
             else if (measures.Points != null)
             {
-                limits = settings.AutofocusPointsInFocusLimits;
+                limits = settings.SharpnessLimits.AutofocusPointsInFocus;
                 where = "at the AF points in focus";
             }
             else

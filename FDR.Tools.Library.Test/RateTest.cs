@@ -461,8 +461,8 @@ namespace FDR.Tools.Library.Test
 
             reporter = new RecordingReporter();
             var settings = new RateSettings();
-            (settings.TrackedEyeFaceOrHeadLimits.TrashBelow, settings.TrackedEyeFaceOrHeadLimits.SharpFrom, settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom) = (390, 400, 410);
-            settings.AutofocusPointsInFocusLimits.VerySharpFrom = 375;
+            (settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom) = (390, 400, 410);
+            settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 375;
             new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 6 photos in {folderPath}: 6 from the earlier measurements",
@@ -494,8 +494,8 @@ namespace FDR.Tools.Library.Test
             File.WriteAllBytes(Path.Combine(rawPath, "face.cr3"), OwnSizeCr3(atTheEdge, Face, 624, 300, 300, 200));
             File.WriteAllBytes(Path.Combine(rawPath, "points.cr3"), OwnSizeCr3(atTheEdge, Nothing, 0, 0, 0, 0));
             var settings = new RateSettings();
-            settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom = 375;
-            settings.AutofocusPointsInFocusLimits.VerySharpFrom = 375;
+            settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom = 375;
+            settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 375;
 
             new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
@@ -548,8 +548,8 @@ namespace FDR.Tools.Library.Test
             Directory.CreateDirectory(rawPath);
             foreach (var (name, barAt, hundredths) in new[] { ("a", 50, "00"), ("b", 200, "12"), ("c", 350, "25"), ("d", 500, "37"), ("e", 800, "50") })
                 File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), BarCr3(barAt, hundredths));
-            var settings = new RateSettings { ShortestMovementSeconds = 0.5, BestPerMovement = 2 };
-            settings.TrackedEyeFaceOrHeadLimits.VerySharpFrom = 375;
+            var settings = new RateSettings { Movements = { ShortestSeconds = 0.5, BestPerMovement = 2 } };
+            settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom = 375;
 
             new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 

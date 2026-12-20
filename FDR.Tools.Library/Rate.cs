@@ -354,7 +354,7 @@ namespace FDR.Tools.Library
 
         // E.g. "one of the 3 sharpest of its movement, each of another pose"
         private string BestDescribed(BestType best) => best == BestType.OneOfTheSharpestOfTheMovement
-            ? $"one of the {settings.BestPerMovement} sharpest of its movement, each of another pose" : best.GetDisplayName();
+            ? $"one of the {settings.Movements.BestPerMovement} sharpest of its movement, each of another pose" : best.GetDisplayName();
 
         // E.g. "sharpness 310 in the 128-pixel square at the eye, centred at 4120, 2210; brightness 142 of 255 there; 1/1000 s,
         // f/4, ISO 1600, 600 mm"
