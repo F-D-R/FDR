@@ -150,6 +150,35 @@ namespace FDR.Tools.Library.Test
             measures.Sharpness.Should().Be(new SharpnessMeasure(400, 200, null, 0));
         }
 
+        // A box a little larger than a square across has its squares 7 pixels before its centre, so the square at its centre, its
+        // light and its detail lie partly beyond theirs, across and, unless it's tall, down too: a gentle slope without strong
+        // edges, 99 at the centre
+        [TestCase(142, 100)]
+        [TestCase(142, 142)]
+        [TestCase(142, 300)]
+        public void ABoxALittleLargerThanASquareWithoutEdgesIsMeasuredAtItsCentre(int width, int height)
+        {
+            var measures = MeasureAt((x, y) => (byte)(x / 4 + y / 4), 400, 400, Tracking(400, 400, TrackedPart.Face, new AutofocusBox(200, 200, width, height)));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 200, null, 0));
+            measures.Light.Should().Be(new LightMeasure(99, 126, 0, 0));
+            measures.Detail.Should().Be(1.0);
+        }
+
+        // The square at such a box's centre counts the strong edges beyond its only square's too: the dark pixels 5 before a
+        // bright line 68 pixels on from the centre, in the lines its rise reaches up to the square's last, 10 as the prototype
+        // counts them; the box turned upright with the line
+        [TestCase(142, 100)]
+        [TestCase(100, 142)]
+        public void TheSquareAtABoxsCentreCountsItsOwnStrongEdges(int width, int height)
+        {
+            byte BrightLine(int x, int y) => (width > height ? x >= 268 && y == 260 : y >= 268 && x == 260) ? (byte)200 : (byte)50;
+
+            var measures = MeasureAt(BrightLine, 400, 400, Tracking(400, 400, TrackedPart.Face, new AutofocusBox(200, 200, width, height)));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 200, null, 10));
+        }
+
         // Nothing tracked, the AF area is measured at its centre, though it's large
         [Test]
         public void TheAfAreaAloneIsMeasuredAtItsCentre()

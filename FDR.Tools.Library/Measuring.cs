@@ -164,7 +164,8 @@ namespace FDR.Tools.Library
                 bool atSharpestSpot = place is { TracksAPart: true, TrackedBox: not null } && place.Tracked != TrackedPart.Eye;
                 var xs = atSharpestSpot ? CentresAcross(centreX - width / 2, width) : [centreX];
                 var ys = atSharpestSpot ? CentresAcross(centreY - height / 2, height) : [centreY];
-                var gray = new GrayArea(picture, AreaAround(xs, picture.Width), AreaAround(ys, picture.Height));
+                int[] lightAndDetail = [PatchSize, AroundSize, AroundSize + 2];
+                var gray = new GrayArea(picture, Covering([xs[0], xs[^1], centreX], lightAndDetail, picture.Width), Covering([ys[0], ys[^1], centreY], lightAndDetail, picture.Height));
                 sharpness = Sharpest(gray, xs, ys, centreX, centreY);
                 light = LightAround(gray, sharpness.CentreX, sharpness.CentreY);
                 detail = DetailAround(gray, sharpness.CentreX, sharpness.CentreY);
@@ -225,13 +226,14 @@ namespace FDR.Tools.Library
             return (Math.Clamp(centre - size / 2, 0, side - length), length);
         }
 
-        // The part of a side the squares around the centres take: the steepness's patch, the light's square and the detail's,
-        // which needs a pixel more around it
-        private static (int Start, int Length) AreaAround(int[] centres, int side)
+        // The part of a side the squares of the sizes around the centres take: the first and the last square's, and the one at
+        // the box's centre, which isn't always among them; for the steepness its patch, for the light and the detail their squares
+        // too, the detail's a pixel larger
+        private static (int Start, int Length) Covering(int[] centres, int[] sizes, int side)
         {
             int start = side, end = 0;
-            foreach (var centre in new[] { centres[0], centres[^1] })
-                foreach (var size in new[] { PatchSize, AroundSize, AroundSize + 2 })
+            foreach (var centre in centres)
+                foreach (var size in sizes)
                 {
                     var (from, length) = Place(centre, size, side);
                     start = Math.Min(start, from);
@@ -241,14 +243,12 @@ namespace FDR.Tools.Library
         }
 
         // The square of the highest steepness among the centres, the first one of them if several; with none of enough strong
-        // edges, the one at the box's centre, without a steepness
+        // edges, the one at the box's centre, which may have them only when it isn't among the centres
         private static SharpnessMeasure Sharpest(GrayArea gray, int[] xs, int[] ys, int centreX, int centreY)
         {
-            var (left, _) = Place(xs[0], PatchSize, gray.PictureWidth);
-            var (lastLeft, lastWidth) = Place(xs[^1], PatchSize, gray.PictureWidth);
-            var (top, _) = Place(ys[0], PatchSize, gray.PictureHeight);
-            var (lastTop, lastHeight) = Place(ys[^1], PatchSize, gray.PictureHeight);
-            var edges = new Edges(gray, left, top, lastLeft + lastWidth - left, lastTop + lastHeight - top);
+            var (left, width) = Covering([xs[0], xs[^1], centreX], [PatchSize], gray.PictureWidth);
+            var (top, height) = Covering([ys[0], ys[^1], centreY], [PatchSize], gray.PictureHeight);
+            var edges = new Edges(gray, left, top, width, height);
 
             SharpnessMeasure? sharpest = null;
             foreach (var y in ys)
