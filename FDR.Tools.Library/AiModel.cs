@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -66,6 +67,30 @@ namespace FDR.Tools.Library
         // The learned files' format this program reads
         internal const int Format = 1;
 
+        // DINOv2 describes each patch of 14 x 14 pixels with 384 numbers
+        private const int PatchSize = 14;
+        private const int NumbersOfAPatch = 384;
+
+        // A finder's weights for a patch's numbers and its bias
+        private const int Finder = NumbersOfAPatch + 1;
+
+        // Format 1's learned files, each 4-byte floats one after another, with their sizes: the head finder and the place correction
+        // of its 672-pixel square, the average of the model's numbers at each place; the eye finder and the places of its 574-pixel
+        // close look; the outline, read with the head's place correction; the whole frame's places, landscape and portrait; the part
+        // types' centres
+        internal static readonly IReadOnlyDictionary<string, long> LearnedFiles = new Dictionary<string, long>
+        {
+            ["head.bin"] = BytesOf(Finder + PlacesOf(672, 672) * NumbersOfAPatch),
+            ["eye.bin"] = BytesOf(Finder + PlacesOf(574, 574) * NumbersOfAPatch),
+            ["outline.bin"] = BytesOf(Finder),
+            ["frame.bin"] = BytesOf(2 * PlacesOf(1008, 672) * NumbersOfAPatch),
+            ["parts.bin"] = BytesOf(8 * NumbersOfAPatch),
+        };
+
+        private static int PlacesOf(int width, int height) => width / PatchSize * (height / PatchSize);
+
+        private static long BytesOf(int numbers) => numbers * (long)sizeof(float);
+
         // The version of ONNX Runtime's .NET part, which the package's native library has to be, as they come from the same version
         public static string RuntimeVersion { get; } = typeof(OrtEnv).Assembly.GetName().Version!.ToString(3);
 
@@ -126,14 +151,18 @@ namespace FDR.Tools.Library
             if (string.IsNullOrEmpty(description.Runtime)) return CantBeUsed(modelFolder, $"{DescriptionFileName} doesn't say its ONNX Runtime version");
             if (description.Runtime != RuntimeVersion) return CantBeUsed(modelFolder, $"its ONNX Runtime is {description.Runtime}; this program needs {RuntimeVersion}");
             var files = description.Files ?? [];
-            foreach (var needed in new[] { ModelFileName, RuntimeFileNameOn(platform) })
+            foreach (var needed in new[] { ModelFileName, RuntimeFileNameOn(platform) }.Concat(LearnedFiles.Keys))
                 if (!files.ContainsKey(needed)) return CantBeUsed(modelFolder, $"{DescriptionFileName} doesn't name {needed}");
             foreach (var (name, fingerprint) in files)
             {
                 if (!names.Contains(name, StringComparer.Ordinal)) return CantBeUsed(modelFolder, $"{name} is missing");
+                var path = Path.Combine(modelFolder, name);
                 try
                 {
-                    if (!string.Equals(FingerprintOf(Path.Combine(modelFolder, name)), fingerprint, StringComparison.OrdinalIgnoreCase))
+                    // Before the fingerprint, as it's quicker and tells more
+                    if (LearnedFiles.TryGetValue(name, out var bytes) && new FileInfo(path).Length is var length && length != bytes)
+                        return CantBeUsed(modelFolder, string.Create(CultureInfo.InvariantCulture, $"{name} has {length:N0} bytes; format {Format} needs {bytes:N0}"));
+                    if (!string.Equals(FingerprintOf(path), fingerprint, StringComparison.OrdinalIgnoreCase))
                         return CantBeUsed(modelFolder, $"{name} isn't the file {DescriptionFileName} names");
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -184,7 +213,7 @@ namespace FDR.Tools.Library
 
         private static AiModelState CantBeUsed(string? folder, string reason) => new(AiModelStateType.CantBeUsed, folder, null, null, reason);
 
-        // Reused while a file's size and date stay the same, as about 110 MB take a while, and the Rate tab asks while a folder is typed
+        // Reused while a file's size and date stay the same, as about 125 MB take a while, and the Rate tab asks while a folder is typed
         private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Fingerprint)> fingerprints = new();
 
         private static string FingerprintOf(string path)

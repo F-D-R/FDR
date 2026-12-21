@@ -2,7 +2,7 @@
 
 Rate judges how sharp each photo is. Without the AI model it measures the sharpness at the camera's AF place, read from the RAW. With it, Rate measures at the eye of the animal the model finds, which does better, above all where the camera's AF area covered the whole bird or missed the eye. It takes about 4 seconds a photo, on the computer's own processor. Nothing is sent anywhere.
 
-The model is a separate download, as it adds about 110 MB that whoever only imports and renames never needs, and it can be updated on its own.
+The model is a separate download, as it adds about 125 MB that whoever only imports and renames never needs, and it can be updated on its own.
 
 ## Getting it
 
@@ -36,7 +36,7 @@ The Rate tab and Rate's first lines say why, e.g. the package is for another sys
 ## What's in it
 
 - `model.onnx`: DINOv2's small model (Meta, Apache 2.0), as it was published, which describes what each part of a picture shows.
-- The learned files: small files learned on top of the model from photos, which find the animal's outline, its head and its eye. They fit only this model.
-- ONNX Runtime's library (Microsoft, MIT), which runs the model.
-- `model.json`: the package's version, the system it's for, and each file's fingerprint, so files of two packages mixed by mistake are refused.
-- The licences and a README.
+- The learned files, numbers learned on top of the model from photos, which fit only this model: `head.bin`, `eye.bin` and `outline.bin` find the animal's head, its eye and its outline, `frame.bin` helps search the whole picture, and `parts.bin` compares poses. They hold no pixels, names, places or times of the photos they were learned from.
+- ONNX Runtime's library (Microsoft, MIT), which runs the model: `onnxruntime.dll` on Windows, `libonnxruntime.so` on Linux.
+- `model.json`: the package's version, the system it's for, the learned files' format, ONNX Runtime's version and each file's fingerprint, so files of two packages mixed by mistake are refused.
+- DINOv2's and ONNX Runtime's licences, ONNX Runtime's third-party notices, and a README.

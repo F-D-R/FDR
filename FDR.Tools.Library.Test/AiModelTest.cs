@@ -105,6 +105,16 @@ namespace FDR.Tools.Library.Test
             model.Status.Should().Be($"Not installed in {ModelFolder}. Without it, Rate measures the sharpness at the camera's AF place.");
         }
 
+        // In the order model.json is checked for them, each 4-byte floats: the finders' 384 weights and bias with the place correction
+        // of their squares, 48 x 48 and 41 x 41 patches of 14 pixels, the outline's finder, the whole frame's 72 x 48 places twice,
+        // the 8 part types
+        [Test]
+        public void Format1sLearnedFilesHaveTheirSizes()
+        {
+            AiModel.LearnedFiles.Select(file => (file.Key, file.Value)).Should().Equal(
+                ("head.bin", 3_540_484L), ("eye.bin", 2_583_556L), ("outline.bin", 1_540L), ("frame.bin", 10_616_832L), ("parts.bin", 12_288L));
+        }
+
         // On each system with its own native library's name
         [TestCase(true, "Windows", "onnxruntime.dll")]
         [TestCase(false, "Linux", "libonnxruntime.so")]
@@ -132,9 +142,9 @@ namespace FDR.Tools.Library.Test
         [TestCase("no files", "model.json doesn't name model.onnx")]
         [TestCase("the model not named", "model.json doesn't name model.onnx")]
         [TestCase("the runtime not named", "model.json doesn't name onnxruntime.dll")]
-        [TestCase("a file missing", "learned.json is missing")]
-        [TestCase("a file not named so", "head.json isn't the file model.json names")]
-        [TestCase("a name in another letter case", "Head.json is missing")]
+        [TestCase("a file missing", "notes.txt is missing")]
+        [TestCase("a file not named so", "head.bin isn't the file model.json names")]
+        [TestCase("a name in another letter case", "head.bin is missing")]
         public void AFolderThatDoesntFitItsDescriptionCantBeUsed(string change, string reason)
         {
             var platform = TestPlatformOn(true);
@@ -154,12 +164,9 @@ namespace FDR.Tools.Library.Test
                     case "no files": description["Files"] = null; break;
                     case "the model not named": files.Remove(AiModel.ModelFileName); break;
                     case "the runtime not named": files.Remove("onnxruntime.dll"); break;
-                    case "a file missing": files["learned.json"] = files["head.json"]!.DeepClone(); break;
-                    case "a file not named so": files["head.json"] = files[AiModel.ModelFileName]!.DeepClone(); break;
-                    case "a name in another letter case":
-                        files["Head.json"] = files["head.json"]!.DeepClone();
-                        files.Remove("head.json");
-                        break;
+                    case "a file missing": files["notes.txt"] = files[AiModel.ModelFileName]!.DeepClone(); break;
+                    case "a file not named so": files["head.bin"] = files[AiModel.ModelFileName]!.DeepClone(); break;
+                    case "a name in another letter case": File.Move(Path.Combine(ModelFolder, "head.bin"), Path.Combine(ModelFolder, "Head.bin")); break;
                 }
             });
 
@@ -167,6 +174,31 @@ namespace FDR.Tools.Library.Test
 
             model.Should().Be(new AiModelState(AiModelStateType.CantBeUsed, ModelFolder, null, null, reason));
             model.Status.Should().Be($"Can't be used: {reason}.");
+        }
+
+        [Test]
+        public void EachLearnedFileHasToBeNamed([Values("head.bin", "eye.bin", "outline.bin", "frame.bin", "parts.bin")] string name)
+        {
+            WriteModelFolder(TestPlatform, description => ((JObject)description["Files"]!).Remove(name));
+
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: model.json doesn't name {name}.");
+        }
+
+        // Its size told before its fingerprint is worked out, also while model.json names the file as it is; the numbers as in
+        // English on a computer in another language too, as the rest of the text is
+        [SetCulture("de-DE")]
+        [TestCase(1_234, false, "1,234")]
+        [TestCase(3_540_488, true, "3,540,488")]
+        public void ALearnedFileOfAnotherSizeCantBeUsed(int bytes, bool namedAsItIs, string told)
+        {
+            WriteModelFolder(TestPlatform, description =>
+            {
+                var head = Path.Combine(ModelFolder, "head.bin");
+                File.WriteAllBytes(head, new byte[bytes]);
+                if (namedAsItIs) description["Files"]!["head.bin"] = TestModelFolders.FingerprintOf(head);
+            });
+
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: head.bin has {told} bytes; format 1 needs 3,540,484.");
         }
 
         [Test]
@@ -193,13 +225,13 @@ namespace FDR.Tools.Library.Test
         {
             WriteModelFolder(TestPlatform);
             AiModel.Check(TestPlatform, ModelFolder).Type.Should().Be(AiModelStateType.Installed);
-            var head = Path.Combine(ModelFolder, "head.json");
-            var written = File.GetLastWriteTimeUtc(head);
+            var model = Path.Combine(ModelFolder, AiModel.ModelFileName);
+            var written = File.GetLastWriteTimeUtc(model);
 
-            File.WriteAllText(head, sizeChanged ? "made-up head.json, changed" : "made-up HEAD.json");
-            File.SetLastWriteTimeUtc(head, sizeChanged ? written : written.AddMinutes(1));
+            File.WriteAllText(model, sizeChanged ? "made-up model.onnx, changed" : "made-up MODEL.onnx");
+            File.SetLastWriteTimeUtc(model, sizeChanged ? written : written.AddMinutes(1));
 
-            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be("Can't be used: head.json isn't the file model.json names.");
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be("Can't be used: model.onnx isn't the file model.json names.");
         }
 
         // E.g. while it's still being unzipped
@@ -208,11 +240,11 @@ namespace FDR.Tools.Library.Test
         {
             if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows keeps others from reading a file held open");
             WriteModelFolder(TestPlatform);
-            var head = Path.Combine(ModelFolder, "head.json");
+            var head = Path.Combine(ModelFolder, "head.bin");
             File.SetLastWriteTimeUtc(head, File.GetLastWriteTimeUtc(head).AddMinutes(1));
 
             using (new FileStream(head, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                AiModel.Check(TestPlatform, ModelFolder).Status.Should().StartWith("Can't be used: head.json can't be read: ");
+                AiModel.Check(TestPlatform, ModelFolder).Status.Should().StartWith("Can't be used: head.bin can't be read: ");
         }
 
         // Before a run the native library is loaded and asked its version, then let go, so the folder can be deleted; the pages
