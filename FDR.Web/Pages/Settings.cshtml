@@ -642,6 +642,25 @@
             // The folder selector fills its field without telling, so it's looked at once it's closed
             for (const popup of document.querySelectorAll('[id^="Rate_"][id$="FolderPopup"]')) popup.addEventListener('hidden.bs.modal', () => setTimeout(refresh));
 
+            // FastStone's database, as the configurations file's: its default place while its folder is empty, and a note while
+            // there's no database where Rate would look for it
+            const databaseField = document.querySelector('[data-rate-setting="@($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}")"]');
+            const databasePlace = databaseField && document.getElementById(`${databaseField.id}Place`);
+            async function checkDatabase(text) {
+                const database = await (await fetch(`?handler=FastStoneDatabase&folder=${encodeURIComponent(text)}`)).json();
+                return () => {
+                    // Without a full stop, so the path is copied without one
+                    databasePlace.textContent = database.folder && !text.trim() ? `Default path: ${database.folder}` : '';
+                    document.getElementById(`${databaseField.id}Note`).textContent = database.folder && !database.exists
+                        ? 'There\'s no @FastStoneMarkSettings.DatabaseFileName there: FastStone keeps it elsewhere, or hasn\'t been started on this computer yet.' : '';
+                };
+            }
+            if (databasePlace) {
+                checkWhileTyping(databaseField, checkDatabase);
+                document.getElementById(`${databaseField.id}FolderPopup`).addEventListener('hidden.bs.modal', () => checkDatabase(databaseField.value).then(answer => answer()));
+                checkDatabase(databaseField.value).then(answer => answer());
+            }
+
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
             document.getElementById('CentralFileSelect').addEventListener('click', () => CentralFileSelectFileClick(centralField.value.trim(), '@ConfigService.FileName'));
 

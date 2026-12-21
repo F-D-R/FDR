@@ -238,6 +238,16 @@ namespace FDR.Web.Pages
             return new JsonResult(new { Error = WebAddressSetting.ErrorOf(address), Reachable = WebAddressSetting.IsReachableFromOtherComputers(address) });
         }
 
+        // The folder Rate looks in for FastStone's database, FastStone's own place while it's empty, and whether the database is there;
+        // none for a folder that isn't a full path, which Save refuses
+        public JsonResult OnGetFastStoneDatabase(string? folder)
+        {
+            var given = Normalized(folder);
+            if (given.Length > 0 && !Path.IsPathFullyQualified(given)) return new JsonResult(new { Folder = (string?)null, Exists = false });
+            var databaseFolder = FastStoneMarkSettings.DatabaseFolderOf(given);
+            return new JsonResult(new { Folder = databaseFolder, Exists = System.IO.File.Exists(Path.Combine(databaseFolder, FastStoneMarkSettings.DatabaseFileName)) });
+        }
+
         // As Save takes it, without the spaces around it
         public IActionResult OnGetFolderName(string? setting, string? name)
         {

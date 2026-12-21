@@ -247,13 +247,16 @@ namespace FDR.Tools.Library
         [Display(Name = "Replace marks already set", Description = "Replaces the marks set by hand; off, they're kept. Rate's own marks are updated either way.")]
         public bool ReplaceMarks { get; set; }
 
-        internal const string DatabaseFileName = "FSIV.db";
+        public const string DatabaseFileName = "FSIV.db";
 
         // FastStone's own place, in the signed-in user's local application data
         internal static readonly string[] OwnFolder = ["FastStone", "FSIV"];
 
-        internal string DatabasePath => Path.Combine(string.IsNullOrEmpty(DatabaseFolder)
-            ? Path.Combine([Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), .. OwnFolder]) : DatabaseFolder, DatabaseFileName);
+        // Where Rate looks for the database, as the Settings page shows it
+        public static string DatabaseFolderOf(string? databaseFolder) => string.IsNullOrEmpty(databaseFolder)
+            ? Path.Combine([Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), .. OwnFolder]) : databaseFolder;
+
+        internal string DatabasePath => Path.Combine(DatabaseFolderOf(DatabaseFolder), DatabaseFileName);
 
         internal IEnumerable<string> Errors()
         {

@@ -269,6 +269,15 @@ namespace FDR.Tools.Library.Test
             settings.FastStoneMarks.DatabasePath.Should().EndWith(Path.Combine("FastStone", "FSIV", "FSIV.db"));
         }
 
+        // As the Settings page shows it under the field: FastStone's own place while it's empty, else the folder given
+        [TestCase(null)]
+        [TestCase("")]
+        public void TheDatabaseFolderIsFastStonesOwnPlaceWhileEmpty(string? empty)
+        {
+            FastStoneMarkSettings.DatabaseFolderOf(empty).Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastStone", "FSIV"));
+            FastStoneMarkSettings.DatabaseFolderOf(@"D:\FastStone").Should().Be(@"D:\FastStone");
+        }
+
         [TestCase("Trash", 0)]
         [TestCase("Soft", -2)]
         [TestCase("Sharp", 6)]
