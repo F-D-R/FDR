@@ -1,9 +1,9 @@
 @model RateFieldModel
 @* An output's on/off as its heading; the page's script hides the output's other settings while it's off *@
-<div class="form-check mt-3 mb-3 rate-switch">
+<div class="form-check mt-3 mb-3 rate-switch" data-short-name="@RateSettingFields.ShortNameOf(Model.Field.Setting[..Model.Field.Setting.LastIndexOf('.')])">
     <partial name="/Pages/Shared/RateFields/_RateInput.cshtml" model="Model" />
     <label for="@Model.Id" class="form-check-label fw-bold @(Model.CanBeChanged ? "" : "text-secondary")">@Model.Field.Label</label>
-    @if (Model.Field.ThisComputersOwnHelp != null)
+    @if (Model.Field.ThisComputersOwnHelp != null && !Model.Fields.RatePage)
     {
         <small class="text-secondary ms-1" data-bs-toggle="tooltip" data-bs-title="@Model.Field.ThisComputersOwnHelp">– on/off: this computer only</small>
     }

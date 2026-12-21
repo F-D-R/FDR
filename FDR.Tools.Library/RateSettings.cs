@@ -23,13 +23,13 @@ namespace FDR.Tools.Library
         [Display(Name = "Movement sequences")]
         public MovementSettings Movements { get; } = new();
 
-        [Display(Name = "CSV list")]
+        [Display(Name = "CSV list", ShortName = "CSV")]
         public CsvListSettings CsvList { get; } = new();
 
-        [Display(Name = "XMP sidecars")]
+        [Display(Name = "XMP sidecars", ShortName = "XMP")]
         public XmpSidecarSettings XmpSidecars { get; } = new();
 
-        [Display(Name = "FastStone's marks")]
+        [Display(Name = "FastStone's marks", ShortName = "FastStone")]
         public FastStoneMarkSettings FastStoneMarks { get; } = new();
 
         internal void Validate()

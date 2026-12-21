@@ -8,11 +8,15 @@ using System.Reflection;
 namespace FDR.Tools.Library
 {
     // What each command does, in a few paragraphs: the command line's help shows it after the command's usage and options, and
-    // the web on the command's page, at its title. So it's worded for both: "the folder" is the command's value on the command
+    // the web its summary on the command's page, at its title. So it's worded for both: "the folder" is the command's value on the command
     // line and the folder field in the web, and other commands are named as the web's pages are titled ("as Hash does"). The
     // settings and the options aren't repeated: the command line lists them, and the web's fields have their own help.
     public static class CommandHelp
     {
+        // The start of the description, short enough for the web's page to show at its title: the whole of it but for a description
+        // that tells its details after a summary
+        public static IReadOnlyList<string> SummaryOf(Operation command) => command == Operation.Rate ? RateSummary : DescriptionOf(command);
+
         // The paragraphs, and the points of a list right after the paragraph that introduces them, each starting with "- "
         public static IReadOnlyList<string> DescriptionOf(Operation command)
         {
@@ -62,7 +66,7 @@ namespace FDR.Tools.Library
                 ],
                 Operation.Rate =>
                 [
-                    "Rates the photos of the folder, subfolders included, by how sharp they are, and finds the best of each pose.",
+                    .. RateSummary,
                     "Each folder of photos is rated on its own: its photos are the JPGs of its JPG folder that have a RAW of the same name in its RAW folder. Its other JPGs aren't rated (crops, panoramas, a phone's photos), nor its RAWs without their JPG, which have to be converted first; each is warned of. A folder of JPGs only, e.g. of resized copies, is rated only when it's the folder given itself.",
                     "Given a RAW or a JPG folder itself, it rates its folder of photos, the one above, as if that was given, without the folder's other subfolders.",
                     WhereTheFoldersAre,
@@ -102,6 +106,15 @@ namespace FDR.Tools.Library
                 _ => throw new ArgumentOutOfRangeException(nameof(command))
             };
         }
+
+        private static IReadOnlyList<string> RateSummary =>
+        [
+            "Rates the photos of the folder, subfolders included, by how sharp they are, and finds the best of each pose.",
+            "A photo to rate is a JPG of the JPG folder with its RAW of the same name in the RAW folder, as the settings set them; each folder of photos is rated on its own.",
+            $"The sharpness is measured on the RAW where the camera focused: at the eye, the face, the head or the body it tracked, else in its AF area. Each photo gets a level, {LevelsDescription}, by the limits in the settings; the sharpest shot of each pose is {Level.Best.GetDisplayName()}.",
+            "The measurements are kept in each folder, and the next run takes them while the photos are unchanged.",
+            "Its outputs, each turned on in the settings: a CSV list in each folder, the ratings and the poses as keywords in the RAWs' XMP sidecars, and FastStone's marks, on Windows."
+        ];
 
         // E.g. "Trash, Soft or Sharp"
         private static string LevelsDescription

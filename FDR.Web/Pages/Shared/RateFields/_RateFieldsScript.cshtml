@@ -1,0 +1,13 @@
+@* For the partials beside it, on the Settings page's Rate tab and on the Rate page *@
+<script>
+    // A field's value as the page sends it, as RateSettingField reads it
+    function rateTextOf(field) {
+        return field.type === 'checkbox' ? (field.checked ? 'true' : 'false') : field.value.trim();
+    }
+
+    // An output's settings show while it's on
+    for (const output of document.querySelectorAll('.rate-output')) {
+        const on = output.querySelector('.rate-switch input');
+        on.addEventListener('change', () => output.querySelector('.rate-options').classList.toggle('d-none', !on.checked));
+    }
+</script>

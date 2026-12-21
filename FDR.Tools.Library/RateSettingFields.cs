@@ -200,6 +200,9 @@ namespace FDR.Tools.Library
 
         public static string? DescriptionOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.Description;
 
+        // Of an output, e.g. "CSV" for the CSV list, as the Rate page lists the ones turned on
+        public static string? ShortNameOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.ShortName;
+
         // E.g. "Rating limits, tracked eye, face or head" for a limit set, its section's name first
         public static string FullNameOf(string setting)
         {
@@ -209,13 +212,16 @@ namespace FDR.Tools.Library
 
         // Every error the settings would have with the changes, each naming its setting as the page does, e.g. "Same pose, likeness: it
         // has to be from 0 to 100, not 120."
-        public static IReadOnlyList<string> ErrorsWith(RateSettings settings, IEnumerable<RateSettingChange> changes)
+        public static IReadOnlyList<string> ErrorsWith(RateSettings settings, IEnumerable<RateSettingChange> changes) => With(settings, changes).Errors().Select(PageTextOf).ToList();
+
+        // A copy of the settings with the changes, unchecked, e.g. for a run of its own, the settings themselves left as they are
+        public static RateSettings With(RateSettings settings, IEnumerable<RateSettingChange> changes)
         {
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(changes);
             var changed = JsonConvert.DeserializeObject<RateSettings>(JsonConvert.SerializeObject(settings))!;
             foreach (var change in changes) (Of(change.Setting) ?? throw new ArgumentException($"{change.Setting} isn't a setting of Rate's.", nameof(changes))).SetIn(changed, change.Value);
-            return changed.Errors().Select(PageTextOf).ToList();
+            return changed;
         }
 
         // E.g. "RateSettings.Poses.LikenessPercent: It has to be…" as "Same pose, likeness: it has to be…"

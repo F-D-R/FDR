@@ -89,7 +89,7 @@ namespace FDR.Web.Test
             title.TextContent.Trim().Should().Be(command.ToString());
             var description = new HtmlParser().ParseDocument(title.QuerySelector(".page-help")!.GetAttribute("data-bs-content")!);
             description.Body!.QuerySelectorAll("p, ul > li").Select(element => (element.LocalName, element.TextContent)).Should().Equal(
-                CommandHelp.DescriptionOf(command).Select(paragraph => CommandHelp.IsPoint(paragraph) ? ("li", paragraph.Substring(2)) : ("p", paragraph)));
+                CommandHelp.SummaryOf(command).Select(paragraph => CommandHelp.IsPoint(paragraph) ? ("li", paragraph.Substring(2)) : ("p", paragraph)));
         }
     }
 }

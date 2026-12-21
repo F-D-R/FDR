@@ -7,7 +7,7 @@
         var last = field == Model.Fields[^1];
         <label for="@field.Id" class="col-sm-3 col-form-label @(field.CanBeChanged ? "" : "text-secondary")">
             @field.Field.Label
-            @if (field.Field.ThisComputersOwnHelp != null)
+            @if (field.Field.ThisComputersOwnHelp != null && !field.Fields.RatePage)
             {
                 <small class="d-block text-secondary" data-bs-toggle="tooltip" data-bs-title="@field.Field.ThisComputersOwnHelp">– this computer only</small>
             }

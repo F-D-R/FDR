@@ -36,7 +36,7 @@ namespace FDR.Tools.Library
         [Display(Description = "Import also into the days that already have a folder, overwrite the resized files that already exist, or measure the photos again")]
         [DescriptionForCommands("Import also into the days that already have a folder; the files already imported are skipped", Operation.Import)]
         [DescriptionForCommands("Overwrite the resized files that already exist", Operation.Resize)]
-        [DescriptionForCommands("Measure every photo again, though the folder has its measurements already", Operation.Rate)]
+        [DescriptionForCommands("Measure every photo again, though the folder has its measurements already: as slow as the first run", Operation.Rate)]
         Force,
 
         [Display(Description = "Show what the command would do, and change nothing")]

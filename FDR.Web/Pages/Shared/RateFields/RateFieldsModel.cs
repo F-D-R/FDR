@@ -2,8 +2,9 @@ using FDR.Tools.Library;
 
 namespace FDR.Web.Pages
 {
-    // Rate's settings to show (see the partials beside it), their values, and whether the web runs on Windows
-    public sealed record RateFieldsModel(RateSettings Settings, bool Windows)
+    // Rate's settings to show (see the partials beside it), their values, whether the web runs on Windows, and whether they're the
+    // Rate page's options, for its run only, without what only the Settings page's Rate tab keeps
+    public sealed record RateFieldsModel(RateSettings Settings, bool Windows, bool RatePage)
     {
         // E.g. Field(nameof(RateSettings.Poses), nameof(PoseSettings.LikenessPercent))
         public RateFieldModel Field(params string[] names) => new(this, RateSettingFields.Of(string.Join('.', names))!);

@@ -25,6 +25,22 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        // The web shows the summary at the page's title: the description's start, not much longer than the longest that fits on
+        // the screen there, Cleanup's (1,165 characters), as Rate's whole help of over 9,000 didn't
+        [Test]
+        public void EveryCommandsSummaryIsTheStartOfItsDescriptionShortEnoughForItsPage()
+        {
+            foreach (var command in Enum.GetValues<Operation>())
+            {
+                var summary = CommandHelp.SummaryOf(command);
+                summary.Should().NotBeEmpty(command.ToString());
+                CommandHelp.DescriptionOf(command).Take(summary.Count).Should().Equal(summary, command.ToString());
+                summary.Sum(paragraph => paragraph.Length).Should().BeLessThanOrEqualTo(1200, command.ToString());
+            }
+            CommandHelp.SummaryOf(Operation.Rate).Count.Should().BeLessThan(CommandHelp.DescriptionOf(Operation.Rate).Count);
+            CommandHelp.SummaryOf(Operation.Rate).Should().Contain(paragraph => paragraph.EndsWith("Each photo gets a level, Trash, Soft or Sharp, by the limits in the settings; the sharpest shot of each pose is Best.", StringComparison.Ordinal));
+        }
+
         [Test]
         public void TheDescriptionsDontSpeakOfTheCommandLine()
         {

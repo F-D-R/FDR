@@ -266,7 +266,7 @@
             }
             else
             {
-                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, SettingsModel.Windows)" />
+                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, SettingsModel.Windows, false)" />
             }
         </div>
     </div>
@@ -368,6 +368,7 @@
 @section Scripts {
     @* For the Rate tab's settings *@
     <partial name="_PopoverScriptsPartial" />
+    <partial name="/Pages/Shared/RateFields/_RateFieldsScript.cshtml" />
     <script>
         // The deletes, the duplicates and the copies from another file stay on the page until Save sends them all, or Cancel
         // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
@@ -415,7 +416,6 @@
             // Rate's settings, each compared with its value as loaded; one that can't be changed here isn't sent, e.g. FastStone's
             // marks off Windows
             const rateFields = [...document.querySelectorAll('[data-rate-setting]')];
-            const rateTextOf = field => field.type === 'checkbox' ? (field.checked ? 'true' : 'false') : field.value.trim();
             const isChangedRateSetting = field => !field.disabled && rateTextOf(field) !== field.dataset.loaded;
             let rateError = false;
 
@@ -633,15 +633,10 @@
                 for (const [field, error] of fieldErrors) showError(field, error);
                 rateError = [...fieldErrors.values()].some(error => error !== null);
             }
-            function showRateOptions() {
-                for (const output of document.querySelectorAll('.rate-output'))
-                    output.querySelector('.rate-options').classList.toggle('d-none', !output.querySelector('.rate-switch input').checked);
-            }
             for (const field of rateFields)
                 for (const type of ['input', 'change'])
                     field.addEventListener(type, () => {
                         checkRateSettings();
-                        showRateOptions();
                         refresh();
                     });
             // The folder selector fills its field without telling, so it's looked at once it's closed

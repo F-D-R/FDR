@@ -2,11 +2,11 @@
 @using System.Text.Encodings.Web
 @model Operation
 @{
-    // The page's title, and the command's description (CommandHelp) in a popover at the info icon (site.js), as HTML: its
+    // The page's title, and the command's summary (CommandHelp) in a popover at the info icon (site.js), as HTML: its
     // paragraphs, and its points as a list
     var description = new StringBuilder();
     var inList = false;
-    foreach (var paragraph in CommandHelp.DescriptionOf(Model))
+    foreach (var paragraph in CommandHelp.SummaryOf(Model))
     {
         var isPoint = CommandHelp.IsPoint(paragraph);
         if (isPoint && !inList) description.Append("<ul>");

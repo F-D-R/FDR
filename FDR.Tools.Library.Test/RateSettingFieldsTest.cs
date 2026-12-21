@@ -280,6 +280,17 @@ namespace FDR.Tools.Library.Test
             FluentActions.Invoking(() => RateSettingFields.NameOf("Poses.Likeness")).Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Rate's.*");
         }
 
+        // As the Rate page lists the outputs turned on
+        [TestCase("CsvList", "CSV")]
+        [TestCase("XmpSidecars", "XMP")]
+        [TestCase("FastStoneMarks", "FastStone")]
+        [TestCase("Poses", null)]
+        [TestCase("CsvList.Name", null)]
+        public void AnOutputHasAShortName(string setting, string? shortName)
+        {
+            RateSettingFields.ShortNameOf(setting).Should().Be(shortName);
+        }
+
         // All of them, as the file would have them, each named as the page names it; the settings given stay as they were
         [Test]
         public void TheErrorsWithTheChangesAreTheConfigurationsFiles()
@@ -311,6 +322,24 @@ namespace FDR.Tools.Library.Test
             RateSettingFields.ErrorsWith(settings, []).Should().BeEmpty();
             RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", null, 250)]).Should().BeEmpty();
             FluentActions.Invoking(() => RateSettingFields.ErrorsWith(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>();
+        }
+
+        // A run's own settings: the others as they are, a wrong value too, as the page checks first; the settings given stay as they were
+        [Test]
+        public void TheSettingsWithTheChangesAreACopy()
+        {
+            var settings = new RateSettings { Poses = { LikenessPercent = 80 } };
+
+            var changed = RateSettingFields.With(settings, [
+                new RateSettingChange("CsvList.Write", true, false),
+                new RateSettingChange("CsvList.Name", "list.txt", "ratings.csv"),
+                new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1)]);
+
+            changed.Should().NotBeSameAs(settings);
+            (changed.CsvList.Write, changed.CsvList.Name, changed.XmpSidecars.Ratings.Trash, changed.Poses.LikenessPercent).Should().Be((true, "list.txt", (int?)null, 80));
+            (settings.CsvList.Write, settings.CsvList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "ratings.csv", (int?)-1));
+            RateSettingFields.With(settings, []).Poses.LikenessPercent.Should().Be(80);
+            FluentActions.Invoking(() => RateSettingFields.With(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
         }
 
         // The CSV list's name, its first fault only, as each check takes for granted the ones before

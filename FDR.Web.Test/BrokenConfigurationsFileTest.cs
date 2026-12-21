@@ -144,8 +144,9 @@ namespace FDR.Web.Test
             PhotosIn(destination).Should().BeEmpty();
         }
 
-        // Not Cleanup, which needs the JPG and RAW folders of the file, as they decide what it deletes
-        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations()).Except([Operation.Cleanup]);
+        // Not Cleanup, which needs the JPG and RAW folders of the file, as they decide what it deletes, nor Rate, which needs them
+        // and its settings
+        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations()).Except([Operation.Cleanup, Operation.Rate]);
 
         public static IEnumerable<Operation> CommandsWithConfigurations() => PagesTest.CommandsWithConfigurations();
 

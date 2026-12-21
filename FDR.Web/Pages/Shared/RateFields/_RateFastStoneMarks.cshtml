@@ -5,7 +5,10 @@
 <div class="rate-output">
     <partial name="/Pages/Shared/RateFields/_RateSwitch.cshtml" model="write" />
     <div class="rate-options @(write.Text == "true" ? "" : "d-none")">
-        <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.FastStoneMarks), nameof(FastStoneMarkSettings.DatabaseFolder)))" />
+        @if (!Model.RatePage)
+        {
+            <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.FastStoneMarks), nameof(FastStoneMarkSettings.DatabaseFolder)))" />
+        }
         <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.FastStoneMarks), nameof(FastStoneMarkSettings.Files)))" />
         <partial name="/Pages/Shared/RateFields/_RateGroupRow.cshtml" model="Model.Group(nameof(RateSettings.FastStoneMarks), nameof(FastStoneMarkSettings.Marks))" />
         <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.FastStoneMarks), nameof(FastStoneMarkSettings.ReplaceMarks)))" />

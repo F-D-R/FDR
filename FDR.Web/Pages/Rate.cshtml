@@ -1,0 +1,86 @@
+@page "{handler?}"
+@model FDR.Web.Pages.RateModel
+@{
+    ViewData["Title"] = "Rate";
+    var optionsWrong = ModelState.TryGetValue(nameof(Model.Options), out var optionsState) && optionsState.Errors.Count > 0;
+}
+<partial name="_PageTitle" model="Operation.Rate" />
+<hr>
+<partial name="_ConfigSyncMessages" model="Model.SyncMessages" />
+
+<form method="post" id="RateForm">
+    <div>
+        <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
+        <div class="row mb-3">
+            <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />
+            <label asp-for="Folder" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <div class="input-group">
+                    <input asp-for="Folder" class="form-control">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#FolderFolderPopup" onclick="FolderSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
+                </div>
+            </div>
+        </div>
+        @* Closed at first, the outputs turned on named beside it; open when one of them is wrong *@
+        <div class="field-group mb-3">
+            <div class="row">
+                <div class="col-sm-3 col-form-label">
+                    <a class="text-decoration-none" data-bs-toggle="collapse" href="#RateOptions" role="button" aria-expanded="@(optionsWrong ? "true" : "false")" aria-controls="RateOptions">Options <span class="fa fa-chevron-down small"></span></a>
+                </div>
+                <div id="RateOutputs" class="col-sm-9 col-form-label text-secondary" data-none="Measurement only"></div>
+            </div>
+            <div id="RateOptions" class="collapse @(optionsWrong ? "show" : "")">
+                <div class="pb-1">
+                    @if (Model.Settings == null)
+                    {
+                        <p class="text-muted mb-2">Rate's options can't be shown, as the configurations can't be loaded.</p>
+                    }
+                    else
+                    {
+                        var options = new RateFieldsModel(Model.Settings, SettingsModel.Windows, true);
+                        <partial name="/Pages/Shared/RateFields/_RateCsvList.cshtml" model="options" />
+                        <partial name="/Pages/Shared/RateFields/_RateXmpSidecars.cshtml" model="options" />
+                        <partial name="/Pages/Shared/RateFields/_RateFastStoneMarks.cshtml" model="options" />
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="row mb-3">
+            <label asp-for="Force" class="col-sm-3 col-form-label"></label>
+            <div class="col-sm-9">
+                <input asp-for="Force" class="form-check-input va-mid" data-bs-toggle="tooltip" data-bs-title="@CommandLine.DescriptionOf(CommandLineOption.Force, Operation.Rate)">
+            </div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-sm-9 offset-sm-3">
+                <button type="submit" class="btn btn-primary"><span class="fa fa-star"></span> @ViewData["Title"]</button><br>
+            </div>
+        </div>
+        <input type="hidden" asp-for="Options">
+    </div>
+</form>
+
+@section Scripts{
+    <partial name="_ValidationScriptsPartial" />
+    <partial name="_PopoverScriptsPartial" />
+    <partial name="/Pages/Shared/RateFields/_RateFieldsScript.cshtml" />
+    <script>
+        (function () {
+            // The outputs turned on, by their short names, e.g. "CSV, FastStone"
+            const outputs = document.getElementById('RateOutputs');
+            const switches = [...document.querySelectorAll('.rate-switch')];
+            function showOutputs() {
+                const on = switches.filter(output => output.querySelector('input').checked).map(output => output.dataset.shortName);
+                outputs.textContent = switches.length === 0 ? '' : on.length > 0 ? on.join(', ') : outputs.dataset.none;
+            }
+            for (const output of switches) output.querySelector('input').addEventListener('change', showOutputs);
+            showOutputs();
+
+            // Every option the page shows, but those that can't be changed here, for which the run takes the file's
+            document.getElementById('RateForm').addEventListener('submit', () => {
+                document.getElementById('Options').value = JSON.stringify([...document.querySelectorAll('[data-rate-setting]')].filter(field => !field.disabled)
+                    .map(field => ({ Setting: field.dataset.rateSetting, Value: rateTextOf(field) })));
+            });
+        })();
+    </script>
+}
