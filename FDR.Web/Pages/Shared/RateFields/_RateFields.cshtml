@@ -1,0 +1,40 @@
+@model RateFieldsModel
+@* All of Rate's settings, in the order Rate works: judging the photos, then the outputs, each output a partial of its own, as the
+   Rate page shows them too *@
+@{
+    var limitSets = new[] { nameof(SharpnessLimitSets.TrackedEyeFaceOrHead), nameof(SharpnessLimitSets.AutofocusPointsInFocus) }
+        .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set)).ToList();
+}
+<h5 class="fw-bold">Judging the photos</h5>
+<h6 class="fw-bold mt-3">@RateSettingFields.NameOf(nameof(RateSettings.SharpnessLimits))</h6>
+@* A row for each place the sharpness is measured at, a column for each limit; on a narrow screen each field has its name above *@
+<div class="row mb-1 d-none d-sm-flex align-items-end">
+    <div class="col-sm-3"></div>
+    @foreach (var limit in limitSets[0].Fields)
+    {
+        <div class="col-sm-3">@limit.Field.Label</div>
+    }
+</div>
+@foreach (var set in limitSets)
+{
+    <div class="row mb-3 rate-limits">
+        <div class="col-sm-3 col-form-label"><span data-bs-toggle="tooltip" data-bs-title="@RateSettingFields.DescriptionOf(set.Group)">@RateSettingFields.NameOf(set.Group)</span></div>
+        @foreach (var limit in set.Fields)
+        {
+            <div class="col-sm-3 mb-2 mb-sm-0">
+                <label for="@limit.Id" class="form-label small mb-1 d-sm-none">@limit.Field.Label</label>
+                <partial name="/Pages/Shared/RateFields/_RateInput.cshtml" model="limit" />
+            </div>
+        }
+    </div>
+}
+<h6 class="fw-bold mt-4">@RateSettingFields.NameOf(nameof(RateSettings.Poses))</h6>
+<partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.LikenessPercent)), Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.FrameShiftPercent)))" />
+<partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.TimeWindowSeconds)))" />
+<h6 class="fw-bold mt-4">@RateSettingFields.NameOf(nameof(RateSettings.Movements))</h6>
+<partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.Movements), nameof(MovementSettings.ShortestSeconds)), Model.Field(nameof(RateSettings.Movements), nameof(MovementSettings.BestPerMovement)))" />
+<hr class="my-4">
+<h5 class="fw-bold">Outputs</h5>
+<partial name="/Pages/Shared/RateFields/_RateCsvList.cshtml" model="Model" />
+<partial name="/Pages/Shared/RateFields/_RateXmpSidecars.cshtml" model="Model" />
+<partial name="/Pages/Shared/RateFields/_RateFastStoneMarks.cshtml" model="Model" />

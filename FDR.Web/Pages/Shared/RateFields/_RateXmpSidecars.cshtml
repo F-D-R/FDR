@@ -1,0 +1,12 @@
+@model RateFieldsModel
+@{
+    var write = Model.Field(nameof(RateSettings.XmpSidecars), nameof(XmpSidecarSettings.Write));
+}
+<div class="rate-output">
+    <partial name="/Pages/Shared/RateFields/_RateSwitch.cshtml" model="write" />
+    <div class="rate-options @(write.Text == "true" ? "" : "d-none")">
+        <partial name="/Pages/Shared/RateFields/_RateGroupRow.cshtml" model="Model.Group(nameof(RateSettings.XmpSidecars), nameof(XmpSidecarSettings.Ratings))" />
+        <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.XmpSidecars), nameof(XmpSidecarSettings.ReplaceRatings)))" />
+        <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.XmpSidecars), nameof(XmpSidecarSettings.PoseKeywords)))" />
+    </div>
+</div>

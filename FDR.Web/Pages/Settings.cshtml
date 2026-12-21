@@ -79,6 +79,9 @@
                 <button class="nav-link @(active == tab.TypeName ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@tab.TypeName" data-tab="@tab.TypeName">@tab.Title</button>
             </li>
         }
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(active == SettingsModel.RateTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.RateTab" data-tab="@SettingsModel.RateTab">Rate</button>
+        </li>
     </ul>
     <div class="tab-content border border-top-0 rounded-bottom p-3">
         <div id="@SettingsModel.GeneralTab" class="tab-pane @(active == SettingsModel.GeneralTab ? "active" : "")" role="tabpanel">
@@ -256,6 +259,16 @@
                 }
             </div>
         }
+        <div id="@SettingsModel.RateTab" class="tab-pane @(active == SettingsModel.RateTab ? "active" : "")" role="tabpanel">
+            @if (Model.AppConfig == null)
+            {
+                <p class="text-muted mb-0">Rate's settings can't be shown, as the configurations can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
+            }
+            else
+            {
+                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, SettingsModel.Windows)" />
+            }
+        </div>
     </div>
     <div class="mt-3 d-flex flex-wrap gap-2">
         @* Only while nothing is changed, as the file is compared with the saved configurations; hidden as Cancel and Save show *@
@@ -353,6 +366,8 @@
 </div>
 
 @section Scripts {
+    @* For the Rate tab's settings *@
+    <partial name="_PopoverScriptsPartial" />
     <script>
         // The deletes, the duplicates and the copies from another file stay on the page until Save sends them all, or Cancel
         // drops them: a deleted row is hidden, a duplicate is a new row, a copy a new row or a changed one. A configuration an
@@ -396,6 +411,13 @@
             const nameOf = row => isTypedVariable(row) ? row.querySelector('.settings-variable-name').value.trim() : row.dataset.name;
             const valueOf = row => row.querySelector('.settings-value').value;
             const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
+
+            // Rate's settings, each compared with its value as loaded; one that can't be changed here isn't sent, e.g. FastStone's
+            // marks off Windows
+            const rateFields = [...document.querySelectorAll('[data-rate-setting]')];
+            const rateTextOf = field => field.type === 'checkbox' ? (field.checked ? 'true' : 'false') : field.value.trim();
+            const isChangedRateSetting = field => !field.disabled && rateTextOf(field) !== field.dataset.loaded;
+            let rateError = false;
 
             // The lists a row's grip moves it in: the configuration tabs' and the variables'. A new variable's name is in its field.
             const sortables = variablesTable ? [...tables, variablesTable] : tables;
@@ -496,8 +518,9 @@
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim()
-                    || folderFields.some(field => field.value.trim() !== form.elements[`Loaded${field.name}`].value.trim());
-                save.disabled = !changed || errors.file || errors.central || errors.address || errors.JpgFolder || errors.RawFolder || variableError;
+                    || folderFields.some(field => field.value.trim() !== form.elements[`Loaded${field.name}`].value.trim())
+                    || rateFields.some(isChangedRateSetting);
+                save.disabled = !changed || errors.file || errors.central || errors.address || errors.JpgFolder || errors.RawFolder || variableError || rateError;
                 buttons.classList.toggle('invisible', !changed);
                 copyFromFile.classList.toggle('invisible', changed);
             }
@@ -587,6 +610,43 @@
                     };
                 });
             }
+
+            // A number's range as the configurations file checks it, and the limits of a level each not above the next; the
+            // configurations file's other checks on Save
+            function rateNumberError(field) {
+                if (field.validity.badInput) return 'It has to be a number.';
+                const text = field.value.trim();
+                if (text === '') return field.dataset.canBeEmpty === 'true' ? null : 'It has to be a number.';
+                const value = Number(text);
+                if (field.step === '1' && !Number.isInteger(value)) return 'It has to be a whole number.';
+                if (value < Number(field.min) || value > Number(field.max)) return `It has to be from ${field.min} to ${field.max}, not ${text}.`;
+                return null;
+            }
+            function checkRateSettings() {
+                const fieldErrors = new Map(rateFields.filter(field => field.type === 'number').map(field => [field, rateNumberError(field)]));
+                for (const row of document.querySelectorAll('.rate-limits')) {
+                    const limits = [...row.querySelectorAll('input')].filter(limit => !fieldErrors.get(limit) && limit.value.trim() !== '');
+                    for (let index = 0; index + 1 < limits.length; index++)
+                        if (Number(limits[index].value) > Number(limits[index + 1].value))
+                            fieldErrors.set(limits[index], `It can't be above ${limits[index + 1].dataset.name.toLowerCase()} (${limits[index + 1].value.trim()}).`);
+                }
+                for (const [field, error] of fieldErrors) showError(field, error);
+                rateError = [...fieldErrors.values()].some(error => error !== null);
+            }
+            function showRateOptions() {
+                for (const output of document.querySelectorAll('.rate-output'))
+                    output.querySelector('.rate-options').classList.toggle('d-none', !output.querySelector('.rate-switch input').checked);
+            }
+            for (const field of rateFields)
+                for (const type of ['input', 'change'])
+                    field.addEventListener(type, () => {
+                        checkRateSettings();
+                        showRateOptions();
+                        refresh();
+                    });
+            // The folder selector fills its field without telling, so it's looked at once it's closed
+            for (const popup of document.querySelectorAll('[id^="Rate_"][id$="FolderPopup"]')) popup.addEventListener('hidden.bs.modal', () => setTimeout(refresh));
+
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
             document.getElementById('CentralFileSelect').addEventListener('click', () => CentralFileSelectFileClick(centralField.value.trim(), '@ConfigService.FileName'));
 
@@ -961,7 +1021,7 @@
 
             // A copy that changes a row has the fingerprint of the configuration it replaces
             function pageChanges() {
-                const changes = { Deletes: [], Duplicates: [], Copies: [], Variables: [], Orders: [] };
+                const changes = { Deletes: [], Duplicates: [], Copies: [], Variables: [], Orders: [], RateSettings: [] };
                 for (const table of tables)
                     for (const row of rowsOf(table)) {
                         if (isDeleted(row)) changes.Deletes.push({ Section: table.dataset.section, Name: row.dataset.name, Fingerprint: row.dataset.fingerprint });
@@ -972,6 +1032,8 @@
                     changes.Orders.push({ Section: table.dataset.section, Names: orderOf(table), LoadedNames: loadedOrders.get(table) });
                 for (const row of variableRows().filter(isChangedVariable))
                     changes.Variables.push({ Name: nameOf(row), Value: isDeleted(row) ? null : valueOf(row), LoadedValue: isNewVariable(row) || row.classList.contains('settings-without-value') ? null : row.dataset.loaded, New: isNewVariable(row) });
+                for (const field of rateFields.filter(isChangedRateSetting))
+                    changes.RateSettings.push({ Setting: field.dataset.rateSetting, Value: rateTextOf(field), LoadedValue: field.dataset.loaded });
                 return changes;
             }
 

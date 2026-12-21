@@ -870,7 +870,7 @@ namespace FDR.Tools.Library.Test
 
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
-            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"FastStoneMarks":{"Write":true,"DatabaseFolder":"D:\\FastStone","Marks":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"Files":"Raws","ReplaceMarks":true}}""");
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"FastStoneMarks":{"Write":true,"DatabaseFolder":"D:\\FastStone","Files":"Raws","Marks":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"ReplaceMarks":true}}""");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
             File.WriteAllText(LocalPath, LocalWithRate("""{ "FastStoneMarks": { "Write": true, "DatabaseFolder": "D:\\FastStone" } }"""));
             File.Delete(CentralPath);

@@ -1,0 +1,17 @@
+@model RateGroupModel
+@* A group of Rate's settings side by side, each with its name above, e.g. the ratings of the levels; the group's name level with
+   the fields *@
+<div class="row mb-3">
+    <div class="col-sm-3 col-form-label mt-sm-4 @(Model.Fields.All(field => field.CanBeChanged) ? "" : "text-secondary")"><span data-bs-toggle="tooltip" data-bs-title="@RateSettingFields.DescriptionOf(Model.Group)">@RateSettingFields.NameOf(Model.Group)</span></div>
+    <div class="col-sm-9">
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var field in Model.Fields)
+            {
+                <div>
+                    <label for="@field.Id" class="form-label small mb-1 @(field.CanBeChanged ? "" : "text-secondary")">@field.Field.Label</label>
+                    <partial name="/Pages/Shared/RateFields/_RateInput.cshtml" model="field" />
+                </div>
+            }
+        </div>
+    </div>
+</div>

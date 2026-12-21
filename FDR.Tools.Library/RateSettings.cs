@@ -14,109 +14,146 @@ namespace FDR.Tools.Library
     // run. A run takes them whole, so the Rate page can change them for one run. Each step of Rate's plan adds its own settings.
     public sealed class RateSettings
     {
+        [Display(Name = "Rating limits")]
         public SharpnessLimitSets SharpnessLimits { get; } = new();
 
+        [Display(Name = "Same pose")]
         public PoseSettings Poses { get; } = new();
 
+        [Display(Name = "Movement sequences")]
         public MovementSettings Movements { get; } = new();
 
+        [Display(Name = "CSV list")]
         public CsvListSettings CsvList { get; } = new();
 
+        [Display(Name = "XMP sidecars")]
         public XmpSidecarSettings XmpSidecars { get; } = new();
 
+        [Display(Name = "FastStone's marks")]
         public FastStoneMarkSettings FastStoneMarks { get; } = new();
 
         internal void Validate()
         {
-            SharpnessLimits.Validate();
-            Poses.Validate();
-            Movements.Validate();
-            CsvList.Validate();
-            XmpSidecars.Ratings.Validate();
-            FastStoneMarks.Validate();
+            if (Errors().FirstOrDefault() is { } error) throw new InvalidDataException(error);
         }
 
-        internal static void CheckRange(string setting, double value, double least, double most)
+        // Every error, each naming its setting by its path, e.g. "RateSettings.Poses.LikenessPercent: It has to be from 0 to 100,
+        // not 120.", so a page can show them all
+        internal IEnumerable<string> Errors() =>
+            SharpnessLimits.Errors().Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
+                .Concat(CsvList.Errors()).Concat(XmpSidecars.Ratings.Errors()).Concat(FastStoneMarks.Errors());
+
+        // As the settings' Range marks give them
+        private static IEnumerable<string> RangeErrorsOf(object group, string path)
         {
-            if (value < least || value > most || double.IsNaN(value))
-                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture, $"{nameof(RateSettings)}.{setting}: It has to be from {least} to {most}, not {value}."));
+            foreach (var property in group.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (property.GetCustomAttribute<RangeAttribute>() is not { } range) continue;
+                var value = Convert.ToDouble(property.GetValue(group), CultureInfo.InvariantCulture);
+                var least = Convert.ToDouble(range.Minimum, CultureInfo.InvariantCulture);
+                var most = Convert.ToDouble(range.Maximum, CultureInfo.InvariantCulture);
+                if (value < least || value > most || double.IsNaN(value))
+                    yield return string.Create(CultureInfo.InvariantCulture, $"{nameof(RateSettings)}.{path}.{property.Name}: It has to be from {least} to {most}, not {value}.");
+            }
         }
+    }
+
+    // The unit a setting's number is in, which the pages show after its name
+    [AttributeUsage(AttributeTargets.Property)]
+    internal sealed class UnitAttribute(string unit) : Attribute
+    {
+        public string Unit { get; } = unit;
+    }
+
+    // A setting naming a folder, which the pages give the folder selector
+    [AttributeUsage(AttributeTargets.Property)]
+    internal sealed class FolderSettingAttribute : Attribute
+    {
+    }
+
+    // Settings used on Windows only, which the pages grey out elsewhere with the note
+    [AttributeUsage(AttributeTargets.Class)]
+    internal sealed class WindowsOnlyAttribute(string note) : Attribute
+    {
+        public string Note { get; } = note;
     }
 
     // A set of limits for each place the sharpness is measured at
     public sealed class SharpnessLimitSets
     {
         // As calibrated on the user's judgements of eyes
-        [Display(Name = "Tracked eye, face or head")]
+        [Display(Name = "Tracked eye, face or head", Description = "For the photos whose sharpness is measured where the camera tracked an eye, a face or a head.")]
         public SharpnessLimits TrackedEyeFaceOrHead { get; } = new(250, 330, 380);
 
         // The eye's until calibrated on shots measured at their points, never Trash until then
-        [Display(Name = "AF points in focus")]
+        [Display(Name = "AF points in focus", Description = "For the photos whose sharpness is measured at the camera's AF points in focus, as it tracked no eye, face or head.")]
         public SharpnessLimits AutofocusPointsInFocus { get; } = new(null, 330, 380);
 
-        internal void Validate()
-        {
-            TrackedEyeFaceOrHead.Validate($"{nameof(RateSettings.SharpnessLimits)}.{nameof(TrackedEyeFaceOrHead)}");
-            AutofocusPointsInFocus.Validate($"{nameof(RateSettings.SharpnessLimits)}.{nameof(AutofocusPointsInFocus)}");
-        }
+        internal IEnumerable<string> Errors() =>
+            TrackedEyeFaceOrHead.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(TrackedEyeFaceOrHead)}")
+                .Concat(AutofocusPointsInFocus.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(AutofocusPointsInFocus)}"));
     }
 
     public sealed class PoseSettings
     {
-        // Two shots are compared with the frame moved up to this share of the width and of the height: a bird in the middle and
-        // one at the side are different compositions, though the pose is the same
-        public int FrameShiftPercent { get; set; } = 10;
-
-        // Only shots taken within this time of each other are compared, as the same pose minutes later wasn't found alike
-        public int TimeWindowSeconds { get; set; } = 120;
-
-        // Two shots at least this alike are one pose, as splitting a pose is the smaller harm than merging two
+        // Splitting a pose is the smaller harm than merging two
+        [Display(Name = "Likeness", Description = "Two photos at least this alike are of the same pose. A higher value splits poses more often, a lower one merges different poses.")]
+        [Unit("%")]
+        [Range(0, 100)]
         public int LikenessPercent { get; set; } = 90;
 
-        internal void Validate()
-        {
-            // The colour averages were compared up to 40%; shots more than 2 minutes apart never matched over 0.8
-            RateSettings.CheckRange($"{nameof(RateSettings.Poses)}.{nameof(FrameShiftPercent)}", FrameShiftPercent, 0, 40);
-            RateSettings.CheckRange($"{nameof(RateSettings.Poses)}.{nameof(TimeWindowSeconds)}", TimeWindowSeconds, 1, 600);
-            RateSettings.CheckRange($"{nameof(RateSettings.Poses)}.{nameof(LikenessPercent)}", LikenessPercent, 0, 100);
-        }
+        // A bird in the middle and one at the side are different compositions, though the pose is the same. The colour averages
+        // were compared up to 40%.
+        [Display(Name = "Max frame shift", Description = "Two photos are compared with the frame moved up to this share of its width and height, so the same pose a little aside is found alike. A higher value finds more photos alike, a bird in the middle and one at the side too.")]
+        [Unit("%")]
+        [Range(0, 40)]
+        public int FrameShiftPercent { get; set; } = 10;
+
+        // The same pose minutes later wasn't found alike; shots more than 2 minutes apart never matched over 0.8
+        [Display(Name = "Time window", Description = "Only photos taken within this time of each other can be of the same pose.")]
+        [Unit("s")]
+        [Range(1, 600)]
+        public int TimeWindowSeconds { get; set; } = 120;
     }
 
     public sealed class MovementSettings
     {
-        // A run of fast shots at least this long, with 8 shots a second of it, is a movement
+        [Display(Name = "Shortest burst", Description = "A run of fast shots at least this long, about 8 a second, is a movement, e.g. a take-off, whose poses follow each other quickly.")]
+        [Unit("s")]
+        [Range(0.5, 60)]
         public double ShortestSeconds { get; set; } = 1.5;
 
+        [Display(Name = "Best per movement", Description = "How many of a movement's photos can be Best, the sharpest of their poses.")]
+        [Range(0, 10)]
         public int BestPerMovement { get; set; } = 3;
-
-        internal void Validate()
-        {
-            RateSettings.CheckRange($"{nameof(RateSettings.Movements)}.{nameof(ShortestSeconds)}", ShortestSeconds, 0.5, 60);
-            RateSettings.CheckRange($"{nameof(RateSettings.Movements)}.{nameof(BestPerMovement)}", BestPerMovement, 0, 10);
-        }
     }
 
     // The CSV list written into each folder rated (see CsvList), its settings shared as one but for its on/off
     [Sync(SyncType.AsOne)]
     public sealed class CsvListSettings
     {
-        // Each computer's own, as one may only measure, e.g. a server overnight; off by default, as each output is
-        [Sync(SyncType.ThisComputersOwn)]
+        // Off by default, as each output is
+        [Display(Name = "Create CSV list", Description = "Writes the CSV list into each folder rated: a row for each photo, with its sharpness, pose, movement and level, for Excel.")]
+        [Sync(SyncType.ThisComputersOwn, OutputsReason)]
         public bool Write { get; set; }
 
+        [Display(Name = "File name", Description = "The list's file name, ending with .csv.")]
         public string Name { get; set; } = "ratings.csv";
+
+        // Why the outputs' on/offs are each computer's own
+        internal const string OutputsReason = "one computer may only measure, e.g. a server overnight, and another write the outputs";
 
         // A folder's separators and the characters Windows refuses in a file name, so every computer can write it
         private static readonly char[] RefusedCharacters = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
 
-        internal void Validate()
+        internal IEnumerable<string> Errors()
         {
             var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.CsvList)}.{nameof(Name)}";
-            if (string.IsNullOrEmpty(Name)) throw new InvalidDataException($"{setting}: It has to be a file name ending with .csv, not empty.");
-            if (Name.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
-                throw new InvalidDataException($"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".");
-            if (Name.StartsWith('.')) throw new InvalidDataException($"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".");
-            if (!Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{setting}: It has to end with .csv, not \"{Name}\".");
+            if (string.IsNullOrEmpty(Name)) yield return $"{setting}: It has to be a file name ending with .csv, not empty.";
+            else if (Name.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
+                yield return $"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".";
+            else if (Name.StartsWith('.')) yield return $"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".";
+            else if (!Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) yield return $"{setting}: It has to end with .csv, not \"{Name}\".";
         }
     }
 
@@ -124,16 +161,19 @@ namespace FDR.Tools.Library
     [Sync(SyncType.AsOne)]
     public sealed class XmpSidecarSettings
     {
-        // Each computer's own, as the CSV list's
-        [Sync(SyncType.ThisComputersOwn)]
+        [Display(Name = "Write XMP sidecars for the RAWs", Description = "Writes each RAW's rating into its XMP sidecar, <name>.xmp beside it, which Lightroom and other programs read.")]
+        [Sync(SyncType.ThisComputersOwn, CsvListSettings.OutputsReason)]
         public bool Write { get; set; }
 
+        [Display(Name = "Ratings", Description = "The rating each level's photos get: Rejected, No rating, 1 to 5 stars, or (leave alone) to leave their ratings as they are.")]
         public XmpRatings Ratings { get; } = new();
 
         // A rating set by hand or by another program is kept unless this is on; Rate's own are updated either way
+        [Display(Name = "Replace ratings already set", Description = "Replaces the ratings set by hand or by another program; off, they're kept. Rate's own ratings are updated either way.")]
         public bool ReplaceRatings { get; set; }
 
         // Each photo's pose and movement as keywords; off, as keywords go out with exported pictures and mix with the user's own
+        [Display(Name = "Poses as keywords", Description = "Writes each photo's pose and movement as keywords under Rate, e.g. Rate|Pose 012 and Rate|Movement 03.")]
         public bool PoseKeywords { get; set; }
     }
 
@@ -143,12 +183,16 @@ namespace FDR.Tools.Library
         internal const int Lowest = -1;
         internal const int Highest = 5;
 
+        [Display(Name = "Trash", Description = "The Trash photos' rating.")]
         public int? Trash { get; set; } = -1;
 
+        [Display(Name = "Soft", Description = "The Soft photos' rating.")]
         public int? Soft { get; set; } = 1;
 
+        [Display(Name = "Sharp", Description = "The Sharp photos' rating.")]
         public int? Sharp { get; set; } = 2;
 
+        [Display(Name = "Best", Description = "The Best photos' rating.")]
         public int? Best { get; set; } = 3;
 
         internal int? Of(Level level) => level switch
@@ -172,33 +216,35 @@ namespace FDR.Tools.Library
             _ => string.Create(CultureInfo.InvariantCulture, $"{rating} stars"),
         };
 
-        internal void Validate()
-        {
-            foreach (var level in Enum.GetValues<Level>())
-                if (Of(level) is { } rating && (rating < Lowest || rating > Highest))
-                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                        $"{nameof(RateSettings)}.{nameof(RateSettings.XmpSidecars)}.{nameof(XmpSidecarSettings.Ratings)}.{level}: It has to be from {Lowest} to {Highest}, or empty to leave it alone, not {rating}."));
-        }
+        internal IEnumerable<string> Errors() =>
+            Enum.GetValues<Level>().Where(level => Of(level) is { } rating && (rating < Lowest || rating > Highest)).Select(level => string.Create(CultureInfo.InvariantCulture,
+                $"{nameof(RateSettings)}.{nameof(RateSettings.XmpSidecars)}.{nameof(XmpSidecarSettings.Ratings)}.{level}: It has to be from {Lowest} to {Highest}, or empty to leave it alone, not {Of(level)}."));
     }
 
     // The marks written into FastStone Image Viewer's database (see FastStoneDatabase), shared as one but for the on/off and where
     // the database is, as FastStone is installed on each computer
     [Sync(SyncType.AsOne)]
+    [WindowsOnly("FastStone's marks are for Windows only, as FastStone is.")]
     public sealed class FastStoneMarkSettings
     {
-        // Each computer's own, as the CSV list's; Windows only, as FastStone is
-        [Sync(SyncType.ThisComputersOwn)]
+        [Display(Name = "Set FastStone's marks", Description = "Sets each photo's mark in FastStone Image Viewer's database, so the culling there starts with them. FastStone has to be closed while Rate runs.")]
+        [Sync(SyncType.ThisComputersOwn, CsvListSettings.OutputsReason)]
         public bool Write { get; set; }
 
         // Empty for FastStone's own place, for whoever is signed in; FastStone can be told to keep its database elsewhere
-        [Sync(SyncType.ThisComputersOwn)]
+        [Display(Name = "Database folder", Description = "The folder of FastStone's database, FSIV.db, where FastStone was told to keep it. Empty: FastStone's own place, %LOCALAPPDATA%\\FastStone\\FSIV.")]
+        [Sync(SyncType.ThisComputersOwn, "FastStone is installed on each computer")]
+        [FolderSetting]
         public string? DatabaseFolder { get; set; } = "";
 
-        public FastStoneMarks Marks { get; } = new();
-
+        [Display(Name = "Files", Description = "Which files of each photo get the mark.")]
         public MarkedFiles Files { get; set; } = MarkedFiles.Jpgs;
 
+        [Display(Name = "Marks", Description = "The mark each level's photos get: the tag, 1 to 5 stars, or (leave alone) to leave their marks as they are.")]
+        public FastStoneMarks Marks { get; } = new();
+
         // A mark set by hand is kept unless this is on; Rate's own are updated either way
+        [Display(Name = "Replace marks already set", Description = "Replaces the marks set by hand; off, they're kept. Rate's own marks are updated either way.")]
         public bool ReplaceMarks { get; set; }
 
         internal const string DatabaseFileName = "FSIV.db";
@@ -209,15 +255,15 @@ namespace FDR.Tools.Library
         internal string DatabasePath => Path.Combine(string.IsNullOrEmpty(DatabaseFolder)
             ? Path.Combine([Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), .. OwnFolder]) : DatabaseFolder, DatabaseFileName);
 
-        internal void Validate()
+        internal IEnumerable<string> Errors()
         {
             var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}";
             // Checked on Windows only, as the setting is used only there, so a file brought over to Linux still loads
             if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(DatabaseFolder) && !Path.IsPathFullyQualified(DatabaseFolder))
-                throw new InvalidDataException($"{setting}.{nameof(DatabaseFolder)}: It has to be a full path, e.g. C:\\FastStone, or empty for FastStone's own place, not \"{DatabaseFolder}\".");
+                yield return $"{setting}.{nameof(DatabaseFolder)}: It has to be a full path, e.g. C:\\FastStone, or empty for FastStone's own place, not \"{DatabaseFolder}\".";
             if (!Enum.IsDefined(Files))
-                throw new InvalidDataException($"{setting}.{nameof(Files)}: It has to be one of {string.Join(", ", Enum.GetNames<MarkedFiles>())}, not {(int)Files}.");
-            Marks.Validate();
+                yield return $"{setting}.{nameof(Files)}: It has to be one of {string.Join(", ", Enum.GetNames<MarkedFiles>())}, not {(int)Files}.";
+            foreach (var error in Marks.Errors()) yield return error;
         }
     }
 
@@ -240,12 +286,16 @@ namespace FDR.Tools.Library
         internal const int Tag = -1;
         internal const int Highest = 5;
 
+        [Display(Name = "Trash", Description = "The Trash photos' mark.")]
         public int? Trash { get; set; } = Tag;
 
+        [Display(Name = "Soft", Description = "The Soft photos' mark.")]
         public int? Soft { get; set; } = 1;
 
+        [Display(Name = "Sharp", Description = "The Sharp photos' mark.")]
         public int? Sharp { get; set; } = 2;
 
+        [Display(Name = "Best", Description = "The Best photos' mark.")]
         public int? Best { get; set; } = 3;
 
         internal int? Of(Level level) => level switch
@@ -262,13 +312,9 @@ namespace FDR.Tools.Library
 
         public static string WordsOf(int? mark) => mark == Tag ? "Tag" : XmpRatings.WordsOf(mark);
 
-        internal void Validate()
-        {
-            foreach (var level in Enum.GetValues<Level>())
-                if (Of(level) is { } mark && !Choices.Contains(mark))
-                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                        $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Marks)}.{level}: It has to be {Tag} for the tag, from 1 to {Highest}, or empty to leave it alone, not {mark}."));
-        }
+        internal IEnumerable<string> Errors() =>
+            Enum.GetValues<Level>().Where(level => Of(level) is { } mark && !Choices.Contains(mark)).Select(level => string.Create(CultureInfo.InvariantCulture,
+                $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Marks)}.{level}: It has to be {Tag} for the tag, from 1 to {Highest}, or empty to leave it alone, not {Of(level)}."));
     }
 
     // The limits of the levels by the sharpness, in thousandths as Rate shows the sharpness: Trash below the first, never if it's
@@ -283,26 +329,40 @@ namespace FDR.Tools.Library
             VerySharpFrom = verySharpFrom;
         }
 
-        [Display(Name = "Trash below")]
+        [Display(Name = "Trash below", Description = "A photo less sharp than this is Trash; empty, never. In thousandths of the sharpness: 250 ‰ is 25% in the CSV list.")]
+        [Unit("‰")]
+        [Range(0, 1000)]
         public int? TrashBelow { get; set; }
 
-        [Display(Name = "Sharp from")]
+        [Display(Name = "Sharp from", Description = "A photo at least this sharp is Sharp, a less sharp one Soft. In thousandths of the sharpness: 330 ‰ is 33% in the CSV list.")]
+        [Unit("‰")]
+        [Range(0, 1000)]
         public int SharpFrom { get; set; }
 
-        [Display(Name = "Very sharp from")]
+        [Display(Name = "Very sharp from", Description = "The sharpest photo of a pose is Best if it's at least this sharp; otherwise it stays Sharp or Soft. In thousandths of the sharpness: 380 ‰ is 38% in the CSV list.")]
+        [Unit("‰")]
+        [Range(0, 1000)]
         public int VerySharpFrom { get; set; }
 
-        internal void Validate(string setting)
+        // The limits out of their range first, as the order of a limit given wrong says little
+        internal IEnumerable<string> Errors(string setting)
         {
-            foreach (var (name, value) in new[] { (nameof(TrashBelow), TrashBelow), (nameof(SharpFrom), (int?)SharpFrom), (nameof(VerySharpFrom), VerySharpFrom) })
-                if (value is < 0 or > 1000) throw new InvalidDataException($"{nameof(RateSettings)}.{setting}: {DisplayNameOf(name)} has to be a number from 0 to 1000, not {value}.");
+            var outOfRange = new[] { (nameof(TrashBelow), TrashBelow), (nameof(SharpFrom), (int?)SharpFrom), (nameof(VerySharpFrom), VerySharpFrom) }
+                .Where(limit => limit.Item2 < Least(limit.Item1) || limit.Item2 > Most(limit.Item1))
+                .Select(limit => $"{nameof(RateSettings)}.{setting}: {DisplayNameOf(limit.Item1)} has to be a number from {Least(limit.Item1)} to {Most(limit.Item1)}, not {limit.Item2}.").ToList();
+            if (outOfRange.Count > 0) return outOfRange;
             if (TrashBelow > SharpFrom)
-                throw new InvalidDataException($"{nameof(RateSettings)}.{setting}: {DisplayNameOf(nameof(TrashBelow))} ({TrashBelow}) can't be above {DisplayNameOf(nameof(SharpFrom)).ToLowerInvariant()} ({SharpFrom}).");
+                return [$"{nameof(RateSettings)}.{setting}: {DisplayNameOf(nameof(TrashBelow))} ({TrashBelow}) can't be above {DisplayNameOf(nameof(SharpFrom)).ToLowerInvariant()} ({SharpFrom})."];
             if (SharpFrom > VerySharpFrom)
-                throw new InvalidDataException($"{nameof(RateSettings)}.{setting}: {DisplayNameOf(nameof(SharpFrom))} ({SharpFrom}) can't be above {DisplayNameOf(nameof(VerySharpFrom)).ToLowerInvariant()} ({VerySharpFrom}).");
+                return [$"{nameof(RateSettings)}.{setting}: {DisplayNameOf(nameof(SharpFrom))} ({SharpFrom}) can't be above {DisplayNameOf(nameof(VerySharpFrom)).ToLowerInvariant()} ({VerySharpFrom})."];
+            return [];
         }
 
         // E.g. "Sharp from"
         internal static string DisplayNameOf(string limit) => typeof(SharpnessLimits).GetProperty(limit)!.GetCustomAttribute<DisplayAttribute>()!.Name!;
+
+        private static int Least(string limit) => (int)typeof(SharpnessLimits).GetProperty(limit)!.GetCustomAttribute<RangeAttribute>()!.Minimum;
+
+        private static int Most(string limit) => (int)typeof(SharpnessLimits).GetProperty(limit)!.GetCustomAttribute<RangeAttribute>()!.Maximum;
     }
 }

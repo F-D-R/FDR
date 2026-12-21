@@ -21,9 +21,12 @@ namespace FDR.Tools.Library
 
     // How the sync shares a class's settings, or a property's, which overrides its class's
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property)]
-    internal sealed class SyncAttribute(SyncType type) : Attribute
+    internal sealed class SyncAttribute(SyncType type, string? reason = null) : Attribute
     {
         public SyncType Type { get; } = type;
+
+        // Why a setting is each computer's own, as the pages tell it, e.g. "FastStone is installed on each computer"
+        public string? Reason { get; } = reason;
     }
 
     // A class each of whose properties has to say how it's synced, as one without a mark would be shared, e.g. a folder of this
@@ -81,9 +84,9 @@ namespace FDR.Tools.Library
                     return WithoutTheComputersOwn(written.DeepClone(), setting);
                 }
             }
-            object value = configurations;
-            foreach (var name in names) value = value.GetType().GetProperty(name)!.GetValue(value)!;
-            return WithoutTheComputersOwn(JToken.FromObject(value), setting);
+            object? value = configurations;
+            foreach (var name in names) value = value!.GetType().GetProperty(name)!.GetValue(value);
+            return value == null ? JValue.CreateNull() : WithoutTheComputersOwn(JToken.FromObject(value), setting);
         }
 
         internal static JToken DefaultOf(string setting) => ValueIn(new JObject(), setting);

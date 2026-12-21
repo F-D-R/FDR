@@ -11,8 +11,8 @@ namespace FDR.Web.Pages
     // the title of a second column, which shows each configuration's Summary, as the page's dropdown does next to a name
     public sealed record ConfigTab(string Title, string Section, string TypeName, string SecondColumnTitle);
 
-    // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted. The
-    // changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
+    // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted, then
+    // Rate's settings. The changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
     // appsettings.json's setting, the central configurations file and the web address are the configurations file's.
     public class SettingsModel : PageModel
     {
@@ -38,12 +38,17 @@ namespace FDR.Web.Pages
 
         public const string VariablesTab = "variables";
 
+        public const string RateTab = "rate";
+
+        // FastStone's marks are set on Windows only
+        public static bool Windows => OperatingSystem.IsWindows();
+
         public AppConfig? AppConfig { get; set; }
 
         [BindProperty(SupportsGet = true)]
         public string? Tab { get; set; }
 
-        public string ActiveTab => Tab == VariablesTab || ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
+        public string ActiveTab => Tab == VariablesTab || Tab == RateTab || ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
 
         // What the page changed, as PageChanges' JSON
         [BindProperty]
@@ -329,6 +334,7 @@ namespace FDR.Web.Pages
                 || changes.Deletes.Concat(changes.Duplicates).Any(change => TabOf(change.Section) == null || change.Name == null || change.Fingerprint == null)
                 || changes.Copies.Any(copy => TabOf(copy.Section) == null || copy.Name == null || copy.Configuration == null)
                 || changes.Variables.Any(variable => variable.Name == null)
+                || changes.RateSettings.Any(setting => setting.Setting == null || RateSettingFields.Of(setting.Setting) == null)
                 || changes.Orders.Any(order => (order.Section != nameof(AppConfig.Variables) && TabOf(order.Section) == null) || order.Names == null || order.LoadedNames == null || order.Names.Contains(null) || order.LoadedNames.Contains(null)))
                 return null;
             return changes;
@@ -431,7 +437,7 @@ namespace FDR.Web.Pages
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || centralFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0 || changes?.RateSettings.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -507,18 +513,32 @@ namespace FDR.Web.Pages
                 var error = FileSettingError(fileSetting);
                 if (error != null) return NotSaved(error);
             }
+            var rateSettings = new List<RateSettingChange>();
+            var rateErrors = new List<string>();
+            foreach (var setting in changes.RateSettings)
+            {
+                var field = RateSettingFields.Of(setting.Setting!)!;
+                var loadedValue = field.ValueOf(setting.LoadedValue, out var loadedError);
+                if (loadedError != null || !field.CanBeChanged(AppConfig.RateSettings, Windows)) return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
+                var value = field.ValueOf(setting.Value, out var error);
+                if (error != null) rateErrors.Add(error);
+                else if (!Equals(value, loadedValue)) rateSettings.Add(new RateSettingChange(field.Setting, value, loadedValue));
+            }
+            // The configurations file's checks, as the page's own check only the ranges and the limits' order
+            if (rateErrors.Count == 0) rateErrors.AddRange(RateSettingFields.ErrorsWith(AppConfig.RateSettings, rateSettings));
+            if (rateErrors.Count > 0) return NotSaved([$"Nothing was saved. {rateErrors[0]}", .. rateErrors.Skip(1)]);
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             var orders = changes.Orders.Select(order => new ConfigOrderChange(order.Section!, order.Names!.Select(name => name!).ToList(), order.LoadedNames!.Select(name => name!).ToList())).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && rateSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || webAddressChanged || centralFileChanged)
+            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || rateSettings.Count > 0 || webAddressChanged || centralFileChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
                     outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
-                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings);
+                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings, rateSettings);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -537,6 +557,7 @@ namespace FDR.Web.Pages
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 changedMeanwhile.AddRange(outcome.FolderSettingsChangedMeanwhile.Select(change => $"changed the {FDR.Tools.Library.AppConfig.DisplayNameOf(change.Setting)}"));
+                changedMeanwhile.AddRange(outcome.RateSettingsChangedMeanwhile.Select(change => $"changed the Rate setting \"{RateSettingFields.FullNameOf(change.Setting)}\""));
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
                 if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");
@@ -610,9 +631,11 @@ namespace FDR.Web.Pages
         }
 
         // The page shows the configurations as they are in the file now, without its changes
-        private IActionResult NotSaved(string message)
+        private IActionResult NotSaved(string message) => NotSaved([message]);
+
+        private IActionResult NotSaved(IReadOnlyList<string> messages)
         {
-            ModelState.AddModelError(string.Empty, message);
+            foreach (var message in messages) ModelState.AddModelError(string.Empty, message);
             return ShowAsSaved();
         }
 
@@ -642,6 +665,19 @@ namespace FDR.Web.Pages
 
             // A tab's order set by hand, sent only when it differs from the one Save would give anyway
             public List<PageOrder> Orders { get; set; } = [];
+
+            public List<PageRateSetting> RateSettings { get; set; } = [];
+        }
+
+        // A setting of Rate's changed on its tab, e.g. Poses.LikenessPercent, with its value as the page loaded it, both as the
+        // page's texts
+        public sealed class PageRateSetting
+        {
+            public string? Setting { get; set; }
+
+            public string? Value { get; set; }
+
+            public string? LoadedValue { get; set; }
         }
 
         // The names of a tab's configurations, or of the variables, as the tab shows them, the new ones too, with the names in the

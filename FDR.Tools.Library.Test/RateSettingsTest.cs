@@ -91,6 +91,16 @@ namespace FDR.Tools.Library.Test
                 .Should().Throw<InvalidDataException>().WithMessage($"The configurations file has an error in RateSettings.{group}.{setting}: It has to be {range}.");
         }
 
+        // The first of them, in the order of the settings, as a file has one error to fix at a time
+        [Test]
+        public void ASettingsFirstErrorIsTheFilesError()
+        {
+            var text = """{ "RateSettings": { "Movements": { "BestPerMovement": 11 }, "Poses": { "LikenessPercent": 120, "FrameShiftPercent": 50 } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().WithMessage("The configurations file has an error in RateSettings.Poses.LikenessPercent: It has to be from 0 to 100, not 120.");
+        }
+
         // Off by default, as each output is, so a computer writes nothing it wasn't asked to
         [Test]
         public void TheCsvListHasDefaults()

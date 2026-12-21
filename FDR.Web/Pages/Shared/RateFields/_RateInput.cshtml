@@ -1,0 +1,43 @@
+@model RateFieldModel
+@using System.Globalization
+@* One of Rate's settings (see RateSettingFields), its field with its error. It carries its setting and its value as loaded,
+   which the page's script compares; it has no name, so the form doesn't send it. *@
+@removeTagHelper Microsoft.AspNetCore.Mvc.TagHelpers.OptionTagHelper, Microsoft.AspNetCore.Mvc.TagHelpers
+@{
+    var field = Model.Field;
+    var text = Model.Text;
+}
+@if (field.Type == typeof(bool))
+{
+    <input id="@Model.Id" type="checkbox" class="form-check-input va-mid" checked="@(text == "true")" disabled="@(!Model.CanBeChanged)" data-rate-setting="@field.Setting" data-loaded="@text" data-bs-toggle="tooltip" data-bs-title="@field.Help">
+}
+else if (field.Choices.Count > 0)
+{
+    <select id="@Model.Id" class="form-select" disabled="@(!Model.CanBeChanged)" data-rate-setting="@field.Setting" data-loaded="@text" data-bs-toggle="tooltip" data-bs-title="@field.Help">
+        @foreach (var choice in field.Choices)
+        {
+            <option value="@choice.Text" selected="@(choice.Text == text)">@choice.Words</option>
+        }
+    </select>
+}
+else if (field.Folder)
+{
+    <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model="Model.Id" />
+    <div class="input-group has-validation">
+        <input id="@Model.Id" class="form-control" autocomplete="off" value="@text" disabled="@(!Model.CanBeChanged)" data-rate-setting="@field.Setting" data-loaded="@text" data-bs-toggle="tooltip" data-bs-title="@field.Help">
+        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#@(Model.Id)FolderPopup" onclick="@(Model.Id)SelectFolderClick();" disabled="@(!Model.CanBeChanged)"><span class="fa fa-ellipsis"></span></button>
+        <div id="@(Model.Id)Error" class="invalid-feedback"></div>
+    </div>
+}
+else if (field.IsNumber)
+{
+    <input id="@Model.Id" type="number" class="form-control" step="@(field.IsWholeNumber ? "1" : "any")" min="@field.Least?.ToString(CultureInfo.InvariantCulture)" max="@field.Most?.ToString(CultureInfo.InvariantCulture)" value="@text" disabled="@(!Model.CanBeChanged)" data-rate-setting="@field.Setting" data-loaded="@text" data-name="@field.Name" data-can-be-empty="@(field.CanBeEmpty ? "true" : "false")" data-bs-toggle="tooltip" data-bs-title="@field.Help">
+}
+else
+{
+    <input id="@Model.Id" class="form-control" autocomplete="off" value="@text" disabled="@(!Model.CanBeChanged)" data-rate-setting="@field.Setting" data-loaded="@text" data-bs-toggle="tooltip" data-bs-title="@field.Help">
+}
+@if (!field.Folder)
+{
+    <div id="@(Model.Id)Error" class="invalid-feedback"></div>
+}

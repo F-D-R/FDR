@@ -1,0 +1,19 @@
+@model RateRowModel
+@* Rate's settings side by side, each with its name before it, as the configurations' fields are; a folder takes the row. A
+   name is greyed with its field when it can't be changed here. *@
+<div class="row mb-3">
+    @foreach (var field in Model.Fields)
+    {
+        var last = field == Model.Fields[^1];
+        <label for="@field.Id" class="col-sm-3 col-form-label @(field.CanBeChanged ? "" : "text-secondary")">
+            @field.Field.Label
+            @if (field.Field.ThisComputersOwnHelp != null)
+            {
+                <small class="d-block text-secondary" data-bs-toggle="tooltip" data-bs-title="@field.Field.ThisComputersOwnHelp">– this computer only</small>
+            }
+        </label>
+        <div class="col-sm-9 @(field.Field.Folder ? "" : "col-md-3") @(last ? "" : "mb-3 mb-md-0")">
+            <partial name="/Pages/Shared/RateFields/_RateInput.cshtml" model="field" />
+        </div>
+    }
+</div>

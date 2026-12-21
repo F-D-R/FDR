@@ -763,6 +763,108 @@ namespace FDR.Tools.Library.Test
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 
+        private ConfigSaveOutcome SaveRateSettings(ConfigService service, params RateSettingChange[] rateSettings) => service.Save([], null, [], null, [], [], rateSettings);
+
+        // Only the ones changed, a setting set back to its default too, so it stays so when the default changes; an empty one as
+        // null, e.g. a level's rating left alone and Trash below for never
+        [Test]
+        public void RatesSettingsAreSavedWithTheChangesInOneWrite()
+        {
+            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"RateSettings\": { \"Poses\": { \"LikenessPercent\": 80 } },", StringComparison.Ordinal));
+            var loaded = service.Current;
+
+            var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], null, [], [], [
+                new RateSettingChange("Poses.LikenessPercent", 90, 80),
+                new RateSettingChange("Movements.ShortestSeconds", 2.5, 1.5),
+                new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", null, 250),
+                new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1),
+                new RateSettingChange("FastStoneMarks.Files", MarkedFiles.Raws, MarkedFiles.Jpgs),
+                new RateSettingChange("CsvList.Write", true, false),
+                new RateSettingChange("CsvList.Name", "list.csv", "ratings.csv")]);
+
+            outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
+            SavedFile["RateSettings"]!.ToString(Formatting.None).Should().Be(
+                """{"Poses":{"LikenessPercent":90},"Movements":{"ShortestSeconds":2.5},"SharpnessLimits":{"TrackedEyeFaceOrHead":{"TrashBelow":null}},"XmpSidecars":{"Ratings":{"Trash":null}},"FastStoneMarks":{"Files":"Raws"},"CsvList":{"Write":true,"Name":"list.csv"}}""");
+            ((JObject)SavedFile["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
+            File.Exists(PlaceFilePath + ".bak").Should().BeTrue("the file was written once");
+            var settings = service.Current.RateSettings;
+            (settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.XmpSidecars.Ratings.Trash).Should().Be((90, 2.5, null, null));
+            (settings.FastStoneMarks.Files, settings.CsvList.Write, settings.CsvList.Name).Should().Be((MarkedFiles.Raws, true, "list.csv"));
+        }
+
+        [Test]
+        public void TheSameRateSettingsWriteNothing()
+        {
+            var service = WithSavedFile(Saved);
+
+            var outcome = SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 90, 90), new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", null, null));
+
+            outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+            File.Exists(PlaceFilePath + ".bak").Should().BeFalse();
+        }
+
+        // As the program reads it, so one written by hand as 80.0 is the 80 loaded, and one that can't be read is changed
+        [TestCase("80.0", false)]
+        [TestCase("70", true)]
+        [TestCase("\"many\"", true)]
+        public void ARateSettingChangedMeanwhileStopsAllTheChanges(string likeness, bool changedMeanwhile)
+        {
+            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"RateSettings\": { \"Poses\": { \"LikenessPercent\": 80 } },", StringComparison.Ordinal));
+            var loaded = service.Current;
+            var meanwhile = Saved.Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, \"RateSettings\": {{ \"Poses\": {{ \"LikenessPercent\": {likeness} }} }},", StringComparison.Ordinal);
+            File.WriteAllText(PlaceFilePath, meanwhile);
+
+            System.Func<ConfigSaveOutcome> save = () => service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], null, [], [], [new RateSettingChange("Poses.LikenessPercent", 90, 80), new RateSettingChange("Poses.FrameShiftPercent", 20, 10)]);
+
+            if (!changedMeanwhile)
+            {
+                save().RateSettingsChangedMeanwhile.Should().BeEmpty();
+                service.Current.RateSettings.Poses.LikenessPercent.Should().Be(90);
+                return;
+            }
+            var outcome = save();
+            outcome.RateSettingsChangedMeanwhile.Should().Equal(new RateSettingChange("Poses.LikenessPercent", 90, 80));
+            outcome.ChangedMeanwhile.Should().BeEmpty();
+            File.ReadAllText(PlaceFilePath).Should().Be(meanwhile);
+        }
+
+        // As the file is read, in any letter case, keeping what's each computer's own beside it
+        [Test]
+        public void ARateSettingIsSavedOverTheOneInTheFile()
+        {
+            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"ratesettings\": { \"csvlist\": { \"write\": true, \"name\": \"list.csv\" } },", StringComparison.Ordinal));
+
+            SaveRateSettings(service, new RateSettingChange("CsvList.Name", "other.csv", "list.csv")).RateSettingsChangedMeanwhile.Should().BeEmpty();
+
+            SavedFile["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"csvlist":{"write":true,"name":"other.csv"}}""");
+            service.Current.RateSettings.CsvList.Name.Should().Be("other.csv");
+        }
+
+        // The configurations file's own checks, as the save checks the whole file before writing it
+        [Test]
+        public void ARateSettingThatCantBeSavedIsRefused()
+        {
+            var service = WithSavedFile(Saved);
+
+            System.Action outOfRange = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 120, 90));
+            System.Action notASetting = () => SaveRateSettings(service, new RateSettingChange("Poses.Likeness", 80, 90));
+            System.Action aGroup = () => SaveRateSettings(service, new RateSettingChange("Poses", 80, 90));
+            System.Action notItsType = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 80.0, 90));
+            System.Action loadedNotItsType = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 80, "90"));
+            System.Action notEmpty = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", null, 90));
+            System.Action twice = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 80, 90), new RateSettingChange("Poses.LikenessPercent", 70, 90));
+
+            outOfRange.Should().Throw<InvalidDataException>().WithMessage("*RateSettings.Poses.LikenessPercent: It has to be from 0 to 100, not 120.");
+            notASetting.Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Rate's.*");
+            aGroup.Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
+            notItsType.Should().Throw<ArgumentException>().WithMessage("A value given for Poses.LikenessPercent isn't of its type.*");
+            loadedNotItsType.Should().Throw<ArgumentException>();
+            notEmpty.Should().Throw<ArgumentException>();
+            twice.Should().Throw<ArgumentException>().WithMessage("A save can change a setting of Rate's only once.*");
+            File.ReadAllText(PlaceFilePath).Should().Be(Saved);
+        }
+
         private string CentralFilePath => Path.Combine(tempFolderPath, "nas", "configurations.json");
 
         private static string SavedWithCentralFile(string path) => Saved.Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, \"{ConfigSync.CentralFileSetting}\": {JsonConvert.ToString(path)},");

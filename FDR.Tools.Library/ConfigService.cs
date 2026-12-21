@@ -37,6 +37,8 @@ namespace FDR.Tools.Library
         public List<ConfigOrderChange> OrdersChangedMeanwhile { get; init; } = [];
 
         public List<FolderSettingChange> FolderSettingsChangedMeanwhile { get; init; } = [];
+
+        public List<RateSettingChange> RateSettingsChangedMeanwhile { get; init; } = [];
     }
 
     // The configurations file as it was before its last save, which the save kept beside it: its configurations when it loads,
@@ -350,14 +352,26 @@ namespace FDR.Tools.Library
             return Save(changes, webAddress, variables, centralFile, orders, []);
         }
 
-        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
-        // (a new name taken) are returned then, and so is a web address, a central configurations file or a folder setting
-        // changed meanwhile, and an order of the configurations both know. An entry or variable deleted meanwhile needs no delete, and one added
-        // meanwhile comes after the ones ordered. A configuration an import's actions name, or a variable it has, isn't deleted
-        // unless the import goes too, so the file never names one it hasn't got.
         public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings)
         {
+            return Save(changes, webAddress, variables, centralFile, orders, folderSettings, []);
+        }
+
+        // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
+        // (a new name taken) are returned then, and so is a web address, a central configurations file, a folder setting or a
+        // setting of Rate's changed meanwhile, and an order of the configurations both know. An entry or variable deleted meanwhile needs no delete, and one added
+        // meanwhile comes after the ones ordered. A configuration an import's actions name, or a variable it has, isn't deleted
+        // unless the import goes too, so the file never names one it hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings, IReadOnlyCollection<RateSettingChange> rateSettings)
+        {
             ArgumentNullException.ThrowIfNull(changes);
+            ArgumentNullException.ThrowIfNull(rateSettings);
+            foreach (var rateSetting in rateSettings)
+            {
+                var field = RateSettingFields.Of(rateSetting.Setting) ?? throw new ArgumentException($"{rateSetting.Setting} isn't a setting of Rate's.", nameof(rateSettings));
+                if (!field.Fits(rateSetting.Value) || !field.Fits(rateSetting.LoadedValue)) throw new ArgumentException($"A value given for {rateSetting.Setting} isn't of its type.", nameof(rateSettings));
+            }
+            if (rateSettings.GroupBy(change => change.Setting).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a setting of Rate's only once.", nameof(rateSettings));
             ArgumentNullException.ThrowIfNull(variables);
             ArgumentNullException.ThrowIfNull(orders);
             ArgumentNullException.ThrowIfNull(folderSettings);
@@ -483,8 +497,23 @@ namespace FDR.Tools.Library
                         anyChange = true;
                     }
                 }
-                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || folderSettingsChangedMeanwhile.Count > 0 || !anyChange)
-                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile, FolderSettingsChangedMeanwhile = folderSettingsChangedMeanwhile };
+                // As the folder settings, a setting set back to its default written too, so it stays so when the default changes
+                var rateSettingsChangedMeanwhile = new List<RateSettingChange>();
+                foreach (var change in rateSettings)
+                {
+                    var field = RateSettingFields.Of(change.Setting)!;
+                    var setting = $"{nameof(AppConfig.RateSettings)}.{change.Setting}";
+                    var saved = SharedSettings.ValueIn(file, setting);
+                    if (!field.Holds(saved, change.LoadedValue))
+                        rateSettingsChangedMeanwhile.Add(change);
+                    else if (!field.Holds(saved, change.Value))
+                    {
+                        SharedSettings.SetInto(file, setting, field.TokenOf(change.Value));
+                        anyChange = true;
+                    }
+                }
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || folderSettingsChangedMeanwhile.Count > 0 || rateSettingsChangedMeanwhile.Count > 0 || !anyChange)
+                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile, FolderSettingsChangedMeanwhile = folderSettingsChangedMeanwhile, RateSettingsChangedMeanwhile = rateSettingsChangedMeanwhile };
                 RefuseDeletingUsed(file, changes, variables, path);
 
                 AppConfig.RaiseFormatVersion(file);
