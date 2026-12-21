@@ -99,7 +99,7 @@ namespace FDR.Tools.Library.Test
             new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "settings", "mine.json"));
         }
 
-        // Only the path is checked: loading it would read, and on a first start create, the user's real configurations
+        // In the test's own place, the system's answer the test's (see TempFolderTestBase)
         [TestCase("{ }")]
         [TestCase("""{ "ConfigurationsFile": "" }""")]
         [TestCase("""{ "ConfigurationsFile": "  " }""")]
@@ -109,6 +109,35 @@ namespace FDR.Tools.Library.Test
             WriteAppSettings(settings);
 
             new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(TestPlatform.ApplicationDataFolderPath, "FDR", "configurations.json"));
+        }
+
+        // From the initial file on a first start, as with a file the setting names, and loaded from there
+        [Test]
+        public void WithoutAConfigurationsFileItsMadeInTheSystemsPlace()
+        {
+            WriteAppSettings("{ }");
+            WriteConfigurations(InitialFilePath, "initial");
+            var path = Path.Combine(TestPlatform.ApplicationDataFolderPath, "FDR", "configurations.json");
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
+
+            service.EnsureConfigFile().Should().Be(path);
+
+            File.ReadAllText(path).Should().Be(File.ReadAllText(InitialFilePath));
+            service.Current.RenameConfigs.Should().ContainKey("initial");
+        }
+
+        // E.g. a Linux service without a home folder: a file the setting names works all the same
+        [Test]
+        public void WithoutTheSystemsPlaceTheSettingHasToNameTheConfigurationsFile()
+        {
+            WriteAppSettings("{ }");
+            var withoutThePlace = new Platform(TestPlatform.IsWindows, "", TestPlatform.LocalApplicationDataFolderPath);
+
+            var configPath = () => new ConfigService(withoutThePlace, AppFolderPath, null).ConfigPath;
+
+            configPath.Should().Throw<DirectoryNotFoundException>().WithMessage($"This system has no place for the user's settings, so ConfigurationsFile has to name the configurations file in {AppSettingsPath}.");
+            SetConfigurationsFile(PlaceFilePath);
+            new ConfigService(withoutThePlace, AppFolderPath, null).ConfigPath.Should().Be(PlaceFilePath);
         }
 
         [Test]

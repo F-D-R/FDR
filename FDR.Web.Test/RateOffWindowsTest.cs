@@ -143,6 +143,21 @@ namespace FDR.Web.Test
             ShouldHaveEndedWell(output);
         }
 
+        // Kept on, as the switch is usable while on: the page lets it through unchanged, and Rate stops at the start, as the web
+        // says it isn't on Windows, before it asks for FastStone or its database
+        [Test]
+        public async Task TheRatePageRunsWithFastStonesMarksKeptOnStop()
+        {
+            TurnFastStonesMarksOn();
+            var folder = NewFolder("Rate " + Guid.NewGuid());
+            RatePageTest.WritePhoto(folder);
+
+            var (_, output) = await Run("/Rate", form => Fill(form, "Folder", folder));
+
+            ((int)output["errors"]!).Should().Be(1);
+            LinesOf(output).Should().Contain(line => line.Contains("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write)."));
+        }
+
         [Test]
         public async Task TheDatabaseFolderHasNoPlaceNorNote()
         {

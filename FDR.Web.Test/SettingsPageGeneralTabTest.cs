@@ -13,8 +13,8 @@ namespace FDR.Web.Test
 {
     // The Settings page's General tab: the local configurations file, which appsettings.json names, and the web address, which
     // the configurations file has. These tests move the configurations file, so the guard takes any file in the test's folder
-    // here, and the setting is set back after each test. A test never gives an empty setting, which names the user's real
-    // configurations file.
+    // here, and the setting is set back after each test. An empty setting names the file in the system's place, the test's own
+    // here (see WebTestBase.TestPlatform).
     public class SettingsPageGeneralTabTest : WebTestBase
     {
         private const string Address = "/Settings?tab=general";
@@ -45,6 +45,7 @@ namespace FDR.Web.Test
             WriteTheSettingsFile(ConfigurationsFilePath);
             if (Directory.Exists(Path.Combine(tempFolderPath, Moved))) Directory.Delete(Path.Combine(tempFolderPath, Moved), true);
             if (File.Exists(Path.Combine(tempFolderPath, "blocked"))) File.Delete(Path.Combine(tempFolderPath, "blocked"));
+            if (Directory.Exists(TestPlatform.ApplicationDataFolderPath)) Directory.Delete(TestPlatform.ApplicationDataFolderPath, true);
         }
 
         // After the guard looked at the file the test left the web with; appsettings.json written first, as a test can break it
@@ -457,6 +458,37 @@ namespace FDR.Web.Test
             ConfigServiceOfTheWeb.ConfigPath.Should().Be(MovedFilePath);
             FieldOf(after, "FileSetting").Should().Be(setting);
             NotesOf(after).Should().NotContain(note => note.StartsWith("This web"));
+        }
+
+        // As the page asks while it's typed, for its "Default path:"
+        [TestCase("")]
+        [TestCase("  ")]
+        public async Task ThePlaceOfAnEmptySettingIsTheSystemsPlace(string setting)
+        {
+            var answer = await AnswerTo($"/Settings?handler=FilePlace&setting={System.Uri.EscapeDataString(setting)}");
+
+            ((string?)answer["path"]).Should().Be(DefaultFilePath);
+            ((bool)answer["exists"]!).Should().BeFalse();
+            ((string?)answer["error"]).Should().BeNull();
+        }
+
+        private string DefaultFilePath => Path.Combine(TestPlatform.ApplicationDataFolderPath, "FDR", ConfigService.FileName);
+
+        // Emptied, as for a user who wants the file in the system's place again
+        [Test]
+        public async Task SaveCopiesTheConfigurationsToTheSystemsPlaceForAnEmptySetting()
+        {
+            var before = File.ReadAllText(ConfigurationsFilePath);
+            var page = await OpenPage(Address);
+
+            var after = await Save(page, "FileSetting", "");
+
+            DefaultFilePath.Should().StartWith(tempFolderPath);
+            MessagesOf(after).Should().Equal($"{Saved} The configurations were copied to {DefaultFilePath}, the configurations file now. The old file stays as it was.");
+            File.ReadAllText(DefaultFilePath).Should().Be(before);
+            FileSettingWritten.Should().BeEmpty();
+            ConfigServiceOfTheWeb.ConfigPath.Should().Be(DefaultFilePath);
+            FieldOf(after, "FileSetting").Should().BeEmpty();
         }
 
         // Saved before the copy, so the copy has it

@@ -1836,6 +1836,26 @@ namespace FDR.Tools.Library.Test
             return new Rate(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
         }
 
+        // FastStone's own place, the test's here (see TempFolderTestBase), at the start's check and for the marks
+        [Test]
+        public void AnEmptyDatabaseFolderIsFastStonesOwnPlace()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV");
+            var databasePath = TestFastStone.Create(ownPlace);
+            var settings = new RateSettings();
+            settings.FastStoneMarks.Write = true;
+            settings.FastStoneMarks.DatabaseFolder = "";
+            settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(databasePath).And.StartWith(tempFolderPath);
+
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false, MappedDrives = () => [], Now = () => FastStoneNow }
+                .RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            TestFastStone.RowsOf(databasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
+        }
+
         private static FastStone.Note? MarkNoteIn(string folderPath, string raw) => MeasurementsFile.NoteOf<FastStone.Note>(MeasuredIn(folderPath).Single(photo => photo.File == raw), FastStone.NoteName);
 
         private static FastStone.Note JpgNote(int mark, FastStone.Marks before) => new(new FastStone.FileNote(mark, before), null);

@@ -73,14 +73,14 @@ namespace FDR.Web.Test
         // A host name besides localhost, for the host check
         protected const string AllowedTestHost = "web-test.example";
 
-        // The configurations file by its full path, as an appsettings.json without one would mean the user's real one
+        // The configurations file by its full path; an empty setting names the file in the system's place, the test's own too
         protected virtual void WriteTestFiles()
         {
             WriteTheSettingsFile(Path.Combine(tempFolderPath, ConfigService.FileName));
             WriteTheConfigurationsFile(TestConfigurations);
         }
 
-        // Never an empty setting, which names the user's real configurations file
+        // An empty setting names the file in the system's place, the test's own (see TestPlatform)
         protected void WriteTheSettingsFile(string fileSetting)
         {
             File.WriteAllText(Path.Combine(tempFolderPath, ConfigService.SettingsFileName), $$"""
@@ -149,6 +149,9 @@ namespace FDR.Web.Test
         // A test class that moves the configurations file takes any file in the test's folder
         protected virtual bool IsTheTestsOwn(string configurationsFilePath) => configurationsFilePath == Path.GetFullPath(ConfigurationsFilePath);
 
+        // For a web that can't have a configurations file at all: the error it gives instead, the only one the guard lets through
+        protected virtual string? NoConfigurationsFileError => null;
+
         protected async Task CheckTheConfigurationsFile()
         {
             if (web == null) return;
@@ -160,6 +163,7 @@ namespace FDR.Web.Test
             }
             catch (Exception ex)
             {
+                if (NoConfigurationsFileError != null && ex.Message == NoConfigurationsFileError) return;
                 used = $"none ({ex.Message})";
             }
 

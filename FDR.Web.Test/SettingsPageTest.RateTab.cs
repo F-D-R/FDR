@@ -194,17 +194,24 @@ namespace FDR.Web.Test
             RateFieldOf(after, Likeness).GetAttribute("data-loaded").Should().Be("70", "the page shows the file as it is now");
         }
 
-        // Where the page shows FastStone's database folder: FastStone's own place while the folder is empty, and whether the
-        // database is there, only asked, never opened
-        [TestCase("")]
-        [TestCase("  ")]
-        public async Task FastStonesDatabaseIsInItsOwnPlaceWhileTheFolderIsEmpty(string folder)
+        // Where the page shows FastStone's database folder: FastStone's own place while the folder is empty, the test's own here
+        // (see WebTestBase.TestPlatform), and whether the database is there, only asked, never opened
+        [TestCase("", true)]
+        [TestCase("  ", true)]
+        [TestCase("", false)]
+        public async Task FastStonesDatabaseIsInItsOwnPlaceWhileTheFolderIsEmpty(string folder, bool there)
         {
+            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV");
+            var databasePath = Path.Combine(ownPlace, "FSIV.db");
+            Directory.CreateDirectory(ownPlace);
+            if (there) File.WriteAllText(databasePath, "");
+            else File.Delete(databasePath);
+
             var answer = await AnswerTo($"/Settings?handler=FastStoneDatabase&folder={Uri.EscapeDataString(folder)}");
 
-            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV");
+            ownPlace.Should().StartWith(tempFolderPath);
             ((string?)answer["folder"]).Should().Be(ownPlace);
-            ((bool)answer["exists"]!).Should().Be(File.Exists(Path.Combine(ownPlace, "FSIV.db")));
+            ((bool)answer["exists"]!).Should().Be(there);
         }
 
         [TestCase(true)]
