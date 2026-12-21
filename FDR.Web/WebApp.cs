@@ -37,6 +37,8 @@ namespace FDR.Web
             // The folder selected last in a folder selector, one for the whole web (see SelectedFolder)
             builder.Services.AddSingleton(new SelectedFolder());
 
+            builder.Services.AddSingleton(new Platform(OperatingSystem.IsWindows()));
+
             beforeBuild?.Invoke(builder);
             var app = builder.Build();
 

@@ -266,7 +266,7 @@
             }
             else
             {
-                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, SettingsModel.Windows, false)" />
+                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, Model.Platform.IsWindows, false)" />
             }
         </div>
     </div>

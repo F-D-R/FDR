@@ -14,9 +14,10 @@ namespace FDR.Web.Test
 
         protected override string[] Arguments => [CommandLine.NameOf(CommandLineOption.ConfigFile), ConfigurationsFilePath];
 
-        protected override string TestConfigurations => """
+        protected override string TestConfigurations => $$"""
             {
               "FormatVersion": 1,
+              "RateSettings": {{TestRateSettings}},
               "RenameConfigs": { "from-argument": { "FilenamePattern": "{name}" } }
             }
             """;

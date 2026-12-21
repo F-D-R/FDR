@@ -53,6 +53,7 @@ namespace FDR.Web.Test
             public List<object> Copies { get; } = [];
             public List<object> Variables { get; } = [];
             public List<object> Orders { get; } = [];
+            public List<object> RateSettings { get; } = [];
         }
 
         private static IHtmlTableRowElement RowOf(IHtmlDocument page, string section, string name) => (IHtmlTableRowElement)page.QuerySelectorAll($"table[data-section='{section}'] tbody tr").Single(row => row.GetAttribute("data-name") == name);
@@ -281,6 +282,9 @@ namespace FDR.Web.Test
         [TestCase("""{"Deletes":[{"Section":"Variables","Name":"spare-rename","Fingerprint":"any"}]}""")]
         [TestCase("""{"Orders":[{"Section":"RenameConfigs","Names":["spare-rename",null],"LoadedNames":[]}]}""")]
         [TestCase("""{"Variables":[{"Value":"D:/photos","New":true}]}""")]
+        [TestCase("""{"RateSettings":[{"Value":"80","LoadedValue":"90"}]}""")]
+        [TestCase("""{"RateSettings":[{"Setting":"Poses","Value":"80","LoadedValue":"90"}]}""")]
+        [TestCase("""{"RateSettings":[{"Setting":"Poses.LikenessPercent","Value":"80","LoadedValue":"ninety"}]}""")]
         public async Task ChangesThatCantBeReadAreNotSaved(string changes)
         {
             var before = File.ReadAllText(ConfigurationsFilePath);

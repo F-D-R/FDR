@@ -12,11 +12,14 @@ namespace FDR.Web.Pages
         private readonly Runs Runs;
         private readonly ConfigService ConfigService;
 
-        public RateModel(Runs runs, ConfigService configService)
+        public RateModel(Runs runs, ConfigService configService, Platform platform)
         {
             Runs = runs;
             ConfigService = configService;
+            Platform = platform;
         }
+
+        public Platform Platform { get; }
 
         [Required(ErrorMessage = "Folder is empty!")]
         [PageRemote(AdditionalFields = "__RequestVerificationToken", HttpMethod = "POST", PageHandler = "ValidateFolder", ErrorMessage = "Folder doesn't exist!")]
@@ -112,7 +115,7 @@ namespace FDR.Web.Pages
             var changes = new List<RateSettingChange>();
             foreach (var option in options)
             {
-                if (option?.Setting is not { } setting || RateSettingFields.Of(setting) is not { } field || !field.CanBeChanged(settings, SettingsModel.Windows)) return null;
+                if (option?.Setting is not { } setting || RateSettingFields.Of(setting) is not { } field || !field.CanBeChanged(settings, Platform.IsWindows)) return null;
                 var value = field.ValueOf(option.Value, out var error);
                 if (error != null) return null;
                 changes.Add(new RateSettingChange(setting, value, field.ValueIn(settings)));

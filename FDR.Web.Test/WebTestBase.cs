@@ -44,9 +44,17 @@ namespace FDR.Web.Test
         // The web's own arguments, e.g. -configfile
         protected virtual string[] Arguments => [];
 
+        // FastStone's database folder in the test's own folder, with no database there, which every test's configurations name, as
+        // the real configurations file is kept out of reach: a run with FastStone's marks turned on by mistake gets Rate's error,
+        // never the user's own database in FastStone's place
+        protected string TestRateSettings => $$"""{ "FastStoneMarks": { "DatabaseFolder": {{JsonConvert.ToString(TestFastStoneFolderPath)}} } }""";
+
+        protected string TestFastStoneFolderPath => Path.Combine(tempFolderPath, "FastStone");
+
         protected virtual string TestConfigurations => $$"""
             {
               "FormatVersion": 1,
+              "RateSettings": {{TestRateSettings}},
               "RenameConfigs": {
                 "test-rename": { "FilenamePattern": "test_{name}" }
               },

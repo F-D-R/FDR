@@ -33,6 +33,7 @@ namespace FDR.Web.Test
         protected override string TestConfigurations => $$"""
             {
               "FormatVersion": 1,
+              "RateSettings": {{TestRateSettings}},
               "AllowedHosts": "{{HostOfTheConfigurationsFile}}"
             }
             """;

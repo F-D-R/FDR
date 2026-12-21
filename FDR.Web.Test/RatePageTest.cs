@@ -1,0 +1,229 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Threading.Tasks;
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using AwesomeAssertions;
+using FDR.Tools.Library;
+using FDR.Tools.Library.Test;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+
+namespace FDR.Web.Test
+{
+    // The Rate page: the folder, the run's options, the outputs' settings for this run only, which the page's script sends as
+    // JSON in a hidden field, and Measure again. A run gets the configurations file's settings with the page's options; the
+    // file isn't changed. A run's photos are the tests' own, which Rate lists without a level, as they have no AF place.
+    public class RatePageTest : WebTestBase
+    {
+        private const string Address = "/Rate";
+
+        private const string CantBeRead = "Rate didn't run, as the page's options couldn't be read.";
+
+        [SetUp]
+        public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
+
+        private void ChangeTheRateSettings(Action<JObject> change) => ChangeTheConfigurationsFile(configurations => change((JObject)configurations["RateSettings"]!));
+
+        // A JPG of the folder with its RAW of the same name in the RAW folder, as the configurations' defaults have them
+        internal static void WritePhoto(string folder)
+        {
+            File.WriteAllBytes(Path.Combine(folder, "photo.jpg"), TestRaws.Jpeg(16, 12));
+            var rawFolder = Path.Combine(folder, AppConfig.DefaultOf(nameof(AppConfig.RawFolder)));
+            Directory.CreateDirectory(rawFolder);
+            File.WriteAllBytes(Path.Combine(rawFolder, "photo.cr3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+        }
+
+        private string FolderWithAPhoto()
+        {
+            var folder = NewFolder("Rate " + Guid.NewGuid());
+            WritePhoto(folder);
+            return folder;
+        }
+
+        // As the page's script fills it in at Rate: the options' settings, each with its text
+        private static void SetOptions(IHtmlFormElement form, string options) => ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = options;
+
+        private static string OptionsOf(params (string Setting, string Value)[] options) => JsonConvert.SerializeObject(options.Select(option => new { option.Setting, option.Value }));
+
+        private static IElement RateFieldOf(IDocument page, string setting) => page.QuerySelectorAll($"[data-rate-setting='{setting}']").Single();
+
+        private static bool OptionsAreOpen(IDocument page) => page.GetElementById("RateOptions")!.ClassList.Contains("show") && page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded") == "true";
+
+        // The outputs' settings, but FastStone's database folder, which is each computer's own and set on the Settings page
+        private static readonly string[] Options = RateSettingFields.All.Select(field => field.Setting)
+            .Where(setting => setting.Split('.')[0] is nameof(RateSettings.CsvList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
+            .Where(setting => setting != $"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}").ToArray();
+
+        // The page sent, as the user fills it in, and the page it answers with when Rate doesn't run
+        private async Task<IHtmlDocument> NotRun(string folder, string options)
+        {
+            var form = FormOf(await OpenPage(Address));
+            Fill(form, "Folder", folder);
+            SetOptions(form, options);
+            using var response = await SendForm(form);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, "Rate shouldn't run");
+            return await PageOf(response);
+        }
+
+        // As the real configurations file is kept out of reach: FastStone's database in the test's own folder, which every test's
+        // configurations name, so a run can't reach the user's own (see WebTestBase)
+        [Test]
+        public void TheTestsFastStoneDatabaseIsInTheTestsOwnFolder()
+        {
+            ConfigServiceOfTheWeb.Current.RateSettings.FastStoneMarks.DatabasePath.Should().Be(Path.Combine(TestFastStoneFolderPath, FastStoneMarkSettings.DatabaseFileName));
+            TestFastStoneFolderPath.Should().StartWith(tempFolderPath + Path.DirectorySeparatorChar);
+        }
+
+        [Test]
+        public async Task TheMenuHasRateAfterResizeWithAStar()
+        {
+            var page = await OpenPage("/");
+
+            var links = page.QuerySelectorAll("nav a.nav-link").ToList();
+            var rate = links.Single(link => link.GetAttribute("href") == Address);
+            rate.TextContent.Trim().Should().Be("Rate");
+            rate.QuerySelector("span.fa-star").Should().NotBeNull();
+            links[links.IndexOf(rate) - 1].GetAttribute("href").Should().Be("/Resize");
+        }
+
+        // Closed at first, the page's script naming the outputs turned on beside it by their short names, or what it shows for none
+        [Test]
+        public async Task TheOptionsAreClosedAtFirstWithTheOutputsShortNames()
+        {
+            ChangeTheRateSettings(settings =>
+            {
+                settings["CsvList"] = new JObject { ["Write"] = true };
+                settings["FastStoneMarks"]!["Write"] = true;
+            });
+
+            var page = await OpenPage(Address);
+
+            page.GetElementById("RateOptions")!.ClassList.Should().Contain("collapse").And.NotContain("show");
+            page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded").Should().Be("false");
+            page.GetElementById("RateOutputs")!.GetAttribute("data-none").Should().Be("Measurement only");
+            page.QuerySelectorAll(".rate-switch").Select(output => (output.GetAttribute("data-short-name"), ((IHtmlInputElement)output.QuerySelector("input")!).IsChecked))
+                .Should().Equal(("CSV", true), ("XMP", false), ("FastStone", true));
+        }
+
+        // The Settings page's output sections with the file's values, without FastStone's database folder and the notes on what's
+        // each computer's own, as the page's options are for its run only
+        [Test]
+        public async Task TheOptionsAreTheOutputsSettingsWithTheFilesValues()
+        {
+            ChangeTheRateSettings(settings => settings["CsvList"] = new JObject { ["Name"] = "list.csv" });
+
+            var page = await OpenPage(Address);
+
+            var options = page.GetElementById("RateOptions")!;
+            options.QuerySelectorAll("[data-rate-setting]").Select(field => field.GetAttribute("data-rate-setting")).Should().Equal(Options);
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.csv");
+            options.TextContent.Should().NotContain("this computer only");
+            page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
+        }
+
+        [Test]
+        public async Task MeasureAgainSaysItsAsSlowAsTheFirstRun()
+        {
+            var page = await OpenPage(Address);
+
+            page.QuerySelector("label[for='Force']")!.TextContent.Trim().Should().Be("Measure again");
+            page.GetElementById("Force")!.GetAttribute("data-bs-title").Should().Be("Measure every photo again, though the folder has its measurements already: as slow as the first run");
+        }
+
+        // The CSV list, off in the file, turned on and named on the page: written under the page's name, and the file unchanged
+        [Test]
+        public async Task ARunTakesThePagesOptions()
+        {
+            var folder = FolderWithAPhoto();
+            var before = File.ReadAllText(ConfigurationsFilePath);
+
+            var (_, output) = await Run(Address, form =>
+            {
+                Fill(form, "Folder", folder);
+                SetOptions(form, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "page.csv")));
+            });
+
+            ShouldHaveEndedWell(output);
+            LinesOf(output).Should().Contain(line => line.StartsWith("CSV list written", StringComparison.Ordinal) && line.Contains("page.csv"));
+            File.Exists(Path.Combine(folder, "page.csv")).Should().BeTrue();
+            File.Exists(Path.Combine(folder, "ratings.csv")).Should().BeFalse();
+            File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
+        }
+
+        // The measurements kept from the run before, unless measured again as asked
+        [Test]
+        public async Task MeasureAgainReachesTheRun()
+        {
+            var folder = FolderWithAPhoto();
+            string MeasurementsLine(Rate.MeasurementType how) => $"Measurements of the 1 photo in {folder}: 1 {how.GetDisplayName()}";
+
+            var (_, first) = await Run(Address, form => Fill(form, "Folder", folder));
+            var (_, second) = await Run(Address, form => Fill(form, "Folder", folder));
+            var (_, third) = await Run(Address, form =>
+            {
+                Fill(form, "Folder", folder);
+                Tick(form, "Force", true);
+            });
+
+            LinesOf(first).Should().Contain(MeasurementsLine(Rate.MeasurementType.New));
+            LinesOf(second).Should().Contain(MeasurementsLine(Rate.MeasurementType.FromTheEarlier));
+            LinesOf(third).Should().Contain(MeasurementsLine(Rate.MeasurementType.Asked));
+        }
+
+        // Its error at the top, as the tab names it; the options open, with the page's values kept
+        [Test]
+        public async Task AWrongOptionStopsTheRun()
+        {
+            var folder = FolderWithAPhoto();
+
+            var page = await NotRun(folder, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "list.txt")));
+
+            ErrorsOf(page).Should().Equal("CSV list, file name: it has to end with .csv, not \"list.txt\".");
+            OptionsAreOpen(page).Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.txt");
+            File.Exists(Path.Combine(folder, "list.txt")).Should().BeFalse();
+        }
+
+        // What only a broken page sends: no list, a setting unknown or not given, or a value that isn't the setting's
+        [TestCase("[")]
+        [TestCase("null")]
+        [TestCase("[null]")]
+        [TestCase("""[{"Value":"true"}]""")]
+        [TestCase("""[{"Setting":"CsvList","Value":"true"}]""")]
+        [TestCase("""[{"Setting":"CsvList.Name","Value":"page.csv"},{"Setting":"Nothing","Value":"1"}]""")]
+        [TestCase("""[{"Setting":"CsvList.Write","Value":"maybe"}]""")]
+        public async Task OptionsThatCantBeReadStopTheRun(string options)
+        {
+            var folder = FolderWithAPhoto();
+
+            var page = await NotRun(folder, options);
+
+            ErrorsOf(page).Should().Equal(CantBeRead);
+            OptionsAreOpen(page).Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("ratings.csv", "the options show the file's values");
+        }
+
+        // Rate can't make its settings from scratch, nor know the JPG and RAW folders
+        [Test]
+        public async Task AConfigurationsFileThatCantBeLoadedStopsRate()
+        {
+            var folder = FolderWithAPhoto();
+            BreakTheConfigurationsFile();
+
+            var opened = await OpenPage(Address);
+            var sent = await NotRun(folder, OptionsOf(("CsvList.Write", "true")));
+
+            foreach (var page in new[] { opened, sent })
+            {
+                ErrorsOf(page).Should().ContainSingle().Which.Should().StartWith("Rate can't run, as its settings and the JPG and RAW folders can't be loaded: ");
+                page.GetElementById("RateOptions")!.TextContent.Trim().Should().Be("Rate's options can't be shown, as the configurations can't be loaded.");
+            }
+            Directory.GetFiles(folder).Should().Equal(Path.Combine(folder, "photo.jpg"));
+        }
+    }
+}

@@ -37,7 +37,7 @@
                     }
                     else
                     {
-                        var options = new RateFieldsModel(Model.Settings, SettingsModel.Windows, true);
+                        var options = new RateFieldsModel(Model.Settings, Model.Platform.IsWindows, true);
                         <partial name="/Pages/Shared/RateFields/_RateCsvList.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateXmpSidecars.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateFastStoneMarks.cshtml" model="options" />

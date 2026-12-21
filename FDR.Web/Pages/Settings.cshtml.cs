@@ -19,10 +19,11 @@ namespace FDR.Web.Pages
         private readonly ConfigService ConfigService;
         private readonly IConfiguration Configuration;
 
-        public SettingsModel(ConfigService configService, IConfiguration configuration)
+        public SettingsModel(ConfigService configService, IConfiguration configuration, Platform platform)
         {
             ConfigService = configService;
             Configuration = configuration;
+            Platform = platform;
         }
 
         // In the menu's order
@@ -40,8 +41,7 @@ namespace FDR.Web.Pages
 
         public const string RateTab = "rate";
 
-        // FastStone's marks are set on Windows only
-        public static bool Windows => OperatingSystem.IsWindows();
+        public Platform Platform { get; }
 
         public AppConfig? AppConfig { get; set; }
 
@@ -529,7 +529,7 @@ namespace FDR.Web.Pages
             {
                 var field = RateSettingFields.Of(setting.Setting!)!;
                 var loadedValue = field.ValueOf(setting.LoadedValue, out var loadedError);
-                if (loadedError != null || !field.CanBeChanged(AppConfig.RateSettings, Windows)) return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
+                if (loadedError != null || !field.CanBeChanged(AppConfig.RateSettings, Platform.IsWindows)) return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
                 var value = field.ValueOf(setting.Value, out var error);
                 if (error != null) rateErrors.Add(error);
                 else if (!Equals(value, loadedValue)) rateSettings.Add(new RateSettingChange(field.Setting, value, loadedValue));
