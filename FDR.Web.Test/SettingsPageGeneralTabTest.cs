@@ -239,6 +239,35 @@ namespace FDR.Web.Test
             ((bool)answer["reachable"]!).Should().Be(reachable);
         }
 
+        // As Save takes them, without the spaces around them: one folder's name both Windows and Linux take, or empty for the
+        // folder of photos itself
+        [TestCase("JpgFolder", "", null)]
+        [TestCase("RawFolder", "RAW", null)]
+        [TestCase("RawFolder", " Raws ", null)]
+        [TestCase("JpgFolder", "JPG originals", null)]
+        [TestCase("RawFolder", "RAW/2024", "The RAW folder has to be one folder's name, without any of / \\ : * ? \" < > |.")]
+        [TestCase("JpgFolder", "JPG\tcopies", "The JPG folder has to be one folder's name, without any of / \\ : * ? \" < > |.")]
+        [TestCase("RawFolder", "RAW.", "The RAW folder can't start or end with a space, nor end with a dot.")]
+        [TestCase("JpgFolder", ".jpgs", "The JPG folder can't start with a dot, as such a folder is hidden.")]
+        [TestCase("RawFolder", "@eaDir", "The RAW folder can't be @eaDir, the system's own folder.")]
+        public async Task TheJpgAndRawFoldersAreCheckedWhileTheyreTyped(string setting, string name, string? error)
+        {
+            var answer = await AnswerTo($"/Settings?handler=FolderName&setting={setting}&name={System.Uri.EscapeDataString(name)}");
+
+            ((string?)answer["error"]).Should().Be(error);
+        }
+
+        // What only a broken page asks
+        [TestCase("")]
+        [TestCase("Folder")]
+        [TestCase("rawfolder")]
+        public async Task OnlyTheJpgAndRawFoldersAreChecked(string setting)
+        {
+            using var response = await client.GetAsync($"/Settings?handler=FolderName&setting={setting}&name=RAW");
+
+            response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
+        }
+
         // Also emptied, for the default
         [TestCase(null, "http://photo-pc:5080")]
         [TestCase("http://photo-pc:5080", "")]
