@@ -5,9 +5,9 @@
         return field.type === 'checkbox' ? (field.checked ? 'true' : 'false') : field.value.trim();
     }
 
-    // An output's settings show while it's on
-    for (const output of document.querySelectorAll('.rate-output')) {
+    // An output's settings, and the AI model's, show while it's on; the Rate page has none of the model's
+    for (const output of document.querySelectorAll('.rate-output, .rate-model')) {
         const on = output.querySelector('.rate-switch input');
-        on.addEventListener('change', () => output.querySelector('.rate-options').classList.toggle('d-none', !on.checked));
+        on.addEventListener('change', () => output.querySelector('.rate-options')?.classList.toggle('d-none', !on.checked));
     }
 </script>

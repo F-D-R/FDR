@@ -33,8 +33,8 @@ namespace FDR.Web.Test
 
         private void SetTheModelFolder(string folder) => ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Folder"] = folder });
 
-        // Under "Judging the photos", before the limits: the switch as its heading, the folder with its default place, and the status
-        // with the link to the install page
+        // Under "Judging the photos", before the limits: the switch as its heading, the folder with its default place, and the status,
+        // with the link to the install page on a line of its own, blue without an underline as the web's other links
         [Test]
         public async Task TheAiModelComesFirstWithItsSwitchFolderAndStatus()
         {
@@ -53,9 +53,30 @@ namespace FDR.Web.Test
             page.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {DefaultModelFolderPath}. Without it, Rate measures the sharpness at the camera's AF place.");
             var link = (IHtmlAnchorElement)model.QuerySelector("a")!;
             (link.TextContent.Trim(), link.Href, link.Target).Should().Be(("How to install the AI model", "https://github.com/F-D-R/FDR/blob/master/docs/model.md", "_blank"));
+            link.ClassList.Should().Equal("text-decoration-none");
+            link.ParentElement!.Children.Should().Equal(link);
+            link.ParentElement.Contains(page.GetElementById("AiModelStatus")!).Should().BeFalse();
         }
 
-        // As the file's folder holds it, whether the switch is on or off
+        // As the outputs' settings: the folder and the status follow the switch, the page's script showing and hiding them
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task TheModelsFolderAndStatusAreHiddenWhileItsOff(bool use)
+        {
+            ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Use"] = use });
+
+            var page = await OpenPage(Address + RateTab);
+
+            var options = page.GetElementById("rate")!.QuerySelector(".rate-model .rate-options");
+            options.Should().NotBeNull();
+            options!.ClassList.Contains("d-none").Should().Be(!use);
+            options.Contains(RateFieldOf(page, ModelFolderSetting)).Should().BeTrue();
+            options.Contains(page.GetElementById("AiModelStatus")!).Should().BeTrue();
+            options.Contains(page.QuerySelector("a[href$='docs/model.md']")!).Should().BeTrue();
+            options.Contains(RateFieldOf(page, UseAiModel)).Should().BeFalse();
+        }
+
+        // As the file's folder holds it, with the switch on or off, as the page's script shows it once the switch is turned on
         [TestCase(true, "")]
         [TestCase(false, "")]
         [TestCase(true, "a newer format")]
