@@ -228,5 +228,100 @@ namespace FDR.Tools.Library.Test
             XmpRatings.Choices.Should().Equal(null, -1, 0, 1, 2, 3, 4, 5);
             XmpRatings.Choices.Select(XmpRatings.WordsOf).Should().Equal("(leave alone)", "Rejected", "No rating", "1 star", "2 stars", "3 stars", "4 stars", "5 stars");
         }
+
+        private static (bool, string?, MarkedFiles, bool, int?, int?, int?, int?) Of(FastStoneMarkSettings marks) =>
+            (marks.Write, marks.DatabaseFolder, marks.Files, marks.ReplaceMarks, marks.Marks.Trash, marks.Marks.Soft, marks.Marks.Sharp, marks.Marks.Best);
+
+        // Off by default, as each output is, in FastStone's own place, on the JPGs, a mark set by hand kept; Trash the tag, Soft 1
+        // star, Sharp 2, Best 3
+        [Test]
+        public void TheFastStoneMarksHaveDefaults()
+        {
+            var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
+
+            Of(settings.FastStoneMarks).Should().Be((false, "", MarkedFiles.Jpgs, false, -1, 1, 2, 3));
+            settings.FastStoneMarks.DatabasePath.Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastStone", "FSIV", "FSIV.db"));
+        }
+
+        // In any letter case; a mark empty leaves that level's marks alone, one missing is its default; an empty folder is
+        // FastStone's own place
+        [TestCase("null")]
+        [TestCase("\"\"")]
+        public void TheFastStoneMarksSettingsGivenReplaceTheirDefaults(string empty)
+        {
+            var text = $$"""{ "RateSettings": { "faststonemarks": { "WRITE": true, "databasefolder": "D:\\FastStone", "files": "jpgsandraws", "ReplaceMarks": true, "marks": { "trash": {{empty}}, "SOFT": -1, "Best": 5 } } } }""";
+
+            var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
+
+            Of(settings.FastStoneMarks).Should().Be((true, @"D:\FastStone", MarkedFiles.JpgsAndRaws, true, null, -1, 2, 5));
+            settings.FastStoneMarks.DatabasePath.Should().Be(@"D:\FastStone\FSIV.db");
+            settings.FastStoneMarks.DatabaseFolder = null;
+            settings.FastStoneMarks.DatabasePath.Should().EndWith(Path.Combine("FastStone", "FSIV", "FSIV.db"));
+        }
+
+        [TestCase("Trash", 0)]
+        [TestCase("Soft", -2)]
+        [TestCase("Sharp", 6)]
+        [TestCase("Best", 100)]
+        public void AFastStoneMarkNotAChoiceIsAnError(string level, int mark)
+        {
+            var text = $$"""{ "RateSettings": { "FastStoneMarks": { "Marks": { "{{level}}": {{mark}} } } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.FastStoneMarks.Marks.{level}: It has to be -1 for the tag, from 1 to 5, or empty to leave it alone, not {mark}.");
+        }
+
+        [TestCase(-1)]
+        [TestCase(1)]
+        [TestCase(5)]
+        public void AFastStoneMarkThatsAChoiceIsAllowed(int mark)
+        {
+            var text = $$"""{ "RateSettings": { "FastStoneMarks": { "Marks": { "Trash": {{mark}}, "Soft": {{mark}}, "Sharp": {{mark}}, "Best": {{mark}} } } } }""";
+
+            var marks = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings.FastStoneMarks.Marks;
+
+            Enum.GetValues<Level>().Select(marks.Of).Should().AllBeEquivalentTo(mark);
+        }
+
+        [Test]
+        public void EachLevelHasItsFastStoneMark()
+        {
+            var marks = new FastStoneMarks { Trash = 4, Soft = 5, Sharp = -1, Best = null };
+
+            foreach (var level in Enum.GetValues<Level>())
+                marks.Of(level).Should().Be((int?)typeof(FastStoneMarks).GetProperty(level.ToString())!.GetValue(marks), level.ToString());
+            Enum.GetValues<Level>().Select(marks.Of).Should().Equal(4, 5, -1, null);
+        }
+
+        // The words the Rate page shows them in, the help too: "Tag" for -1
+        [Test]
+        public void TheFastStoneMarksChoicesHaveTheirWords()
+        {
+            FastStoneMarks.Choices.Should().Equal(null, -1, 1, 2, 3, 4, 5);
+            FastStoneMarks.Choices.Select(FastStoneMarks.WordsOf).Should().Equal("(leave alone)", "Tag", "1 star", "2 stars", "3 stars", "4 stars", "5 stars");
+            Enum.GetValues<MarkedFiles>().Select(files => files.GetDisplayName()).Should().Equal("The JPGs", "The RAWs", "The JPGs and the RAWs");
+        }
+
+        // A folder given has to be a full path, as the program may run from anywhere
+        [TestCase("FastStone")]
+        [TestCase(@"FastStone\\FSIV")]
+        [TestCase(@"D:FastStone")]
+        public void AFastStoneFolderNotAFullPathIsAnError(string folder)
+        {
+            var text = $$"""{ "RateSettings": { "FastStoneMarks": { "DatabaseFolder": "{{folder}}" } } }""";
+            var shown = folder.Replace(@"\\", @"\");
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.FastStoneMarks.DatabaseFolder: It has to be a full path, e.g. C:\\FastStone, or empty for FastStone's own place, not \"{shown}\".");
+        }
+
+        [Test]
+        public void FastStonesFilesNotAChoiceIsAnError()
+        {
+            var text = """{ "RateSettings": { "FastStoneMarks": { "Files": 7 } } }""";
+
+            FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be("The configurations file has an error in RateSettings.FastStoneMarks.Files: It has to be one of Jpgs, Raws, JpgsAndRaws, not 7.");
+        }
     }
 }

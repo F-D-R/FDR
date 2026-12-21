@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -854,6 +854,25 @@ namespace FDR.Tools.Library.Test
             Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"XmpSidecars":{"Write":true,"Ratings":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"ReplaceRatings":true,"PoseKeywords":true}}""");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
             File.WriteAllText(LocalPath, LocalWithRate("""{ "XmpSidecars": { "Write": true } }"""));
+            File.Delete(CentralPath);
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+            Read(CentralPath)[nameof(AppConfig.RateSettings)].Should().BeNull();
+        }
+
+        // FastStone's marks shared as one, an empty mark too, the on/off and where the database is kept here, as FastStone is
+        // installed on each computer
+        [Test]
+        public void FastStonesMarksChangedThereKeepTheirOnOffAndFolderHere()
+        {
+            Joined(Raw);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "FastStoneMarks": { "Write": true, "DatabaseFolder": "D:\\FastStone" } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "FastStoneMarks": { "Write": false, "DatabaseFolder": "E:\\Elsewhere", "Marks": { "Soft": null }, "Files": "Raws", "ReplaceMarks": true } }"""));
+
+            Sync().Type.Should().Be(ConfigSyncType.Synced);
+
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"FastStoneMarks":{"Write":true,"DatabaseFolder":"D:\\FastStone","Marks":{"Trash":-1,"Soft":null,"Sharp":2,"Best":3},"Files":"Raws","ReplaceMarks":true}}""");
+            Sync().Type.Should().Be(ConfigSyncType.UpToDate);
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "FastStoneMarks": { "Write": true, "DatabaseFolder": "D:\\FastStone" } }"""));
             File.Delete(CentralPath);
             Sync().Type.Should().Be(ConfigSyncType.Created);
             Read(CentralPath)[nameof(AppConfig.RateSettings)].Should().BeNull();

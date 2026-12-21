@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using SixLabors.ImageSharp;
 
 namespace FDR.Tools.Library
@@ -29,6 +30,16 @@ namespace FDR.Tools.Library
             this.folders = folders;
             this.settings = settings;
         }
+
+        // The system's answers, or a test's own: whether it runs on Windows, whether FastStone runs, the network drives mapped
+        // on the computer, and the time a folder added to FastStone's list was last opened
+        internal Func<bool> OnWindows { get; init; } = OperatingSystem.IsWindows;
+
+        internal Func<bool> FastStoneRuns { get; init; } = FastStoneDatabase.ProgramRuns;
+
+        internal Func<IReadOnlyList<(string Drive, string Share)>> MappedDrives { get; init; } = FastStoneDatabase.MappedDrives;
+
+        internal Func<DateTime> Now { get; init; } = () => DateTime.Now;
 
         // A photo: its JPG, and its RAW, which is measured; null in a folder of JPGs only, whose JPG is measured
         internal sealed record PhotoToRate(ExifFile Jpg, ExifFile? Raw);
@@ -68,6 +79,9 @@ namespace FDR.Tools.Library
         // How many of a folder's sidecars had each outcome, by the outcomes' order, and how many of the written ones were made
         private sealed record SidecarCounts(int[] ByOutcome, int Made);
 
+        // How many of a folder's files had each outcome of FastStone's marks, by the outcomes' order
+        private sealed record MarkCounts(int[] ByOutcome);
+
         // A photo's measures in a run, how it got them, the file's entry they replace and the name it had before if it was renamed,
         // or why it couldn't be measured (its entry null then)
         private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
@@ -99,15 +113,20 @@ namespace FDR.Tools.Library
             if (settings.CsvList.Write) outputs.Add($"the CSV list, {settings.CsvList.Name} in each folder rated");
             if (settings.XmpSidecars.Write)
                 outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.PoseKeywords ? ", with the poses as keywords" : "") + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
+            if (settings.FastStoneMarks.Write)
+                outputs.Add($"FastStone's marks on {LowerFirst(settings.FastStoneMarks.Files.GetDisplayName())}" + (settings.FastStoneMarks.ReplaceMarks ? ", replacing marks already set" : ""));
             reporter.Status(outputs.Count > 0 ? $"Outputs: {string.Join("; ", outputs)}" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
+            if (settings.FastStoneMarks.Write) CheckFastStone();
             var stopwatch = Stopwatch.StartNew();
             var lists = new List<CsvListOutcome?>();
             var sidecars = new List<SidecarCounts>();
+            var marks = new List<MarkCounts>();
             foreach (var folderToRate in toRate)
             {
-                var (list, folderSidecars) = MeasureFolder(folderToRate, reanalyze, token);
+                var (list, folderSidecars, folderMarks) = MeasureFolder(folderToRate, reanalyze, token);
                 lists.Add(list);
                 if (folderSidecars != null) sidecars.Add(folderSidecars);
+                if (folderMarks != null) marks.Add(folderMarks);
             }
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
             if (settings.CsvList.Write && toRate.Count > 1)
@@ -118,7 +137,34 @@ namespace FDR.Tools.Library
                 var totals = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select((_, index) => sidecars.Sum(counts => counts.ByOutcome[index])).ToArray(), sidecars.Sum(counts => counts.Made));
                 reporter.Status($"XMP sidecars: {Described(totals, true) ?? "none written, as no photo has a rating to write"}");
             }
+            // Over the folders whose marks were written, the others told with their errors
+            if (settings.FastStoneMarks.Write && toRate.Count > 1 && marks.Count > 0)
+            {
+                var totals = new MarkCounts(Enum.GetValues<FastStone.Outcome>().Select((_, index) => marks.Sum(counts => counts.ByOutcome[index])).ToArray());
+                reporter.Status($"FastStone's marks: {Described(totals) ?? "none set, as no photo has a mark to set"}");
+            }
         }
+
+        private const string FastStoneOpen = "FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.";
+
+        // FastStone's marks turned on that can't be set stop the run before any measuring, as a warning would scroll away and the
+        // marks go missing unnoticed
+        private void CheckFastStone()
+        {
+            if (!OnWindows())
+                throw new InvalidOperationException($"FastStone's marks are for Windows only, as FastStone is: turn them off on this computer ({nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Write)}).");
+            if (FastStoneRuns()) throw new InvalidOperationException(FastStoneOpen);
+            try
+            {
+                using var database = FastStoneDatabase.Open(settings.FastStoneMarks.DatabasePath, true);
+            }
+            catch (FastStoneDatabase.UnavailableException exception)
+            {
+                throw new InvalidOperationException(exception.Open ? FastStoneOpen : $"FastStone's marks can't be set, as {exception.Message}.", exception);
+            }
+        }
+
+        private static string LowerFirst(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 
         // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
         private static FileInfo MeasuredFileOf(PhotoToRate photo) => (photo.Raw ?? photo.Jpg).FileInfo;
@@ -160,7 +206,7 @@ namespace FDR.Tools.Library
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
         // writes the outputs turned on
-        private (CsvListOutcome? List, SidecarCounts? Sidecars) MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
+        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks) MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -172,7 +218,7 @@ namespace FDR.Tools.Library
             catch (NewerMeasurementsFileException exception)
             {
                 reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
-                return (CsvListOutcome.NotWritten, null);
+                return (CsvListOutcome.NotWritten, null, null);
             }
             catch (InvalidDataException exception)
             {
@@ -214,6 +260,7 @@ namespace FDR.Tools.Library
             int done = 0;
             CsvListOutcome? list = null;
             SidecarCounts? sidecars = null;
+            MarkCounts? marks = null;
             try
             {
                 if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
@@ -246,9 +293,10 @@ namespace FDR.Tools.Library
                     var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, token);
                     if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
                     if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
+                    if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToRate, outcomes, levels, kept);
                 }
             }
-            return (list, sidecars);
+            return (list, sidecars, marks);
         }
 
         // How a photo of the file gets its measures: again when asked, when its file changed since or when it was measured an
@@ -448,6 +496,7 @@ namespace FDR.Tools.Library
             var paths = new string?[photos.Count];
             var results = new XmpSidecar.Result?[photos.Count];
             var noted = new MeasuredPhoto?[photos.Count];
+            var earlierNotes = outcomes.Select(outcome => outcome?.Entry is { } entry ? MeasurementsFile.NoteOf<XmpSidecar.Note>(entry, XmpSidecar.NoteName) : null).ToArray();
             try
             {
                 Parallel.For(0, photos.Count, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = token }, index =>
@@ -456,7 +505,7 @@ namespace FDR.Tools.Library
                     var path = Path.Combine(raw.DirectoryName!, XmpSidecar.NameOf(raw.Name));
                     var existing = sidecarsThere[path].OrderBy(there => there != path).ThenBy(there => there, StringComparer.Ordinal).FirstOrDefault();
                     var rating = levels[index]?.Level is { } level ? settings.XmpSidecars.Ratings.Of(level) : null;
-                    var note = MeasurementsFile.NoteOf<XmpSidecar.Note>(entry, XmpSidecar.NoteName);
+                    var note = earlierNotes[index];
                     paths[index] = existing ?? path;
                     results[index] = XmpSidecar.Update(existing ?? path, existing != null, rating, note, settings.XmpSidecars.ReplaceRatings, keywordsOf?[index]);
                     if (results[index]!.Note != note) noted[index] = MeasurementsFile.WithNote(entry, XmpSidecar.NoteName, results[index]!.Note);
@@ -468,10 +517,7 @@ namespace FDR.Tools.Library
             }
             finally
             {
-                var replaced = new Dictionary<MeasuredPhoto, MeasuredPhoto>(ReferenceEqualityComparer.Instance);
-                for (int index = 0; index < photos.Count; index++)
-                    if (noted[index] is { } photo) replaced[outcomes[index]!.Entry!] = photo;
-                if (replaced.Count > 0) MeasurementsFile.Write(folderToRate.Folder, kept.Select(entry => replaced.GetValueOrDefault(entry, entry)));
+                KeepNotes(folderToRate.Folder, outcomes, noted, kept);
             }
 
             var counts = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select(outcome => results.Count(result => result?.Counted == outcome)).ToArray(),
@@ -487,8 +533,7 @@ namespace FDR.Tools.Library
                 {
                     XmpSidecar.Outcome.CantRead => $"Can't read the XMP sidecar {paths[index]}: {result.Failure}",
                     XmpSidecar.Outcome.CantWrite => $"Can't write the XMP sidecar {paths[index]}: {result.Failure}",
-                    _ => $"Sidecar of {photos[index].Raw!.FullName}: " + SidecarDescribed(result, levels[index]?.Level, keywordsOf?[index],
-                        MeasurementsFile.NoteOf<XmpSidecar.Note>(outcomes[index]!.Entry!, XmpSidecar.NoteName)?.Before),
+                    _ => $"Sidecar of {photos[index].Raw!.FullName}: " + SidecarDescribed(result, levels[index]?.Level, keywordsOf?[index], earlierNotes[index]?.Before),
                 });
             }
             var unreadable = counts.ByOutcome[(int)XmpSidecar.Outcome.CantRead];
@@ -542,6 +587,153 @@ namespace FDR.Tools.Library
             var parts = new[] { rating, keywordsPart }.OfType<(string Text, string? Ending)>().ToList();
             if (parts.Count == 2 && parts[0].Ending is { } shared && parts[1].Ending == shared) return $"{parts[0].Text}, {parts[1].Text}, {shared}";
             return string.Join("; ", parts.Select(part => part.Ending == null ? part.Text : $"{part.Text}, {part.Ending}"));
+        }
+
+        // Puts the photos' new notes into the folder's measurements and writes them, so the next output and the next run have them
+        private static void KeepNotes(DirectoryInfo folder, PhotoOutcome?[] outcomes, MeasuredPhoto?[] noted, List<MeasuredPhoto> kept)
+        {
+            var replaced = new Dictionary<MeasuredPhoto, MeasuredPhoto>(ReferenceEqualityComparer.Instance);
+            for (int index = 0; index < outcomes.Length; index++)
+            {
+                if (noted[index] is not { } photo) continue;
+                replaced[outcomes[index]!.Entry!] = photo;
+                outcomes[index] = outcomes[index]! with { Entry = photo };
+            }
+            if (replaced.Count == 0) return;
+            for (int index = 0; index < kept.Count; index++)
+                if (replaced.TryGetValue(kept[index], out var photo)) kept[index] = photo;
+            MeasurementsFile.Write(folder, kept);
+        }
+
+        // Once the levels are known, each photo's files chosen get their level's mark in FastStone's database, all of the folder's
+        // at once, so a folder gets all its marks or none; what each got is noted with the measurements after, so a note never tells
+        // of a mark that wasn't set. The files not chosen are looked at too, to put back Rate's earlier marks there. A photo that
+        // can't be measured has neither a level nor a note, so it's left alone.
+        private MarkCounts? WriteFastStoneMarks(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, List<MeasuredPhoto> kept)
+        {
+            var markSettings = settings.FastStoneMarks;
+            var photos = folderToRate.Photos;
+            var folder = folderToRate.Folder.FullName;
+            if (markSettings.Files == MarkedFiles.Raws && photos.All(photo => photo.Raw == null))
+                reporter.Info($"No FastStone marks in {folder}, as it has no RAWs: they're set on the RAWs only");
+            var notes = outcomes.Select(outcome => outcome?.Entry is { } entry ? MeasurementsFile.NoteOf<FastStone.Note>(entry, FastStone.NoteName) : null).ToArray();
+            var files = new List<(int Index, bool Jpg, ExifFile File, int? Wanted)>();
+            for (int index = 0; index < photos.Count; index++)
+            {
+                foreach (var (jpg, chosen) in FastStone.FilesOf(markSettings.Files))
+                    if ((jpg ? photos[index].Jpg : photos[index].Raw) is { } file)
+                        files.Add((index, jpg, file, chosen && levels[index]?.Level is { } level ? markSettings.Marks.Of(level) : null));
+            }
+            var steps = new FastStone.Step?[files.Count];
+            var there = new FastStone.Marks?[files.Count];
+            bool added = false;
+            try
+            {
+                if (FastStoneRuns()) throw new FastStoneDatabase.UnavailableException("FastStone is open", true);
+                using var database = FastStoneDatabase.Open(markSettings.DatabasePath, false);
+                using var transaction = database.Begin();
+                var mapped = MappedDrives();
+                var found = files.Select(file => file.File.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(directory => directory, directory => database.Find(FastStoneDatabase.NamesOf(directory, mapped)), StringComparer.OrdinalIgnoreCase);
+                database.Check(found.Values.Select(entry => entry.ID).OfType<long>().ToList());
+                var ids = found.ToDictionary(pair => pair.Key, pair => pair.Value.ID, StringComparer.OrdinalIgnoreCase);
+                for (int item = 0; item < files.Count; item++)
+                {
+                    var (index, jpg, file, wanted) = files[item];
+                    var name = file.Name.ToUpperInvariant();
+                    var row = found[file.DirectoryName!].Rows.GetValueOrDefault(name);
+                    there[item] = row?.Marks;
+                    var step = FastStone.StepOf(row?.Marks, wanted, jpg ? notes[index]?.Jpg : notes[index]?.Raw, markSettings.ReplaceMarks);
+                    steps[item] = step;
+                    if (step.To is not { } to) continue;
+                    if (row != null)
+                    {
+                        database.SetMarks(row.ID, to);
+                        continue;
+                    }
+                    if (ids[file.DirectoryName!] is not { } id)
+                    {
+                        id = database.AddFolder(found[file.DirectoryName!].Name, Now());
+                        ids[file.DirectoryName!] = id;
+                        added = true;
+                    }
+                    database.AddRow(id, name, to);
+                }
+                transaction.Commit();
+            }
+            catch (Exception exception) when (exception is FastStoneDatabase.UnavailableException or SqliteException)
+            {
+                var unavailable = exception as FastStoneDatabase.UnavailableException ?? FastStoneDatabase.UnavailableOf((SqliteException)exception);
+                reporter.Error(unavailable.Open
+                    ? $"FastStone's marks in {folder} were left out, as FastStone is open: close it and rate the folder again, which takes seconds, as its measurements are kept."
+                    : $"FastStone's marks in {folder} were left out, as {unavailable.Message}.");
+                return null;
+            }
+
+            var noted = new MeasuredPhoto?[photos.Count];
+            var notesAfter = notes.ToArray();
+            for (int item = 0; item < files.Count; item++)
+            {
+                var (index, jpg, _, _) = files[item];
+                var note = notesAfter[index] ?? new FastStone.Note(null, null);
+                notesAfter[index] = jpg ? note with { Jpg = steps[item]!.Note } : note with { Raw = steps[item]!.Note };
+            }
+            for (int index = 0; index < photos.Count; index++)
+            {
+                var after = notesAfter[index] is { Jpg: null, Raw: null } ? null : notesAfter[index];
+                if (after != notes[index]) noted[index] = MeasurementsFile.WithNote(outcomes[index]!.Entry!, FastStone.NoteName, after);
+            }
+            try
+            {
+                KeepNotes(folderToRate.Folder, outcomes, noted, kept);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                reporter.Error($"FastStone's marks in {folder} are set, but what they replaced can't be kept with its measurements, so the next run takes them for marks set by hand: {exception.Message}");
+            }
+
+            var counts = new MarkCounts(Enum.GetValues<FastStone.Outcome>().Select(outcome => steps.Count(step => step?.Outcome == outcome)).ToArray());
+            reporter.Info($"FastStone's marks in {folder}: {Described(counts) ?? "none set, as none of its photos has a mark to set"}" + (added ? " (the folder added to FastStone's list)" : ""));
+            for (int item = 0; item < files.Count; item++)
+            {
+                if (steps[item] is not { Outcome: { } outcome } step) continue;
+                var (index, _, file, wanted) = files[item];
+                reporter.Verbose($"FastStone's mark of {file.FullName}: {MarkDescribed(outcome, step, wanted, levels[index]?.Level, there[item] ?? FastStone.Marks.None)}");
+            }
+            return counts;
+        }
+
+        // What became of a file's marks: e.g. "2 stars (Sharp), was unmarked", "3 stars kept, as set by hand, rather than tag (Trash)"
+        private static string MarkDescribed(FastStone.Outcome outcome, FastStone.Step step, int? wanted, Level? level, FastStone.Marks before)
+        {
+            var mark = wanted is { } shown && level is { } of ? $"{LowerFirst(FastStoneMarks.WordsOf(shown))} ({of.GetDisplayName()})" : "";
+            return outcome switch
+            {
+                FastStone.Outcome.Set => $"{mark}, was {WordsOf(before)}",
+                FastStone.Outcome.Unchanged => $"{mark}, unchanged",
+                FastStone.Outcome.Replaced => $"{mark}, replacing {WordsOf(before)}",
+                FastStone.Outcome.KeptAsSetByHand => $"{WordsOf(before)} kept, as set by hand, rather than {mark}",
+                FastStone.Outcome.PutBack => $"put back as it was before, {WordsOf(step.To!)}",
+                _ => $"Rate's tag taken off, as rated {WordsOf(before with { Tag = false })} by hand",
+            };
+        }
+
+        // A file's marks in the words of the table's choices: e.g. "unmarked", "tag", "3 stars", "tag and 3 stars"
+        internal static string WordsOf(FastStone.Marks marks)
+        {
+            var words = new List<string>();
+            if (marks.Tag) words.Add(LowerFirst(FastStoneMarks.WordsOf(FastStoneMarks.Tag)));
+            if (marks.Rating > 0) words.Add(FastStoneMarks.WordsOf(marks.Rating));
+            return words.Count > 0 ? string.Join(" and ", words) : "unmarked";
+        }
+
+        // E.g. "812 set, 300 unchanged, 25 kept as set by hand, 3 put back", or null if none
+        private static string? Described(MarkCounts counts)
+        {
+            var parts = Enum.GetValues<FastStone.Outcome>().Where(outcome => counts.ByOutcome[(int)outcome] > 0)
+                .Select(outcome => (Outcome: outcome, Count: counts.ByOutcome[(int)outcome]))
+                .Select(count => $"{count.Count} {(count is { Outcome: FastStone.Outcome.TagTakenOff, Count: 1 } ? "tag taken off" : count.Outcome.GetDisplayName())}").ToList();
+            return parts.Count > 0 ? string.Join(", ", parts) : null;
         }
 
         // E.g. "812 written (120 new), 300 unchanged, 25 kept as set by hand, 3 put back", the ones that failed only if asked, as

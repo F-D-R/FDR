@@ -1817,5 +1817,377 @@ namespace FDR.Tools.Library.Test
 
             Rate.Described(measures).Should().Be(expected);
         }
+
+        // FastStone's marks in a test's own database, never the real one: FastStone closed, no network drive, a fixed time
+        private string FastStoneFolder => Path.Combine(tempFolderPath, "FastStone");
+
+        private string FastStoneDatabasePath => Path.Combine(FastStoneFolder, FastStoneMarkSettings.DatabaseFileName);
+
+        private static readonly DateTime FastStoneNow = new(2026, 12, 21, 2, 8, 20);
+
+        private Rate RateWithMarks(string jpgFolder, string rawFolder, RateSettings? settings = null, Func<bool>? fastStoneRuns = null)
+        {
+            settings ??= new RateSettings();
+            settings.FastStoneMarks.Write = true;
+            settings.FastStoneMarks.DatabaseFolder ??= FastStoneFolder;
+            if (settings.FastStoneMarks.DatabaseFolder == "") settings.FastStoneMarks.DatabaseFolder = FastStoneFolder;
+            settings.FastStoneMarks.DatabasePath.Should().StartWith(tempFolderPath);
+            if (settings.FastStoneMarks.DatabaseFolder == FastStoneFolder && !File.Exists(FastStoneDatabasePath)) TestFastStone.Create(FastStoneFolder);
+            return new Rate(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
+        }
+
+        private static FastStone.Note? MarkNoteIn(string folderPath, string raw) => MeasurementsFile.NoteOf<FastStone.Note>(MeasuredIn(folderPath).Single(photo => photo.File == raw), FastStone.NoteName);
+
+        private static FastStone.Note JpgNote(int mark, FastStone.Marks before) => new(new FastStone.FileNote(mark, before), null);
+
+        // A photo's JPG whose photo has a level gets its mark in FastStone, the folder added to FastStone's list as FastStone keeps
+        // it, with the last access now, a photo without a level none; the start tells the marks are set, each folder how many,
+        // each file's in the details, and the measurements note it. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void EachPhotosJpgGetsItsLevelsMarkInFastStone(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            var rawPath = Path.Combine(folderPath, rawFolder);
+            WriteSharpPhoto(jpgPath, rawPath, "a");
+            WritePhoto(jpgPath, rawPath, "b");
+            WriteSharpPhoto(jpgPath, rawPath, "c");
+
+            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(jpgPath));
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(jpgPath)).Should().Equal(("A.JPG", 0L, 2L), ("C.JPG", 0L, 2L));
+            TestFastStone.Scalar(FastStoneDatabasePath, "SELECT lastAccess FROM FolderList").Should().Be((long)FastStoneDatabase.PackedTimeOf(FastStoneNow));
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: FastStone's marks on the JPGs");
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 2 set (the folder added to FastStone's list)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(jpgPath, "a.jpg")}: 2 stars (Sharp), was unmarked")
+                .And.NotContain(message => message.StartsWith("FastStone's mark of", StringComparison.Ordinal) && message.Contains("b.jpg", StringComparison.Ordinal));
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
+            MarkNoteIn(folderPath, "b.cr3").Should().BeNull();
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
+
+        // The RAWs, or both, each file with its own note; the files no longer chosen get back what they had, a row Rate added left
+        // unmarked, the JPG's here, the RAW its rating set by hand
+        [Test]
+        public void TheRawsOrBothGetTheMarksAndTheOnesNoLongerChosenArePutBack()
+        {
+            var folderPath = NewFolder("250607");
+            var rawPath = Path.Combine(folderPath, "RAW");
+            WriteSharpPhoto(folderPath, rawPath, "a");
+            var database = TestFastStone.Create(FastStoneFolder);
+            TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(rawPath)), "A.CR3", 0, 4);
+
+            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws, ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: FastStone's marks on the RAWs, replacing marks already set");
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(rawPath));
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(rawPath)).Should().Equal(("A.CR3", 0L, 2L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 replaced");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), replacing 4 stars");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(new FastStone.Note(null, new FastStone.FileNote(2, new FastStone.Marks(false, 4))));
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.JpgsAndRaws, ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: FastStone's marks on the JPGs and the RAWs, replacing marks already set");
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set, 1 unchanged (the folder added to FastStone's list)");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), unchanged");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(new FastStone.Note(new FastStone.FileNote(2, FastStone.Marks.None), new FastStone.FileNote(2, new FastStone.Marks(false, 4))));
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(rawPath)).Should().Equal(("A.CR3", 0L, 4L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 unchanged, 1 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, 4 stars");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
+        }
+
+        // A mark set by hand is kept, or replaced with the replacing on, what was there noted; put back when Rate's mark no longer
+        // applies, here as its level is left alone now
+        [Test]
+        public void AMarkSetByHandIsKeptOrReplacedAndPutBack()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var database = TestFastStone.Create(FastStoneFolder);
+            TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(folderPath)), "A.JPG", 0, 3);
+
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 kept as set by hand");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: 3 stars kept, as set by hand, rather than 2 stars (Sharp)");
+            MarkNoteIn(folderPath, "a.cr3").Should().BeNull();
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 replaced");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: 2 stars (Sharp), replacing 3 stars");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, new FastStone.Marks(false, 3)));
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Marks = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: put back as it was before, 3 stars");
+            MeasuredIn(folderPath).Should().OnlyContain(photo => photo.Outputs == null);
+        }
+
+        // Rate's own marks are brought up to date; its tag left beside a rating set by hand since is taken off, the rating staying,
+        // and the mark is the user's from then on
+        [Test]
+        public void RatesOwnMarksAreUpdatedAndItsTagBesideARatingSetByHandTakenOff()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 1L, 0L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: tag (Trash), was 2 stars");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(-1, FastStone.Marks.None));
+
+            TestFastStone.Execute(FastStoneDatabasePath, "UPDATE FileList SET ratings = 3");
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 tag taken off");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: Rate's tag taken off, as rated 3 stars by hand");
+            MarkNoteIn(folderPath, "a.cr3").Should().BeNull();
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 kept as set by hand");
+        }
+
+        // The marks follow the folder renamed in FastStone, which keeps its marks, so Rate's own are still its own; a folder renamed
+        // elsewhere is one FastStone doesn't know, its marks staying with the old path, so its files are taken as never marked
+        [Test]
+        public void TheMarksFollowAFolderRenamedInFastStoneNotOneRenamedElsewhere()
+        {
+            var rootPath = NewFolder("2025");
+            var folderPath = Path.Combine(rootPath, "250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var renamed = Path.Combine(rootPath, "250607_Pécs");
+            Directory.Move(folderPath, renamed);
+            TestFastStone.Execute(FastStoneDatabasePath, "UPDATE FolderList SET folderName = $name", ("$name", TestFastStone.NameOf(renamed)));
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(renamed), false, token);
+
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(renamed)).Should().Equal(("A.JPG", 1L, 0L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {renamed}: 1 set");
+
+            var elsewhere = Path.Combine(rootPath, "250607_Győr");
+            Directory.Move(renamed, elsewhere);
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(elsewhere), false, token);
+
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(renamed), TestFastStone.NameOf(elsewhere));
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(elsewhere)).Should().Equal(("A.JPG", 0L, 2L));
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {elsewhere}: 1 set (the folder added to FastStone's list)");
+            MarkNoteIn(elsewhere, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
+        }
+
+        // Turned on, marks that can't be set stop the run before any measuring, with what to do
+        [Test]
+        public void FastStoneOpenAtTheStartStopsTheRun()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+
+            var rating = () => RateWithMarks("", "RAW", null, () => true).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.");
+            MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().BeEmpty();
+        }
+
+        [Test]
+        public void FastStonesDatabaseLockedAtTheStartStopsTheRun()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var rate = RateWithMarks("", "RAW");
+            using var fastStone = TestFastStone.Connect(FastStoneDatabasePath);
+            TestFastStone.Execute(fastStone, "PRAGMA locking_mode=EXCLUSIVE");
+            TestFastStone.Execute(fastStone, "BEGIN EXCLUSIVE");
+
+            var rating = () => rate.RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.");
+            MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
+        }
+
+        [Test]
+        public void FastStonesMarksOnLinuxStopTheRun()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var settings = new RateSettings { FastStoneMarks = { Write = true, DatabaseFolder = FastStoneFolder } };
+
+            var rating = () => new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings) { OnWindows = () => false, FastStoneRuns = () => false }.RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write).");
+            MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
+        }
+
+        // Every file's marks are checked at the start, those of other folders too
+        [TestCase("missing", "FastStone's marks can't be set, as there's no FSIV.db in {0}: set the folder where FastStone keeps its database (RateSettings.FastStoneMarks.DatabaseFolder).")]
+        [TestCase("version", "FastStone's marks can't be set, as its database is of version 11, which Rate doesn't know, only 10.")]
+        [TestCase("values", "FastStone's marks can't be set, as its database has tags and ratings Rate doesn't know (0 and 7), maybe of another version.")]
+        public void FastStonesDatabaseMissingOrUnknownAtTheStartStopsTheRun(string what, string message)
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var databaseFolder = Path.Combine(tempFolderPath, "Elsewhere");
+            if (what != "missing")
+            {
+                var database = TestFastStone.Create(databaseFolder, what == "version" ? 11 : 10);
+                TestFastStone.AddFile(database, TestFastStone.AddFolder(database, @"F:\OTHER\"), "A.JPG", 0, 7);
+            }
+
+            var rating = () => RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { DatabaseFolder = databaseFolder } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            rating.Should().Throw<InvalidOperationException>().WithMessage(string.Format(message, databaseFolder));
+            MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
+        }
+
+        // FastStone started while Rate measured: each folder's marks left out with an error of its own, the run going on, nothing
+        // noted; its database locked then is the same. Run again once it's closed, the marks are set.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FastStoneStartedWhileRateMeasuredLeavesEachFoldersMarksOut(bool byTheLock)
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607");
+            var second = Path.Combine(rootPath, "250608");
+            WriteSharpPhoto(first, Path.Combine(first, "RAW"), "a");
+            WriteSharpPhoto(second, Path.Combine(second, "RAW"), "a");
+            TestFastStone.Create(FastStoneFolder);
+            Microsoft.Data.Sqlite.SqliteConnection? fastStone = null;
+            int asked = 0;
+            bool Runs()
+            {
+                if (asked++ == 0) return false;
+                if (!byTheLock) return true;
+                if (fastStone == null)
+                {
+                    fastStone = TestFastStone.Connect(FastStoneDatabasePath);
+                    TestFastStone.Execute(fastStone, "PRAGMA locking_mode=EXCLUSIVE");
+                    TestFastStone.Execute(fastStone, "BEGIN EXCLUSIVE");
+                }
+                return false;
+            }
+
+            try
+            {
+                RateWithMarks("", "RAW", null, Runs).RateFolder(new DirectoryInfo(rootPath), false, token);
+            }
+            finally
+            {
+                fastStone?.Dispose();
+            }
+
+            reporter.Of(MessageType.Error).Should().Equal(new[] { first, second }.Select(folder => $"FastStone's marks in {folder} were left out, as FastStone is open: close it and rate the folder again, which takes seconds, as its measurements are kept."));
+            reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("FastStone's marks: ", StringComparison.Ordinal));
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().BeEmpty();
+            MarkNoteIn(first, "a.cr3").Should().BeNull();
+
+            reporter = new RecordingReporter();
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().EndWith("FastStone's marks: 2 set");
+        }
+
+        // A database changed meanwhile, its values ones Rate doesn't know in the folder's rows, leaves the folder's marks out
+        [Test]
+        public void ADatabaseRefusedWhenAFoldersMarksAreSetLeavesThemOut()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            var database = TestFastStone.Create(FastStoneFolder);
+            var folderID = TestFastStone.AddFolder(database, TestFastStone.NameOf(folderPath));
+            int asked = 0;
+            bool Runs()
+            {
+                if (asked++ == 1) TestFastStone.AddFile(database, folderID, "A.JPG", 0, 7);
+                return false;
+            }
+
+            RateWithMarks("", "RAW", null, Runs).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().Equal($"FastStone's marks in {folderPath} were left out, as its database has tags and ratings Rate doesn't know (0 and 7), maybe of another version.");
+            TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 7L));
+        }
+
+        // Marks set but their notes not kept make the next run take them for set by hand: an error says so
+        [Test]
+        public void MarksWhoseNotesCantBeKeptAreAnError()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            var measurements = Path.Combine(folderPath, MeasurementsFile.FileName);
+            File.SetAttributes(measurements, File.GetAttributes(measurements) | FileAttributes.ReadOnly);
+
+            reporter = new RecordingReporter();
+            try
+            {
+                RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            }
+            finally
+            {
+                File.SetAttributes(measurements, File.GetAttributes(measurements) & ~FileAttributes.ReadOnly);
+            }
+
+            TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 1L, 0L));
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"FastStone's marks in {folderPath} are set, but what they replaced can't be kept with its measurements, so the next run takes them for marks set by hand: ");
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set");
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
+        }
+
+        // Each output's notes are kept with the others'
+        [Test]
+        public void TheMarksNotesAreKeptWithTheSidecars()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+
+            RateWithMarks("", "RAW", new RateSettings { XmpSidecars = { Write = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
+            MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
+        }
+
+        // A folder of JPGs only, rated as the folder given, has none for marks on the RAWs; its JPGs not chosen are looked at still
+        [Test]
+        public void AFolderOfJpgsOnlyHasNoRawsForTheMarks()
+        {
+            var folderPath = NewFolder("Resized");
+            Write(folderPath, "a.jpg");
+
+            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().Contain($"No FastStone marks in {folderPath}, as it has no RAWs: they're set on the RAWs only")
+                .And.EndWith($"FastStone's marks in {folderPath}: none set, as none of its photos has a mark to set");
+            TestFastStone.FolderNames(FastStoneDatabasePath).Should().BeEmpty();
+        }
     }
 }

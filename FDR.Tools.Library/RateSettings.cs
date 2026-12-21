@@ -5,6 +5,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
 
 namespace FDR.Tools.Library
 {
@@ -22,6 +24,8 @@ namespace FDR.Tools.Library
 
         public XmpSidecarSettings XmpSidecars { get; } = new();
 
+        public FastStoneMarkSettings FastStoneMarks { get; } = new();
+
         internal void Validate()
         {
             SharpnessLimits.Validate();
@@ -29,6 +33,7 @@ namespace FDR.Tools.Library
             Movements.Validate();
             CsvList.Validate();
             XmpSidecars.Ratings.Validate();
+            FastStoneMarks.Validate();
         }
 
         internal static void CheckRange(string setting, double value, double least, double most)
@@ -173,6 +178,96 @@ namespace FDR.Tools.Library
                 if (Of(level) is { } rating && (rating < Lowest || rating > Highest))
                     throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                         $"{nameof(RateSettings)}.{nameof(RateSettings.XmpSidecars)}.{nameof(XmpSidecarSettings.Ratings)}.{level}: It has to be from {Lowest} to {Highest}, or empty to leave it alone, not {rating}."));
+        }
+    }
+
+    // The marks written into FastStone Image Viewer's database (see FastStoneDatabase), shared as one but for the on/off and where
+    // the database is, as FastStone is installed on each computer
+    [Sync(SyncType.AsOne)]
+    public sealed class FastStoneMarkSettings
+    {
+        // Each computer's own, as the CSV list's; Windows only, as FastStone is
+        [Sync(SyncType.ThisComputersOwn)]
+        public bool Write { get; set; }
+
+        // Empty for FastStone's own place, for whoever is signed in; FastStone can be told to keep its database elsewhere
+        [Sync(SyncType.ThisComputersOwn)]
+        public string? DatabaseFolder { get; set; } = "";
+
+        public FastStoneMarks Marks { get; } = new();
+
+        public MarkedFiles Files { get; set; } = MarkedFiles.Jpgs;
+
+        // A mark set by hand is kept unless this is on; Rate's own are updated either way
+        public bool ReplaceMarks { get; set; }
+
+        internal const string DatabaseFileName = "FSIV.db";
+
+        // FastStone's own place, in the signed-in user's local application data
+        internal static readonly string[] OwnFolder = ["FastStone", "FSIV"];
+
+        internal string DatabasePath => Path.Combine(string.IsNullOrEmpty(DatabaseFolder)
+            ? Path.Combine([Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), .. OwnFolder]) : DatabaseFolder, DatabaseFileName);
+
+        internal void Validate()
+        {
+            var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}";
+            // Checked on Windows only, as the setting is used only there, so a file brought over to Linux still loads
+            if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(DatabaseFolder) && !Path.IsPathFullyQualified(DatabaseFolder))
+                throw new InvalidDataException($"{setting}.{nameof(DatabaseFolder)}: It has to be a full path, e.g. C:\\FastStone, or empty for FastStone's own place, not \"{DatabaseFolder}\".");
+            if (!Enum.IsDefined(Files))
+                throw new InvalidDataException($"{setting}.{nameof(Files)}: It has to be one of {string.Join(", ", Enum.GetNames<MarkedFiles>())}, not {(int)Files}.");
+            Marks.Validate();
+        }
+    }
+
+    // Which files FastStone's marks are set on: each photo's JPG, its RAW or both
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum MarkedFiles
+    {
+        [Display(Name = "The JPGs")]
+        Jpgs,
+        [Display(Name = "The RAWs")]
+        Raws,
+        [Display(Name = "The JPGs and the RAWs")]
+        JpgsAndRaws,
+    }
+
+    // FastStone's mark for each level: -1 the tag, 1 to 5 stars, or empty to leave the photo's marks alone. No "no mark", as it
+    // would only clear the user's own marks, with the replacing on, which no level needs.
+    public sealed class FastStoneMarks
+    {
+        internal const int Tag = -1;
+        internal const int Highest = 5;
+
+        public int? Trash { get; set; } = Tag;
+
+        public int? Soft { get; set; } = 1;
+
+        public int? Sharp { get; set; } = 2;
+
+        public int? Best { get; set; } = 3;
+
+        internal int? Of(Level level) => level switch
+        {
+            Level.Trash => Trash,
+            Level.Soft => Soft,
+            Level.Sharp => Sharp,
+            Level.Best => Best,
+            _ => throw new ArgumentOutOfRangeException(nameof(level)),
+        };
+
+        // What a level's mark can be set to, as the Rate page offers them: leaving it alone, the tag, then 1 to 5 stars
+        public static IReadOnlyList<int?> Choices => [null, Tag, .. Enumerable.Range(1, Highest).Select(stars => (int?)stars)];
+
+        public static string WordsOf(int? mark) => mark == Tag ? "Tag" : XmpRatings.WordsOf(mark);
+
+        internal void Validate()
+        {
+            foreach (var level in Enum.GetValues<Level>())
+                if (Of(level) is { } mark && !Choices.Contains(mark))
+                    throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                        $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Marks)}.{level}: It has to be {Tag} for the tag, from 1 to {Highest}, or empty to leave it alone, not {mark}."));
         }
     }
 
