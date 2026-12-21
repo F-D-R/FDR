@@ -151,7 +151,7 @@ namespace FDR.Tools.Library.Test
 
             // A step for each file type with its counts; the summary also counts the hash and error files of the deleted RAW files
             reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 34 error files: 16 deleted.", "Checked 34 hash files: 16 deleted.", "Checked 12 raw files: 4 deleted." });
-            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 4 raw, 20 hash and 20 error files were deleted.", "the time comes as data, not in the text");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 4 raw, 20 hash, 20 error and 0 XMP sidecar files were deleted.", "the time comes as data, not in the text");
         }
 
         [Test]
@@ -168,6 +168,8 @@ namespace FDR.Tools.Library.Test
             files.Add(rawFolderPath, "culled.cr3", false);
             files.Add(rawFolderPath, ".culled.cr3.md5", false);
             files.Add(rawFolderPath, "culled.cr3.error", false);
+            files.Add(rawFolderPath, "culled.xmp", false);
+            files.Add(rawFolderPath, "gone.xmp", false);
             files.Add(rawFolderPath, "photo_invalid.cr3", true);
             files.Add(rawFolderPath, "unconverted.dng", true);
             files.CreateFiles();
@@ -177,16 +179,18 @@ namespace FDR.Tools.Library.Test
 
             Directory.GetFiles(folderPath, "*", SearchOption.AllDirectories).Order().Should().Equal(before, "a simulation deletes nothing");
             reporter.Of(MessageType.Info).Should().Contain($"Simulating the cleanup of folder {folder} (nothing is deleted)");
-            reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 2 error files: 1 would be deleted.", "Checked 3 hash files: 1 would be deleted.", "Checked 4 raw files: 1 would be deleted." });
+            reporter.Of(MessageType.Status).Should().Contain(new[] { "Checked 2 error files: 1 would be deleted.", "Checked 3 hash files: 1 would be deleted.", "Checked 2 XMP sidecar files: 1 would be deleted.", "Checked 4 raw files: 1 would be deleted." });
             reporter.Of(MessageType.Warning).Should().Equal("Would keep 1 raw files whose type has no JPG.");
-            reporter.Of(MessageType.Success).Should().Equal($"Cleanup simulation of {folder} finished: 1 raw, 2 hash and 2 error files would be deleted.");
+            reporter.Of(MessageType.Success).Should().Equal($"Cleanup simulation of {folder} finished: 1 raw, 2 hash, 2 error and 2 XMP sidecar files would be deleted.");
             var wouldDelete = new[]
             {
                 $"error file: {Path.Combine(folderPath, "gone.jpg.error")}",
                 $"hash file: {Path.Combine(folderPath, ".gone.jpg.md5")}",
+                $"XMP sidecar: {Path.Combine(rawFolderPath, "gone.xmp")}",
                 $"raw file: {Path.Combine(rawFolderPath, "culled.cr3")}",
                 $"raw hash file: {Path.Combine(rawFolderPath, ".culled.cr3.md5")}",
-                $"raw error file: {Path.Combine(rawFolderPath, "culled.cr3.error")}"
+                $"raw error file: {Path.Combine(rawFolderPath, "culled.cr3.error")}",
+                $"XMP sidecar: {Path.Combine(rawFolderPath, "culled.xmp")}"
             };
             var details = reporter.Of(MessageType.Verbose);
             details.Where(line => line.StartsWith("Would delete ")).Should().BeEquivalentTo(wouldDelete.Select(file => "Would delete " + file));
@@ -198,11 +202,114 @@ namespace FDR.Tools.Library.Test
 
             files.ValidateExistance();
             cleanup.Of(MessageType.Verbose).Where(line => line.StartsWith("Deleting ")).Should().BeEquivalentTo(wouldDelete.Select(file => "Deleting " + file), "the cleanup deletes what the simulation named");
-            cleanup.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 1 raw, 2 hash and 2 error files were deleted.");
+            cleanup.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 1 raw, 2 hash, 2 error and 2 XMP sidecar files were deleted.");
         }
 
-        [TestCase(false, "Cleanup cancelled! 0 raw, 0 hash and 0 error files were deleted so far.")]
-        [TestCase(true, "Cleanup simulation cancelled! 0 raw, 0 hash and 0 error files would have been deleted so far.")]
+        // A culled RAW takes its XMP sidecars with it, as Lightroom names them and as darktable does, in any letter case, a hidden
+        // one too, each named in the details right after the RAW's hash file; a RAW that stays keeps its own
+        [Test]
+        public void ACulledRawTakesItsSidecarsWithIt()
+        {
+            files.Add(folderPath, "keep.jpg", true);
+            files.Add(rawFolderPath, "keep.cr3", true);
+            files.Add(rawFolderPath, "keep.xmp", true);
+            files.Add(rawFolderPath, "keep.CR3.xmp", true);
+            files.Add(rawFolderPath, "culled.cr3", false);
+            files.Add(rawFolderPath, ".culled.cr3.md5", false);
+            files.Add(rawFolderPath, "culled.xmp", false);
+            files.Add(rawFolderPath, "CULLED.XMP", false);
+            files.Add(rawFolderPath, "culled.CR3.xmp", false);
+            files.CreateFiles();
+            File.SetAttributes(Path.Combine(rawFolderPath, "culled.xmp"), FileAttributes.Hidden);
+
+            new Raw(reporter, new AppConfig()).CleanupFolder(folder, false, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Status).Should().Contain("Checked 5 XMP sidecar files: 0 deleted.");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 1 raw, 1 hash, 0 error and 3 XMP sidecar files were deleted.");
+            var deleting = reporter.Of(MessageType.Verbose).Where(line => line.StartsWith("Deleting ", StringComparison.Ordinal)).ToList();
+            deleting.Take(2).Should().Equal($"Deleting raw file: {Path.Combine(rawFolderPath, "culled.cr3")}", $"Deleting raw hash file: {Path.Combine(rawFolderPath, ".culled.cr3.md5")}");
+            deleting.Skip(2).Should().BeEquivalentTo(new[] { "CULLED.XMP", "culled.CR3.xmp", "culled.xmp" }.Select(name => $"Deleting XMP sidecar: {Path.Combine(rawFolderPath, name)}"));
+        }
+
+        // In the RAW folders the sidecars whose files are gone go first, as the hash and error files whose files are gone: no file
+        // of their name is beside them, an error file or another sidecar being none; a video's or a JPG's stays, as does a file
+        // hidden by name, and an .xmp outside the RAW folders, which may be something else
+        [Test]
+        public void TheSidecarsWhoseFilesAreGoneGoFirst()
+        {
+            files.Add(folderPath, "preset.xmp", true);
+            files.Add(rawFolderPath, "gone.xmp", false);
+            files.Add(rawFolderPath, "GONE.XMP", false);
+            files.Add(rawFolderPath, "gone.CR3.xmp", false);
+            files.Add(rawFolderPath, "lost.cr3.xmp", false);
+            files.Add(rawFolderPath, "lost.cr3.error", false);
+            files.Add(rawFolderPath, "clip.MOV", true);
+            files.Add(rawFolderPath, "clip.xmp", true);
+            files.Add(rawFolderPath, "photo.jpg", true);
+            files.Add(rawFolderPath, "photo.jpg.xmp", true);
+            files.Add(rawFolderPath, ".hidden.xmp", true);
+            files.CreateFiles();
+
+            new Raw(reporter, new AppConfig()).CleanupFolder(folder, false, token);
+
+            files.ValidateExistance();
+            var status = reporter.Of(MessageType.Status).ToList();
+            status.Should().Contain("Checked 6 XMP sidecar files: 4 deleted.");
+            status.IndexOf("Checked 6 XMP sidecar files: 4 deleted.").Should().BeGreaterThan(status.IndexOf("Checked 0 hash files: 0 deleted.")).And.BeLessThan(status.IndexOf("Checked 0 raw files: 0 deleted."));
+            reporter.Of(MessageType.Verbose).Should().Contain($"Deleting XMP sidecar: {Path.Combine(rawFolderPath, "gone.CR3.xmp")}");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(" folder succeeded: 0 raw, 0 hash, 1 error and 4 XMP sidecar files were deleted.");
+        }
+
+        // A culled RAW's sidecar stays while another file of its name stays, which uses it too, also one listed before it: the only
+        // DNG among CR3s, kept for its type, or the only CR3 among DNGs, named in the details; darktable's of the culled one goes,
+        // as it's that one's alone. Two RAWs of the name culled take their sidecar once.
+        [TestCase(false, "cr3", "dng")]
+        [TestCase(true, "cr3", "dng")]
+        [TestCase(false, "dng", "cr3")]
+        public void ASidecarStaysWhileAnotherFileOfItsNameStays(bool simulate, string culled, string kept)
+        {
+            files.Add(folderPath, "a.jpg", true);
+            files.Add(folderPath, "b.jpg", true);
+            files.Add(rawFolderPath, "a." + culled, true);
+            files.Add(rawFolderPath, "b." + culled, true);
+            files.Add(rawFolderPath, "c." + culled, simulate);
+            files.Add(rawFolderPath, "c." + kept, true);
+            files.Add(rawFolderPath, "c.xmp", true);
+            files.Add(rawFolderPath, $"c.{culled}.xmp", simulate);
+            files.CreateFiles();
+
+            new Raw(reporter, new AppConfig()).PrintFolderInfo(folder, token);
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them, and 1 XMP sidecar with them)");
+
+            reporter = new RecordingReporter();
+            new Raw(reporter, new AppConfig()).CleanupFolder(folder, simulate, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Verbose).Should().Contain($"{(simulate ? "Would keep" : "Keeping")} XMP sidecar, as c.{kept} stays: {Path.Combine(rawFolderPath, "c.xmp")}");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().Contain(": 1 raw, 0 hash, 0 error and 1 XMP sidecar files ");
+        }
+
+        [Test]
+        public void TwoCulledRawsOfANameTakeTheirSidecarOnce()
+        {
+            files.Add(folderPath, "b.jpg", true);
+            files.Add(rawFolderPath, "a.cr3", false);
+            files.Add(rawFolderPath, "a.dng", false);
+            files.Add(rawFolderPath, "a.xmp", false);
+            files.Add(rawFolderPath, "b.cr3", true);
+            files.Add(rawFolderPath, "b.dng", true);
+            files.CreateFiles();
+
+            new Raw(reporter, new AppConfig()).CleanupFolder(folder, false, token);
+
+            files.ValidateExistance();
+            reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains("XMP sidecar", StringComparison.Ordinal));
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(": 2 raw, 0 hash, 0 error and 1 XMP sidecar files were deleted.");
+        }
+
+        [TestCase(false, "Cleanup cancelled! 0 raw, 0 hash, 0 error and 0 XMP sidecar files were deleted so far.")]
+        [TestCase(true, "Cleanup simulation cancelled! 0 raw, 0 hash, 0 error and 0 XMP sidecar files would have been deleted so far.")]
         public void CleanupReportsAStopInsteadOfSuccess(bool simulate, string message)
         {
             // The RAW file has no JPG, while the other RAW's tells their type converted, so a cleanup would delete it, but it's
@@ -289,7 +396,7 @@ namespace FDR.Tools.Library.Test
             new Raw(reporter, new AppConfig()).CleanupFolder(folder, false, token);
 
             files.ValidateExistance();
-            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(": 1 raw, 0 hash and 0 error files were deleted.");
+            reporter.Of(MessageType.Success).Should().ContainSingle().Which.Should().EndWith(": 1 raw, 0 hash, 0 error and 0 XMP sidecar files were deleted.");
         }
 
         [Test]
@@ -403,15 +510,20 @@ namespace FDR.Tools.Library.Test
             files.Add(folderPath, ".gone.jpg.md5", false);
             files.Add(folderPath, "gone.jpg.error", false);
             files.Add(panoramaFolderPath, ".gone.jpg.md5", true);
+            files.Add(folderPath, "notes.xmp", true);
             files.Add(rawFolderPath, "photo.cr3", true);
+            files.Add(rawFolderPath, "photo.xmp", true);
             files.Add(rawFolderPath, "gone.cr3", false);
+            files.Add(rawFolderPath, "gone.xmp", false);
+            files.Add(rawFolderPath, "lost.xmp", false);
             files.CreateFiles();
             var rawFolder = new DirectoryInfo(withTrailingSeparator ? rawFolderPath + Path.DirectorySeparatorChar : rawFolderPath);
 
             new Raw(reporter, new AppConfig()).PrintFolderInfo(rawFolder, token);
-            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them, and 1 XMP sidecar with them)");
             reporter.Of(MessageType.Info).Should().Contain("    RAW files whose type has no JPG: 0");
             reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 2 (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    XMP sidecars whose files are gone: 1 (Cleanup would delete them)");
 
             new Raw(reporter, new AppConfig()).CleanupFolder(rawFolder, false, token);
             files.ValidateExistance();
@@ -600,14 +712,18 @@ namespace FDR.Tools.Library.Test
             files.Add(rawsPath, "culled.cr3", false);
             files.Add(rawsPath, ".culled.cr3.md5", false);
             files.Add(rawsPath, ".gone.cr3.md5", false);
+            files.Add(rawsPath, "kept.xmp", true);
+            files.Add(rawsPath, "culled.xmp", false);
+            files.Add(rawsPath, "lost.CR3.xmp", false);
             files.Add(folderPath, ".gone.jpg.md5", true);
             files.Add(panoramaFolderPath, "single.cr3", true);
             files.CreateFiles();
             var jpgFolder = new DirectoryInfo(jpgFolderPath);
 
             new Raw(reporter, WithFolders("JPG", "RAW")).PrintFolderInfo(jpgFolder, token);
-            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    RAW files whose JPG is gone: 1 (Cleanup would delete them, and 1 XMP sidecar with them)");
             reporter.Of(MessageType.Info).Should().Contain("    Hash and error files whose files are gone: 1 (Cleanup would delete them)");
+            reporter.Of(MessageType.Info).Should().Contain("    XMP sidecars whose files are gone: 1 (Cleanup would delete them)");
 
             new Raw(reporter, WithFolders("JPG", "RAW")).CleanupFolder(jpgFolder, false, token);
             files.ValidateExistance();
@@ -791,7 +907,7 @@ namespace FDR.Tools.Library.Test
             // rename of the folder that didn't.
             foreach (var name in new[] { "a.jpg", ".a.jpg.md5", "b.jpg", "c_invalid.jpg", "c_invalid.jpg.error", "clip.MOV", ".clip.MOV.md5", ".gone.jpg.md5", "gone2.jpg.error", ".sub.importing", RenamePlanFile.FileName })
                 File.WriteAllText(Path.Combine(folderPath, name), "x");
-            foreach (var name in new[] { "a.cr3", ".a.cr3.md5", "x.cr3", "y_invalid.cr3" })
+            foreach (var name in new[] { "a.cr3", ".a.cr3.md5", "x.cr3", "x.xmp", "x.cr3.xmp", "y_invalid.cr3", "gone3.xmp" })
                 File.WriteAllText(Path.Combine(rawFolderPath, name), "x");
 
             new Raw(reporter, new AppConfig()).PrintFolderInfo(folder, token);
@@ -801,13 +917,17 @@ namespace FDR.Tools.Library.Test
                 "    Without a hash file: 4 (Hash or Verify would check and hash them)",
                 "    Marked _invalid: 2",
                 "    Error files: 2",
-                "    RAW files whose JPG is gone: 1 (Cleanup would delete them)",
+                "    RAW files whose JPG is gone: 1 (Cleanup would delete them, and 2 XMP sidecars with them)",
                 "    RAW files whose type has no JPG: 0",
                 "    Hash and error files whose files are gone: 2 (Cleanup would delete them)",
+                "    XMP sidecars whose files are gone: 1 (Cleanup would delete them)",
                 "    Unfinished imports: 1",
                 "    Unfinished renames: 1 (the next rename of the folder finishes it)");
             var details = reporter.Of(MessageType.Verbose);
             details.Should().Contain($"{Path.Combine(rawFolderPath, "x.cr3")} - RAW files whose JPG is gone");
+            details.Should().Contain($"{Path.Combine(rawFolderPath, "x.xmp")} - XMP sidecars of the RAW files whose JPG is gone");
+            details.Should().Contain($"{Path.Combine(rawFolderPath, "x.cr3.xmp")} - XMP sidecars of the RAW files whose JPG is gone");
+            details.Should().Contain($"{Path.Combine(rawFolderPath, "gone3.xmp")} - XMP sidecars whose files are gone");
             details.Should().Contain($"{Path.Combine(folderPath, "b.jpg")} - Without a hash file");
             details.Should().Contain($"{Path.Combine(folderPath, "sub")} - The import into it didn't finish");
             details.Should().Contain($"{folderPath} - The rename of it didn't finish");

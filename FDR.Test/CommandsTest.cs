@@ -158,7 +158,7 @@ namespace FDR.Test
             run.ExitCode.Should().Be(0);
             File.Exists(gone).Should().BeTrue();
             run.Lines.Should().Contain(line => line.Contains($"Would delete raw file: {gone}"));
-            run.Lines.Should().Contain(line => line.Contains(" finished: 1 raw, 0 hash and 0 error files would be deleted."));
+            run.Lines.Should().Contain(line => line.Contains(" finished: 1 raw, 0 hash, 0 error and 0 XMP sidecar files would be deleted."));
             run.Lines.Should().NotContain(line => line.Contains(" has no effect with "), "Cleanup takes -simulate");
         }
 

@@ -98,6 +98,13 @@ namespace FDR.Tools.Library
 
         internal static string NameOf(string raw) => Path.GetFileNameWithoutExtension(raw) + ".xmp";
 
+        // A file whose name ends with .xmp, in any letter case, not hidden by name
+        internal static bool IsSidecar(string fileName) => fileName.EndsWith(".xmp", StringComparison.OrdinalIgnoreCase) && !Common.IsHiddenByName(fileName);
+
+        // The names a sidecar of the file can have without .xmp: its name without its extension, as Lightroom names it
+        // (260823_0101.xmp), and its whole name, as darktable does (260823_0101.CR3.xmp)
+        internal static IEnumerable<string> NamesOfSidecarsOf(string fileName) => [Path.GetFileNameWithoutExtension(fileName), fileName];
+
         // 0 and none are unrated, as Lightroom writes 0 for it; any other was set, by hand or by another program
         internal static bool IsSet(string? rating) =>
             !string.IsNullOrWhiteSpace(rating) && !(double.TryParse(rating, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value == 0);

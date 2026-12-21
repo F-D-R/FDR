@@ -42,6 +42,42 @@ namespace FDR.Tools.Library
                 .Where(file => !Common.IsHiddenByName(file.Name)).ToList();
         }
 
+        // The XMP sidecars Cleanup deletes, decided from the listing: in the RAW folders, the ones whose files are gone, with no
+        // file of their name beside them (see XmpSidecar.NamesOfSidecarsOf); and the culled RAWs', each with the first of them
+        // in the listing, unless another file of its name stays, which uses it too, e.g. the only DNG among CR3s, kept for its
+        // type. Another sidecar, or a hash or error file, is no sidecar's file, so twins in other letter cases, or darktable's
+        // sidecar beside its RAW's error file, go once their file is gone.
+        internal sealed record SidecarsToDelete(List<ExifFile> InRawFolders, List<ExifFile> Orphans, Dictionary<string, List<ExifFile>> OfCulledRaws, List<KeptSidecar> Kept);
+
+        // A culled RAW's sidecar that stays, as the file named stays
+        internal sealed record KeptSidecar(ExifFile Sidecar, ExifFile Raw, string Stays);
+
+        internal SidecarsToDelete SidecarsOf(List<ExifFile> files, List<ExifFile> culledRaws)
+        {
+            var culled = culledRaws.Select(raw => raw.FullName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var filesBySidecarName = files.Where(file => !file.Name.EndsWith(".xmp", StringComparison.OrdinalIgnoreCase) && !Verify.IsHelperFile(file.Name))
+                .SelectMany(file => XmpSidecar.NamesOfSidecarsOf(file.Name).Select(name => (Key: Path.Combine(file.DirectoryName ?? "", name), File: file)))
+                .ToLookup(entry => entry.Key, entry => entry.File, StringComparer.OrdinalIgnoreCase);
+            var inRawFolders = files.Where(file => XmpSidecar.IsSidecar(file.Name) && IsInRawFolder(file)).ToList();
+            var orphans = new List<ExifFile>();
+            var ofCulledRaws = new Dictionary<string, List<ExifFile>>(StringComparer.OrdinalIgnoreCase);
+            var kept = new List<KeptSidecar>();
+            foreach (var sidecar in inRawFolders)
+            {
+                var owners = filesBySidecarName[sidecar.FullName[..^".xmp".Length]].ToList();
+                if (owners.Count == 0)
+                {
+                    orphans.Add(sidecar);
+                    continue;
+                }
+                if (owners.FirstOrDefault(owner => culled.Contains(owner.FullName)) is not { } raw) continue;
+                if (owners.FirstOrDefault(owner => !culled.Contains(owner.FullName)) is { } stays) kept.Add(new KeptSidecar(sidecar, raw, stays.Name));
+                else if (ofCulledRaws.TryGetValue(raw.FullName, out var sidecars)) sidecars.Add(sidecar);
+                else ofCulledRaws[raw.FullName] = [sidecar];
+            }
+            return new SidecarsToDelete(inRawFolders, orphans, ofCulledRaws, kept);
+        }
+
         // Whether a file is a JPG, as Cleanup and Convert take one for a RAW's: .jpg or .jpeg, in any letter case. One rule for
         // both, as a JPG Convert takes for a RAW's (and makes none) has to keep that RAW in Cleanup.
         internal static bool IsJpg(string fileName)
@@ -134,11 +170,12 @@ namespace FDR.Tools.Library
             {
                 worker.CleanupErrorFiles(token);
                 worker.CleanupHashFiles(token);
+                worker.CleanupSidecarFiles(token);
                 worker.CleanupRawFiles(token);
             }
             catch (OperationCanceledException)
             {
-                // The files in progress were finished (each RAW file with its hash and error file); none are started after that
+                // The files in progress were finished (each RAW file with its hash, error and sidecar files); none are started after that
                 throw new OperationCanceledException(simulate ? $"Cleanup simulation cancelled! {worker.Counts} would have been deleted so far." : $"Cleanup cancelled! {worker.Counts} were deleted so far.");
             }
 
@@ -161,7 +198,19 @@ namespace FDR.Tools.Library
                 Listed = new HashSet<string>(WithFilesOfTheOtherFolder.Select(f => f.FullName), StringComparer.OrdinalIgnoreCase);
                 Simulate = simulate;
                 this.reporter = reporter;
+                RawsToCheck = rules.RawsToCheck(files, folder, filesOfTheOtherFolder);
+                (Culled, OfUnconvertedTypes) = rules.CulledAndUnconvertedRaws(RawsToCheck, WithFilesOfTheOtherFolder);
+                Sidecars = rules.SidecarsOf(WithFilesOfTheOtherFolder, Culled);
             }
+
+            // The RAWs to check, and as Cleanup decides them (see CulledAndUnconvertedRaws), with the sidecars it deletes
+            private List<ExifFile> RawsToCheck { get; }
+
+            private List<ExifFile> Culled { get; }
+
+            private List<ExifFile> OfUnconvertedTypes { get; }
+
+            private SidecarsToDelete Sidecars { get; }
 
             // Deletes nothing, and says in every line what it would do (see Delete and Keep)
             private bool Simulate { get; }
@@ -199,8 +248,13 @@ namespace FDR.Tools.Library
 
             public void IncrementErrCount() { lock (this) errCount++; }
 
-            // The counts for the end line: "3 raw, 2 hash and 1 error files"
-            public string Counts => $"{RawCount} raw, {HashCount} hash and {ErrCount} error files";
+            private int sidecarCount = 0;
+            public int SidecarCount => sidecarCount;
+
+            public void IncrementSidecarCount() { lock (this) sidecarCount++; }
+
+            // The counts for the end line: "3 raw, 2 hash, 1 error and 4 XMP sidecar files"
+            public string Counts => $"{RawCount} raw, {HashCount} hash, {ErrCount} error and {SidecarCount} XMP sidecar files";
 
             // Deletes a file, named in the details; a simulation only says it would
             private void Delete(string fileType, string path)
@@ -240,12 +294,11 @@ namespace FDR.Tools.Library
 
             public void CleanupRawFiles(CancellationToken token)
             {
-                var files = Rules.RawsToCheck(Files, Folder, FilesOfTheOtherFolder);
-                var (culled, ofUnconvertedTypes) = Rules.CulledAndUnconvertedRaws(files, WithFilesOfTheOtherFolder);
-                var culledRaws = culled.ToHashSet();
-                var rawsOfUnconvertedTypes = ofUnconvertedTypes.ToHashSet();
+                var culledRaws = Culled.ToHashSet();
+                var rawsOfUnconvertedTypes = OfUnconvertedTypes.ToHashSet();
+                var keptSidecars = Sidecars.Kept.ToLookup(kept => kept.Raw.FullName, StringComparer.OrdinalIgnoreCase);
 
-                CheckFiles(files, "raw", () => RawCount, token, file =>
+                CheckFiles(RawsToCheck, "raw", () => RawCount, token, file =>
                 {
                     // A RAW found invalid stays (see IsCulledRaw), said in the details
                     if (Rules.IsInRawFolder(file) && Verify.IsMarkedInvalid(file.Name))
@@ -279,10 +332,32 @@ namespace FDR.Tools.Library
                         IncrementErrCount();
                         Delete("raw error file", errFile);
                     }
+
+                    foreach (var sidecar in Sidecars.OfCulledRaws.GetValueOrDefault(file.FullName, []))
+                    {
+                        IncrementSidecarCount();
+                        Delete("XMP sidecar", sidecar.FullName);
+                    }
+                    foreach (var kept in keptSidecars[file.FullName])
+                        reporter.Verbose($"{(Simulate ? "Would keep" : "Keeping")} XMP sidecar, as {kept.Stays} stays: {kept.Sidecar.FullName}");
                 });
 
                 // One line for the whole tree, however many RAW folders it has; the details name each file
-                if (ofUnconvertedTypes.Count > 0) reporter.Warning($"{(Simulate ? "Would keep" : "Kept")} {ofUnconvertedTypes.Count} raw files whose type has no JPG.");
+                if (OfUnconvertedTypes.Count > 0) reporter.Warning($"{(Simulate ? "Would keep" : "Kept")} {OfUnconvertedTypes.Count} raw files whose type has no JPG.");
+            }
+
+            // The XMP sidecars of the RAW folders whose files are gone (see SidecarsOf), as the hash and error files whose files
+            // are gone, before the RAWs, which take theirs with them
+            public void CleanupSidecarFiles(CancellationToken token)
+            {
+                var orphans = Sidecars.Orphans.ToHashSet();
+
+                CheckFiles(Sidecars.InRawFolders, "XMP sidecar", () => SidecarCount, token, file =>
+                {
+                    if (!orphans.Contains(file)) return;
+                    IncrementSidecarCount();
+                    Delete("XMP sidecar", file.FullName);
+                });
             }
 
 
@@ -356,8 +431,8 @@ namespace FDR.Tools.Library
 
         // What FDR's commands would find in the tree, from the listing alone: the photos and videos Hash and Verify take, the ones
         // without a hash file and the ones marked invalid, the error files, what Cleanup would delete (by its own rules, so with
-        // the other folder's files for a RAW or a JPG folder itself) and the RAWs it would keep as their type has no JPG, the imports and
-        // the renames that didn't finish. With -verbose, each file is named.
+        // the other folder's files for a RAW or a JPG folder itself), the XMP sidecars too, and the RAWs it would keep as their
+        // type has no JPG, the imports and the renames that didn't finish. With -verbose, each file is named.
         private void PrintStatus(DirectoryInfo folder, List<ExifFile> files, CancellationToken token)
         {
             var filesOfTheOtherFolder = FilesOfTheOtherFolder(folder, token);
@@ -370,6 +445,8 @@ namespace FDR.Tools.Library
             var markedInvalid = photos.Where(f => Verify.IsMarkedInvalid(f.Name)).ToList();
             var errorFiles = files.Where(f => f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase)).ToList();
             var (culledRaws, rawsOfUnconvertedTypes) = CulledAndUnconvertedRaws(RawsToCheck(files, folder, filesOfTheOtherFolder), withFilesOfTheOtherFolder);
+            var sidecars = SidecarsOf(withFilesOfTheOtherFolder, culledRaws);
+            var sidecarsOfCulledRaws = sidecars.OfCulledRaws.Values.SelectMany(ofRaw => ofRaw).OrderBy(sidecar => sidecar.FullName, StringComparer.Ordinal).ToList();
             var orphans = withFilesOfTheOtherFolder.Where(f => (Verify.IsHashFileName(f.Name) && !listed.Contains(Verify.GetFileNameFromMD5(f.FileInfo)))
                 || (f.Name.EndsWith(".error", StringComparison.OrdinalIgnoreCase) && !listed.Contains(Verify.GetFileNameFromError(f.FileInfo)))).ToList();
             // The days whose import didn't finish: the markers of the listing, and the folder's own, next to it (a day folder's)
@@ -386,9 +463,13 @@ namespace FDR.Tools.Library
             Line("Without a hash file", withoutHash, "Hash or Verify would check and hash them");
             Line($"Marked {Verify.InvalidMarker}", markedInvalid);
             Line("Error files", errorFiles);
-            Line("RAW files whose JPG is gone", culledRaws, "Cleanup would delete them");
+            Line("RAW files whose JPG is gone", culledRaws, "Cleanup would delete them"
+                + (sidecarsOfCulledRaws.Count > 0 ? $", and {sidecarsOfCulledRaws.Count} XMP {(sidecarsOfCulledRaws.Count == 1 ? "sidecar" : "sidecars")} with them" : ""));
+            foreach (var sidecar in sidecarsOfCulledRaws)
+                reporter.Verbose($"{sidecar.FullName} - XMP sidecars of the RAW files whose JPG is gone");
             Line("RAW files whose type has no JPG", rawsOfUnconvertedTypes, "Cleanup would keep them");
             Line("Hash and error files whose files are gone", orphans, "Cleanup would delete them");
+            Line("XMP sidecars whose files are gone", sidecars.Orphans, "Cleanup would delete them");
             var waiting = unfinishedDays.Count(day => waitingDays.ContainsKey(day));
             reporter.Info($"    Unfinished imports: {unfinishedDays.Count}" + (waiting > 0 ? $" ({waiting} waiting, which Import continues)" : ""));
             foreach (var day in unfinishedDays)

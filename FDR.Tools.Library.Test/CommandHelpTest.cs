@@ -112,6 +112,17 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void CleanupTellsTheXmpSidecars()
+        {
+            var description = CommandHelp.DescriptionOf(Operation.Cleanup);
+
+            description.Should().Contain(paragraph => paragraph.EndsWith("A RAW marked _invalid always stays. A RAW deleted takes its hash and error files and its XMP sidecars with it.", StringComparison.Ordinal));
+            description.Should().Contain("- The hash and error files whose files are gone, and in the RAW folders the XMP sidecars whose files are gone, with no file of their name beside them.");
+            description.Should().Contain(paragraph => paragraph.EndsWith("Given a JPG folder, it also cleans up the RAWs of the RAW folder beside it, and its hash and error files and XMP sidecars whose files are gone.", StringComparison.Ordinal));
+            CommandHelp.DescriptionOf(Operation.FolderInfo).Should().Contain("- the RAW files, the hash and error files and the XMP sidecars that Cleanup would delete, and the RAW files it would keep as their type has no JPG;");
+        }
+
+        [Test]
         public void RateTellsThePoseKeywords()
         {
             CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The poses as keywords, turned on in the settings (RateSettings.XmpSidecars.PoseKeywords, off by default, with the XMP sidecars): each photo measured gets its pose and its movement, if it's in one, as keywords under Rate, e.g. Pose 012 and Movement 03, numbered with as many digits as the folder has poses and movements, so they sort right. The shots of a pose can then be picked together, and deleting Rate from the keyword list after the culling deletes them all. They go out with exported pictures, unless left out on export. Everything under Rate is Rate's: replaced in each run, so one deleted by hand comes back while they're turned on; turned off, the ones it wrote are taken out in the next run. The other keywords are kept.");
