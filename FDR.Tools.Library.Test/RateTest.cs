@@ -57,10 +57,10 @@ namespace FDR.Tools.Library.Test
 
         private static byte[] EyeCr3(string hundredths) => Cr3(TestPictures.EdgeAtTheEye, MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 158), Exposure600(hundredths));
 
-        private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
+        private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
 
         private Rate RateWithList(string jpgFolder, string rawFolder, string name = "ratings.csv") =>
-            new(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings { CsvList = { Write = true, Name = name } });
+            new(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings { CsvList = { Write = true, Name = name } });
 
         // The list's text after its byte order mark, which CsvListTest checks
         private static string ListIn(string folderPath, string name = "ratings.csv")
@@ -496,7 +496,7 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings();
             (settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom) = (390, 400, 410);
             settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 375;
-            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 6 photos in {folderPath}: 6 from the earlier measurements",
                 $"Levels of the 6 photos in {folderPath}: 2 Trash, 1 Sharp (1 of them very sharp), 3 without a level (1 the body tracked, 1 the AF area alone, 1 too few clear edges)" });
@@ -530,7 +530,7 @@ namespace FDR.Tools.Library.Test
             settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom = 375;
             settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 375;
 
-            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 4 photos measured in {folderPath}: 2 poses, 1 of them of a single photo, the largest of 3; no movement",
                 $"Levels of the 4 photos in {folderPath}: 1 Sharp (1 of them very sharp), 2 Best, 1 without a level (1 the body tracked)" });
@@ -591,7 +591,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             var settings = WriteAMovement(folderPath);
 
-            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 5 photos measured in {folderPath}: 5 poses, each of a single photo; 1 movement, of 5 photos",
                 $"Levels of the 5 photos in {folderPath}: 3 Sharp (3 of them very sharp), 2 Best" });
@@ -634,7 +634,7 @@ namespace FDR.Tools.Library.Test
             var settings = WriteAMovement(folderPath);
             settings.CsvList.Write = true;
 
-            new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             ListIn(folderPath).Should().Contain("\r\na;the eye;;375;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;375;3;1;2;Sharp;\r\n");
         }
@@ -740,7 +740,7 @@ namespace FDR.Tools.Library.Test
         {
             settings ??= new RateSettings();
             settings.XmpSidecars.Write = true;
-            return new Rate(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), settings);
+            return new Rate(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings);
         }
 
         private static RateSettings TrashBelow390()
@@ -1831,9 +1831,9 @@ namespace FDR.Tools.Library.Test
             settings.FastStoneMarks.Write = true;
             settings.FastStoneMarks.DatabaseFolder ??= FastStoneFolder;
             if (settings.FastStoneMarks.DatabaseFolder == "") settings.FastStoneMarks.DatabaseFolder = FastStoneFolder;
-            settings.FastStoneMarks.DatabasePath.Should().StartWith(tempFolderPath);
+            settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().StartWith(tempFolderPath);
             if (settings.FastStoneMarks.DatabaseFolder == FastStoneFolder && !File.Exists(FastStoneDatabasePath)) TestFastStone.Create(FastStoneFolder);
-            return new Rate(reporter, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
+            return new Rate(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
         }
 
         private static FastStone.Note? MarkNoteIn(string folderPath, string raw) => MeasurementsFile.NoteOf<FastStone.Note>(MeasuredIn(folderPath).Single(photo => photo.File == raw), FastStone.NoteName);
@@ -2041,7 +2041,7 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
             var settings = new RateSettings { FastStoneMarks = { Write = true, DatabaseFolder = FastStoneFolder } };
 
-            var rating = () => new Rate(reporter, new JpgAndRawFolders("", "RAW"), settings) { OnWindows = () => false, FastStoneRuns = () => false }.RateFolder(new DirectoryInfo(folderPath), false, token);
+            var rating = () => new Rate(reporter, TestPlatformOn(false), new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false }.RateFolder(new DirectoryInfo(folderPath), false, token);
 
             rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write).");
             MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();

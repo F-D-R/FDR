@@ -6,8 +6,6 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AwesomeAssertions;
 using FDR.Tools.Library;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -22,7 +20,7 @@ namespace FDR.Web.Test
         private const string Write = "FastStoneMarks.Write";
         private const string ReplaceMarks = "FastStoneMarks.ReplaceMarks";
 
-        protected override void ChangeTheWeb(WebApplicationBuilder builder) => builder.Services.AddSingleton(new Platform(false));
+        protected override Platform TestPlatform => new(false, base.TestPlatform.ApplicationDataFolderPath, base.TestPlatform.LocalApplicationDataFolderPath);
 
         [SetUp]
         public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);

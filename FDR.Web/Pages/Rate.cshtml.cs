@@ -99,7 +99,7 @@ namespace FDR.Web.Pages
 
             var folders = JpgAndRawFolders.Of(configurations);
             var force = Force;
-            return this.StartRun(Runs, Operation.Rate, new[] { folder.FullName }, (reporter, token) => new Rate(reporter, folders, settings).RateFolder(folder, force, token));
+            return this.StartRun(Runs, Operation.Rate, new[] { folder.FullName }, (reporter, token) => new Rate(reporter, Platform, folders, settings).RateFolder(folder, force, token));
         }
 
         // Null when they can't be read: not the page's (a setting unknown, a value that isn't the setting's, or one that can't be

@@ -38,7 +38,7 @@ namespace FDR.Web.Test
             using (RealConfigurationsFileLock.HoldForReadingOnly(path))
             using (RealConfigurationsFileLock.HoldForReadingOnly(backupPath))
             {
-                var save = () => new ConfigService(tempFolderPath, path).Save([new ConfigChange(nameof(AppConfig.RenameConfigs), "new", new RenameConfig() { FilenamePattern = "new_{name}" }, null)]);
+                var save = () => new ConfigService(new Platform(true, Path.Combine(tempFolderPath, "ApplicationData"), Path.Combine(tempFolderPath, "LocalApplicationData")), tempFolderPath, path).Save([new ConfigChange(nameof(AppConfig.RenameConfigs), "new", new RenameConfig() { FilenamePattern = "new_{name}" }, null)]);
                 var write = () => File.WriteAllText(path, "{}");
                 var delete = () => File.Delete(backupPath);
 

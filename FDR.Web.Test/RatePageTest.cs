@@ -74,7 +74,7 @@ namespace FDR.Web.Test
         [Test]
         public void TheTestsFastStoneDatabaseIsInTheTestsOwnFolder()
         {
-            ConfigServiceOfTheWeb.Current.RateSettings.FastStoneMarks.DatabasePath.Should().Be(Path.Combine(TestFastStoneFolderPath, FastStoneMarkSettings.DatabaseFileName));
+            ConfigServiceOfTheWeb.Current.RateSettings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(Path.Combine(TestFastStoneFolderPath, FastStoneMarkSettings.DatabaseFileName));
             TestFastStoneFolderPath.Should().StartWith(tempFolderPath + Path.DirectorySeparatorChar);
         }
 

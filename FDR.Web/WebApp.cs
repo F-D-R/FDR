@@ -1,17 +1,17 @@
 namespace FDR.Web
 {
-    // The web's setup, on a given folder: the program's own, or a test's, as the program's settings lead to the user's real
-    // configurations. beforeBuild lets a test put its in-memory server in.
+    // The web's setup, on a given folder and system: the program's own, or a test's, as the program's settings and the system's
+    // places lead to the user's real configurations. beforeBuild lets a test put its in-memory server in.
     public static class WebApp
     {
-        public static WebApplication Create(string[] arguments, string appFolderPath, Action<WebApplicationBuilder>? beforeBuild)
+        public static WebApplication Create(string[] arguments, string appFolderPath, FDR.Tools.Library.Platform platform, Action<WebApplicationBuilder>? beforeBuild)
         {
             // ASP.NET Core looks for appsettings.json and wwwroot in the current folder by default, not next to the app. The
             // application's name finds the pages, also when another program, e.g. a test, starts the web.
             var (configFilePath, otherArguments) = FDR.Tools.Library.WebStart.ConfigFileOf(arguments);
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions() { Args = otherArguments, ContentRootPath = appFolderPath, ApplicationName = typeof(WebApp).Assembly.GetName().Name });
 
-            var configService = new FDR.Tools.Library.ConfigService(appFolderPath, configFilePath);
+            var configService = new FDR.Tools.Library.ConfigService(platform, appFolderPath, configFilePath);
 
             // The configurations file overrides appsettings.json, so the user's Kestrel and AllowedHosts survive an update
             string? configurationsPath = null;
@@ -37,7 +37,7 @@ namespace FDR.Web
             // The folder selected last in a folder selector, one for the whole web (see SelectedFolder)
             builder.Services.AddSingleton(new SelectedFolder());
 
-            builder.Services.AddSingleton(new Platform(OperatingSystem.IsWindows()));
+            builder.Services.AddSingleton(platform);
 
             beforeBuild?.Invoke(builder);
             var app = builder.Build();

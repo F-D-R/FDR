@@ -101,7 +101,7 @@ namespace FDR.Web.Test
             WriteTestFiles();
 
             // As the users run it, whatever this computer's environment variables say
-            web = WebApp.Create(["--environment", Environments.Production, .. Arguments], tempFolderPath, builder =>
+            web = WebApp.Create(["--environment", Environments.Production, .. Arguments], tempFolderPath, TestPlatform, builder =>
             {
                 builder.WebHost.UseTestServer();
                 ChangeTheWeb(builder);
@@ -116,6 +116,10 @@ namespace FDR.Web.Test
         protected virtual void ChangeTheWeb(WebApplicationBuilder builder)
         {
         }
+
+        // The system as the web sees it: both places in the test's own folder, so an empty setting never names the user's real
+        // files; Windows or not as this computer is, or as a test says
+        protected virtual Platform TestPlatform => new(OperatingSystem.IsWindows(), Path.Combine(tempFolderPath, "ApplicationData"), Path.Combine(tempFolderPath, "LocalApplicationData"));
 
         [OneTimeTearDown]
         public async Task StopTheWeb()

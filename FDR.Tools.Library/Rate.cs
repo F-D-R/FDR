@@ -16,25 +16,26 @@ namespace FDR.Tools.Library
     public sealed class Rate
     {
         private readonly IReporter reporter;
+        private readonly Platform platform;
         private readonly JpgAndRawFolders folders;
         private readonly RateSettings settings;
 
         // What the run takes, given by the command line from the configurations file and by the Rate page as changed for one run:
         // it never reads the configurations file itself
-        public Rate(IReporter reporter, JpgAndRawFolders folders, RateSettings settings)
+        public Rate(IReporter reporter, Platform platform, JpgAndRawFolders folders, RateSettings settings)
         {
             ArgumentNullException.ThrowIfNull(reporter);
+            ArgumentNullException.ThrowIfNull(platform);
             ArgumentNullException.ThrowIfNull(folders);
             ArgumentNullException.ThrowIfNull(settings);
             this.reporter = reporter;
+            this.platform = platform;
             this.folders = folders;
             this.settings = settings;
         }
 
-        // The system's answers, or a test's own: whether it runs on Windows, whether FastStone runs, the network drives mapped
-        // on the computer, and the time a folder added to FastStone's list was last opened
-        internal Func<bool> OnWindows { get; init; } = OperatingSystem.IsWindows;
-
+        // The system's answers, or a test's own: whether FastStone runs, the network drives mapped on the computer, and the time
+        // a folder added to FastStone's list was last opened
         internal Func<bool> FastStoneRuns { get; init; } = FastStoneDatabase.ProgramRuns;
 
         internal Func<IReadOnlyList<(string Drive, string Share)>> MappedDrives { get; init; } = FastStoneDatabase.MappedDrives;
@@ -151,12 +152,12 @@ namespace FDR.Tools.Library
         // marks go missing unnoticed
         private void CheckFastStone()
         {
-            if (!OnWindows())
+            if (!platform.IsWindows)
                 throw new InvalidOperationException($"FastStone's marks are for Windows only, as FastStone is: turn them off on this computer ({nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Write)}).");
             if (FastStoneRuns()) throw new InvalidOperationException(FastStoneOpen);
             try
             {
-                using var database = FastStoneDatabase.Open(settings.FastStoneMarks.DatabasePath, true);
+                using var database = FastStoneDatabase.Open(settings.FastStoneMarks.DatabasePathOn(platform), true);
             }
             catch (FastStoneDatabase.UnavailableException exception)
             {
@@ -630,7 +631,7 @@ namespace FDR.Tools.Library
             try
             {
                 if (FastStoneRuns()) throw new FastStoneDatabase.UnavailableException("FastStone is open", true);
-                using var database = FastStoneDatabase.Open(markSettings.DatabasePath, false);
+                using var database = FastStoneDatabase.Open(markSettings.DatabasePathOn(platform), false);
                 using var transaction = database.Begin();
                 var mapped = MappedDrives();
                 var found = files.Select(file => file.File.DirectoryName!).Distinct(StringComparer.OrdinalIgnoreCase)

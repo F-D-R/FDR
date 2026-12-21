@@ -55,7 +55,7 @@ namespace FDR.Tools.Library.Test
         {
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(PlaceFilePath, "first", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             var config = service.Current;
 
@@ -68,7 +68,7 @@ namespace FDR.Tools.Library.Test
         {
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(PlaceFilePath, "first", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
             var first = service.Current;
 
             // Edited by hand while the web runs
@@ -85,7 +85,7 @@ namespace FDR.Tools.Library.Test
         {
             SetConfigurationsFile(PlaceFilePath);
 
-            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(PlaceFilePath);
+            new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(PlaceFilePath);
         }
 
         [Test]
@@ -93,10 +93,10 @@ namespace FDR.Tools.Library.Test
         {
             // So a portable copy keeps its configurations next to the program
             SetConfigurationsFile("configurations.json");
-            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "configurations.json"));
+            new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "configurations.json"));
 
             SetConfigurationsFile("settings/mine.json");
-            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "settings", "mine.json"));
+            new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(AppFolderPath, "settings", "mine.json"));
         }
 
         // Only the path is checked: loading it would read, and on a first start create, the user's real configurations
@@ -108,7 +108,7 @@ namespace FDR.Tools.Library.Test
         {
             WriteAppSettings(settings);
 
-            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FDR", "configurations.json"));
+            new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(Path.Combine(TestPlatform.ApplicationDataFolderPath, "FDR", "configurations.json"));
         }
 
         [Test]
@@ -120,7 +120,7 @@ namespace FDR.Tools.Library.Test
             Directory.CreateDirectory(PlacePath);
             File.WriteAllText(PlaceFilePath, $$"""{ "FormatVersion": 1, "{{ConfigSync.CentralFileSetting}}": {{JsonConvert.ToString(centralPath)}}, "RenameConfigs": { "raw": { "FilenamePattern": "RAW/{name}" } } }""");
 
-            new ConfigService(AppFolderPath, null).Sync().Type.Should().Be(ConfigSyncType.Created);
+            new ConfigService(TestPlatform, AppFolderPath, null).Sync().Type.Should().Be(ConfigSyncType.Created);
 
             File.Exists(centralPath).Should().BeTrue();
         }
@@ -131,7 +131,7 @@ namespace FDR.Tools.Library.Test
         {
             Directory.CreateDirectory(AppFolderPath);
 
-            var outcome = new ConfigService(AppFolderPath, null).Sync();
+            var outcome = new ConfigService(TestPlatform, AppFolderPath, null).Sync();
 
             outcome.Type.Should().Be(ConfigSyncType.Failed);
             outcome.Error.Should().Contain(AppSettingsPath);
@@ -142,7 +142,7 @@ namespace FDR.Tools.Library.Test
         public void WithoutTheAppsSettingsFileThereIsNoConfigurationsFile()
         {
             Directory.CreateDirectory(AppFolderPath);
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             System.Action current = () => _ = service.Current;
 
@@ -154,7 +154,7 @@ namespace FDR.Tools.Library.Test
         public void ABrokenAppSettingsFileNamesItself(string settings)
         {
             WriteAppSettings(settings);
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             System.Action current = () => _ = service.Current;
 
@@ -168,7 +168,7 @@ namespace FDR.Tools.Library.Test
             foreach (var folder in new[] { PlacePath, Path.Combine(tempFolderPath, "new") + Path.DirectorySeparatorChar })
             {
                 SetConfigurationsFile(folder);
-                var service = new ConfigService(AppFolderPath, null);
+                var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
                 System.Action current = () => _ = service.Current;
 
@@ -185,7 +185,7 @@ namespace FDR.Tools.Library.Test
             WriteConfigurations(InitialFilePath, "initial");
             var initial = File.ReadAllText(InitialFilePath);
 
-            var config = new ConfigService(AppFolderPath, null).Current;
+            var config = new ConfigService(TestPlatform, AppFolderPath, null).Current;
 
             config.RenameConfigs.Should().ContainKey("initial");
             File.ReadAllText(PlaceFilePath).Should().Be(initial);
@@ -201,7 +201,7 @@ namespace FDR.Tools.Library.Test
             var initial = """{ "FormatVersion": 1, "RenameConfigs": [ "not a configuration" ] }""";
             File.WriteAllText(InitialFilePath, initial);
 
-            new ConfigService(AppFolderPath, null).EnsureConfigFile().Should().Be(PlaceFilePath);
+            new ConfigService(TestPlatform, AppFolderPath, null).EnsureConfigFile().Should().Be(PlaceFilePath);
 
             File.ReadAllText(PlaceFilePath).Should().Be(initial);
         }
@@ -213,7 +213,7 @@ namespace FDR.Tools.Library.Test
             WriteConfigurations(InitialFilePath, "initial");
             var configFile = Path.Combine(tempFolderPath, "typo.json");
 
-            new ConfigService(AppFolderPath, configFile).EnsureConfigFile().Should().Be(configFile);
+            new ConfigService(TestPlatform, AppFolderPath, configFile).EnsureConfigFile().Should().Be(configFile);
 
             File.Exists(configFile).Should().BeFalse();
             Directory.Exists(PlacePath).Should().BeFalse();
@@ -227,7 +227,7 @@ namespace FDR.Tools.Library.Test
             WriteConfigurations(PlaceFilePath, "mine");
             var mine = File.ReadAllText(PlaceFilePath);
 
-            var config = new ConfigService(AppFolderPath, null).Current;
+            var config = new ConfigService(TestPlatform, AppFolderPath, null).Current;
 
             config.RenameConfigs.Should().ContainKey("mine").And.NotContainKey("initial");
             File.ReadAllText(PlaceFilePath).Should().Be(mine);
@@ -237,7 +237,7 @@ namespace FDR.Tools.Library.Test
         public void WithoutAConfigurationsFileOrAnInitialFileThereAreNoConfigurations()
         {
             SetConfigurationsFile(PlaceFilePath);
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             System.Action current = () => _ = service.Current;
 
@@ -254,7 +254,7 @@ namespace FDR.Tools.Library.Test
             var configFile = Path.Combine(tempFolderPath, "other.json");
             WriteConfigurations(configFile, "other");
 
-            var service = new ConfigService(AppFolderPath, configFile);
+            var service = new ConfigService(TestPlatform, AppFolderPath, configFile);
 
             service.ConfigPath.Should().Be(configFile);
             service.Current.RenameConfigs.Should().ContainKey("other").And.HaveCount(1);
@@ -266,7 +266,7 @@ namespace FDR.Tools.Library.Test
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
             var configFile = Path.Combine(tempFolderPath, "typo.json");
-            var service = new ConfigService(AppFolderPath, configFile);
+            var service = new ConfigService(TestPlatform, AppFolderPath, configFile);
 
             System.Action current = () => _ = service.Current;
 
@@ -294,7 +294,7 @@ namespace FDR.Tools.Library.Test
             SetConfigurationsFile(PlaceFilePath);
             Directory.CreateDirectory(PlacePath);
             File.WriteAllText(PlaceFilePath, content);
-            return new ConfigService(AppFolderPath, null);
+            return new ConfigService(TestPlatform, AppFolderPath, null);
         }
 
         private JObject SavedFile => JObject.Parse(File.ReadAllText(PlaceFilePath));
@@ -1232,24 +1232,24 @@ namespace FDR.Tools.Library.Test
 
             WithSavedFile(Saved).DefaultWebAddress.Should().Be("http://localhost:5000");
             WriteAppSettings($$"""{ "Kestrel": { "Endpoints": { "Http": { "Url": "http://localhost:5300" } } }, "ConfigurationsFile": {{JsonConvert.ToString(PlaceFilePath)}} }""");
-            new ConfigService(AppFolderPath, null).DefaultWebAddress.Should().Be("http://localhost:5300");
+            new ConfigService(TestPlatform, AppFolderPath, null).DefaultWebAddress.Should().Be("http://localhost:5300");
         }
 
         [Test]
         public void TheConfigurationsFileSettingIsAsWritten()
         {
             SetConfigurationsFile("settings/mine.json");
-            new ConfigService(AppFolderPath, null).FileSettingValue.Should().Be("settings/mine.json");
+            new ConfigService(TestPlatform, AppFolderPath, null).FileSettingValue.Should().Be("settings/mine.json");
 
             WriteAppSettings("{ }");
-            new ConfigService(AppFolderPath, null).FileSettingValue.Should().BeNull();
+            new ConfigService(TestPlatform, AppFolderPath, null).FileSettingValue.Should().BeNull();
         }
 
         [Test]
         public void TheConfigurationsFileSettingIsFoundInAnyLetterCase()
         {
             WriteAppSettings("""{ "configurationsfile": "settings/mine.json" }""");
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             service.FileSettingValue.Should().Be("settings/mine.json");
             service.ChangeFileSetting("settings/other.json");
@@ -1263,9 +1263,9 @@ namespace FDR.Tools.Library.Test
         {
             // Only the path for an empty one: it's the user's real configurations
             SetConfigurationsFile(PlaceFilePath);
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
-            service.PathOfSetting("").Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FDR", "configurations.json"));
+            service.PathOfSetting("").Should().Be(Path.Combine(TestPlatform.ApplicationDataFolderPath, "FDR", "configurations.json"));
             service.PathOfSetting(null).Should().Be(service.PathOfSetting(""));
             service.PathOfSetting("settings/other.json").Should().Be(Path.Combine(AppFolderPath, "settings", "other.json"));
             service.PathOfSetting(PlaceFilePath).Should().Be(PlaceFilePath);
@@ -1288,7 +1288,7 @@ namespace FDR.Tools.Library.Test
             ((string?)settings["ConfigurationsFile"]).Should().Be(otherPath);
             ((string?)settings["Logging"]!["LogLevel"]!["Default"]).Should().Be("Information");
             service.ConfigPath.Should().Be(otherPath);
-            new ConfigService(AppFolderPath, null).ConfigPath.Should().Be(otherPath);
+            new ConfigService(TestPlatform, AppFolderPath, null).ConfigPath.Should().Be(otherPath);
         }
 
         [Test]
@@ -1333,7 +1333,7 @@ namespace FDR.Tools.Library.Test
         public void WithoutAFileAtTheOldPlaceNothingIsCopied()
         {
             SetConfigurationsFile(PlaceFilePath);
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
             var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
 
             service.ChangeFileSetting(otherPath);
@@ -1348,7 +1348,7 @@ namespace FDR.Tools.Library.Test
             WithSavedFile(Saved);
             var given = Path.Combine(tempFolderPath, "given.json");
             WriteConfigurations(given, "given");
-            var service = new ConfigService(AppFolderPath, given);
+            var service = new ConfigService(TestPlatform, AppFolderPath, given);
             var otherPath = Path.Combine(tempFolderPath, "other", "configurations.json");
 
             service.ChangeFileSetting(otherPath);
@@ -1705,7 +1705,7 @@ namespace FDR.Tools.Library.Test
         {
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             service.Save(nameof(AppConfig.RenameConfigs), "third", new RenameConfig() { FilenamePattern = "{name}_3" }, null).Should().Be(ConfigSaveResult.Saved);
 
@@ -1758,7 +1758,7 @@ namespace FDR.Tools.Library.Test
             SetConfigurationsFile(PlaceFilePath);
             WriteConfigurations(InitialFilePath, "initial");
             var other = ConfigLock.Take(PlaceFilePath, TimeSpan.FromSeconds(30));
-            var service = new ConfigService(AppFolderPath, null);
+            var service = new ConfigService(TestPlatform, AppFolderPath, null);
 
             var reading = Task.Run(() => service.Current);
             reading.Wait(TimeSpan.FromMilliseconds(500)).Should().BeFalse("another save holds the lock");

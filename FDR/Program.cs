@@ -134,7 +134,7 @@ namespace FDR
             ignoredOptions = givenOptions.Distinct().Where(option => !CommandLine.IsUsedBy(option, operation)).ToList();
 
             AppConfig appConfig;
-            var settings = new ConfigService(AppContext.BaseDirectory, ignoredOptions.Contains(CommandLineOption.ConfigFile) ? null : configfile);
+            var settings = new ConfigService(Platform.ThisComputer, AppContext.BaseDirectory, ignoredOptions.Contains(CommandLineOption.ConfigFile) ? null : configfile);
             reporter.ShowVerbose = verbose;                     // the operations' details
             reporter.ShowProgress = !Console.IsOutputRedirected;
             try
@@ -215,7 +215,7 @@ namespace FDR
                         ShowTitle("Rate", settings);
                         if (!IsFolderValid(folder)) return;
                         appConfig = ConfigurationsOf(settings);
-                        new Rate(reporter, JpgAndRawFolders.Of(appConfig), appConfig.RateSettings).RateFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, token);
+                        new Rate(reporter, Platform.ThisComputer, JpgAndRawFolders.Of(appConfig), appConfig.RateSettings).RateFolder(new DirectoryInfo(Path.GetFullPath(folder)), force, token);
                         break;
 
                     case Operation.Convert:

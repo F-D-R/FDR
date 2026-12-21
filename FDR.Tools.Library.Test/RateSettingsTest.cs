@@ -10,6 +10,9 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class RateSettingsTest
     {
+        // Only for the paths worked out from it: nothing is written there
+        private static readonly Platform TestPlatform = new(OperatingSystem.IsWindows(), Path.Combine("test", "ApplicationData"), Path.Combine("test", "LocalApplicationData"));
+
         // A file without them, as every file before Rate, or with them null, has the defaults, so a run always has its settings
         [TestCase("""{ "FormatVersion": 3 }""")]
         [TestCase("""{ "RateSettings": null }""")]
@@ -250,7 +253,7 @@ namespace FDR.Tools.Library.Test
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
             Of(settings.FastStoneMarks).Should().Be((false, "", MarkedFiles.Jpgs, false, -1, 1, 2, 3));
-            settings.FastStoneMarks.DatabasePath.Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastStone", "FSIV", "FSIV.db"));
+            settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV", "FSIV.db"));
         }
 
         // In any letter case; a mark empty leaves that level's marks alone, one missing is its default; an empty folder is
@@ -264,9 +267,9 @@ namespace FDR.Tools.Library.Test
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
             Of(settings.FastStoneMarks).Should().Be((true, @"D:\FastStone", MarkedFiles.JpgsAndRaws, true, null, -1, 2, 5));
-            settings.FastStoneMarks.DatabasePath.Should().Be(@"D:\FastStone\FSIV.db");
+            settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(@"D:\FastStone\FSIV.db");
             settings.FastStoneMarks.DatabaseFolder = null;
-            settings.FastStoneMarks.DatabasePath.Should().EndWith(Path.Combine("FastStone", "FSIV", "FSIV.db"));
+            settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV", "FSIV.db"));
         }
 
         // As the Settings page shows it under the field: FastStone's own place while it's empty, else the folder given
@@ -274,8 +277,8 @@ namespace FDR.Tools.Library.Test
         [TestCase("")]
         public void TheDatabaseFolderIsFastStonesOwnPlaceWhileEmpty(string? empty)
         {
-            FastStoneMarkSettings.DatabaseFolderOf(empty).Should().Be(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastStone", "FSIV"));
-            FastStoneMarkSettings.DatabaseFolderOf(@"D:\FastStone").Should().Be(@"D:\FastStone");
+            FastStoneMarkSettings.DatabaseFolderOf(TestPlatform, empty).Should().Be(Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV"));
+            FastStoneMarkSettings.DatabaseFolderOf(TestPlatform, @"D:\FastStone").Should().Be(@"D:\FastStone");
         }
 
         [TestCase("Trash", 0)]

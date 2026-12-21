@@ -253,10 +253,10 @@ namespace FDR.Tools.Library
         internal static readonly string[] OwnFolder = ["FastStone", "FSIV"];
 
         // Where Rate looks for the database, as the Settings page shows it
-        public static string DatabaseFolderOf(string? databaseFolder) => string.IsNullOrEmpty(databaseFolder)
-            ? Path.Combine([Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), .. OwnFolder]) : databaseFolder;
+        public static string DatabaseFolderOf(Platform platform, string? databaseFolder) => string.IsNullOrEmpty(databaseFolder)
+            ? Path.Combine([platform.LocalApplicationDataFolderPath, .. OwnFolder]) : databaseFolder;
 
-        internal string DatabasePath => Path.Combine(DatabaseFolderOf(DatabaseFolder), DatabaseFileName);
+        internal string DatabasePathOn(Platform platform) => Path.Combine(DatabaseFolderOf(platform, DatabaseFolder), DatabaseFileName);
 
         internal IEnumerable<string> Errors()
         {

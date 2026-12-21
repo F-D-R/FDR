@@ -202,7 +202,7 @@ namespace FDR.Web.Test
         {
             var answer = await AnswerTo($"/Settings?handler=FastStoneDatabase&folder={Uri.EscapeDataString(folder)}");
 
-            var ownPlace = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FastStone", "FSIV");
+            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FastStone", "FSIV");
             ((string?)answer["folder"]).Should().Be(ownPlace);
             ((bool)answer["exists"]!).Should().Be(File.Exists(Path.Combine(ownPlace, "FSIV.db")));
         }

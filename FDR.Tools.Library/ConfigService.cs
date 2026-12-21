@@ -62,6 +62,7 @@ namespace FDR.Tools.Library
         public const string FileSetting = "ConfigurationsFile";
 
         private readonly object sync = new();
+        private readonly Platform platform;
         private readonly string appFolderPath;
         private readonly string? configFilePath;
         private string? configPath;
@@ -69,9 +70,11 @@ namespace FDR.Tools.Library
         private DateTime loadedWriteTime;
         private long loadedLength;
 
-        public ConfigService(string appFolderPath, string? configFilePath)
+        public ConfigService(Platform platform, string appFolderPath, string? configFilePath)
         {
+            ArgumentNullException.ThrowIfNull(platform);
             ArgumentException.ThrowIfNullOrWhiteSpace(appFolderPath);
+            this.platform = platform;
             this.appFolderPath = appFolderPath;
             this.configFilePath = string.IsNullOrWhiteSpace(configFilePath) ? null : Path.GetFullPath(configFilePath);
         }
@@ -140,7 +143,7 @@ namespace FDR.Tools.Library
             if (string.IsNullOrWhiteSpace(setting))
             {
                 // None e.g. for a Linux service without a home folder
-                var systemFolderPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                var systemFolderPath = platform.ApplicationDataFolderPath;
                 if (string.IsNullOrEmpty(systemFolderPath)) throw new DirectoryNotFoundException($"This system has no place for the user's settings, so {FileSetting} has to name the configurations file in {SettingsPath}.");
                 return Path.Combine(systemFolderPath, "FDR", FileName);
             }

@@ -244,7 +244,7 @@ namespace FDR.Web.Pages
         {
             var given = Normalized(folder);
             if (given.Length > 0 && !Path.IsPathFullyQualified(given)) return new JsonResult(new { Folder = (string?)null, Exists = false });
-            var databaseFolder = FastStoneMarkSettings.DatabaseFolderOf(given);
+            var databaseFolder = FastStoneMarkSettings.DatabaseFolderOf(Platform, given);
             return new JsonResult(new { Folder = databaseFolder, Exists = System.IO.File.Exists(Path.Combine(databaseFolder, FastStoneMarkSettings.DatabaseFileName)) });
         }
 
