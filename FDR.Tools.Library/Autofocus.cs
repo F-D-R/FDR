@@ -107,7 +107,7 @@ namespace FDR.Tools.Library
 
     internal static class AutofocusReaders
     {
-        internal static readonly IReadOnlyList<IAutofocusReader> All = [new CanonR5MarkIIAutofocusReader()];
+        internal static readonly IReadOnlyList<IAutofocusReader> All = [new CanonR5MarkIIAutofocusReader(), new CanonR5AutofocusReader()];
 
         // The reader of the RAW's camera, by its make and model in any letter case, or null if none knows it
         internal static IAutofocusReader? For(RawContent content)

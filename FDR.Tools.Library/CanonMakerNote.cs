@@ -221,4 +221,23 @@ namespace FDR.Tools.Library
             return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, focusMode, tracked, subject, trackedBox, pointsInFocus);
         }
     }
+
+    // The AF place of the Canon EOS R5: its AF info and its focus mode, as the R5 Mark II's. It keeps no AF tracking record
+    // ExifTool knows, though its timed metadata has a camera info; its AF info's box stays in the zone where the subject was
+    // first found, as its tracking stops when the subject leaves it.
+    internal sealed class CanonR5AutofocusReader : IAutofocusReader
+    {
+        public IReadOnlyList<AutofocusCamera> Cameras { get; } = [new AutofocusCamera("Canon", "Canon EOS R5", "Canon EOS R5")];
+
+        public AutofocusFeatures Features => AutofocusFeatures.Area | AutofocusFeatures.PointsInFocus | AutofocusFeatures.AreaMode | AutofocusFeatures.FocusMode;
+
+        public AutofocusPlace Read(FileParts file, RawContent content)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            ArgumentNullException.ThrowIfNull(content);
+            var entries = CanonMakerNote.EntriesOf(file, content);
+            var (imageWidth, imageHeight, area, areaMode, pointsInFocus) = CanonMakerNote.AutofocusInfoOf(entries);
+            return new AutofocusPlace(imageWidth, imageHeight, area, areaMode, CanonMakerNote.FocusModeOf(entries), TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null, pointsInFocus);
+        }
+    }
 }

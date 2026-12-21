@@ -6,8 +6,8 @@ using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
 {
-    // Where the camera focused, as Rate reads it from a RAW: the reader of its camera, and the Canon EOS R5 Mark II's AF info,
-    // focus mode and tracking record
+    // Where the camera focused, as Rate reads it from a RAW: the reader of its camera, the Canon EOS R5 Mark II's AF info,
+    // focus mode and tracking record, and the Canon EOS R5's AF info and focus mode
     [TestFixture]
     public class AutofocusTest
     {
@@ -152,9 +152,43 @@ namespace FDR.Tools.Library.Test
         public void OnlyTheCamerasOfAReaderAreRead()
         {
             AutofocusReaders.For(ContentOf(TestRaws.Cr3("CANON EOS R5M2", MakerNote(), null))).Should().BeOfType<CanonR5MarkIIAutofocusReader>();
-            var other = ContentOf(TestRaws.Cr3("Canon EOS R5", MakerNote(), null));
+            AutofocusReaders.For(ContentOf(TestRaws.Cr3("canon eos r5", MakerNote(), null))).Should().BeOfType<CanonR5AutofocusReader>();
+            var other = ContentOf(TestRaws.Cr3("Canon EOS R6", MakerNote(), null));
             AutofocusReaders.For(other).Should().BeNull();
-            AutofocusReaders.CameraOf(other).Should().Be("Canon EOS R5");
+            AutofocusReaders.CameraOf(other).Should().Be("Canon EOS R6");
+        }
+
+        // The R5's AF info and focus mode as the R5 Mark II's; it records no tracking, so a camera info in its timed metadata
+        // isn't read as one, and the AF area is the place
+        [Test]
+        public void TheR5sAfAreaIsReadFromTheAfInfo()
+        {
+            var place = Read(TestRaws.Cr3(R5, MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 156)));
+
+            place.Should().BeEquivalentTo(new AutofocusPlace(ImageWidth, ImageHeight, AfInfoBox, "Flexible Zone AF 3", FocusMode.Continuous, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null, [AfInfoBox]));
+            place.Box.Should().Be(AfInfoBox);
+        }
+
+        // Each valid point in focus with its box, the box around them the AF area; with none in focus, the ones selected
+        [Test]
+        public void TheR5sPointsInFocusAreKeptWithTheirBoxes()
+        {
+            var inFocus = AutofocusInfo(FlexibleZoneThree, 61, 3,
+                new Point(0, 0, 100, 100, true, true), new Point(1000, 500, 200, 100, true, false), new Point(-2000, 0, 100, 100, false, true), new Point(3000, 2000, 100, 100, true, true));
+            var selected = AutofocusInfo(FlexibleZoneThree, 61, 2, new Point(0, 0, 100, 100, false, true), new Point(1000, 500, 200, 100, false, false));
+
+            var place = Read(TestRaws.Cr3(R5, MakerNote(Servo, inFocus), null));
+            place.PointsInFocus.Should().Equal(new AutofocusBox(4096, 2732, 100, 100), new AutofocusBox(5096, 2232, 200, 100));
+            place.Area.Should().Be(new AutofocusBox(4621, 2482, 1150, 600));
+            var selectedPlace = Read(TestRaws.Cr3(R5, MakerNote(Servo, selected), null));
+            selectedPlace.Area.Should().Be(new AutofocusBox(4096, 2732, 100, 100));
+            selectedPlace.PointsInFocus.Should().BeEmpty();
+        }
+
+        [Test]
+        public void TheR5sMissingMakerNoteIsAnInvalidDataException()
+        {
+            FluentActions.Invoking(() => Read(TestRaws.Cr3(R5, new byte[100], null))).Should().Throw<InvalidDataException>().WithMessage("Its maker note can't be found.");
         }
 
         // A record it needs that's missing or broken
@@ -196,7 +230,7 @@ namespace FDR.Tools.Library.Test
         public void TheHelpNamesTheCamerasReadAndWhatTheyTell()
         {
             CommandHelp.DescriptionOf(Operation.Rate).Should().Contain(
-                "The AF place is read from the RAWs of: Canon EOS R5 Mark II (the AF area, the AF points in focus, the AF area mode, the focus mode and what the camera detected and tracked, with its box).");
+                "The AF place is read from the RAWs of: Canon EOS R5 Mark II (the AF area, the AF points in focus, the AF area mode, the focus mode and what the camera detected and tracked, with its box); Canon EOS R5 (the AF area, the AF points in focus, the AF area mode and the focus mode).");
         }
     }
 }

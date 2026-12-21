@@ -9,6 +9,7 @@ namespace FDR.Tools.Library.Test
     internal static class TestCanonAutofocus
     {
         public const string R5MarkII = "Canon EOS R5m2";
+        public const string R5 = "Canon EOS R5";
         public const int ImageWidth = 8192;
         public const int ImageHeight = 5464;
         public const ushort FlexibleZoneThree = 21;
