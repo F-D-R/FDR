@@ -179,26 +179,32 @@ namespace FDR.Tools.Library.Test
         // conversion doesn't need it.
         public static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace = null)
         {
-            return Cr3(full, preview, thumbnail, colorSpace, Model, new byte[100], null, []);
+            return Cr3(full, preview, thumbnail, colorSpace, Model, new byte[100], null, [], 3);
+        }
+
+        // A CR3 of this orientation, e.g. 6 for a photo taken with the camera turned right
+        public static byte[] Cr3(byte[] full, ushort orientation)
+        {
+            return Cr3(full, Jpeg(32, 24), Jpeg(16, 12), null, Model, new byte[100], null, [], orientation);
         }
 
         // A CR3 of a camera, with its maker note (a TIFF) and, if given, its timed metadata, the sample of a third track, of the
         // CTMD format, after the sensor data, as a camera writes it
         public static byte[] Cr3(string model, byte[] makerNote, byte[]? timedMetadata)
         {
-            return Cr3(Jpeg(64, 48), Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, []);
+            return Cr3(Jpeg(64, 48), Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, [], 3);
         }
 
         // A CR3 of a camera with its full-size JPEG, its maker note, its timed metadata if given, and Exif entries beside the usual
         // ones, which take the place of those of the same tag
         public static byte[] Cr3(string model, byte[] full, byte[] makerNote, byte[]? timedMetadata, params (ushort, ushort, object)[] exif)
         {
-            return Cr3(full, Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, exif);
+            return Cr3(full, Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, exif, 3);
         }
 
-        private static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace, string model, byte[] makerNote, byte[]? timedMetadata, (ushort, ushort, object)[] exif)
+        private static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace, string model, byte[] makerNote, byte[]? timedMetadata, (ushort, ushort, object)[] exif, ushort orientation)
         {
-            var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, model), (0x0112, 3, new ushort[] { 3 }), (0x0132, 2, DateTaken)).ToArray();
+            var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, model), (0x0112, 3, new ushort[] { orientation }), (0x0132, 2, DateTaken)).ToArray();
             var exifEntries = ExifEntries(false, colorSpace).Where(entry => exif.All(more => more.Item1 != entry.Item1)).Concat(exif).OrderBy(entry => entry.Item1).ToArray();
             var cmt2 = new TestTiff(true).Directory("exif", null, exifEntries).ToArray();
             var cmt4 = new TestTiff(true).Directory("gps", null, GpsEntries).ToArray();

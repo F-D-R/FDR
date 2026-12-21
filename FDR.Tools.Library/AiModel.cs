@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 using Newtonsoft.Json;
 
@@ -68,11 +69,11 @@ namespace FDR.Tools.Library
         internal const int Format = 1;
 
         // DINOv2 describes each patch of 14 x 14 pixels with 384 numbers
-        private const int PatchSize = 14;
-        private const int NumbersOfAPatch = 384;
+        internal const int PatchSize = 14;
+        internal const int NumbersOfAPatch = 384;
 
         // A finder's weights for a patch's numbers and its bias
-        private const int Finder = NumbersOfAPatch + 1;
+        internal const int Finder = NumbersOfAPatch + 1;
 
         // Format 1's learned files, each 4-byte floats one after another, with their sizes: the head finder and the place correction
         // of its 672-pixel square, the average of the model's numbers at each place; the eye finder and the places of its 574-pixel
@@ -87,7 +88,7 @@ namespace FDR.Tools.Library
             ["parts.bin"] = BytesOf(8 * NumbersOfAPatch),
         };
 
-        private static int PlacesOf(int width, int height) => width / PatchSize * (height / PatchSize);
+        internal static int PlacesOf(int width, int height) => width / PatchSize * (height / PatchSize);
 
         private static long BytesOf(int numbers) => numbers * (long)sizeof(float);
 
@@ -113,6 +114,42 @@ namespace FDR.Tools.Library
         }
 
         internal static string RuntimeFileNameOn(Platform platform) => platform.IsWindows ? "onnxruntime.dll" : "libonnxruntime.so";
+
+        internal static string RuntimePathOf(Platform platform, string folder) => Path.Combine(folder, RuntimeFileNameOn(platform));
+
+        // ONNX Runtime's .NET part asks for its native library by this name
+        private const string RuntimeLibraryName = "onnxruntime";
+
+        private static readonly Lock runtimeLock = new();
+
+        private static IntPtr runtime;
+
+        internal static string? RuntimeLoadedFrom { get; private set; }
+
+        // Once, from the first model folder used, and kept until the program ends, as ONNX Runtime can't be unloaded safely; it
+        // serves every later folder, whose library has to be the same version anyway
+        internal static void LoadRuntime(string path)
+        {
+            lock (runtimeLock)
+            {
+                if (runtime != IntPtr.Zero) return;
+                runtime = NativeLibrary.Load(path);
+                RuntimeLoadedFrom = path;
+                NativeLibrary.SetDllImportResolver(typeof(OrtEnv).Assembly, (name, assembly, searchPath) => RuntimeFor(name));
+            }
+        }
+
+        internal static IntPtr RuntimeFor(string libraryName) => libraryName == RuntimeLibraryName ? runtime : IntPtr.Zero;
+
+        // The learned files' 4-byte floats are little-endian, as every system ONNX Runtime has packages for is
+        internal static float[] ReadNumbers(string path, int skip, int count)
+        {
+            var numbers = new float[count];
+            using var stream = File.OpenRead(path);
+            stream.Seek(skip * (long)sizeof(float), SeekOrigin.Begin);
+            stream.ReadExactly(MemoryMarshal.AsBytes(numbers.AsSpan()));
+            return numbers;
+        }
 
         // Its files and their fingerprints, without loading anything, as the pages show it
         public static AiModelState Check(Platform platform, string? folder)
