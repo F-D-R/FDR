@@ -10,6 +10,8 @@
 	<ItemGroup>
 		<PackageReference Include="MetadataExtractor" Version="2.9.3" />
 		<PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
+		<!-- ONNX Runtime's .NET part only: its native library comes with the AI model, in the model folder -->
+		<PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
 		<PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />

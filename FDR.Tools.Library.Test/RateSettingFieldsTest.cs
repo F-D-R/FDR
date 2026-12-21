@@ -19,6 +19,7 @@ namespace FDR.Tools.Library.Test
         public void EverySettingIsListedInTheOrderOfRateSettings()
         {
             RateSettingFields.All.Select(field => field.Setting).Should().Equal(
+                "AiModel.Use", "AiModel.Folder",
                 "SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", "SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", "SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom",
                 "SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom",
                 "Poses.LikenessPercent", "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds",
@@ -47,6 +48,8 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        [TestCase("AiModel.Use", "Use AI model", null, "Use AI model", "on")]
+        [TestCase("AiModel.Folder", "Model folder", null, "Model folder", "empty")]
         [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", "Trash below", "‰", "Trash below [‰]", "250 ‰")]
         [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", "Sharp from", "‰", "Sharp from [‰]", "330 ‰")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "Trash below", "‰", "Trash below [‰]", "empty")]
@@ -77,7 +80,7 @@ namespace FDR.Tools.Library.Test
             field.Help.Should().EndWith($". Default: {byDefault}.");
         }
 
-        // A value as the help says it, e.g. a default on, which no setting has yet
+        // A value as the help says it
         [Test]
         public void AValueIsSaidInWords()
         {
@@ -120,6 +123,8 @@ namespace FDR.Tools.Library.Test
         [TestCase("CsvList.Name", false, false, false, false)]
         [TestCase("FastStoneMarks.Files", false, false, false, false)]
         [TestCase("FastStoneMarks.DatabaseFolder", false, false, false, true)]
+        [TestCase("AiModel.Use", false, false, false, false)]
+        [TestCase("AiModel.Folder", false, false, false, true)]
         public void ASettingsTypeTellsItsField(string setting, bool number, bool wholeNumber, bool canBeEmpty, bool folder)
         {
             var field = Field(setting);
@@ -131,9 +136,10 @@ namespace FDR.Tools.Library.Test
         public void TheOnesKeptForThisComputerTellWhy()
         {
             const string Outputs = "Kept for this computer alone, not shared through the central configurations file, as one computer may only measure, e.g. a server overnight, and another write the outputs.";
+            const string Model = "Kept for this computer alone, not shared through the central configurations file, as whether the AI model is installed, and worth its time, differs from computer to computer.";
 
             RateSettingFields.All.Where(field => field.ThisComputersOwnHelp != null).Select(field => (field.Setting, field.ThisComputersOwnHelp)).Should().Equal(
-                ("CsvList.Write", Outputs), ("XmpSidecars.Write", Outputs), ("FastStoneMarks.Write", Outputs),
+                ("AiModel.Use", Model), ("AiModel.Folder", Model), ("CsvList.Write", Outputs), ("XmpSidecars.Write", Outputs), ("FastStoneMarks.Write", Outputs),
                 ("FastStoneMarks.DatabaseFolder", "Kept for this computer alone, not shared through the central configurations file, as FastStone is installed on each computer."));
         }
 

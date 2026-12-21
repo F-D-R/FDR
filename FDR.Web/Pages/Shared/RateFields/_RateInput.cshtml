@@ -29,7 +29,7 @@ else if (field.Folder)
         <div id="@(Model.Id)Error" class="invalid-feedback"></div>
     </div>
     @* Where the folder is looked for, filled by the Settings page; FastStone's place means something on Windows only *@
-    @if (Model.Fields.Windows)
+    @if (Model.Fields.Windows || field.WindowsOnlyNote == null)
     {
         <div id="@(Model.Id)Place" class="form-text text-break"></div>
         <div id="@(Model.Id)Note" class="form-text text-warning-emphasis"></div>

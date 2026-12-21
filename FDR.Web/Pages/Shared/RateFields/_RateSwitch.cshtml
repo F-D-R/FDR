@@ -7,8 +7,8 @@
     {
         <small class="text-secondary ms-1" data-bs-toggle="tooltip" data-bs-title="@Model.Field.ThisComputersOwnHelp">– on/off: this computer only</small>
     }
-    @if (Model.Field.WindowsOnlyNote != null && !Model.Fields.Windows)
+    @if (Model.Note != null)
     {
-        <div class="form-text text-secondary mt-0">@Model.Field.WindowsOnlyNote</div>
+        <div class="form-text text-secondary mt-0">@Model.Note</div>
     }
 </div>

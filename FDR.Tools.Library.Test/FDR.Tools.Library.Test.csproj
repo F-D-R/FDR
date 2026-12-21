@@ -9,6 +9,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+		<!-- With every system's native library, which the tests put into their own model folders -->
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="nunit" Version="5.0.0" />
 		<PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />

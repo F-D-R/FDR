@@ -53,12 +53,19 @@ namespace FDR.Test
             Directory.Delete(destinationFolderPath, true);
         }
 
+        // The AI model's folder in the test's own, as FDR.exe runs with the computer's own places: the tests then don't depend on
+        // whether this computer has the model
+        protected string TestModelFolderPath => Path.Combine(tempFolderPath, "model");
+
+        protected string TestRateSettings => $$"""{ "AiModel": { "Folder": {{JsonConvert.ToString(TestModelFolderPath)}} } }""";
+
         private string TestConfigurations()
         {
             var destination = destinationFolderPath.Replace(@"\", @"\\");
             return $$"""
             {
               "FormatVersion": 1,
+              "RateSettings": {{TestRateSettings}},
               "RenameConfigs": {
                 "x": { "FilenamePattern": "{name}_x" },
                 "same": { "FilenamePattern": "same" }

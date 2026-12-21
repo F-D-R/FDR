@@ -27,6 +27,7 @@ Convert takes RAWs from Canon (CR3, CR2, CRW), Nikon (NEF) and Sony (ARW), and D
 
 - The [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) ASP.NET Core Runtime, which runs both the command line and the web.
 - Windows or Linux. On Linux, start the command line as `dotnet FDR.dll`.
+- For Rate's better measuring, the AI model, a separate download: see [The AI model](docs/model.md).
 
 ## Getting it
 

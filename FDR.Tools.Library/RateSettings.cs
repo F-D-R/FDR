@@ -14,6 +14,9 @@ namespace FDR.Tools.Library
     // run. A run takes them whole, so the Rate page can change them for one run. Each step of Rate's plan adds its own settings.
     public sealed class RateSettings
     {
+        [Display(Name = "AI model", ShortName = "AI model")]
+        public AiModelSettings AiModel { get; } = new();
+
         [Display(Name = "Rating limits")]
         public SharpnessLimitSets SharpnessLimits { get; } = new();
 
@@ -40,7 +43,7 @@ namespace FDR.Tools.Library
         // Every error, each naming its setting by its path, e.g. "RateSettings.Poses.LikenessPercent: It has to be from 0 to 100,
         // not 120.", so a page can show them all
         internal IEnumerable<string> Errors() =>
-            SharpnessLimits.Errors().Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
+            AiModel.Errors().Concat(SharpnessLimits.Errors()).Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
                 .Concat(CsvList.Errors()).Concat(XmpSidecars.Ratings.Errors()).Concat(FastStoneMarks.Errors());
 
         // As the settings' Range marks give them

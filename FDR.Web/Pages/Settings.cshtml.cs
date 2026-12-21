@@ -45,6 +45,11 @@ namespace FDR.Web.Pages
 
         public AppConfig? AppConfig { get; set; }
 
+        // What the AI model's folder holds, for the Rate tab
+        public AiModelState? AiModelState => AppConfig == null ? null : aiModelState ??= AiModel.Check(Platform, AppConfig.RateSettings.AiModel.Folder);
+
+        private AiModelState? aiModelState;
+
         [BindProperty(SupportsGet = true)]
         public string? Tab { get; set; }
 
@@ -246,6 +251,16 @@ namespace FDR.Web.Pages
             if (given.Length > 0 && !Path.IsPathFullyQualified(given)) return new JsonResult(new { Folder = (string?)null, Exists = false });
             var databaseFolder = FastStoneMarkSettings.DatabaseFolderOf(Platform, given);
             return new JsonResult(new { Folder = databaseFolder, Exists = System.IO.File.Exists(Path.Combine(databaseFolder, FastStoneMarkSettings.DatabaseFileName)) });
+        }
+
+        // The folder Rate looks in for the AI model, the default place while it's empty, and what it holds; none for a folder that
+        // isn't a full path, which Save refuses
+        public JsonResult OnGetAiModel(string? folder)
+        {
+            var given = Normalized(folder);
+            if (given.Length > 0 && !Path.IsPathFullyQualified(given)) return new JsonResult(new { Folder = (string?)null, Status = "" });
+            var model = AiModel.Check(Platform, given);
+            return new JsonResult(new { model.Folder, model.Status });
         }
 
         // As Save takes it, without the spaces around it

@@ -37,7 +37,8 @@
                     }
                     else
                     {
-                        var options = new RateFieldsModel(Model.Settings, Model.Platform.IsWindows, true);
+                        var options = new RateFieldsModel(Model.Settings, Model.Platform.IsWindows, true, Model.AiModelState);
+                        <partial name="/Pages/Shared/RateFields/_RateAiModel.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateCsvList.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateXmpSidecars.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateFastStoneMarks.cshtml" model="options" />
@@ -66,14 +67,17 @@
     <partial name="/Pages/Shared/RateFields/_RateFieldsScript.cshtml" />
     <script>
         (function () {
-            // The outputs turned on, by their short names, e.g. "CSV, FastStone"
+            // The outputs turned on, by their short names, after the AI model while it's used, e.g. "AI model · CSV, FastStone"
             const outputs = document.getElementById('RateOutputs');
-            const switches = [...document.querySelectorAll('.rate-switch')];
+            const switches = [...document.querySelectorAll('.rate-output .rate-switch')];
+            const model = document.querySelector('.rate-model .rate-switch');
             function showOutputs() {
                 const on = switches.filter(output => output.querySelector('input').checked).map(output => output.dataset.shortName);
-                outputs.textContent = switches.length === 0 ? '' : on.length > 0 ? on.join(', ') : outputs.dataset.none;
+                const modelInput = model?.querySelector('input');
+                const used = modelInput && modelInput.checked && !modelInput.disabled ? `${model.dataset.shortName} · ` : '';
+                outputs.textContent = switches.length === 0 ? '' : used + (on.length > 0 ? on.join(', ') : outputs.dataset.none);
             }
-            for (const output of switches) output.querySelector('input').addEventListener('change', showOutputs);
+            for (const output of [...switches, ...(model ? [model] : [])]) output.querySelector('input').addEventListener('change', showOutputs);
             showOutputs();
 
             // Every option the page shows, but those that can't be changed here, for which the run takes the file's

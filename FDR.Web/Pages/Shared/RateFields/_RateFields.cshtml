@@ -6,6 +6,7 @@
         .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set)).ToList();
 }
 <h5 class="fw-bold">Judging the photos</h5>
+<partial name="/Pages/Shared/RateFields/_RateAiModel.cshtml" model="Model" />
 <h6 class="fw-bold mt-3">@RateSettingFields.NameOf(nameof(RateSettings.SharpnessLimits))</h6>
 @* A row for each place the sharpness is measured at, a column for each limit; on a narrow screen each field has its name above *@
 <div class="row mb-1 d-none d-sm-flex align-items-end">

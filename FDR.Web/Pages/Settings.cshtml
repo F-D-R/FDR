@@ -266,7 +266,7 @@
             }
             else
             {
-                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, Model.Platform.IsWindows, false)" />
+                <partial name="/Pages/Shared/RateFields/_RateFields.cshtml" model="new RateFieldsModel(Model.AppConfig.RateSettings, Model.Platform.IsWindows, false, Model.AiModelState)" />
             }
         </div>
     </div>
@@ -659,6 +659,22 @@
                 checkWhileTyping(databaseField, checkDatabase);
                 document.getElementById(`${databaseField.id}FolderPopup`).addEventListener('hidden.bs.modal', () => checkDatabase(databaseField.value).then(answer => answer()));
                 checkDatabase(databaseField.value).then(answer => answer());
+            }
+
+            // The AI model's folder, as the configurations file's: its default place while it's empty, and what it holds
+            const modelField = document.querySelector('[data-rate-setting="@($"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")"]');
+            async function checkModel(text) {
+                const model = await (await fetch(`?handler=AiModel&folder=${encodeURIComponent(text)}`)).json();
+                return () => {
+                    // Without a full stop, so the path is copied without one
+                    document.getElementById(`${modelField.id}Place`).textContent = model.folder && !text.trim() ? `Default path: ${model.folder}` : '';
+                    document.getElementById('AiModelStatus').textContent = model.status;
+                };
+            }
+            if (modelField) {
+                checkWhileTyping(modelField, checkModel);
+                document.getElementById(`${modelField.id}FolderPopup`).addEventListener('hidden.bs.modal', () => checkModel(modelField.value).then(answer => answer()));
+                checkModel(modelField.value).then(answer => answer());
             }
 
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));

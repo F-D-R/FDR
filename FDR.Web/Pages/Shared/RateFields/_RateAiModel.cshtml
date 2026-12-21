@@ -1,0 +1,16 @@
+@model RateFieldsModel
+@* The AI model's on/off as its heading, always followed by its folder and what the folder holds on the Settings page's Rate tab, as
+   the model can be installed while it's off; the status is the page's as loaded, which its script updates while the folder is typed *@
+<div class="rate-model">
+    <partial name="/Pages/Shared/RateFields/_RateSwitch.cshtml" model="Model.Field(nameof(RateSettings.AiModel), nameof(AiModelSettings.Use))" />
+    @if (!Model.RatePage)
+    {
+        <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.AiModel), nameof(AiModelSettings.Folder)))" />
+        <div class="row mb-3">
+            <div class="col-sm-9 offset-sm-3">
+                <span id="AiModelStatus" class="form-text">@Model.AiModelState?.Status</span>
+                <a class="form-text ms-1" href="@AiModel.InstallPage" target="_blank" rel="noopener">How to install the AI model</a>
+            </div>
+        </div>
+    }
+</div>

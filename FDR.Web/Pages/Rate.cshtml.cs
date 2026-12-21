@@ -41,6 +41,11 @@ namespace FDR.Web.Pages
         // The file's settings with the page's options, which the page shows; null without the configurations
         public RateSettings? Settings { get; private set; }
 
+        // What the AI model's folder holds, so the page greys its switch while the model can't be used
+        public AiModelState? AiModelState => Settings == null ? null : aiModelState ??= AiModel.Check(Platform, Settings.AiModel.Folder);
+
+        private AiModelState? aiModelState;
+
         private const string CantRun = "Rate can't run, as its settings and the JPG and RAW folders can't be loaded";
 
         // Synced first, as Rate's settings and the JPG and RAW folders are shared; a configurations file that can't be loaded is

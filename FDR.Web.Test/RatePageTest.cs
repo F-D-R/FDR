@@ -53,10 +53,11 @@ namespace FDR.Web.Test
 
         private static bool OptionsAreOpen(IDocument page) => page.GetElementById("RateOptions")!.ClassList.Contains("show") && page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded") == "true";
 
-        // The outputs' settings, but FastStone's database folder, which is each computer's own and set on the Settings page
+        // The AI model's on/off and the outputs' settings, but the model's folder and FastStone's database folder, which are each
+        // computer's own and set on the Settings page
         private static readonly string[] Options = RateSettingFields.All.Select(field => field.Setting)
-            .Where(setting => setting.Split('.')[0] is nameof(RateSettings.CsvList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
-            .Where(setting => setting != $"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}").ToArray();
+            .Where(setting => setting.Split('.')[0] is nameof(RateSettings.AiModel) or nameof(RateSettings.CsvList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
+            .Where(setting => setting is not ($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}" or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")).ToArray();
 
         // The page sent, as the user fills it in, and the page it answers with when Rate doesn't run
         private async Task<IHtmlDocument> NotRun(string folder, string options)
@@ -105,12 +106,12 @@ namespace FDR.Web.Test
             page.GetElementById("RateOptions")!.ClassList.Should().Contain("collapse").And.NotContain("show");
             page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded").Should().Be("false");
             page.GetElementById("RateOutputs")!.GetAttribute("data-none").Should().Be("Measurement only");
-            page.QuerySelectorAll(".rate-switch").Select(output => (output.GetAttribute("data-short-name"), ((IHtmlInputElement)output.QuerySelector("input")!).IsChecked))
+            page.QuerySelectorAll(".rate-output .rate-switch").Select(output => (output.GetAttribute("data-short-name"), ((IHtmlInputElement)output.QuerySelector("input")!).IsChecked))
                 .Should().Equal(("CSV", true), ("XMP", false), ("FastStone", true));
         }
 
-        // The Settings page's output sections with the file's values, without FastStone's database folder and the notes on what's
-        // each computer's own, as the page's options are for its run only
+        // The Settings page's AI model and output sections with the file's values, without the model's folder and status,
+        // FastStone's database folder and the notes on what's each computer's own, as the page's options are for its run only
         [Test]
         public async Task TheOptionsAreTheOutputsSettingsWithTheFilesValues()
         {
@@ -123,6 +124,81 @@ namespace FDR.Web.Test
             ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.csv");
             options.TextContent.Should().NotContain("this computer only");
             page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
+            page.QuerySelector("[id$='AiModel_FolderPlace']").Should().BeNull();
+            page.GetElementById("AiModelStatus").Should().BeNull();
+        }
+
+        private string TestModelFolderPath => Path.Combine(tempFolderPath, "Model");
+
+        private void SetTheModelFolder() => ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Folder"] = TestModelFolderPath });
+
+        // First in the options, with its short name, which the page's script puts before the outputs'; greyed with what the folder
+        // holds while the model can't be used, as the run would go without it anyway
+        [TestCase("")]
+        [TestCase("a newer format")]
+        public async Task TheAiModelsSwitchComesFirstGreyedWhileTheModelCantBeUsed(string change)
+        {
+            if (change != "")
+            {
+                TestModelFolders.Write(TestPlatform, TestModelFolderPath, description => description["Format"] = 2);
+                SetTheModelFolder();
+            }
+
+            var page = await OpenPage(Address);
+
+            var model = page.GetElementById("RateOptions")!.QuerySelector(".rate-switch")!;
+            model.ParentElement!.ClassList.Should().Contain("rate-model");
+            model.GetAttribute("data-short-name").Should().Be("AI model");
+            var use = (IHtmlInputElement)RateFieldOf(page, "AiModel.Use");
+            (use.IsChecked, use.IsDisabled).Should().Be((true, true));
+            model.QuerySelector("label")!.ClassList.Should().Contain("text-secondary");
+            model.QuerySelector(".form-text")!.TextContent.Trim().Should().Be(change == ""
+                ? $"Not installed in {Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model")}. Without it, Rate measures the sharpness at the camera's AF place."
+                : "Can't be used: its format (2) needs a newer version of this program.");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task TheAiModelsSwitchCanBeChangedWhileItsInstalled(bool use)
+        {
+            TestModelFolders.Write(TestPlatform, TestModelFolderPath);
+            ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Use"] = use, ["Folder"] = TestModelFolderPath });
+
+            var page = await OpenPage(Address);
+
+            var field = (IHtmlInputElement)RateFieldOf(page, "AiModel.Use");
+            (field.IsChecked, field.IsDisabled).Should().Be((use, false));
+            field.Closest(".rate-switch")!.QuerySelector(".form-text").Should().BeNull();
+        }
+
+        // Turned off for this run only: the run says so, and the file is unchanged
+        [Test]
+        public async Task ARunCanGoWithoutTheModel()
+        {
+            var folder = FolderWithAPhoto();
+            var before = File.ReadAllText(ConfigurationsFilePath);
+
+            var (_, output) = await Run(Address, form =>
+            {
+                Fill(form, "Folder", folder);
+                SetOptions(form, OptionsOf(("AiModel.Use", "false")));
+            });
+
+            ShouldHaveEndedWell(output);
+            LinesOf(output).Should().Contain("AI model: turned off in the settings, so the sharpness is measured at the camera's AF place");
+            File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
+        }
+
+        // On in the file, the model not installed in the test's default place
+        [Test]
+        public async Task ARunSaysTheModelIsntInstalled()
+        {
+            var folder = FolderWithAPhoto();
+
+            var (_, output) = await Run(Address, form => Fill(form, "Folder", folder));
+
+            ShouldHaveEndedWell(output);
+            LinesOf(output).Should().Contain(line => line.StartsWith($"AI model: not installed in {Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model")}, ", StringComparison.Ordinal));
         }
 
         [Test]

@@ -25,6 +25,8 @@
 	<ItemGroup>
 		<!-- RAW files of the real structures, as the library's tests make them -->
 		<Compile Include="..\FDR.Tools.Library.Test\TestRaws.cs" Link="TestRaws.cs" />
+		<!-- AI model folders of made-up files, as the library's tests write them -->
+		<Compile Include="..\FDR.Tools.Library.Test\TestModelFolders.cs" Link="TestModelFolders.cs" />
 	</ItemGroup>
 
 </Project>

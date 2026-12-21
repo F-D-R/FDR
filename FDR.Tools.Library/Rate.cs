@@ -117,6 +117,7 @@ namespace FDR.Tools.Library
             if (settings.FastStoneMarks.Write)
                 outputs.Add($"FastStone's marks on {LowerFirst(settings.FastStoneMarks.Files.GetDisplayName())}" + (settings.FastStoneMarks.ReplaceMarks ? ", replacing marks already set" : ""));
             reporter.Status(outputs.Count > 0 ? $"Outputs: {string.Join("; ", outputs)}" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
+            TellOfAiModel();
             if (settings.FastStoneMarks.Write) CheckFastStone();
             var stopwatch = Stopwatch.StartNew();
             var lists = new List<CsvListOutcome?>();
@@ -150,6 +151,24 @@ namespace FDR.Tools.Library
 
         // FastStone's marks turned on that can't be set stop the run before any measuring, as a warning would scroll away and the
         // marks go missing unnoticed
+        // Measuring with the model comes with M3 to M5 of its plan, so an installed one isn't used yet
+        private void TellOfAiModel()
+        {
+            const string simplerWay = "so the sharpness is measured at the camera's AF place";
+            if (!settings.AiModel.Use)
+            {
+                reporter.Status($"AI model: turned off in the settings, {simplerWay}");
+                return;
+            }
+            var model = AiModel.CheckBeforeUse(platform, settings.AiModel.Folder);
+            if (model.Type == AiModelStateType.Installed)
+                reporter.Status($"AI model: version {model.Version}, in {model.Folder}, not used for measuring yet");
+            else if (model.Type == AiModelStateType.NotInstalled)
+                reporter.Status($"AI model: not installed in {model.Folder}, {simplerWay}; how to install it: {AiModel.InstallPage}");
+            else
+                reporter.Warning($"The AI model{(model.Folder == null ? "" : $" in {model.Folder}")} can't be used, as {model.Reason}, {simplerWay}.");
+        }
+
         private void CheckFastStone()
         {
             if (!platform.IsWindows)

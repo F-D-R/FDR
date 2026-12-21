@@ -1,0 +1,335 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using AwesomeAssertions;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+
+namespace FDR.Tools.Library.Test
+{
+    // The AI model's settings, what its folder holds as model.json describes it, and what Rate says of it at the start. The
+    // folders are the test's own, with made-up files, but for ONNX Runtime's native library, which the test project's package has
+    // for every system; never the real model folder, as TestPlatform's places are in the test's folder.
+    public class AiModelTest : TempFolderTestBase
+    {
+        private string ModelFolder => Path.Combine(tempFolderPath, "Model");
+
+        private const string SimplerWay = "so the sharpness is measured at the camera's AF place";
+
+        // E.g. "x64", "ARM64", as the status names this computer's processor
+        private static readonly string Processor = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "ARM64" : RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+
+        private void WriteModelFolder(Platform platform, Action<JObject>? change = null, string? runtime = null) => TestModelFolders.Write(platform, ModelFolder, change, runtime);
+
+        private string NativeLibraryOfThisComputer(string name) => TestModelFolders.NativeLibraryOn(TestPlatform, name);
+
+        private string RuntimeOfThisComputer => NativeLibraryOfThisComputer(AiModel.RuntimeFileNameOn(TestPlatform));
+
+        [Test]
+        public void TheModelIsUsedFromTheDefaultPlaceByDefault()
+        {
+            var settings = new RateSettings().AiModel;
+            var defaultPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model");
+
+            (settings.Use, settings.Folder).Should().Be((true, ""));
+            AiModel.FolderOf(TestPlatform, "").Should().Be(defaultPlace);
+            AiModel.FolderOf(TestPlatform, null).Should().Be(defaultPlace);
+            AiModel.FolderOf(TestPlatform, ModelFolder).Should().Be(ModelFolder);
+            defaultPlace.Should().StartWith(tempFolderPath + Path.DirectorySeparatorChar);
+        }
+
+        // E.g. a Linux service without a home folder
+        [Test]
+        public void WithoutTheSystemsPlaceTheModelFolderHasToBeSet()
+        {
+            var platform = new Platform(OperatingSystem.IsWindows(), TestPlatform.ApplicationDataFolderPath, "");
+
+            var model = AiModel.Check(platform, "");
+
+            (model.Type, model.Folder).Should().Be((AiModelStateType.CantBeUsed, null));
+            model.Status.Should().Be("Can't be used: this system has no place for this computer's own data, so the model folder has to be set.");
+            AiModel.Check(platform, ModelFolder).Should().Be(new AiModelState(AiModelStateType.NotInstalled, ModelFolder, null, null, null));
+        }
+
+        [Test]
+        public void TheModelFolderIsAFullPathOrEmpty()
+        {
+            var example = OperatingSystem.IsWindows() ? @"C:\Model" : "/opt/model";
+            var settings = new RateSettings { AiModel = { Folder = "Model" } };
+
+            settings.Errors().Should().Equal($"RateSettings.AiModel.Folder: It has to be a full path, e.g. {example}, or empty for the default place, not \"Model\".");
+            new RateSettings { AiModel = { Folder = ModelFolder } }.Errors().Should().BeEmpty();
+            new RateSettings { AiModel = { Folder = null } }.Errors().Should().BeEmpty();
+            FluentActions.Invoking(() => AppConfig.Parse("""{ "RateSettings": { "AiModel": { "Folder": "Model" } } }""", "configurations.json", "The configurations file has an error"))
+                .Should().Throw<InvalidDataException>().WithMessage("*RateSettings.AiModel.Folder: It has to be a full path*");
+        }
+
+        // Whether it's installed, and worth its time, differs from computer to computer
+        [Test]
+        public void TheModelsSettingsAreThisComputersOwn()
+        {
+            SharedSettings.Paths.Should().NotContain(path => path.StartsWith("RateSettings.AiModel", StringComparison.Ordinal)).And.Contain("RateSettings.Poses.LikenessPercent");
+        }
+
+        [Test]
+        public void TheProgramsOnnxRuntimeIs1_32_0()
+        {
+            AiModel.RuntimeVersion.Should().Be("1.32.0");
+        }
+
+        [TestCase("win-x64", "Windows x64")]
+        [TestCase("win-arm64", "Windows ARM64")]
+        [TestCase("linux-x64", "Linux x64")]
+        [TestCase("linux-arm64", "Linux ARM64")]
+        [TestCase("osx-arm64", "macOS ARM64")]
+        [TestCase("other", "other")]
+        public void ASystemIsNamedInWords(string system, string name)
+        {
+            AiModel.NameOfSystem(system).Should().Be(name);
+        }
+
+        // No folder, an empty one, or model.json in another letter case, as Linux tells them apart
+        [TestCase(false, null)]
+        [TestCase(true, null)]
+        [TestCase(true, "Model.json")]
+        public void WithoutModelJsonTheModelIsntInstalled(bool folderThere, string? otherFile)
+        {
+            if (folderThere) Directory.CreateDirectory(ModelFolder);
+            if (otherFile != null) File.WriteAllText(Path.Combine(ModelFolder, otherFile), "{}");
+
+            var model = AiModel.Check(TestPlatform, ModelFolder);
+
+            model.Should().Be(new AiModelState(AiModelStateType.NotInstalled, ModelFolder, null, null, null));
+            model.Status.Should().Be($"Not installed in {ModelFolder}. Without it, Rate measures the sharpness at the camera's AF place.");
+        }
+
+        // On each system with its own native library's name
+        [TestCase(true, "Windows", "onnxruntime.dll")]
+        [TestCase(false, "Linux", "libonnxruntime.so")]
+        public void AFolderWithItsFilesIsInstalled(bool windows, string system, string runtime)
+        {
+            var platform = TestPlatformOn(windows);
+            WriteModelFolder(platform);
+
+            AiModel.RuntimeFileNameOn(platform).Should().Be(runtime);
+
+            var model = AiModel.Check(platform, ModelFolder);
+
+            model.Should().Be(new AiModelState(AiModelStateType.Installed, ModelFolder, 1, $"{(windows ? "win" : "linux")}-{Processor.ToLowerInvariant()}", null));
+            model.Status.Should().Be($"Installed: version 1, for {system} {Processor}.");
+        }
+
+        [TestCase("no version", "model.json doesn't say the package's version")]
+        [TestCase("version 0", "model.json doesn't say the package's version")]
+        [TestCase("no system", "model.json doesn't say the system it's for")]
+        [TestCase("no format", "model.json doesn't say its format")]
+        [TestCase("a newer format", "its format (2) needs a newer version of this program")]
+        [TestCase("an older format", "its format (0) is an older package's, which this program no longer reads")]
+        [TestCase("no runtime", "model.json doesn't say its ONNX Runtime version")]
+        [TestCase("another runtime", "its ONNX Runtime is 1.33.0; this program needs 1.32.0")]
+        [TestCase("no files", "model.json doesn't name model.onnx")]
+        [TestCase("the model not named", "model.json doesn't name model.onnx")]
+        [TestCase("the runtime not named", "model.json doesn't name onnxruntime.dll")]
+        [TestCase("a file missing", "learned.json is missing")]
+        [TestCase("a file not named so", "head.json isn't the file model.json names")]
+        [TestCase("a name in another letter case", "Head.json is missing")]
+        public void AFolderThatDoesntFitItsDescriptionCantBeUsed(string change, string reason)
+        {
+            var platform = TestPlatformOn(true);
+            WriteModelFolder(platform, description =>
+            {
+                var files = (JObject)description["Files"]!;
+                switch (change)
+                {
+                    case "no version": description.Remove("Version"); break;
+                    case "version 0": description["Version"] = 0; break;
+                    case "no system": description.Remove("System"); break;
+                    case "no format": description.Remove("Format"); break;
+                    case "a newer format": description["Format"] = 2; break;
+                    case "an older format": description["Format"] = 0; break;
+                    case "no runtime": description.Remove("Runtime"); break;
+                    case "another runtime": description["Runtime"] = "1.33.0"; break;
+                    case "no files": description["Files"] = null; break;
+                    case "the model not named": files.Remove(AiModel.ModelFileName); break;
+                    case "the runtime not named": files.Remove("onnxruntime.dll"); break;
+                    case "a file missing": files["learned.json"] = files["head.json"]!.DeepClone(); break;
+                    case "a file not named so": files["head.json"] = files[AiModel.ModelFileName]!.DeepClone(); break;
+                    case "a name in another letter case":
+                        files["Head.json"] = files["head.json"]!.DeepClone();
+                        files.Remove("head.json");
+                        break;
+                }
+            });
+
+            var model = AiModel.Check(platform, ModelFolder);
+
+            model.Should().Be(new AiModelState(AiModelStateType.CantBeUsed, ModelFolder, null, null, reason));
+            model.Status.Should().Be($"Can't be used: {reason}.");
+        }
+
+        [Test]
+        public void AnotherSystemsPackageCantBeUsed()
+        {
+            WriteModelFolder(TestPlatformOn(false));
+
+            AiModel.Check(TestPlatformOn(true), ModelFolder).Status.Should().Be($"Can't be used: it's the package for Linux {Processor}; this computer needs the one for Windows {Processor}.");
+        }
+
+        [Test]
+        public void ADescriptionThatCantBeReadCantBeUsed()
+        {
+            Directory.CreateDirectory(ModelFolder);
+            File.WriteAllText(Path.Combine(ModelFolder, AiModel.DescriptionFileName), "{ not JSON");
+
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().StartWith("Can't be used: model.json can't be read: ");
+        }
+
+        // Its fingerprint is worked out again once its size or its date changes, each on its own
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AFileChangedAfterwardsIsNoticed(bool sizeChanged)
+        {
+            WriteModelFolder(TestPlatform);
+            AiModel.Check(TestPlatform, ModelFolder).Type.Should().Be(AiModelStateType.Installed);
+            var head = Path.Combine(ModelFolder, "head.json");
+            var written = File.GetLastWriteTimeUtc(head);
+
+            File.WriteAllText(head, sizeChanged ? "made-up head.json, changed" : "made-up HEAD.json");
+            File.SetLastWriteTimeUtc(head, sizeChanged ? written : written.AddMinutes(1));
+
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be("Can't be used: head.json isn't the file model.json names.");
+        }
+
+        // E.g. while it's still being unzipped
+        [Test]
+        public void AFileAnotherProgramHoldsCantBeUsed()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows keeps others from reading a file held open");
+            WriteModelFolder(TestPlatform);
+            var head = Path.Combine(ModelFolder, "head.json");
+            File.SetLastWriteTimeUtc(head, File.GetLastWriteTimeUtc(head).AddMinutes(1));
+
+            using (new FileStream(head, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                AiModel.Check(TestPlatform, ModelFolder).Status.Should().StartWith("Can't be used: head.json can't be read: ");
+        }
+
+        // Before a run the native library is loaded and asked its version, then let go, so the folder can be deleted; the pages
+        // don't load it
+        [Test]
+        public void BeforeARunTheRuntimeIsLoadedFromTheModelFolderAndLetGo()
+        {
+            WriteModelFolder(TestPlatform, null, RuntimeOfThisComputer);
+
+            var model = AiModel.CheckBeforeUse(TestPlatform, ModelFolder);
+
+            model.Type.Should().Be(AiModelStateType.Installed);
+            Directory.Delete(ModelFolder, true);
+            Directory.Exists(ModelFolder).Should().BeFalse();
+        }
+
+        [Test]
+        public void ARuntimeThatCantBeLoadedCantBeUsed()
+        {
+            WriteModelFolder(TestPlatform);
+            var name = AiModel.RuntimeFileNameOn(TestPlatform);
+
+            AiModel.Check(TestPlatform, ModelFolder).Type.Should().Be(AiModelStateType.Installed, "the pages don't load it");
+            var model = AiModel.CheckBeforeUse(TestPlatform, ModelFolder);
+
+            (model.Type, model.Folder).Should().Be((AiModelStateType.CantBeUsed, ModelFolder));
+            model.Reason.Should().StartWith($"{name} can't be loaded: ");
+        }
+
+        // Another of ONNX Runtime's libraries, which it loads for other processors' parts
+        [Test]
+        public void ALibraryThatIsntOnnxRuntimeCantBeUsed()
+        {
+            WriteModelFolder(TestPlatform, null, NativeLibraryOfThisComputer(OperatingSystem.IsWindows() ? "onnxruntime_providers_shared.dll" : "libonnxruntime_providers_shared.so"));
+
+            AiModel.CheckBeforeUse(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: {AiModel.RuntimeFileNameOn(TestPlatform)} isn't ONNX Runtime.");
+        }
+
+        // A JPG with its RAW, of a camera whose AF place isn't read, rated with the settings changed as the test says
+        private RecordingReporter RateWithTheModel(Action<AiModelSettings> change, Platform? platform = null)
+        {
+            var folder = Path.Combine(tempFolderPath, "Photos");
+            Directory.CreateDirectory(Path.Combine(folder, "RAW"));
+            File.WriteAllBytes(Path.Combine(folder, "photo.jpg"), TestRaws.Jpeg(16, 12));
+            File.WriteAllBytes(Path.Combine(folder, "RAW", "photo.cr3"), TestRaws.Cr3(TestRaws.Jpeg(64, 48), TestRaws.Jpeg(32, 24), TestRaws.Jpeg(16, 12)));
+            var settings = new RateSettings();
+            change(settings.AiModel);
+            var reporter = new RecordingReporter();
+            new Rate(reporter, platform ?? TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folder), false, CancellationToken.None);
+            return reporter;
+        }
+
+        // Right after the outputs, and the run goes on the simpler way
+        [Test]
+        public void ARunSaysTheModelIsTurnedOff()
+        {
+            var reporter = RateWithTheModel(model => model.Use = false);
+
+            var statuses = reporter.Of(MessageType.Status);
+            statuses[statuses.FindIndex(line => line.StartsWith("Outputs: ", StringComparison.Ordinal)) + 1].Should().Be($"AI model: turned off in the settings, {SimplerWay}");
+            statuses.Should().Contain("Measuring done: 1 photo in 1 folder");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        // In the default place, which is the test's own; a status line, not a warning, as the setting is on by default
+        [Test]
+        public void ARunSaysTheModelIsntInstalledAndWhereItIs()
+        {
+            var reporter = RateWithTheModel(model => { });
+
+            var statuses = reporter.Of(MessageType.Status);
+            statuses[statuses.FindIndex(line => line.StartsWith("Outputs: ", StringComparison.Ordinal)) + 1]
+                .Should().Be($"AI model: not installed in {AiModel.FolderOf(TestPlatform, "")}, {SimplerWay}; how to install it: https://github.com/F-D-R/FDR/blob/master/docs/model.md");
+            statuses.Should().Contain("Measuring done: 1 photo in 1 folder");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        [Test]
+        public void ARunWarnsOfAModelThatCantBeUsed()
+        {
+            WriteModelFolder(TestPlatform, description => description["Format"] = 2);
+
+            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"The AI model in {ModelFolder} can't be used, as its format (2) needs a newer version of this program, {SimplerWay}.");
+            reporter.Of(MessageType.Status).Should().Contain("Measuring done: 1 photo in 1 folder").And.NotContain(line => line.StartsWith("AI model", StringComparison.Ordinal));
+        }
+
+        [Test]
+        public void ARunWarnsOfARuntimeThatCantBeLoaded()
+        {
+            WriteModelFolder(TestPlatform);
+
+            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+
+            reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The AI model in {ModelFolder} can't be used, as {AiModel.RuntimeFileNameOn(TestPlatform)} can't be loaded: ")
+                .And.EndWith($", {SimplerWay}.");
+        }
+
+        [Test]
+        public void ARunWarnsWithoutAPlaceForTheModel()
+        {
+            var reporter = RateWithTheModel(model => { }, new Platform(OperatingSystem.IsWindows(), TestPlatform.ApplicationDataFolderPath, ""));
+
+            reporter.Of(MessageType.Warning).Should().Equal($"The AI model can't be used, as this system has no place for this computer's own data, so the model folder has to be set, {SimplerWay}.");
+        }
+
+        // Measuring with it comes later
+        [Test]
+        public void ARunNamesTheModelInstalled()
+        {
+            WriteModelFolder(TestPlatform, null, RuntimeOfThisComputer);
+
+            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+
+            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}, not used for measuring yet");
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+    }
+}

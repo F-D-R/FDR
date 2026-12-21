@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using System;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using AwesomeAssertions;
@@ -125,7 +126,7 @@ namespace FDR.Test
         private string CopyWithACentralFile(string name, string centralPath)
         {
             var copy = Path.Combine(tempFolderPath, name);
-            CopyFdr(copy, $$"""{ "FormatVersion": 1, "{{ConfigSync.CentralFileSetting}}": {{JsonConvert.ToString(centralPath)}}, "RenameConfigs": { "x": { "FilenamePattern": "{name}_x" } } }""");
+            CopyFdr(copy, $$"""{ "FormatVersion": 1, "{{ConfigSync.CentralFileSetting}}": {{JsonConvert.ToString(centralPath)}}, "RateSettings": {{TestRateSettings}}, "RenameConfigs": { "x": { "FilenamePattern": "{name}_x" } } }""");
             return copy;
         }
 
@@ -191,6 +192,8 @@ namespace FDR.Test
                 // With the RAWs in RAW, the folder would have JPGs only, with no RAWs to warn of
                 run.Lines.Should().Contain("Photos to rate: 1, in 1 folder");
                 run.Lines.Should().Contain($"RAWs without their JPG, not rated until they're converted: 1 in {workFolderPath}");
+                // The model's folder is this computer's own, which the sync keeps
+                run.Lines.Should().Contain(line => line.StartsWith($"AI model: not installed in {TestModelFolderPath}, ", StringComparison.Ordinal));
             }
         }
 

@@ -82,7 +82,7 @@ namespace FDR.Web.Test
             RateFieldOf(page, "FastStoneMarks.Files").QuerySelectorAll("option").Select(option => option.TextContent).Should().Equal("The JPGs", "The RAWs", "The JPGs and the RAWs");
         }
 
-        // An output's on/off, and FastStone's database folder, are each computer's own
+        // The AI model's settings, an output's on/off, and FastStone's database folder, are each computer's own
         [Test]
         public async Task ThisComputersOwnSettingsAreMarkedSo()
         {
@@ -91,7 +91,7 @@ namespace FDR.Web.Test
             var marked = page.GetElementById("rate")!.QuerySelectorAll("small[data-bs-title]").Select(note => (Text: note.TextContent.Trim(), Help: note.GetAttribute("data-bs-title"))).ToList();
             marked.Should().Equal(RateSettingFields.All.Where(field => field.ThisComputersOwnHelp != null)
                 .Select(field => (field.Type == typeof(bool) ? "– on/off: this computer only" : "– this computer only", field.ThisComputersOwnHelp)));
-            marked.Select(note => note.Text).Should().Equal("– on/off: this computer only", "– on/off: this computer only", "– on/off: this computer only", "– this computer only");
+            marked.Select(note => note.Text).Should().Equal("– on/off: this computer only", "– this computer only", "– on/off: this computer only", "– on/off: this computer only", "– on/off: this computer only", "– this computer only");
         }
 
         // The page's script shows and hides them as the box is ticked

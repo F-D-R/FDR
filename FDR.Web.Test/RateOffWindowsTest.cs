@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AwesomeAssertions;
 using FDR.Tools.Library;
+using FDR.Tools.Library.Test;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -21,6 +23,30 @@ namespace FDR.Web.Test
         private const string ReplaceMarks = "FastStoneMarks.ReplaceMarks";
 
         protected override Platform TestPlatform => new(false, base.TestPlatform.ApplicationDataFolderPath, base.TestPlatform.LocalApplicationDataFolderPath);
+
+        // The AI model is for Linux too: its settings usable, its folder's default place shown, and Linux's package installed
+        [Test]
+        public async Task TheAiModelIsUsableOffWindows()
+        {
+            var modelFolder = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model");
+            TestModelFolders.Write(TestPlatform, modelFolder);
+            try
+            {
+                var page = await OpenPage("/Settings?tab=rate");
+
+                CanBeChanged(page, "AiModel.Use").Should().BeTrue();
+                CanBeChanged(page, "AiModel.Folder").Should().BeTrue();
+                page.GetElementById("Rate_AiModel_FolderPlace").Should().NotBeNull();
+                page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
+                page.GetElementById("AiModelStatus")!.TextContent.Should().StartWith("Installed: version 1, for Linux ");
+                var options = await OpenPage("/Rate");
+                CanBeChanged(options, "AiModel.Use").Should().BeTrue();
+            }
+            finally
+            {
+                Directory.Delete(modelFolder, true);
+            }
+        }
 
         [SetUp]
         public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
