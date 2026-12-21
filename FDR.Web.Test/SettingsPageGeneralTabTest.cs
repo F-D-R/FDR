@@ -268,6 +268,137 @@ namespace FDR.Web.Test
             response.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest);
         }
 
+        private JToken? FolderInTheFile(string setting) => TheConfigurationsFile[setting];
+
+        private void SetTheFoldersInTheFile(params (string Setting, string? Name)[] folders) => ChangeTheConfigurationsFile(configurations =>
+        {
+            foreach (var (setting, name) in folders) configurations[setting] = name;
+        });
+
+        // The file's, in any letter case; without the RAW folder's setting the RAWs are in RAW, which the field shows as its value,
+        // so a save never empties it by accident; an empty one is the folder of photos itself
+        [TestCase(null, null, "", "RAW")]
+        [TestCase("JPG", "", "JPG", "")]
+        [TestCase("", "Raws", "", "Raws")]
+        public async Task TheTabShowsTheJpgAndRawFolders(string? jpgFolder, string? rawFolder, string jpgField, string rawField)
+        {
+            ChangeTheConfigurationsFile(configurations =>
+            {
+                if (jpgFolder != null) configurations["jpgfolder"] = jpgFolder;
+                if (rawFolder != null) configurations["RAWFOLDER"] = rawFolder;
+            });
+
+            var page = await OpenPage(Address);
+
+            (FieldOf(page, "JpgFolder"), FieldOf(page, "LoadedJpgFolder"), FieldOf(page, "RawFolder"), FieldOf(page, "LoadedRawFolder")).Should().Be((jpgField, jpgField, rawField, rawField));
+            page.QuerySelector("label[for='JpgFolder']")!.TextContent.Trim().Should().Be("JPG folder");
+            page.QuerySelector("label[for='RawFolder']")!.TextContent.Trim().Should().Be("RAW folder");
+            page.QuerySelector("[name='RawFolder']")!.HasAttribute("placeholder").Should().BeFalse();
+            NotesOf(page).Should().Contain(AppConfig.FolderSettingsDescription);
+        }
+
+        // Only the one changed, without the spaces around it; the other stays missing, as the program reads it the same
+        [TestCase("Raws")]
+        [TestCase(" Raws ")]
+        public async Task SaveWritesAFolderChanged(string rawFolder)
+        {
+            var page = await OpenPage(Address);
+
+            var after = await Save(page, "RawFolder", rawFolder);
+
+            MessagesOf(after).Should().Equal(Saved);
+            ((string?)FolderInTheFile("RawFolder")).Should().Be("Raws");
+            FolderInTheFile("JpgFolder").Should().BeNull();
+            FieldOf(after, "RawFolder").Should().Be("Raws");
+        }
+
+        // Empty in the file, as a missing setting means RAW: the RAWs beside the JPGs
+        [Test]
+        public async Task AnEmptiedRawFolderIsWrittenEmpty()
+        {
+            var page = await OpenPage(Address);
+
+            var after = await Save(page, "RawFolder", "");
+
+            MessagesOf(after).Should().Equal(Saved);
+            ((string?)FolderInTheFile("RawFolder")).Should().BeEmpty();
+            FieldOf(after, "RawFolder").Should().BeEmpty();
+        }
+
+        // As a browser leaves out a field it can't change: nothing of it changes, where an emptied one would
+        [Test]
+        public async Task AFolderFieldThatWasntSentChangesNothing()
+        {
+            SetTheFoldersInTheFile(("JpgFolder", "JPG"));
+            var page = await OpenPage(Address);
+            var form = (IHtmlFormElement)page.GetElementById("SettingsForm")!;
+            foreach (var name in new[] { "JpgFolder", "RawFolder" }) form.Elements.Single(element => element.GetAttribute("name") == name).Remove();
+
+            var after = await Save(page, "WebAddress", "http://photo-pc:5080");
+
+            MessagesOf(after).Should().Equal($"{Saved} {NewAddressNote}");
+            ((string?)FolderInTheFile("JpgFolder")).Should().Be("JPG");
+            FolderInTheFile("RawFolder").Should().BeNull();
+        }
+
+        // Nor the page's other changes, as Save writes all or none
+        [Test]
+        public async Task AFolderNameThatCantBeOneIsntSaved()
+        {
+            var before = File.ReadAllText(ConfigurationsFilePath);
+            var page = await OpenPage(Address);
+
+            var after = await Save(page, "JpgFolder", ".jpgs", DeleteOfTheConvertConfiguration(page));
+
+            ErrorsOf(after).Should().Equal("Nothing was saved. The JPG folder can't start with a dot, as such a folder is hidden.");
+            File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
+        }
+
+        [Test]
+        public async Task AFolderChangedMeanwhileIsntOverwritten()
+        {
+            var page = await OpenPage(Address);
+            SetTheFoldersInTheFile(("RawFolder", "Theirs"));
+
+            var after = await Save(page, "RawFolder", "Raws");
+
+            ErrorsOf(after).Should().Equal($"Nothing was saved, as another program meanwhile changed the RAW folder. {MakeThemAgain}");
+            ((string?)FolderInTheFile("RawFolder")).Should().Be("Theirs");
+            FieldOf(after, "RawFolder").Should().Be("Theirs");
+        }
+
+        // Only a folder changed on the page is checked against the file: the other program's stays
+        [Test]
+        public async Task AFolderChangedMeanwhileDoesntStopTheOtherChanges()
+        {
+            var page = await OpenPage(Address);
+            SetTheFoldersInTheFile(("RawFolder", "Theirs"));
+
+            var after = await Save(page, "WebAddress", "http://photo-pc:5080");
+
+            MessagesOf(after).Should().Equal($"{Saved} {NewAddressNote}");
+            WebAddressInTheFile.Should().Be("http://photo-pc:5080");
+            ((string?)FolderInTheFile("RawFolder")).Should().Be("Theirs");
+            FieldOf(after, "RawFolder").Should().Be("Theirs");
+        }
+
+        // A browser doesn't send them then, as they're greyed; a page opened before the file broke does
+        [Test]
+        public async Task TheFoldersCantBeChangedWhileTheConfigurationsCantBeLoaded()
+        {
+            var opened = await OpenPage(Address);
+            BreakTheConfigurationsFile();
+
+            var page = await OpenPage(Address);
+            var after = await Save(opened, "RawFolder", "Raws");
+
+            page.QuerySelector("[name='JpgFolder']")!.HasAttribute("disabled").Should().BeTrue();
+            page.QuerySelector("[name='RawFolder']")!.HasAttribute("disabled").Should().BeTrue();
+            NotesOf(page).Should().Contain("They can't be changed while the configurations can't be loaded.");
+            ErrorsOf(after).Should().Contain("Nothing was saved, as the configurations can't be loaded any more.");
+            File.ReadAllText(ConfigurationsFilePath).Should().Be(FileWithAnError);
+        }
+
         // Also emptied, for the default
         [TestCase(null, "http://photo-pc:5080")]
         [TestCase("http://photo-pc:5080", "")]
