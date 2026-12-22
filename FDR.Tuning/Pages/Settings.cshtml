@@ -1,0 +1,96 @@
+@page
+@model SettingsModel
+@{
+    ViewData["Title"] = "Settings";
+
+    // A folder's field with its selector, and what it is on this computer under it, for the settings' folders and the template of
+    // the new ones
+    void FolderField(string name, string label, string handler, string? folder, string? error)
+    {
+        <div class="folder-field" data-handler="@handler">
+            <div class="input-group">
+                <input name="@name" class="form-control @(error == null ? "" : "is-invalid")" value="@folder" autocomplete="off" aria-label="@label">
+                <button type="button" class="btn btn-outline-secondary folder-select" aria-label="Choose a folder"><span class="fa fa-ellipsis"></span></button>
+            </div>
+            <div class="form-text text-break folder-place @(error == null ? "d-none" : "text-danger")">@error</div>
+        </div>
+    }
+
+    // The index only joins a row's fields
+    void SampleFolderRow(string index, string? folder, IReadOnlyCollection<SampleCategory> categories, string? error)
+    {
+        <div class="row gx-3 gy-2 pb-3 border-top sample-folder">
+            <input type="hidden" name="SampleFolders.Index" value="@index">
+            <div class="col-12 col-md-5">
+                @{ FolderField($"SampleFolders[{index}].Folder", "Folder", "SampleFolder", folder, error); }
+            </div>
+            <div class="col">
+                <div class="d-flex flex-wrap gap-1" role="group" aria-label="Mostly shows">
+                    @foreach (var category in SampleCategories.All)
+                    {
+                        <input type="checkbox" class="btn-check" id="Category_@(index)_@category" name="SampleFolders[@index].Categories" value="@category" autocomplete="off" checked="@categories.Contains(category)">
+                        <label class="btn btn-sm btn-outline-primary" for="Category_@(index)_@category">@SampleCategories.NameOf(category)</label>
+                    }
+                </div>
+            </div>
+            <div class="col-auto">
+                <button type="button" class="btn btn-sm btn-outline-danger sample-folder-remove" aria-label="Remove from the list" title="Remove from the list"><span class="fa fa-trash-can"></span></button>
+            </div>
+        </div>
+    }
+}
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.Saved)
+{
+    <div class="alert alert-success alert-dismissible" role="alert">
+        Saved the changes.
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (Model.SavedValues != null)
+{
+    <form id="TuningSettings" method="post" asp-page="/Settings" data-saved="@Model.SavedValues">
+        <input type="hidden" name="Fingerprint" value="@Model.Fingerprint">
+        <h2 class="fs-5">Work folder</h2>
+        <p class="form-text mt-0">The samples and your answers are kept here. Best beside your photos on the NAS, not among them, and in your backup, as your answers can't be made again.</p>
+        @{ FolderField("WorkFolder", "Work folder", "WorkFolder", Model.WorkFolder, Model.WorkFolderError); }
+
+        <h2 class="fs-5 mt-4">Sample folders</h2>
+        <p class="form-text mt-0">The samples come from the photos in these folders and in every folder below them. Your photos are only read, never changed. If most photos in a folder show the same, e.g. animals, mark it, so the search for such photos starts there. What a photo shows is always your choice. A folder below another one of the list can have its own marks.</p>
+        <div id="SampleFoldersTitles" class="row gx-3 pt-1 pb-2 small fw-bold d-none">
+            <div class="col-md-5">Folder</div>
+            <div class="col">Mostly shows</div>
+        </div>
+        <div id="SampleFolders">
+            @for (var index = 0; index < Model.SampleFolders.Count; index++)
+            {
+                SampleFolderRow(index.ToString(), Model.SampleFolders[index].Folder, Model.SampleFolders[index].Categories, Model.SampleFolderErrors.GetValueOrDefault(index));
+            }
+        </div>
+        <p id="NoSampleFolders" class="text-muted mb-0">No sample folders yet.</p>
+        <button id="AddSampleFolder" type="button" class="btn btn-outline-secondary mt-3"><span class="fa fa-plus"></span> Add a folder</button>
+        <p class="form-text mt-3 text-break">A folder can have a variable, e.g. &lt;library&gt;/2024: the folder selector writes it by itself. The variables come from the web's Settings page. These settings are kept in @Model.ConfigurationsFilePath, and aren't shared with your other computers.</p>
+
+        <div class="d-flex">
+            <div id="SettingsButtons" class="ms-auto same-width-buttons invisible">
+                <button id="SettingsCancel" type="button" class="btn btn-outline-secondary"><span class="fa fa-rotate-left"></span> Cancel</button>
+                <button id="SettingsSave" type="submit" class="btn btn-primary"><span class="fa fa-floppy-disk"></span> Save</button>
+            </div>
+        </div>
+    </form>
+
+    <template id="SampleFolderTemplate">
+        @{ SampleFolderRow("NEW", null, [], null); }
+    </template>
+
+    @* The field the folder selector reads and fills, a setting's folder on this computer copied in, and the one picked out *@
+    <input id="PickedFolder" type="hidden">
+    <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"PickedFolder"' />
+}
+
+@section Scripts {
+    <script src="~/js/settings.js" asp-append-version="true"></script>
+}

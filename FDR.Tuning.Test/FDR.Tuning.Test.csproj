@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+		<PackageReference Include="nunit" Version="5.0.0" />
+		<PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The tool runs inside the tests, on a temp folder with settings of its own, never on this project's output, where the
+		     programs' appsettings.json lands too -->
+		<ProjectReference Include="..\FDR.Tuning\FDR.Tuning.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Keeps the user's real configurations file from being written, as in the web's tests -->
+		<Compile Include="..\FDR.Web.Test\RealConfigurationsFileLock.cs" Link="RealConfigurationsFileLock.cs" />
+	</ItemGroup>
+
+</Project>

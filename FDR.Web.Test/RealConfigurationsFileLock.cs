@@ -10,7 +10,7 @@ namespace FDR.Web.Test
     // WebTestBase). The place is written out here rather than taken from ConfigService, as the guard mustn't depend on the code
     // it guards. Linux doesn't stop the writes this way, so there guard 2 protects alone.
     [SetUpFixture]
-    public sealed class RealConfigurationsFileLock
+    public class RealConfigurationsFileLock
     {
         private readonly List<FileStream> held = [];
 

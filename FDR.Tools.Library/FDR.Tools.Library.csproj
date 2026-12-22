@@ -21,6 +21,8 @@
 		<InternalsVisibleTo Include="$(AssemblyName).Test" />
 		<!-- The web's tests make RAWs with the library tests' TestRaws -->
 		<InternalsVisibleTo Include="FDR.Web.Test" />
+		<!-- The tuning tool measures as Rate does, and saves its settings as the web does -->
+		<InternalsVisibleTo Include="FDR.Tuning" />
 	</ItemGroup>
 
 </Project>

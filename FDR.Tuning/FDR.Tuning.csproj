@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The tuning tool: the samples and the answers the AI model's learning and Rate's limits come from. For the model's
+       development only, so it isn't published. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPublishable>false</IsPublishable>
+    <!-- Else a publish of the solution fails here, on the web.config of nothing published -->
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FDR.Tools.Library\FDR.Tools.Library.csproj" />
+    <ProjectReference Include="..\FDR.Web.Shared\FDR.Web.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="$(AssemblyName).Test" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The programs' own, so the tool uses the same configurations file -->
+    <Content Include="..\FDR\appsettings.json;..\FDR\configurations.initial.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
