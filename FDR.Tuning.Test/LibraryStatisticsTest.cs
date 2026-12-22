@@ -132,6 +132,14 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void TheValuesToChooseFromAreTheOnesOfTheMostPhotosFirst()
+        {
+            var library = LibraryOf(("a", [OfTheR5, OfTheR5 with { Camera = "Canon EOS 6D" }, Nothing]), ("b", [OfTheR5 with { Camera = "Canon EOS 6D" }, OfTheR5 with { Camera = "Canon EOS 40D" }]));
+
+            LibraryStatistics.ValuesOf(library, LibraryProperty.Camera).Select(value => (value.Value, value.Photos)).Should().Equal(("Canon EOS 6D", 2), ("Canon EOS 40D", 1), ("Canon EOS R5", 1), ("Not given", 1));
+        }
+
+        [Test]
         public void TheFilesTellWhetherThereIsARaw()
         {
             ValuesOf(LibraryProperty.Files, OfTheR5, OfTheR5, OfTheR5, OfTheR5 with { HasJpg = false }, OfTheR5 with { HasJpg = false }, Nothing).Should().Equal("RAW and JPG: 3", "RAW only: 2", "JPG only: 1");

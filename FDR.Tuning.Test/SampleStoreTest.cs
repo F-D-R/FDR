@@ -107,6 +107,57 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void ThePhotosAndTheCategoriesOfTheToolAreAsSettled()
+        {
+            var store = NewStore();
+            var photo = new SamplePhoto("a41f", null, "1.CR3", "<library>/2024/RAW", "a camera", new DateTime(2024, 5, 17, 6, 0, 1), new DateTime(2026, 12, 22, 1, 2, 3), "a41f.small.jpg", new PhotoData(8192, 5464, 8, "a lens", 800, 4.5, 0.0005, 600, "Eye"));
+            store.Save(photo, [1, 2, 3]);
+            store.Add(new CategoryGiven("a41f", CategoryAnswer.OtherAnimal, new DateTime(2026, 12, 22, 1, 2, 4)));
+
+            Lines.Should().Equal(
+                """{"type":"photo","id":"a41f","name":"1.CR3","folder":"<library>/2024/RAW","camera":"a camera","taken":"2024-05-17T06:00:01","added":"2026-12-22T01:02:03","copy":"a41f.small.jpg","data":{"width":8192,"height":5464,"orientation":8,"lens":"a lens","iso":800,"aperture":4.5,"shutter":0.0005,"focalLength":600.0,"tracked":"Eye"}}""",
+                """{"type":"category","sample":"a41f","category":"other_animal","answered":"2026-12-22T01:02:04"}""");
+            var read = NewStore().Load();
+            read.Photos.Values.Should().Equal(photo);
+            read.Categories.Should().ContainSingle().Which.Value.Should().Be(CategoryAnswer.OtherAnimal);
+            read.IsSkipped("a41f").Should().BeFalse();
+            File.ReadAllBytes(store.CopyPathOf(photo)!).Should().Equal(1, 2, 3);
+        }
+
+        [Test]
+        public void ACopyReplacedIsDeleted()
+        {
+            var store = NewStore();
+            var photo = new SamplePhoto("a", null, "1.CR3", null, null, null, default, "a.small.jpg");
+            store.Save(photo, [1]);
+
+            store.Save(photo with { Copy = "a.cr3.gz" }, [2]);
+
+            Directory.GetFiles(store.CopiesFolderPath).Should().ContainSingle().Which.Should().EndWith("a.cr3.gz");
+            store.Save(photo with { Copy = "a.cr3.gz", Name = "2.CR3" }, null);
+            File.ReadAllBytes(Path.Combine(store.CopiesFolderPath, "a.cr3.gz")).Should().Equal(2);
+        }
+
+        [Test]
+        public void OnlyTheCopiesOfTheSkippedAreDeleted()
+        {
+            var store = NewStore();
+            foreach (var id in new[] { "skipped", "bird", "not checked" }) store.Save(new SamplePhoto(id, null, id, null, null, null, default, id + ".jpg"), [1]);
+            store.Save(new SamplePhoto("never kept", null, "never kept", null, null, null, default, null), null);
+            foreach (var id in new[] { "skipped", "never kept", "bird" }) store.Add(new CategoryGiven(id, CategoryAnswer.Skip, default));
+            store.Add(new CategoryGiven("bird", CategoryAnswer.Bird, default));
+
+            store.DeleteCopiesOfSkipped();
+
+            Directory.GetFiles(store.CopiesFolderPath).Select(Path.GetFileName).Should().BeEquivalentTo("bird.jpg", "not checked.jpg");
+            NewStore().Load().Photos["skipped"].Copy.Should().BeNull();
+            NewStore().Load().IsSkipped("skipped").Should().BeTrue();
+            var lines = Lines.Length;
+            store.DeleteCopiesOfSkipped();
+            Lines.Should().HaveCount(lines);
+        }
+
+        [Test]
         public void EachLineIsSavedAtOnceAndReadAsWritten()
         {
             var store = NewStore();

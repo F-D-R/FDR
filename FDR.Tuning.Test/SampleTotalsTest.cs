@@ -42,6 +42,19 @@ namespace FDR.Tuning.Test
             totals.LearnedDays.Should().Be(2);
         }
 
+        // The ones added in the tool are counted elsewhere (SampleCounts), but their copies are the store's too
+        [Test]
+        public void OnlyThePhotosTakenOverAreCounted()
+        {
+            var samples = SamplesOf(PhotoOf("a", "One", true), PhotoOf("new", "One", true) with { Category = null }, PhotoOf("skipped", "One", false) with { Category = null });
+
+            var totals = SampleTotals.Of(samples, new Dictionary<string, long>() { ["a.cr3.gz"] = 1000, ["new.cr3.gz"] = 500 }, []);
+
+            totals.Photos.Should().Be(new PhotoCount(1, 1));
+            totals.Cameras.Should().Equal(("One", new PhotoCount(1, 1)));
+            (totals.CopiesLength, totals.MissingFiles).Should().Be((1500, 0));
+        }
+
         [Test]
         public void NoSamplesAreAllZero()
         {

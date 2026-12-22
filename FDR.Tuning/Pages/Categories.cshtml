@@ -1,0 +1,275 @@
+@page
+@model CategoriesModel
+@{
+    ViewData["Title"] = "Categories";
+
+    async Task Values(IReadOnlyList<LibraryCount> values, string? chosen)
+    {
+        <option value="">Any</option>
+        @foreach (var value in values)
+        {
+            <option value="@value.Value" selected="@(value.Value == chosen)">@value.Value (@IndexModel.NumberOf(value.Photos))</option>
+        }
+    }
+}
+<style>
+    :root {
+        --answers-height: 6rem;
+    }
+
+    .photo {
+        position: relative;
+        border-radius: 4px;
+        outline: 1px solid var(--bs-border-color);
+        cursor: pointer;
+        scroll-margin: 1rem 0 var(--answers-height);
+    }
+
+    /* Also the ones the next answer is for */
+    .photo.is-chosen, .is-for-all .photo:not([data-answer]) {
+        outline: 4px solid var(--bs-primary);
+    }
+
+    .photo-picture {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        aspect-ratio: 3 / 2;
+        border-radius: 4px 4px 0 0;
+        background: #222;
+        color: #ddd;
+        overflow: hidden;
+    }
+
+    /* Two rows of three fill the window above the answers, so a page needs no scrolling; the rest is the lines under the photos
+       and the gaps */
+    @@media (min-width: 992px) {
+        .photo-picture {
+            aspect-ratio: auto;
+            height: max(10rem, calc((100vh - var(--answers-height) - 6.75rem) / 2));
+        }
+    }
+
+    .photo-picture img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+
+    .photo-answer {
+        position: absolute;
+        top: 0.5rem;
+        left: 0.5rem;
+        font-size: 0.9rem;
+    }
+
+    #Answers {
+        position: sticky;
+        bottom: 0;
+        z-index: 1040;
+        margin-inline: -0.5rem;
+        padding-inline: 0.5rem;
+        background: var(--bs-body-bg);
+        border-top: 1px solid var(--bs-border-color);
+    }
+
+    #Answers .btn {
+        padding: 0.2rem 0.35rem;
+        font-size: 0.82rem;
+        white-space: nowrap;
+    }
+
+    #Answers kbd {
+        padding: 0 0.25rem;
+    }
+
+    .answers-label {
+        font-size: 0.75rem;
+        line-height: 1.3;
+        text-align: center;
+        color: var(--bs-secondary-color);
+        font-variant-numeric: tabular-nums;
+    }
+
+    #Large {
+        position: fixed;
+        inset: 0;
+        z-index: 1035;
+        background: #111;
+        cursor: pointer;
+    }
+
+    #Large img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The photos can't be shown: @Model.Error</p>
+}
+else if (!Model.IsSetUp)
+{
+    <p>Choose the work folder and the sample folders on the <a asp-page="/Settings">Settings</a> page first.</p>
+}
+@if (Model.IsSetUp)
+{
+    <form id="Choices" method="get" action="#Photos" class="row g-2 align-items-end mb-3">
+        <div class="col-12 col-md-auto">
+            <label class="form-label mb-0 small" for="Source">Photos</label>
+            <select class="form-select form-select-sm" id="Source" name="Source">
+                @foreach (var source in Enum.GetValues<PhotoSource>().Where(source => source != PhotoSource.NotChecked || Model.NotChecked > 0 || Model.Source == source))
+                {
+                    <option value="@source" selected="@(source == Model.SourceShown)">@source.GetDisplayName()@(source switch { PhotoSource.NotChecked => $" ({IndexModel.NumberOf(Model.NotChecked)})", PhotoSource.Checked => $" ({IndexModel.NumberOf(Model.Checked)})", _ => "" })</option>
+                }
+            </select>
+        </div>
+        <div class="col-12 col-md-auto flex-grow-1" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="Folder">Folder</label>
+            <input class="form-control form-control-sm" id="Folder" name="Folder" value="@Model.Folder" list="Folders" autocomplete="off" placeholder="Any, or a part of its name">
+            <datalist id="Folders">
+                @foreach (var folder in Model.Folders)
+                {
+                    <option value="@folder"></option>
+                }
+            </datalist>
+        </div>
+        @if (Model.Marks.Count > 0)
+        {
+            <div class="col-auto" data-source="@PhotoSource.Library">
+                <label class="form-label mb-0 small" for="MostlyShows">Folders marked with</label>
+                <select class="form-select form-select-sm" id="MostlyShows" name="MostlyShows">
+                    <option value="">Any</option>
+                    @foreach (var category in Model.Marks)
+                    {
+                        <option value="@category" selected="@(category == Model.MostlyShows)">@SampleCategories.NameOf(category)</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-auto" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="Camera">Camera</label>
+            <select class="form-select form-select-sm" id="Camera" name="Camera">
+                @{ await Values(Model.Cameras, Model.Camera); }
+            </select>
+        </div>
+        <div class="col-auto" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="Orientation">Orientation</label>
+            <select class="form-select form-select-sm" id="Orientation" name="Orientation">
+                @{ await Values(Model.Orientations, Model.Orientation); }
+            </select>
+        </div>
+        <div class="col-auto" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="PictureSize">Picture size</label>
+            <select class="form-select form-select-sm" id="PictureSize" name="PictureSize">
+                @{ await Values(Model.PictureSizes, Model.PictureSize); }
+            </select>
+        </div>
+        <div class="col-auto" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="IsTracked">The camera tracked</label>
+            <select class="form-select form-select-sm" id="IsTracked" name="IsTracked">
+                <option value="">Any</option>
+                <option value="true" selected="@(Model.IsTracked == true)">An eye, a face, a head or a body</option>
+                <option value="false" selected="@(Model.IsTracked == false)">Nothing, or not recorded</option>
+            </select>
+        </div>
+        <div class="col-auto" data-source="@PhotoSource.Library">
+            <label class="form-label mb-0 small" for="Order">Order</label>
+            <select class="form-select form-select-sm" id="Order" name="Order">
+                @foreach (var order in Enum.GetValues<PhotoOrder>())
+                {
+                    <option value="@order" selected="@(order == Model.Order)">@order.GetDisplayName()</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto" data-source="@PhotoSource.Checked">
+            <label class="form-label mb-0 small" for="Answer">Your answer</label>
+            <select class="form-select form-select-sm" id="Answer" name="Answer">
+                <option value="">Any but Skip</option>
+                @foreach (var answer in Enum.GetValues<CategoryAnswer>())
+                {
+                    <option value="@answer" selected="@(answer == Model.Answer)">@answer.GetDisplayName()</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-sm btn-primary">Show</button>
+        </div>
+    </form>
+
+    @if (Model.Library.Folders.Count == 0)
+    {
+        <p data-source="@PhotoSource.Library">The list of your photos is still empty: start it on the <a asp-page="/Library">Library</a> page first.</p>
+    }
+    @if (Model.Photos is not { } offered)
+    {
+        <p class="form-text">Choose where the photos come from. Of new photos you never get two of the same minute, as they would be much alike. In a random order they come from as many folders as there are. Folders older than your first photo with a digital camera are left out, as they have scans.</p>
+    }
+    else if (offered.IsEnd)
+    {
+        <p>That was the last one.</p>
+        <form method="post" asp-page-handler="Next" asp-all-route-data="Model.ChoicesInTheAddress()">
+            <button type="submit" class="btn btn-sm btn-primary">Start again</button>
+        </form>
+    }
+    else if (offered.Photos.Count == 0)
+    {
+        <p>@(Model.Source switch
+        {
+            PhotoSource.NotChecked => "All of these samples have an answer.",
+            PhotoSource.Checked when Model.Answer == CategoryAnswer.Skip => "No sample is taken out. New photos you skipped can't be shown here, as nothing is kept of them.",
+            PhotoSource.Library => "No photos fit these choices. Folders older than your first photo with a digital camera are left out, as they have scans.",
+            _ => "No photos fit these choices."
+        })</p>
+    }
+    else
+    {
+        <p class="form-text mt-0">Say what each photo shows, by its main subject: click an answer or press its key for the photo in the blue frame. It's saved at once, and the frame goes on. With + before it, an answer is for all the photos without one. Enter shows the next page. Click a photo to choose it, also to change its answer. Space shows it large. Skip is for photos that are no use at all: they aren't offered again, and a sample is taken out.</p>
+        <div id="Photos" class="row g-3" data-photos="@offered.Id">
+            @for (var place = 0; place < offered.Photos.Count; place++)
+            {
+                <div class="col-12 col-sm-6 col-lg-4">
+                    <div class="photo" data-place="@place">
+                        <div class="photo-picture"><span class="fa fa-spinner fa-spin" aria-label="Loading"></span></div>
+                        <span class="photo-answer badge d-none"></span>
+                        <div class="photo-text small text-truncate px-2 py-1">&nbsp;</div>
+                        <div class="photo-error small text-danger text-break px-2 pb-1 d-none"></div>
+                    </div>
+                </div>
+            }
+        </div>
+        <p id="NoPhotos" class="d-none">No photos fit these choices.</p>
+        <div id="Large" class="d-none"><img alt=""></div>
+        <form id="Answers" method="post" asp-page-handler="Next" asp-all-route-data="Model.ChoicesInTheAddress()" class="d-flex align-items-start gap-2 pt-2 pb-1 mt-2">
+            <div class="d-flex flex-wrap gap-1 flex-grow-1">
+                @foreach (var answer in Enum.GetValues<CategoryAnswer>())
+                {
+                    <div>
+                        <button type="button" class="btn btn-sm @(answer == CategoryAnswer.Skip ? "btn-outline-danger" : "btn-outline-primary")" data-answer="@answer" data-key="@CategoriesModel.KeyOf(answer)"><kbd>@CategoriesModel.KeyOf(answer)</kbd> <span>@answer.GetDisplayName()</span></button>
+                        @if (Model.Counts.TryGetValue(answer.GetDisplayName(), out var count))
+                        {
+                            <div class="answers-label d-none d-lg-block" data-count-of="@answer" data-count="@count" title="Samples with this answer">@IndexModel.NumberOf(count)</div>
+                        }
+                    </div>
+                }
+                <div>
+                    <input type="checkbox" class="btn-check" id="ForAll" autocomplete="off">
+                    <label class="btn btn-sm btn-outline-secondary" for="ForAll" title="The next answer is for all photos on this page without one"><kbd>+</kbd> All the rest</label>
+                </div>
+            </div>
+            <div class="text-nowrap">
+                <button type="submit" id="Next" class="btn btn-sm btn-primary" title="Photos without an answer can come again later"><kbd>Enter</kbd> Next page</button>
+                <div id="Count" class="answers-label" data-place="@Model.Place">@Model.Place</div>
+            </div>
+        </form>
+    }
+}
+
+@section Scripts {
+    <script src="~/js/categories.js" asp-append-version="true"></script>
+}

@@ -41,6 +41,14 @@ namespace FDR.Tuning
         // The picture's SHA-256, as much of it as tells the photos apart
         public static string IdOf(byte[] picture) => Convert.ToHexStringLower(SHA256.HashData(picture).AsSpan(0, 8));
 
+        public static byte[] Unzip(string copyPath)
+        {
+            using var zip = new GZipStream(File.OpenRead(copyPath), CompressionMode.Decompress);
+            using var raw = new MemoryStream();
+            zip.CopyTo(raw);
+            return raw.ToArray();
+        }
+
         // The RAW again, as Measuring reads files
         public static void Unzip(string copyPath, string rawPath)
         {

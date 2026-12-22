@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using FDR.Tools.Library;
 using FDR.Tools.Library.Test;
 using Newtonsoft.Json;
@@ -31,7 +32,19 @@ namespace FDR.Tuning.Test
         [TearDown]
         public void DeleteTheFolder()
         {
-            Directory.Delete(tempFolderPath, true);
+            // The category wizard can still be reading its next page
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    Directory.Delete(tempFolderPath, true);
+                    return;
+                }
+                catch (Exception exception) when (attempt < 100 && exception is (IOException or UnauthorizedAccessException) and not DirectoryNotFoundException)
+                {
+                    Thread.Sleep(50);
+                }
+            }
         }
 
         protected void WriteConfigurations(string json) => File.WriteAllText(ConfigurationsFilePath, json);

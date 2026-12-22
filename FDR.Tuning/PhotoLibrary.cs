@@ -16,8 +16,7 @@ namespace FDR.Tuning
         public bool IsRaw => RawContent.CanRead(Name);
 
         // Whether it's higher than wide as it's shown
-        [JsonIgnore]
-        public bool? IsPortrait => Width is { } width && Height is { } height ? (Orientation is >= 5 ? width > height : height > width) : null;
+        internal static bool? IsPortraitOf(int? width, int? height, int? orientation) => width == null || height == null ? null : orientation is >= 5 ? width > height : height > width;
     }
 
     // A folder of photos, written as the settings' folders are, with a variable
@@ -42,6 +41,14 @@ namespace FDR.Tuning
         internal static readonly StringComparer FolderComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
         public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer), 0);
+
+        // The folders older than the first one with a digital camera's photo are scans of film, no use as samples. By the folder's
+        // day, as a scan can have a time, of the scanning; and a scanner is there as a camera, but without a time.
+        public PhotoLibrary WithoutScans()
+        {
+            var first = Folders.Values.Where(folder => folder.Photos.Any(photo => photo.Camera != null && photo.Taken != null)).Min(folder => folder.Day);
+            return this with { Folders = Folders.RemoveRange(Folders.Values.Where(folder => folder.Day < first).Select(folder => folder.Folder)) };
+        }
     }
 
     // The list of the library's photos in the work folder, a line for each folder, a later one counting over an earlier one; one

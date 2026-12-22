@@ -25,6 +25,9 @@ namespace FDR.Tuning
         public static readonly IReadOnlyList<SampleCategory> All = Enum.GetValues<SampleCategory>();
 
         public static string NameOf(SampleCategory category) => category.GetDisplayName();
+
+        // The ones measured, so their photos are kept as they can be measured again
+        public static bool IsAnimal(CategoryAnswer answer) => answer is CategoryAnswer.Bird or CategoryAnswer.Mammal or CategoryAnswer.OtherAnimal;
     }
 
     // A folder the samples come from, with everything below it. The categories it mostly shows only say where to look for them:

@@ -6,7 +6,7 @@ namespace FDR.Tuning
     // An earlier round's answers, or all of them; Given is by the answer
     public sealed record RoundTotals(int? Round, int Answers, PhotoCount Photos, IReadOnlyDictionary<SharpnessAnswer, int> Given);
 
-    // What the samples' file and its copies hold, counted, to check it against what was expected
+    // What was taken over from before the tool, counted, to check it against what was expected; the copies are all samples'
     public sealed record SampleTotals(PhotoCount Photos, long CopiesLength, int MissingFiles, IReadOnlyList<(string Camera, PhotoCount Photos)> Cameras,
         IReadOnlyList<RoundTotals> SharpnessRounds, RoundTotals AllSharpness, PhotoCount Outlines, PhotoCount LearnedShots, int WithCameraEye, int LearnedDays)
     {
@@ -22,12 +22,13 @@ namespace FDR.Tuning
                 new(round, answers.Count, CountOf(answers.Select(answer => answer.Sample)), answers.GroupBy(answer => answer.Value.ToObject<SharpnessAnswer>()).ToDictionary(group => group.Key, group => group.Count()));
 
             var named = samples.Photos.Values.Select(photo => photo.Copy).OfType<string>().ToList();
+            var takenOver = samples.Photos.Values.Where(photo => photo.Category != null).ToList();
             var sharpness = samples.EarlierAnswers.Where(answer => answer.Wizard == Wizard.Sharpness).ToList();
             return new SampleTotals(
-                CountOf(samples.Photos.Keys),
+                CountOf(takenOver.Select(photo => photo.Id)),
                 named.Sum(copy => copies.GetValueOrDefault(copy)),
                 named.Count(copy => !copies.ContainsKey(copy)) + samples.EarlierAnswers.Select(answer => answer.Picture).OfType<string>().Distinct().Count(picture => !pictures.Contains(picture)),
-                samples.Photos.Values.Where(photo => photo.Camera != null).GroupBy(photo => photo.Camera!).Select(group => (group.Key, CountOf(group.Select(photo => photo.Id)))).OrderByDescending(camera => camera.Item2.Photos).ToList(),
+                takenOver.Where(photo => photo.Camera != null).GroupBy(photo => photo.Camera!).Select(group => (group.Key, CountOf(group.Select(photo => photo.Id)))).OrderByDescending(camera => camera.Item2.Photos).ToList(),
                 sharpness.GroupBy(answer => answer.Round).OrderBy(group => group.Key).Select(group => RoundOf(group.Key, group.ToList())).ToList(),
                 RoundOf(null, sharpness),
                 CountOf(samples.EarlierAnswers.Where(answer => answer.Wizard == Wizard.Outline).Select(answer => answer.Sample)),

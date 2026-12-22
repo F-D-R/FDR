@@ -8,6 +8,31 @@
         <td class="text-end">@(number == 0 ? "–" : IndexModel.NumberOf(number))</td>
     }
 
+    void Counts(string title, IReadOnlyList<SampleCount> counts, bool hasTotal)
+    {
+        <table class="table table-sm">
+            <thead>
+                <tr>
+                    <th>@title</th>
+                    <th class="text-end">For learning</th>
+                    <th class="text-end">For checking</th>
+                    <th class="text-end">All</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var count in counts.Concat(hasTotal ? [new SampleCount("All", counts.Sum(count => count.ForLearning), counts.Sum(count => count.ForChecking))] : []).Select((count, index) => (count, IsTotal: index == counts.Count)))
+                {
+                    <tr class="@(count.IsTotal ? "fw-bold" : "")">
+                        <td>@count.count.Value</td>
+                        @{ Number(count.count.ForLearning); }
+                        @{ Number(count.count.ForChecking); }
+                        @{ Number(count.count.All); }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
     // The photos, the ones with their small copy, and the ones that are gone
     void Photos(PhotoCount count)
     {
@@ -57,9 +82,41 @@ else
         {
             <div class="alert alert-warning text-break">@(totals.MissingFiles == 1 ? "A small copy or a picture is" : $"{IndexModel.NumberOf(totals.MissingFiles)} small copies or pictures are") missing from @Model.WorkFolderPath.</div>
         }
-        <p class="form-text mt-0 text-break">In @Model.WorkFolderPath. A small copy is a RAW without its raw image data: the photo's full-size JPG with everything the camera recorded, which can be measured as the photo itself. The small copies take @((totals.CopiesLength / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) GB.</p>
+        <p class="form-text mt-0 text-break">In @Model.WorkFolderPath. The copies kept of the photos take @((totals.CopiesLength / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) GB.</p>
 
-        <h2 class="fs-5 mt-4">Photos</h2>
+        var counts = Model.Counts!;
+        @if (counts.NotChecked > 0)
+        {
+            <p>@LibraryModel.CountOf(counts.NotChecked, "sample") from the earlier rounds @(counts.NotChecked == 1 ? "has" : "have") no category yet. <a asp-page="/Categories" asp-route-Source="@PhotoSource.NotChecked">Say what they show</a></p>
+        }
+
+        <h2 class="fs-5 mt-4">Samples with a category</h2>
+        <p class="form-text mt-0">About one shooting day in four is kept for checking: what's learned from the other days is tried on photos it has never seen. The day itself decides it, and the days of the earlier rounds are always for learning. Each table counts all the samples. Add the ones that are missing on the <a asp-page="/Categories">Categories</a> page.</p>
+        <div class="row">
+            <div class="col-12 col-lg-6">
+                @{ Counts("What they show", counts.Categories, true); }
+            </div>
+            @foreach (var (property, values) in counts.Properties.Where(property => property.Counts.Count > 0))
+            {
+                <div class="col-12 col-lg-6">
+                    @{ Counts(property, values, false); }
+                </div>
+            }
+        </div>
+        @if (counts.Skipped > 0)
+        {
+            <p>@LibraryModel.CountOf(counts.Skipped, "photo") skipped.</p>
+        }
+        @if (counts.SkippedWithCopy > 0)
+        {
+            <form method="post" asp-page-handler="DeleteSkipped">
+                <p>@(counts.SkippedWithCopy == 1 ? "One of them was a sample. Its copy is" : $"{IndexModel.NumberOf(counts.SkippedWithCopy)} of them were samples. Their copies are") kept until you delete @(counts.SkippedWithCopy == 1 ? "it" : "them"), so you can still change your answer. If the photo itself was deleted, its copy is all that's left.
+                    <button type="submit" class="btn btn-sm btn-outline-danger ms-2">Delete @(counts.SkippedWithCopy == 1 ? "the copy" : "the copies")</button></p>
+            </form>
+        }
+
+        <h2 class="fs-5 mt-4">Photos of the earlier rounds</h2>
+        <p class="form-text mt-0">A small copy is a RAW without its raw image data: the photo's full-size JPG with everything the camera recorded, which can be measured as the photo itself.</p>
         <div class="table-responsive">
             <table class="table table-sm">
                 <thead>
@@ -67,7 +124,7 @@ else
                         <th></th>
                         <th class="text-end">Photos</th>
                         <th class="text-end">With a small copy</th>
-                        <th class="text-end">Photo deleted</th>
+                        <th class="text-end">Without a copy</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -107,7 +164,7 @@ else
                         }
                         <th class="text-end">Photos</th>
                         <th class="text-end">With a small copy</th>
-                        <th class="text-end">Photo deleted</th>
+                        <th class="text-end">Without a copy</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -131,7 +188,7 @@ else
                         <th></th>
                         <th class="text-end">Photos</th>
                         <th class="text-end">With a small copy</th>
-                        <th class="text-end">Photo deleted</th>
+                        <th class="text-end">Without a copy</th>
                     </tr>
                 </thead>
                 <tbody>

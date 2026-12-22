@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace FDR.Tuning.Pages
@@ -24,6 +25,8 @@ namespace FDR.Tuning.Pages
         // Null without samples
         public SampleTotals? Totals { get; private set; }
 
+        public SampleCounts? Counts { get; private set; }
+
         public void OnGet()
         {
             try
@@ -34,11 +37,27 @@ namespace FDR.Tuning.Pages
                 SamplesFilePath = store.FilePath;
                 var samples = store.Load();
                 UnreadableLines = samples.UnreadableLines;
-                if (samples.Photos.Count > 0) Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
+                if (samples.Photos.Count == 0) return;
+                Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
+                Counts = SampleCounts.Of(samples);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 Error = ex.Message;
+            }
+        }
+
+        public IActionResult OnPostDeleteSkipped()
+        {
+            try
+            {
+                workFolder.Open()?.DeleteCopiesOfSkipped();
+                return RedirectToPage();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Error = ex.Message;
+                return Page();
             }
         }
 

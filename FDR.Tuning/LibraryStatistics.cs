@@ -71,6 +71,17 @@ namespace FDR.Tuning
             return new LibraryStatistics(CountOf("", photos), Enum.GetValues<LibraryProperty>().ToDictionary(property => property, CountsBy));
         }
 
+        // The values of a property, the most photos first, to choose from
+        internal static IReadOnlyList<LibraryCount> ValuesOf(PhotoLibrary library, LibraryProperty property) =>
+            library.Folders.Values.SelectMany(folder => folder.Photos.Select(photo => ValueOf(property, photo, null).Text)).CountBy(value => value)
+                .Select(value => new LibraryCount(value.Key, value.Value, 0, null, null)).OrderByDescending(count => count.Photos).ThenBy(count => count.Value, StringComparer.Ordinal).ToList();
+
+        internal static string OrientationOf(int? width, int? height, int? orientation) =>
+            LibraryPhoto.IsPortraitOf(width, height, orientation) is { } isPortrait ? width == height ? "Square" : isPortrait ? "Portrait" : "Landscape" : NotGiven;
+
+        internal static string PictureSizeOf(int? width, int? height) =>
+            width is { } one && height is { } other ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(one, other)} × {Math.Min(one, other)}") : NotGiven;
+
         // A scan or a converted JPG often doesn't tell its day, but its folder does
         private static DateOnly? DayOf(LibraryFolder folder, LibraryPhoto photo) => photo.Taken is { } taken ? DateOnly.FromDateTime(taken) : folder.Day;
 
@@ -85,8 +96,8 @@ namespace FDR.Tuning
                 LibraryProperty.Aperture => photo.Aperture is { } aperture ? ApertureOf(Math.Round(aperture, 1)) : (0, NotGiven),
                 LibraryProperty.ShutterSpeed => photo.Shutter is { } shutter ? ShutterSpeedOf(shutter) : (0, NotGiven),
                 LibraryProperty.Iso => photo.Iso is { } iso ? IsoOf(iso) : (0, NotGiven),
-                LibraryProperty.Orientation => photo.IsPortrait is { } isPortrait ? (0, photo.Width == photo.Height ? "Square" : isPortrait ? "Portrait" : "Landscape") : (0, NotGiven),
-                LibraryProperty.PictureSize => photo.Width is { } width && photo.Height is { } height ? (0, string.Create(CultureInfo.InvariantCulture, $"{Math.Max(width, height)} × {Math.Min(width, height)}")) : (0, NotGiven),
+                LibraryProperty.Orientation => (0, OrientationOf(photo.Width, photo.Height, photo.Orientation)),
+                LibraryProperty.PictureSize => (0, PictureSizeOf(photo.Width, photo.Height)),
                 LibraryProperty.Files => (0, photo.IsRaw ? photo.HasJpg ? "RAW and JPG" : "RAW only" : "JPG only"),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, null)
             };

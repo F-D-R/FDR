@@ -29,6 +29,9 @@ namespace FDR.Tuning
             return photo.Width != null ? photo : photo with { Width = jpg.Width, Height = jpg.Height, Orientation = jpg.Orientation };
         }
 
+        // Of a file in memory, as a small copy unzipped
+        public static LibraryPhoto ReadWhole(LibraryPhoto listed, byte[] file) => Of(listed, ImageMetadataReader.ReadMetadata(new MemoryStream(file)));
+
         private static LibraryPhoto OfCrw(LibraryPhoto listed, string path)
         {
             using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
@@ -45,9 +48,10 @@ namespace FDR.Tuning
             };
         }
 
-        private static LibraryPhoto OfFile(LibraryPhoto listed, string path)
+        private static LibraryPhoto OfFile(LibraryPhoto listed, string path) => Of(listed, DirectoriesOf(path));
+
+        private static LibraryPhoto Of(LibraryPhoto listed, IReadOnlyList<MetadataExtractor.Directory> directories)
         {
-            var directories = DirectoriesOf(path);
             var image = directories.OfType<ExifIfd0Directory>().FirstOrDefault();
             var exif = ExifOf(directories);
             var (taken, exposure) = Measuring.TakenAndExposureOf(exif);

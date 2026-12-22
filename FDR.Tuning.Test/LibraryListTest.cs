@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
@@ -20,6 +21,34 @@ namespace FDR.Tuning.Test
         private string[] Lines => File.ReadAllLines(NewList().FilePath);
 
         private static LibraryFolder Folder(string name, params LibraryPhoto[] photos) => new("<library>/2024/" + name, new DateTime(2026, 12, 22, 1, 2, 3), photos);
+
+        private static PhotoLibrary LibraryOf(params LibraryFolder[] folders) => PhotoLibrary.None with { Folders = PhotoLibrary.None.Folders.AddRange(folders.Select(folder => KeyValuePair.Create(folder.Folder, folder))) };
+
+        [Test]
+        public void TheFoldersBeforeTheFirstDigitalPhotoAreScans()
+        {
+            var film = Whole with { Camera = null, Taken = null };
+            var library = LibraryOf(
+                Folder("990405_a", film, film with { Taken = new DateTime(2000, 1, 23) }),
+                Folder("031224_b", film with { Camera = "a scanner" }),
+                Folder("040104_c", film),
+                Folder("040107_d", film, film with { Camera = "a camera", Taken = new DateTime(1980, 1, 1) }),
+                Folder("040111_e", film),
+                Folder("240517_f", Whole),
+                Folder("without a day", film));
+
+            library.WithoutScans().Folders.Keys.Select(name => name[^1]).Should().BeEquivalentTo(['d', 'e', 'f', 'y']);
+        }
+
+        // All of them are scans then, or their days aren't known
+        [Test]
+        public void WithoutADigitalPhotoWithADayEveryFolderStays()
+        {
+            var film = Whole with { Camera = null, Taken = null };
+
+            LibraryOf(Folder("990405_a", film), Folder("without a day", Whole)).WithoutScans().Folders.Should().HaveCount(2);
+            PhotoLibrary.None.WithoutScans().Folders.Should().BeEmpty();
+        }
 
         [Test]
         public void AListThatIsntThereIsEmptyAndIsntMade()
@@ -134,7 +163,7 @@ namespace FDR.Tuning.Test
         [TestCase(null, 100, 1, null)]
         public void APortraitIsHigherThanWideAsItsShown(int? width, int? height, int? orientation, bool? isPortrait)
         {
-            (Whole with { Width = width, Height = height, Orientation = orientation }).IsPortrait.Should().Be(isPortrait);
+            LibraryPhoto.IsPortraitOf(width, height, orientation).Should().Be(isPortrait);
         }
     }
 }

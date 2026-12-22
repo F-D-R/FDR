@@ -17,6 +17,7 @@ namespace FDR.Tuning
         private static readonly IReadOnlyDictionary<string, Type> LineTypes = new Dictionary<string, Type>()
         {
             ["photo"] = typeof(SamplePhoto),
+            ["category"] = typeof(CategoryGiven),
             ["earlier_answer"] = typeof(EarlierAnswer),
             ["learned"] = typeof(LearnedShot)
         };
@@ -66,6 +67,28 @@ namespace FDR.Tuning
             }
         }
 
+        // A photo with its copy, if it has a new one: that first, so the file names no copy that isn't there, and the one it
+        // replaces last
+        public void Save(SamplePhoto photo, byte[]? copy)
+        {
+            ArgumentNullException.ThrowIfNull(photo);
+            if (copy != null) WriteFile(Path.Combine(CopiesFolderPath, photo.Copy!), copy);
+            var before = Load().Photos.GetValueOrDefault(photo.Id);
+            Append(photo);
+            if (before?.Copy is { } old && old != photo.Copy) File.Delete(Path.Combine(CopiesFolderPath, old));
+        }
+
+        public void Add(CategoryGiven given) => Append(given);
+
+        // The copies of the samples taken out: until then a wrong key can be put right, as the photo itself may be gone
+        public void DeleteCopiesOfSkipped()
+        {
+            var samples = Load();
+            foreach (var photo in samples.Photos.Values.Where(photo => photo.Copy != null && samples.IsSkipped(photo.Id))) Save(photo with { Copy = null }, null);
+        }
+
+        public string? CopyPathOf(SamplePhoto photo) => photo.Copy == null ? null : Path.Combine(CopiesFolderPath, photo.Copy);
+
         // Of a photo that's gone: the picture left of it is its identity too
         public SamplePhoto AddGone(byte[] picture, SampleCategory category, string name)
         {
@@ -91,7 +114,7 @@ namespace FDR.Tuning
 
         public void Add(LearnedShot shot) => Append(shot);
 
-        private static DateTime Now => new(DateTime.Now.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond);
+        internal static DateTime Now => new(DateTime.Now.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond);
 
         internal static object? Parse(string text)
         {

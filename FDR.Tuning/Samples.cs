@@ -30,9 +30,43 @@ namespace FDR.Tuning
         CantJudge
     }
 
-    // A photo taken for a sample, with its file's name and folder at that time. Without a small copy it was deleted before one
-    // could be made.
-    public sealed record SamplePhoto(string Id, SampleCategory Category, string Name, string? Folder, string? Camera, DateTime? Taken, DateTime Added, string? Copy);
+    // What the user says a photo shows, by its main subject, in the page's order
+    [JsonConverter(typeof(StringEnumConverter), typeof(SnakeCaseNamingStrategy))]
+    public enum CategoryAnswer
+    {
+        Bird,
+        Mammal,
+        [Display(Name = "Other animal")]
+        OtherAnimal,
+        Landscape,
+        People,
+        Buildings,
+        Vehicles,
+        Plants,
+        [Display(Name = "Something else")]
+        SomethingElse,
+        Skip
+    }
+
+    // The main data of a photo, as its copy needn't have them. The size is the picture's as it lies in the file, before the
+    // orientation (EXIF's, 1 to 8) turns it. Tracked is what the camera tracked, a TrackedPart, or null if its RAWs don't tell.
+    public sealed record PhotoData(int? Width, int? Height, int? Orientation, string? Lens, int? Iso, double? Aperture, double? Shutter, double? FocalLength, string? Tracked)
+    {
+        public static PhotoData Of(LibraryPhoto photo, string? tracked) =>
+            new(photo.Width, photo.Height, photo.Orientation, photo.Lens, photo.Iso, photo.Aperture, photo.Shutter, photo.FocalLength, tracked);
+    }
+
+    // A photo taken for a sample, with its file's name and folder at that time. The category is only what the ones taken over from
+    // before the tool came as; what a photo shows is the user's answer (CategoryGiven). Without a copy it was skipped, or deleted
+    // before one could be made.
+    public sealed record SamplePhoto(string Id, SampleCategory? Category, string Name, string? Folder, string? Camera, DateTime? Taken, DateTime Added, string? Copy, PhotoData? Data = null)
+    {
+        // A scan often doesn't tell its day, but its folder does
+        [JsonIgnore]
+        public DateOnly? Day => Taken is { } taken ? DateOnly.FromDateTime(taken) : Folder == null ? null : LibraryFolder.DayOf(Folder);
+    }
+
+    public sealed record CategoryGiven(string Sample, CategoryAnswer Category, DateTime Answered);
 
     // An answer from before the tool, kept beside the ones given in it but not shown there: its value is the wizard's (a
     // SharpnessAnswer, or the points of an outline, in the upright picture's pixels). Sharpness is the measure then, and Picture
@@ -47,14 +81,19 @@ namespace FDR.Tuning
     public sealed record LearnedShot(string Name, DateOnly Day, string? Sample, CameraEye? Eye);
 
     // Everything the samples' file holds, as it was when it was read
-    public sealed record Samples(ImmutableDictionary<string, SamplePhoto> Photos, ImmutableList<EarlierAnswer> EarlierAnswers, ImmutableList<LearnedShot> LearnedShots, int UnreadableLines)
+    public sealed record Samples(ImmutableDictionary<string, SamplePhoto> Photos, ImmutableDictionary<string, CategoryAnswer> Categories, ImmutableList<EarlierAnswer> EarlierAnswers,
+        ImmutableList<LearnedShot> LearnedShots, int UnreadableLines)
     {
-        public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, [], [], 0);
+        public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
+
+        // Taken out by the user, or never taken
+        public bool IsSkipped(string id) => Categories.TryGetValue(id, out var category) && category == CategoryAnswer.Skip;
 
         // A line of a type this version doesn't know stays in the file and is left out here
         internal Samples With(object? line) => line switch
         {
             SamplePhoto photo => this with { Photos = Photos.SetItem(photo.Id, photo) },
+            CategoryGiven given => this with { Categories = Categories.SetItem(given.Sample, given.Category) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this
