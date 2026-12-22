@@ -13,10 +13,11 @@ namespace FDR.Web.Test
 {
     public class PagesTest : WebTestBase
     {
-        // As the web has them compiled, so a new page is tested too: "/Hash", and "/" for the home page
+        // As the web has them compiled, its own and the shared ones (FDR.Web.Shared), so a new page is tested too: "/Hash", and
+        // "/" for the home page
         public static IEnumerable<string> PageAddresses()
         {
-            return typeof(WebApp).Assembly.GetCustomAttributes<RazorCompiledItemAttribute>()
+            return new[] { typeof(WebApp).Assembly, typeof(Shared.SelectedFolder).Assembly }.SelectMany(assembly => assembly.GetCustomAttributes<RazorCompiledItemAttribute>())
                 .Where(item => item.Kind == "mvc.1.0.razor-page")
                 .Select(item => item.Identifier.Replace("/Pages", "").Replace(".cshtml", ""))
                 .Select(address => address == "/Index" ? "/" : address)
@@ -60,8 +61,19 @@ namespace FDR.Web.Test
             page.QuerySelector("footer")!.TextContent.Trim().Should().Be($"© 2023 - FDR, version {typeof(WebApp).Assembly.GetName().Version}");
         }
 
-        // The help lists the commands in the menu's order (the menu is written by hand), so a command added to one has its place
-        // in the other too
+        // The frame is shared with other apps (FDR.Web.Shared): the web's own are the title's start, the name and the style file
+        [TestCaseSource(nameof(PageAddresses))]
+        public async Task APagesFrameIsTheWebs(string address)
+        {
+            var page = await OpenPage(address);
+
+            page.Title.Should().StartWith("FDR -");
+            page.QuerySelector(".navbar-brand")!.TextContent.Should().Be("FDR.Web");
+            page.QuerySelectorAll("link[rel=stylesheet]").Select(link => link.GetAttribute("href")!.Split('?')[0]).Should().EndWith(["/css/site.css", "/FDR.Web.styles.css"]);
+        }
+
+        // Every command with a page, in the help's order (the menu is written by hand), so a command added to one has its place in
+        // the other too
         [Test]
         public async Task TheMenuListsTheCommandsInTheHelpsOrder()
         {
@@ -69,7 +81,7 @@ namespace FDR.Web.Test
 
             var inMenu = page.QuerySelectorAll("nav a.nav-link").Select(link => link.GetAttribute("href")!.TrimStart('/'))
                 .Select(address => Enum.TryParse(address, false, out Operation command) ? command : (Operation?)null).OfType<Operation>().ToList();
-            inMenu.Should().Equal(CommandLine.GetHelpList<Operation>().Keys.Select(CommandOf).Where(inMenu.Contains));
+            inMenu.Should().Equal(CommandLine.GetHelpList<Operation>().Keys.Select(CommandOf).Where(CommandsWithPages().Contains));
 
             // A help line starts with the command's name, e.g. "-import [<folder>]" or "-web, -ui"
             static Operation CommandOf(string helpLine)

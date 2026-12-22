@@ -1,6 +1,6 @@
 # FDR: standing rules
 
-FDR is the user's photo tool: FDR.Tools.Library, the FDR command line, FDR.Web, and their test projects. Every session in this folder follows these rules, side sessions too, whatever a brief from another session says. Background (the user's workflow, the NAS, the cameras, the plans) is in Claude's memory.
+FDR is the user's photo tool: FDR.Tools.Library, the FDR command line, FDR.Web with FDR.Web.Shared (what it shares with other apps), and their test projects. Every session in this folder follows these rules, side sessions too, whatever a brief from another session says. Background (the user's workflow, the NAS, the cameras, the plans) is in Claude's memory.
 
 ## Working together
 
@@ -40,4 +40,4 @@ FDR is the user's photo tool: FDR.Tools.Library, the FDR command line, FDR.Web, 
 
 - The ImageSharp licence `sixlabors.lic` in the solution folder is git-ignored: never commit it or show its content. Builds pass its full path: `-p:SixLaborsLicenseFile="<solution folder>\sixlabors.lic"`.
 - For a local check of the web, set `ASPNETCORE_ENVIRONMENT=Development`, or `wwwroot` (site.css, the icon fonts) isn't served.
-- A commit that changes the programs' code (FDR.Tools.Library, FDR, FDR.Web, `wwwroot`) raises the last part of `<Version>` in `Directory.Build.props` by one, counted from the committed value (`git show HEAD:Directory.Build.props`), and commits it with the change; so does a licence change. Not for a commit of only docs, tests or the shipped settings files. The other parts are the user's, for the published versions.
+- A commit that changes the programs' code (FDR.Tools.Library, FDR, FDR.Web, FDR.Web.Shared, their `wwwroot`) raises the last part of `<Version>` in `Directory.Build.props` by one, counted from the committed value (`git show HEAD:Directory.Build.props`), and commits it with the change; so does a licence change. Not for a commit of only docs, tests or the shipped settings files. The other parts are the user's, for the published versions.

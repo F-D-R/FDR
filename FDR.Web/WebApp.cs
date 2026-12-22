@@ -35,7 +35,7 @@ namespace FDR.Web
             builder.Services.AddSingleton(configService);
 
             // The folder selected last in a folder selector, one for the whole web (see SelectedFolder)
-            builder.Services.AddSingleton(new SelectedFolder());
+            builder.Services.AddSingleton(new FDR.Web.Shared.SelectedFolder());
 
             builder.Services.AddSingleton(platform);
 

@@ -1,8 +1,9 @@
 using FDR.Tools.Library;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace FDR.Web.Pages
+namespace FDR.Web.Shared.Pages
 {
     public class FolderModel : PageModel
     {

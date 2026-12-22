@@ -199,7 +199,7 @@ namespace FDR.Web.Test
 
         protected ConfigService ConfigServiceOfTheWeb => web!.Services.GetRequiredService<ConfigService>();
 
-        protected SelectedFolder SelectedFolderOfTheWeb => web!.Services.GetRequiredService<SelectedFolder>();
+        protected Shared.SelectedFolder SelectedFolderOfTheWeb => web!.Services.GetRequiredService<Shared.SelectedFolder>();
 
         // A folder of the test's own, in the web's temp folder
         protected string NewFolder(params string[] names)

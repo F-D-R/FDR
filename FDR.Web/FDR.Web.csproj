@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FDR.Tools.Library\FDR.Tools.Library.csproj" />
+    <ProjectReference Include="..\FDR.Web.Shared\FDR.Web.Shared.csproj" />
     <!-- For FDR's appsettings.json and configurations.initial.json, and FDR.exe, which "fdr -web" needs next to the web -->
     <ProjectReference Include="..\FDR\FDR.csproj" />
   </ItemGroup>
