@@ -1,2 +1,150 @@
 @page
 @model IndexModel
+@{
+    ViewData["Title"] = "Samples";
+
+    void Number(int number)
+    {
+        <td class="text-end">@(number == 0 ? "–" : IndexModel.NumberOf(number))</td>
+    }
+
+    // The photos, the ones with their small copy, and the ones that are gone
+    void Photos(PhotoCount count)
+    {
+        Number(count.Photos);
+        Number(count.WithCopy);
+        Number(count.Photos - count.WithCopy);
+    }
+
+    void Round(string name, RoundTotals round)
+    {
+        <tr>
+            <td class="text-nowrap">@name</td>
+            @{ Number(round.Answers); }
+            @foreach (var answer in Enum.GetValues<SharpnessAnswer>())
+            {
+                Number(round.Given.GetValueOrDefault(answer));
+            }
+            @{ Photos(round.Photos); }
+        </tr>
+    }
+}
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The samples can't be shown: @Model.Error</p>
+}
+else if (Model.WorkFolderPath == null)
+{
+    <p>Choose the work folder on the <a asp-page="/Settings">Settings</a> page first: the samples and your answers are kept there.</p>
+}
+else
+{
+    if (Model.UnreadableLines > 0)
+    {
+        <div class="alert alert-warning text-break">@(Model.UnreadableLines == 1 ? "A line" : $"{IndexModel.NumberOf(Model.UnreadableLines)} lines") of @Model.SamplesFilePath can't be read, most probably cut off when the connection was lost. The rest is used.</div>
+    }
+    if (Model.Totals == null)
+    {
+        <p class="text-break">No samples yet in @Model.WorkFolderPath.</p>
+    }
+    else
+    {
+        var totals = Model.Totals;
+        if (totals.MissingFiles > 0)
+        {
+            <div class="alert alert-warning text-break">@(totals.MissingFiles == 1 ? "A small copy or a picture is" : $"{IndexModel.NumberOf(totals.MissingFiles)} small copies or pictures are") missing from @Model.WorkFolderPath.</div>
+        }
+        <p class="form-text mt-0 text-break">In @Model.WorkFolderPath. A small copy is a RAW without its raw image data: the photo's full-size JPG with everything the camera recorded, which can be measured as the photo itself. The small copies take @((totals.CopiesLength / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) GB.</p>
+
+        <h2 class="fs-5 mt-4">Photos</h2>
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th class="text-end">Photos</th>
+                        <th class="text-end">With a small copy</th>
+                        <th class="text-end">Photo deleted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (camera, photos) in totals.Cameras)
+                    {
+                        <tr>
+                            <td>@camera</td>
+                            @{ Photos(photos); }
+                        </tr>
+                    }
+                    @if (totals.Photos.Photos > totals.Cameras.Sum(camera => camera.Photos.Photos))
+                    {
+                        <tr>
+                            <td>Camera not known, only the picture of the eye kept</td>
+                            @{ Photos(new PhotoCount(totals.Photos.Photos - totals.Cameras.Sum(camera => camera.Photos.Photos), totals.Photos.WithCopy - totals.Cameras.Sum(camera => camera.Photos.WithCopy))); }
+                        </tr>
+                    }
+                    <tr class="fw-bold">
+                        <td>All</td>
+                        @{ Photos(totals.Photos); }
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2 class="fs-5 mt-4">Your earlier answers about the sharpness of the eye</h2>
+        <p class="form-text mt-0">Kept beside the new ones, and not shown while you answer.</p>
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th class="text-end">Answers</th>
+                        @foreach (var answer in Enum.GetValues<SharpnessAnswer>())
+                        {
+                            <th class="text-end">@answer.GetDisplayName()</th>
+                        }
+                        <th class="text-end">Photos</th>
+                        <th class="text-end">With a small copy</th>
+                        <th class="text-end">Photo deleted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var round in totals.SharpnessRounds)
+                    {
+                        Round($"Round {round.Round}", round);
+                    }
+                </tbody>
+                <tfoot class="fw-bold">
+                    @{ Round("All", totals.AllSharpness); }
+                </tfoot>
+            </table>
+        </div>
+        <p class="form-text mt-0">A photo asked about in more than one round is counted once in the last line.</p>
+
+        <h2 class="fs-5 mt-4">Other earlier work</h2>
+        <div class="table-responsive">
+            <table class="table table-sm">
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th class="text-end">Photos</th>
+                        <th class="text-end">With a small copy</th>
+                        <th class="text-end">Photo deleted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Outlines marked by eye</td>
+                        @{ Photos(totals.Outlines); }
+                    </tr>
+                    <tr>
+                        <td>Photos of @IndexModel.NumberOf(totals.LearnedDays) days the AI model learned the head and the eye from; the camera had focused on an eye in @IndexModel.NumberOf(totals.WithCameraEye) of them</td>
+                        @{ Photos(totals.LearnedShots); }
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+}

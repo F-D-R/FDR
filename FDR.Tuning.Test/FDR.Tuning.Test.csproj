@@ -24,6 +24,9 @@
 	<ItemGroup>
 		<!-- Keeps the user's real configurations file from being written, as in the web's tests -->
 		<Compile Include="..\FDR.Web.Test\RealConfigurationsFileLock.cs" Link="RealConfigurationsFileLock.cs" />
+		<!-- RAW files of the real structures, as the library's tests make them -->
+		<Compile Include="..\FDR.Tools.Library.Test\TestRaws.cs" Link="TestRaws.cs" />
+		<Compile Include="..\FDR.Tools.Library.Test\TestCanonAutofocus.cs" Link="TestCanonAutofocus.cs" />
 	</ItemGroup>
 
 </Project>

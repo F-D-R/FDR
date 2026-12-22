@@ -27,7 +27,9 @@ namespace FDR.Tuning
             var configService = new ConfigService(platform, appFolderPath, configFilePath);
             builder.Services.AddRazorPages();
             builder.Services.AddSingleton(configService);
-            builder.Services.AddSingleton(new TuningSettingsFile(configService));
+            var settingsFile = new TuningSettingsFile(configService);
+            builder.Services.AddSingleton(settingsFile);
+            builder.Services.AddSingleton(new WorkFolder(configService, settingsFile));
             builder.Services.AddSingleton(new FDR.Web.Shared.SelectedFolder());
 
             beforeBuild?.Invoke(builder);

@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using FDR.Tools.Library;
+using FDR.Tools.Library.Test;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tuning.Test
 {
@@ -50,6 +52,17 @@ namespace FDR.Tuning.Test
             foreach (var (name, value) in variables) configurations.Variables[name] = value;
             return configurations;
         }
+
+        // An R5 Mark II's CR3, of a picture of its own colour, whose camera tracked an animal's eye
+        protected FileInfo NewRaw(string folder, string name, byte red = 100)
+        {
+            var path = Path.Combine(NewFolder(folder), name);
+            File.WriteAllBytes(path, RawOf(red));
+            return new FileInfo(path);
+        }
+
+        protected static byte[] RawOf(byte red) => TestCanonAutofocus.Cr3(TestRaws.Jpeg(1200, 800, new Rgb24(red, 80, 60)), TestCanonAutofocus.MakerNote(),
+            TestCanonAutofocus.TimedMetadata(TestCanonAutofocus.Animal, TestCanonAutofocus.Eye, 5000, 3000, 200, 200));
 
         protected static string Quoted(string text) => JsonConvert.ToString(text);
     }

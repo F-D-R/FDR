@@ -52,7 +52,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task OnlyThisComputersNameIsAnswered()
         {
-            (await client.GetAsync("http://localhost/")).StatusCode.Should().Be(HttpStatusCode.Redirect);
+            (await client.GetAsync("http://localhost/")).StatusCode.Should().Be(HttpStatusCode.OK);
             (await client.GetAsync("http://nas.example/")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
             (await client.GetAsync("http://other.example/")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         }

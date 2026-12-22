@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Reflection;
+using FDR.Tools.Library;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
@@ -24,8 +24,7 @@ namespace FDR.Tuning
     {
         public static readonly IReadOnlyList<SampleCategory> All = Enum.GetValues<SampleCategory>();
 
-        public static string NameOf(SampleCategory category) =>
-            typeof(SampleCategory).GetField(category.ToString())!.GetCustomAttribute<DisplayAttribute>()?.Name ?? category.ToString();
+        public static string NameOf(SampleCategory category) => category.GetDisplayName();
     }
 
     // A folder the samples come from, with everything below it. The categories it mostly shows only say where to look for them:

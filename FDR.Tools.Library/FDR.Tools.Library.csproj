@@ -23,6 +23,7 @@
 		<InternalsVisibleTo Include="FDR.Web.Test" />
 		<!-- The tuning tool measures as Rate does, and saves its settings as the web does -->
 		<InternalsVisibleTo Include="FDR.Tuning" />
+		<InternalsVisibleTo Include="FDR.Tuning.Test" />
 	</ItemGroup>
 
 </Project>
