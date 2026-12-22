@@ -352,15 +352,15 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Warning).Should().Equal($"The AI model can't be used, as this system has no place for this computer's own data, so the model folder has to be set, {SimplerWay}.");
         }
 
-        // Measuring with it comes later
+        // The photo has no AF place, so the model isn't asked
         [Test]
         public void ARunNamesTheModelInstalled()
         {
-            WriteModelFolder(TestPlatform, null, RuntimeOfThisComputer);
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
             var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
 
-            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}, not used for measuring yet");
+            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
     }

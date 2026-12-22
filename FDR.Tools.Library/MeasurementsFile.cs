@@ -22,8 +22,8 @@ namespace FDR.Tools.Library
 
     // A photo's measurements as the file keeps them: its measured file (the RAW, or the JPG of a photo without one) by its name,
     // size and last change, its hash from its hash file if it had one, when it was measured, in which way (Measuring.Version)
-    // and with which model (none yet), and when it was found gone, if it is; and the notes of the outputs that marked it, by their
-    // names, kept as they are, so a version keeps those of an output it doesn't know
+    // and with which version of the AI model (null without it), and when it was found gone, if it is; and the notes of the outputs
+    // that marked it, by their names, kept as they are, so a version keeps those of an output it doesn't know
     internal sealed record MeasuredPhoto(string File, long Size, DateTime LastChange, string? Hash, DateTime Measured, int MeasuringVersion, string? Model, DateTime? Gone,
         PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null);
 
@@ -33,8 +33,9 @@ namespace FDR.Tools.Library
     internal static class MeasurementsFile
     {
         internal const string FileName = ".ratings.json.gz";
-        // 2 since the outputs' notes, which an older version would drop, as it writes the file without what it doesn't know
-        internal const int CurrentFormat = 2;
+        // 2 since the outputs' notes and 3 since the animal the AI model found, which an older version would drop, as it writes the
+        // file without what it doesn't know
+        internal const int CurrentFormat = 3;
 
         private sealed record Content(int Format, string? Program, List<MeasuredPhoto>? Photos);
 

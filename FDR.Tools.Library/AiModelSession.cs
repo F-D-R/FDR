@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Microsoft.ML.OnnxRuntime;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -10,7 +11,7 @@ namespace FDR.Tools.Library
 {
     // The AI model for a run (see docs/analysis.md, the model, M3): DINOv2 on the processor with the learned files, opened at the
     // run's start and disposed at its end, as it holds the model in memory, the program taking up to about 570 MB while looking.
-    // One look at a time, each spread over all the processor's cores by ONNX Runtime itself.
+    // One look at a time, each spread over all the processor's cores by ONNX Runtime itself; the others wait, until the run is stopped.
     public sealed class AiModelSession : IDisposable
     {
         // The head's square, 48 x 48 patches
@@ -19,6 +20,9 @@ namespace FDR.Tools.Library
         // The whole frame made smaller for the outline's first look, 72 x 48 patches, or 48 x 72 upright
         internal const int FrameLongSide = 1008;
         internal const int FrameShortSide = 672;
+
+        // The pixels around the head looked at closely for the eye, at the photo's full size, 41 x 41 patches
+        internal const int CloseSize = 574;
 
         // The model's average colour, which reads as nothing there, beyond the photo's edges
         internal static readonly Rgb24 Grey = new(124, 116, 104);
@@ -29,39 +33,48 @@ namespace FDR.Tools.Library
 
         private static readonly int Places = AiModel.PlacesOf(SquareSize, SquareSize);
         private static readonly int FramePlaces = AiModel.PlacesOf(FrameLongSide, FrameShortSide);
+        private static readonly int ClosePlaces = AiModel.PlacesOf(CloseSize, CloseSize);
 
         private readonly InferenceSession session;
         private readonly RunOptions runOptions = new();
+        private readonly Lock looking = new();
+        private readonly CancellationToken token;
+        private readonly float[] head;
         private readonly float[] headPlaces;
+        private readonly float[] eye;
+        private readonly float[] closePlaces;
         private readonly float[] landscapePlaces;
         private readonly float[] portraitPlaces;
         private readonly float[] outline;
         private bool disposed;
 
-        private AiModelSession(InferenceSession session, float[] headPlaces, float[] landscapePlaces, float[] portraitPlaces, float[] outline)
+        private AiModelSession(AiModelState model, CancellationToken token)
         {
-            this.session = session;
-            this.headPlaces = headPlaces;
-            this.landscapePlaces = landscapePlaces;
-            this.portraitPlaces = portraitPlaces;
-            this.outline = outline;
+            float[] NumbersOf(string name, int start, int count) => AiModel.ReadNumbers(Path.Combine(model.Folder!, name), start, count);
+            Version = model.Version!.Value;
+            this.token = token;
+            head = NumbersOf("head.bin", 0, AiModel.Finder);
+            headPlaces = NumbersOf("head.bin", AiModel.Finder, Places * AiModel.NumbersOfAPatch);
+            eye = NumbersOf("eye.bin", 0, AiModel.Finder);
+            closePlaces = NumbersOf("eye.bin", AiModel.Finder, ClosePlaces * AiModel.NumbersOfAPatch);
+            landscapePlaces = NumbersOf("frame.bin", 0, FramePlaces * AiModel.NumbersOfAPatch);
+            portraitPlaces = NumbersOf("frame.bin", FramePlaces * AiModel.NumbersOfAPatch, FramePlaces * AiModel.NumbersOfAPatch);
+            outline = NumbersOf("outline.bin", 0, AiModel.Finder);
+            using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
+            session = new InferenceSession(Path.Combine(model.Folder!, AiModel.ModelFileName), options);
         }
 
-        // From a folder the check found installed
-        public static AiModelSession Open(Platform platform, AiModelState model)
+        // The model package's, kept with what it measured
+        public int Version { get; }
+
+        // From a folder the check found installed. Once the token is cancelled, a look throws instead of waiting for its turn.
+        public static AiModelSession Open(Platform platform, AiModelState model, CancellationToken token = default)
         {
             ArgumentNullException.ThrowIfNull(platform);
             ArgumentNullException.ThrowIfNull(model);
             if (model.Type != AiModelStateType.Installed) throw new ArgumentException($"The AI model can't be opened: {model.Status}", nameof(model));
-            var folder = model.Folder!;
-            AiModel.LoadRuntime(AiModel.RuntimePathOf(platform, folder));
-            var headPlaces = AiModel.ReadNumbers(Path.Combine(folder, "head.bin"), AiModel.Finder, Places * AiModel.NumbersOfAPatch);
-            var framePath = Path.Combine(folder, "frame.bin");
-            var landscapePlaces = AiModel.ReadNumbers(framePath, 0, FramePlaces * AiModel.NumbersOfAPatch);
-            var portraitPlaces = AiModel.ReadNumbers(framePath, FramePlaces * AiModel.NumbersOfAPatch, FramePlaces * AiModel.NumbersOfAPatch);
-            var outline = AiModel.ReadNumbers(Path.Combine(folder, "outline.bin"), 0, AiModel.Finder);
-            using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
-            return new AiModelSession(new InferenceSession(Path.Combine(folder, AiModel.ModelFileName), options), headPlaces, landscapePlaces, portraitPlaces, outline);
+            AiModel.LoadRuntime(AiModel.RuntimePathOf(platform, model.Folder!));
+            return new AiModelSession(model, token);
         }
 
         // The RAW's largest JPEG, the camera's own picture, turned upright as the camera recorded it
@@ -107,6 +120,14 @@ namespace FDR.Tools.Library
             return PatchesOf(frame, frame.Height > frame.Width ? portraitPlaces : landscapePlaces);
         }
 
+        // The patches of the pixels around a place, as Look gives a square's, with the close look's place correction
+        public float[] LookClosely(Image<Rgb24> upright, int centreX, int centreY)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            using var pixels = SquareOf(upright, new Rectangle(centreX - CloseSize / 2, centreY - CloseSize / 2, CloseSize, CloseSize), CloseSize);
+            return PatchesOf(pixels, closePlaces);
+        }
+
         // Halved, then resized, as the outline's first look was learned; a photo of other proportions squeezed to the size
         internal static Image<Rgb24> FrameOf(Image<Rgb24> upright)
         {
@@ -118,14 +139,22 @@ namespace FDR.Tools.Library
         }
 
         // The outline part's score of each patch, animal above 0, background below
-        public double[] OutlineScoresOf(float[] patches)
+        public double[] OutlineScoresOf(float[] patches) => ScoresOf(patches, outline);
+
+        // How much each patch of a square looks like a head's middle
+        public double[] HeadScoresOf(float[] patches) => ScoresOf(patches, head);
+
+        // How much each patch of a close look looks like an eye
+        public double[] EyeScoresOf(float[] patches) => ScoresOf(patches, eye);
+
+        private static double[] ScoresOf(float[] patches, float[] finder)
         {
             ArgumentNullException.ThrowIfNull(patches);
             var scores = new double[patches.Length / AiModel.NumbersOfAPatch];
             for (var place = 0; place < scores.Length; place++)
             {
-                var sum = (double)outline[AiModel.NumbersOfAPatch];
-                for (var number = 0; number < AiModel.NumbersOfAPatch; number++) sum += (double)patches[place * AiModel.NumbersOfAPatch + number] * outline[number];
+                var sum = (double)finder[AiModel.NumbersOfAPatch];
+                for (var number = 0; number < AiModel.NumbersOfAPatch; number++) sum += (double)patches[place * AiModel.NumbersOfAPatch + number] * finder[number];
                 scores[place] = sum;
             }
             return scores;
@@ -135,7 +164,7 @@ namespace FDR.Tools.Library
         {
             var places = AiModel.PlacesOf(pixels.Width, pixels.Height);
             using var value = OrtValue.CreateTensorValueFromMemory(InputOf(pixels), [1, 3, pixels.Height, pixels.Width]);
-            using var outputs = session.Run(runOptions, [session.InputNames[0]], [value], [session.OutputNames[0]]);
+            using var outputs = Run(value);
             var numbers = outputs[0].GetTensorDataAsSpan<float>();
             if (numbers.Length != (places + 1) * AiModel.NumbersOfAPatch) throw new InvalidDataException($"{AiModel.ModelFileName} gave {numbers.Length} numbers for {pixels.Width} x {pixels.Height} pixels; it has to give {(places + 1) * AiModel.NumbersOfAPatch}.");
             // The first patch's numbers are the whole picture's summary
@@ -151,14 +180,23 @@ namespace FDR.Tools.Library
             return patches;
         }
 
-        // The square at SquareSize pixels, bicubic, what lies beyond the picture's edges in the model's average colour
-        internal static Image<Rgb24> SquareOf(Image<Rgb24> picture, Rectangle square)
+        private IDisposableReadOnlyCollection<OrtValue> Run(OrtValue value)
+        {
+            lock (looking)
+            {
+                token.ThrowIfCancellationRequested();
+                return session.Run(runOptions, [session.InputNames[0]], [value], [session.OutputNames[0]]);
+            }
+        }
+
+        // The square at the size given, bicubic, what lies beyond the picture's edges in the model's average colour
+        internal static Image<Rgb24> SquareOf(Image<Rgb24> picture, Rectangle square, int size = SquareSize)
         {
             ArgumentNullException.ThrowIfNull(picture);
             if (square.Width <= 0 || square.Width != square.Height) throw new ArgumentException($"Not a square: {square}", nameof(square));
             var seen = Rectangle.Intersect(square, picture.Bounds);
-            var scale = (double)SquareSize / square.Width;
-            var result = new Image<Rgb24>(SquareSize, SquareSize, Grey);
+            var scale = (double)size / square.Width;
+            var result = new Image<Rgb24>(size, size, Grey);
             if (seen.Width > 0 && seen.Height > 0)
             {
                 using var part = picture.Clone(context => context.Crop(seen).Resize(Math.Max(1, (int)Math.Round(seen.Width * scale)), Math.Max(1, (int)Math.Round(seen.Height * scale)), KnownResamplers.Bicubic));

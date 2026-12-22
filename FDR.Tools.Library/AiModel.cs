@@ -16,7 +16,7 @@ namespace FDR.Tools.Library
     // The AI model's settings in Rate's: whether it's used, and the folder it was unzipped into, both this computer's own
     public sealed class AiModelSettings
     {
-        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 4 s a photo. Off, or without the model, Rate measures it at the camera's AF place.")]
+        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 5 s a photo. Off, or without the model, Rate measures it at the camera's AF place.")]
         [Sync(SyncType.ThisComputersOwn, Reason)]
         public bool Use { get; set; } = true;
 

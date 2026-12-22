@@ -383,6 +383,16 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        // By patches as the head takes them: of a square 343 pixels left of the photo, the 25th patch across is half in it, which
+        // isn't more than half
+        [Test]
+        public void ThePatchesMoreThanHalfInThePhotoAreInside()
+        {
+            var inside = AnimalOutline.InsideOf(new Rectangle(-343, 0, 672, 672), 1000, 336, 14);
+
+            PlacesOf(inside).Should().Equal(from row in Enumerable.Range(0, 24) from column in Enumerable.Range(25, 23) select row * 48 + column);
+        }
+
         // A square partly beyond the photo's edge: the red there is never the animal's
         [Test]
         public void TheOutlineStaysWithinThePhoto()

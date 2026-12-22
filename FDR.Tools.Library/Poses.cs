@@ -121,8 +121,8 @@ namespace FDR.Tools.Library
                 var withLevel = pose.Where(photo => movementOf[photo] == null && levels[photo]?.Level != null).ToList();
                 if (withLevel.Count == 0) continue;
                 var bySharpness = BySharpness(withLevel, measures).ToList();
-                var lights = withLevel.Select(photo => measures[photo]!.Light).OfType<LightMeasure>().Select(light => light.BrightestTenth).Order().ToArray();
-                int? usual = lights.Length == 0 ? null : bySharpness.FindIndex(photo => measures[photo]!.Light is { } light
+                var lights = withLevel.Select(photo => measures[photo]!.JudgedLight).OfType<LightMeasure>().Select(light => light.BrightestTenth).Order().ToArray();
+                int? usual = lights.Length == 0 ? null : bySharpness.FindIndex(photo => measures[photo]!.JudgedLight is { } light
                     && light.BrightestTenth >= Median(lights) - DarkerAtMost && light.BurntShare <= BurntAtMost) is >= 0 and var found ? found : null;
                 int chosen = bySharpness[usual ?? 0];
                 if (levels[chosen]!.VerySharp) best[chosen] = usual is > 0 ? BestType.SharpestOfThePoseInItsLight : BestType.SharpestOfThePose;
@@ -140,10 +140,10 @@ namespace FDR.Tools.Library
         // value last, each in its order
         private static IEnumerable<int> FoundersInOrder(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels) =>
             Enumerable.Range(0, measures.Count).Where(photo => measures[photo] != null)
-                .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.Sharpness?.Steepness ?? -1).ThenBy(photo => photo);
+                .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.JudgedSharpness?.Steepness ?? -1).ThenBy(photo => photo);
 
         private static IEnumerable<int> BySharpness(IEnumerable<int> photos, IReadOnlyList<PhotoMeasures?> measures) =>
-            photos.OrderByDescending(photo => measures[photo]!.Sharpness?.Steepness ?? -1).ThenBy(photo => photo);
+            photos.OrderByDescending(photo => measures[photo]!.JudgedSharpness?.Steepness ?? -1).ThenBy(photo => photo);
 
         private static double Median(double[] ordered) => ordered.Length % 2 == 1 ? ordered[ordered.Length / 2] : (ordered[ordered.Length / 2 - 1] + ordered[ordered.Length / 2]) / 2;
 

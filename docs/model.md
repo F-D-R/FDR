@@ -1,6 +1,6 @@
 # The AI model
 
-Rate judges how sharp each photo is. Without the AI model it measures the sharpness at the camera's AF place, read from the RAW. With it, Rate measures at the eye of the animal the model finds, which does better, above all where the camera's AF area covered the whole bird or missed the eye. It takes about 4 seconds a photo, on the computer's own processor. Nothing is sent anywhere.
+Rate judges how sharp each photo is. Without the AI model it measures the sharpness at the camera's AF place, read from the RAW. With it, Rate measures at the eye of the animal the model finds, which does better, above all where the camera's AF area covered the whole bird or missed the eye. A photo on which the model finds no clear head is judged at the AF place. It takes about 5 seconds a photo, on the computer's own processor. Nothing is sent anywhere.
 
 The model is a separate download, as it adds about 125 MB that whoever only imports and renames never needs, and it can be updated on its own.
 

@@ -278,26 +278,27 @@ namespace FDR.Tools.Library
             return ahead;
         }
 
-        // The cells more than half within the photo, by their pixels' centres
-        internal static bool[] InsideOf(Rectangle square, int width, int height)
+        // The square's cells, or its patches, more than half within the photo, by their pixels' centres
+        internal static bool[] InsideOf(Rectangle square, int width, int height, int size = CellSize)
         {
             const int Pixels = AiModelSession.SquareSize;
+            var count = Pixels / size;
             bool Within(int pixel, int start, int end)
             {
                 var at = start + (pixel + 0.5) / Pixels * square.Width;
                 return at > 0 && at < end;
             }
-            var inside = new bool[CellsAcross * CellsAcross];
-            for (var cellRow = 0; cellRow < CellsAcross; cellRow++)
-                for (var cellColumn = 0; cellColumn < CellsAcross; cellColumn++)
+            var inside = new bool[count * count];
+            for (var row = 0; row < count; row++)
+                for (var column = 0; column < count; column++)
                 {
                     int down = 0, across = 0;
-                    for (var step = 0; step < CellSize; step++)
+                    for (var step = 0; step < size; step++)
                     {
-                        if (Within(cellRow * CellSize + step, square.Y, height)) down++;
-                        if (Within(cellColumn * CellSize + step, square.X, width)) across++;
+                        if (Within(row * size + step, square.Y, height)) down++;
+                        if (Within(column * size + step, square.X, width)) across++;
                     }
-                    inside[cellRow * CellsAcross + cellColumn] = down * across > CellSize * CellSize / 2;
+                    inside[row * count + column] = down * across > size * size / 2;
                 }
             return inside;
         }

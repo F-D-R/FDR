@@ -278,7 +278,7 @@ namespace FDR.Tools.Library.Test
         public void AGroupHasItsNameAndHelpToo()
         {
             RateSettingFields.NameOf("SharpnessLimits.TrackedEyeFaceOrHead").Should().Be("Tracked eye, face or head");
-            RateSettingFields.DescriptionOf("SharpnessLimits.TrackedEyeFaceOrHead").Should().StartWith("For the photos whose sharpness is measured where the camera tracked");
+            RateSettingFields.DescriptionOf("SharpnessLimits.TrackedEyeFaceOrHead").Should().StartWith("For the photos whose sharpness is measured at the eye the AI model found, or where the camera tracked");
             RateSettingFields.NameOf("XmpSidecars.Ratings").Should().Be("Ratings");
             RateSettingFields.DescriptionOf("FastStoneMarks.Marks").Should().StartWith("The mark each level's photos get");
             RateSettingFields.DescriptionOf("Poses").Should().BeNull();

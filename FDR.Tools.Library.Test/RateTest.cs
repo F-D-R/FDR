@@ -197,7 +197,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Equal(
                 $"Measurements of the 8 photos in {folderPath}: 7 measured",
                 $"AF places of the 8 photos in {folderPath}: the eye in 1, the face in 1, the AF points in focus in 1, the AF area in 1, none in 4",
-                $"Photos with too few clear edges at their AF place for a sharpness value: 4 in {folderPath}",
+                $"Photos with too few clear edges for a sharpness value: 4 in {folderPath}",
                 $"Poses of the 7 photos measured in {folderPath}: 1 pose of 7 photos; no movement",
                 $"Levels of the 8 photos in {folderPath}: 7 without a level (3 no AF place, 4 a small preview only), 1 not measured");
             reporter.Of(MessageType.Warning).Should().Equal($"RAWs whose AF place can't be read: 1 in {folderPath}", $"Photos that can't be measured: 1 in {folderPath}");
@@ -408,7 +408,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(2);
+            json.Value<int>("format").Should().Be(3);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");
@@ -419,6 +419,7 @@ namespace FDR.Tools.Library.Test
             place.ContainsKey("box").Should().BeFalse();
             ((JObject)photo["measures"]!["exposure"]!).ContainsKey("lightValue").Should().BeFalse();
             photo["measures"]!["columnAverages"]!.Count().Should().Be(3);
+            ((JObject)photo["measures"]!).Properties().Select(property => property.Name).Should().BeEquivalentTo("width", "height", "taken", "exposure", "place", "placeUnreadable", "sharpness", "light", "detail", "columnAverages", "rowAverages");
         }
 
         // The sharpness at the AF points in focus as the details tell it: the median of the sharpest three squares, the average of
@@ -1668,12 +1669,12 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
             var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
-            WriteGzipped(path, "{\"format\":3,\"photos\":\"of another shape\"}");
+            WriteGzipped(path, $"{{\"format\":{MeasurementsFile.CurrentFormat + 1},\"photos\":\"of another shape\"}}");
             var bytes = File.ReadAllBytes(path);
 
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format 3, which only a newer version can read.");
+            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format {MeasurementsFile.CurrentFormat + 1}, which only a newer version can read.");
             reporter.Of(MessageType.Info).Should().BeEmpty();
             File.ReadAllBytes(path).Should().Equal(bytes);
         }
@@ -1687,7 +1688,7 @@ namespace FDR.Tools.Library.Test
             var second = Path.Combine(rootPath, "250608");
             WritePhoto(first, Path.Combine(first, "RAW"), "a");
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
-            WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), "{\"format\":3}");
+            WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), $"{{\"format\":{MeasurementsFile.CurrentFormat + 1}}}");
 
             RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
 

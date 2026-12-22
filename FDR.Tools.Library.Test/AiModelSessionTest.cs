@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using AwesomeAssertions;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
@@ -138,16 +139,63 @@ namespace FDR.Tools.Library.Test
             framePixels.Should().Equal(expectedPixels);
         }
 
-        // outline.bin's 384 weights and its bias
+        // The pixels around the head at the photo's full size, 287 to each side, with eye.bin's place correction, which follows its
+        // finder
         [Test]
-        public void TheOutlinePartScoresEachPatch()
+        public void ACloseLookTakesOffTheEyesPlaceCorrection()
+        {
+            var places = RandomPlaces(4, 41 * 41);
+            var numbers = new float[AiModel.Finder + places.Length];
+            places.CopyTo(numbers, AiModel.Finder);
+            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1), Numbers, new Dictionary<string, byte[]> { ["eye.bin"] = MemoryMarshal.AsBytes(numbers.AsSpan()).ToArray() }));
+            using var picture = RandomPicture(900, 700, 2);
+
+            var patches = model.LookClosely(picture, 400, 300);
+
+            using var pixels = picture.Clone(context => context.Crop(new Rectangle(113, 13, 574, 574)));
+            var expected = Expected(pixels, places);
+            patches.Should().HaveCount(expected.Length);
+            patches.Zip(expected, (number, wanted) => Math.Abs(number - wanted)).Max().Should().BeLessThan(1e-6f);
+        }
+
+        // A stopped run's looks waiting for their turn don't start, and tell it with the run's own token, which the loop takes for
+        // the stop
+        [Test]
+        public void AStoppedRunsModelDoesntLook()
+        {
+            using var stop = new CancellationTokenSource();
+            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1)), stop.Token);
+            using var picture = RandomPicture(700, 700, 2);
+            model.LookClosely(picture, 300, 300);
+
+            stop.Cancel();
+
+            model.Invoking(stopped => stopped.LookClosely(picture, 300, 300)).Should().Throw<OperationCanceledException>().Which.CancellationToken.Should().Be(stop.Token);
+        }
+
+        [Test]
+        public void TheSessionTellsTheModelsVersion()
+        {
+            var folder = TinyModelFolder(RandomPlaces(1));
+            using var model = AiModelSession.Open(TestPlatform, folder with { Version = 7 });
+
+            model.Version.Should().Be(7);
+        }
+
+        // Each finder's 384 weights and its bias
+        [TestCase("outline.bin")]
+        [TestCase("head.bin")]
+        [TestCase("eye.bin")]
+        public void EachPartScoresEachPatch(string name)
         {
             var random = new Random(6);
             var outline = Enumerable.Range(0, Numbers + 1).Select(_ => (float)(random.NextDouble() - 0.5)).ToArray();
             var patches = Enumerable.Range(0, 3 * Numbers).Select(_ => (float)(random.NextDouble() - 0.5)).ToArray();
-            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1), Numbers, new Dictionary<string, byte[]> { ["outline.bin"] = MemoryMarshal.AsBytes(outline.AsSpan()).ToArray() }));
+            var content = new byte[AiModel.LearnedFiles[name]];
+            MemoryMarshal.AsBytes(outline.AsSpan()).CopyTo(content);
+            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1), Numbers, new Dictionary<string, byte[]> { [name] = content }));
 
-            var scores = model.OutlineScoresOf(patches);
+            var scores = name switch { "outline.bin" => model.OutlineScoresOf(patches), "head.bin" => model.HeadScoresOf(patches), _ => model.EyeScoresOf(patches) };
 
             var expected = Enumerable.Range(0, 3).Select(place => outline[Numbers] + Enumerable.Range(0, Numbers).Sum(number => (double)patches[place * Numbers + number] * outline[number])).ToArray();
             scores.Should().BeEquivalentTo(expected, options => options.Using<double>(context => context.Subject.Should().BeApproximately(context.Expectation, 1e-9)).WhenTypeIs<double>());

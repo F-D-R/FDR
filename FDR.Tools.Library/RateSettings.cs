@@ -85,7 +85,7 @@ namespace FDR.Tools.Library
     public sealed class SharpnessLimitSets
     {
         // As calibrated on the user's judgements of eyes
-        [Display(Name = "Tracked eye, face or head", Description = "For the photos whose sharpness is measured where the camera tracked an eye, a face or a head.")]
+        [Display(Name = "Tracked eye, face or head", Description = "For the photos whose sharpness is measured at the eye the AI model found, or where the camera tracked an eye, a face or a head.")]
         public SharpnessLimits TrackedEyeFaceOrHead { get; } = new(250, 330, 380);
 
         // The eye's until calibrated on shots measured at their points, never Trash until then

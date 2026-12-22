@@ -105,6 +105,21 @@ namespace FDR.Tools.Library.Test
             started.ToList().IndexOf(90).Should().BeLessThan(12);
         }
 
+        // As the AI model's looks waiting for their turn do
+        [Test]
+        public void AFileThatGivesUpAtAStopIsntCountedAsDone()
+        {
+            using var stop = new CancellationTokenSource();
+
+            var loop = () => Common.ParallelForEachWithinMemory(new[] { 1 }, 2, 100, _ => 80, stop.Token, finished => $"Stopped after {finished}", _ =>
+            {
+                stop.Cancel();
+                stop.Token.ThrowIfCancellationRequested();
+            });
+
+            loop.Should().Throw<OperationCanceledException>().Which.Message.Should().Be("Stopped after 0");
+        }
+
         [Test]
         public void AStopWhileAFileWaitsForMemoryEndsTheLoopWithoutIt()
         {

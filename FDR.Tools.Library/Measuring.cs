@@ -35,16 +35,49 @@ namespace FDR.Tools.Library
     // that of its brightest tenth, 0 to 255, the share burnt out (a colour at 250 or more) and the share dark (below 25)
     internal sealed record LightMeasure(double Median, double BrightestTenth, double BurntShare, double DarkShare);
 
+    // What's measured at a spot the AI model takes for an eye: how much it looks like one, the sharpness, the light and the detail
+    // energy there
+    internal sealed record EyeMeasure(double Score, SharpnessMeasure Sharpness, LightMeasure Light, double Detail);
+
+    // The animal the AI model found (see AnimalHead): its head's middle and how much that looks like one, the head's and the body's
+    // size, and the measures at its eye and at the second spot if there's one
+    internal sealed record AnimalMeasure(int HeadX, int HeadY, double HeadScore, int HeadSize, int BodySize, EyeMeasure Eye, EyeMeasure? SecondEye);
+
     // What's measured of a photo: the size of the picture measured, the shooting time to the hundredth, the exposure, the AF
     // place (or why there's none, and whether that's because it can't be read), the sharpness, the light and the detail
     // energy at the AF place (null without one), what was measured at the AF points in focus if the sharpness was measured
-    // there, and each colour's averages across and down the picture (see Measuring.Averages)
+    // there, each colour's averages across and down the picture (see Measuring.Averages), and the animal the AI model found, null
+    // without the model or an AF place
     internal sealed record PhotoMeasures(int Width, int Height, DateTime? Taken, Exposure Exposure, AutofocusPlace? Place, string? WhyNoPlace, bool PlaceUnreadable,
-        SharpnessMeasure? Sharpness, LightMeasure? Light, double? Detail, int[][] ColumnAverages, int[][] RowAverages, PointsMeasure? Points = null);
+        SharpnessMeasure? Sharpness, LightMeasure? Light, double? Detail, int[][] ColumnAverages, int[][] RowAverages, PointsMeasure? Points = null, AnimalMeasure? Animal = null)
+    {
+        // Whether the photo is judged at the eye the AI model found, not at the AF place: chosen in every run from what's kept of
+        // both, so neither the model turned off nor another limit takes measuring again
+        [JsonIgnore]
+        public bool JudgedAtTheEyeFound { get; init; }
 
-    // Measures a photo without the model, as calibrated on the user's judgements of eyes at 200% (see docs/analysis.md): at the
-    // picture's own pixels up to the calibration's size, ReferenceHeight rows, as the steepness is a measure of the pixels; a
-    // larger picture is measured scaled down to that size, so a camera of more pixels isn't measured softer
+        [JsonIgnore]
+        public SharpnessMeasure? JudgedSharpness => JudgedAtTheEyeFound ? Animal!.Eye.Sharpness : Sharpness;
+
+        [JsonIgnore]
+        public LightMeasure? JudgedLight => JudgedAtTheEyeFound ? Animal!.Eye.Light : Light;
+
+        // At the eye found if the model is used and the head is clear; with the model turned off, as if it had found nothing
+        public PhotoMeasures ToJudge(bool withTheModel) =>
+            withTheModel ? this with { JudgedAtTheEyeFound = Animal is { HeadScore: >= AnimalHead.ClearScore } } : this with { Animal = null, JudgedAtTheEyeFound = false };
+
+        // A picture smaller than the camera's by more than a tenth, across or down, is a small preview, not the camera's own
+        // picture, which the sharpness is calibrated on, as it's a measure of the pixels
+        [JsonIgnore]
+        public bool OfASmallPreview => Place is { } place && (Width < SmallPreviewShare * place.ImageWidth || Height < SmallPreviewShare * place.ImageHeight);
+
+        private const double SmallPreviewShare = 0.9;
+    }
+
+    // Measures a photo at its AF place and, with the AI model, at the eye it finds, as calibrated on the user's judgements of eyes
+    // at 200% (see docs/analysis.md): at the picture's own pixels up to the calibration's size, ReferenceHeight rows, as the
+    // steepness is a measure of the pixels; a larger picture is measured scaled down to that size, so a camera of more pixels isn't
+    // measured softer
     internal static class Measuring
     {
         // Raised when a measure changes, so the photos measured the older way are measured again; not by every program update
@@ -73,7 +106,7 @@ namespace FDR.Tools.Library
         // cropped; one without on its JPG. A file that can't be read is an IOException, an InvalidDataException, an
         // UnauthorizedAccessException or MetadataExtractor's ImageProcessingException; a picture that can't be decoded an
         // ImageFormatException.
-        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg)
+        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg, AiModelSession? model = null)
         {
             ArgumentNullException.ThrowIfNull(jpg);
             if (raw == null)
@@ -89,7 +122,39 @@ namespace FDR.Tools.Library
             var (place, whyNoPlace, placeUnreadable) = ReadPlace(file, content);
             var jpeg = content.ReadLargestJpeg(file, out _, out _, out _);
             using var picture = Image.Load<Rgb24>(jpeg);
-            return MeasurePicture(picture, taken, exposure, place, whyNoPlace, placeUnreadable);
+            var measures = MeasurePicture(picture, taken, exposure, place, whyNoPlace, placeUnreadable);
+            return model == null || measures.OfASmallPreview ? measures : measures with { Animal = AnimalOf(model, picture, place, AiModelSession.TurnOf(content.Metadata)) };
+        }
+
+        // The model looks at the picture upright; the places are kept in the picture's own pixels, as the others are
+        internal static AnimalMeasure? AnimalOf(AiModelSession model, Image<Rgb24> picture, AutofocusPlace? place, RotateMode turn)
+        {
+            AnimalHead? head;
+            if (turn == RotateMode.None)
+                head = AnimalHead.Find(model, picture, place, turn);
+            else
+            {
+                using var upright = picture.Clone(context => context.Rotate(turn));
+                head = AnimalHead.Find(model, upright, place, turn);
+            }
+            if (head == null) return null;
+            var view = new View(picture);
+            (double X, double Y) InPicture(double x, double y) => turn switch
+            {
+                RotateMode.Rotate180 => (picture.Width - x, picture.Height - y),
+                RotateMode.Rotate90 => (y, picture.Height - x),
+                RotateMode.Rotate270 => (picture.Width - y, x),
+                _ => (x, y),
+            };
+            EyeMeasure MeasuredAt(EyeSpot eye)
+            {
+                var (x, y) = InPicture(eye.X, eye.Y);
+                var sharpness = AtBox(view, new AutofocusBox((int)Math.Round(x * view.Width / picture.Width), (int)Math.Round(y * view.Height / picture.Height), 1, 1), false);
+                var (light, detail) = Around(view, sharpness);
+                return new EyeMeasure(Math.Round(eye.Score, 2), view.InPicture(sharpness), light, detail);
+            }
+            var (headX, headY) = InPicture(head.X, head.Y);
+            return new AnimalMeasure((int)headX, (int)headY, Math.Round(head.Score, 2), head.Size, head.BodySize, MeasuredAt(head.Eye), head.SecondEye is { } second ? MeasuredAt(second) : null);
         }
 
         // The shooting time alone, to find a renamed photo, read as Measure reads it
@@ -180,13 +245,17 @@ namespace FDR.Tools.Library
                     (sharpness, points) = AtPoints(view, pointsInFocus.Select(Scaled).ToList());
                 else
                     sharpness = AtBox(view, Scaled(box), false);
-                var gray = view.Gray(Place(sharpness.CentreX, AroundSize + 2, view.Width), Place(sharpness.CentreY, AroundSize + 2, view.Height));
-                light = LightAround(gray, sharpness.CentreX, sharpness.CentreY);
-                detail = DetailAround(gray, sharpness.CentreX, sharpness.CentreY);
+                (light, detail) = Around(view, sharpness);
                 sharpness = view.InPicture(sharpness);
                 if (points != null) points = points with { Sharpest = points.Sharpest.Select(view.InPicture).ToArray() };
             }
             return new PhotoMeasures(picture.Width, picture.Height, taken, exposure, place, whyNoPlace, placeUnreadable, sharpness, light, detail, columns, rows, points);
+        }
+
+        private static (LightMeasure Light, double Detail) Around(View view, SharpnessMeasure sharpness)
+        {
+            var gray = view.Gray(Place(sharpness.CentreX, AroundSize + 2, view.Width), Place(sharpness.CentreY, AroundSize + 2, view.Height));
+            return (LightAround(gray, sharpness.CentreX, sharpness.CentreY), DetailAround(gray, sharpness.CentreX, sharpness.CentreY));
         }
 
         // In the square at the box's centre, or at the sharpest spot of the squares across the box

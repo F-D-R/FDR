@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
+using Microsoft.ML.OnnxRuntime;
 using SixLabors.ImageSharp;
 
 namespace FDR.Tools.Library
@@ -58,6 +59,8 @@ namespace FDR.Tools.Library
             Changed,
             [Display(Name = "measured again as measured an older way")]
             OlderWay,
+            [Display(Name = "measured again with the AI model")]
+            WithTheModel,
             [Display(Name = "measured again as asked")]
             Asked,
             [Display(Name = "from the earlier measurements")]
@@ -117,7 +120,7 @@ namespace FDR.Tools.Library
             if (settings.FastStoneMarks.Write)
                 outputs.Add($"FastStone's marks on {LowerFirst(settings.FastStoneMarks.Files.GetDisplayName())}" + (settings.FastStoneMarks.ReplaceMarks ? ", replacing marks already set" : ""));
             reporter.Status(outputs.Count > 0 ? $"Outputs: {string.Join("; ", outputs)}" : "Outputs: none turned on in the settings, so the photos are only measured, their levels told");
-            TellOfAiModel();
+            using var model = OpenAiModel(token);
             if (settings.FastStoneMarks.Write) CheckFastStone();
             var stopwatch = Stopwatch.StartNew();
             var lists = new List<CsvListOutcome?>();
@@ -125,7 +128,7 @@ namespace FDR.Tools.Library
             var marks = new List<MarkCounts>();
             foreach (var folderToRate in toRate)
             {
-                var (list, folderSidecars, folderMarks) = MeasureFolder(folderToRate, reanalyze, token);
+                var (list, folderSidecars, folderMarks) = MeasureFolder(folderToRate, model, reanalyze, token);
                 lists.Add(list);
                 if (folderSidecars != null) sidecars.Add(folderSidecars);
                 if (folderMarks != null) marks.Add(folderMarks);
@@ -147,28 +150,41 @@ namespace FDR.Tools.Library
             }
         }
 
-        private const string FastStoneOpen = "FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.";
-
-        // FastStone's marks turned on that can't be set stop the run before any measuring, as a warning would scroll away and the
-        // marks go missing unnoticed
-        // Measuring with the model comes with M3 to M5 of its plan, so an installed one isn't used yet
-        private void TellOfAiModel()
+        // The model for the run, or null while it's turned off or can't be used, and says which
+        private AiModelSession? OpenAiModel(CancellationToken token)
         {
             const string simplerWay = "so the sharpness is measured at the camera's AF place";
             if (!settings.AiModel.Use)
             {
                 reporter.Status($"AI model: turned off in the settings, {simplerWay}");
-                return;
+                return null;
             }
             var model = AiModel.CheckBeforeUse(platform, settings.AiModel.Folder);
+            var reason = model.Reason;
             if (model.Type == AiModelStateType.Installed)
-                reporter.Status($"AI model: version {model.Version}, in {model.Folder}, not used for measuring yet");
-            else if (model.Type == AiModelStateType.NotInstalled)
+            {
+                try
+                {
+                    var session = AiModelSession.Open(platform, model, token);
+                    reporter.Status($"AI model: version {model.Version}, in {model.Folder}");
+                    return session;
+                }
+                catch (Exception exception) when (exception is OnnxRuntimeException or IOException or UnauthorizedAccessException)
+                {
+                    reason = $"it can't be opened: {exception.Message.Trim().TrimEnd('.')}";
+                }
+            }
+            if (model.Type == AiModelStateType.NotInstalled)
                 reporter.Status($"AI model: not installed in {model.Folder}, {simplerWay}; how to install it: {AiModel.InstallPage}");
             else
-                reporter.Warning($"The AI model{(model.Folder == null ? "" : $" in {model.Folder}")} can't be used, as {model.Reason}, {simplerWay}.");
+                reporter.Warning($"The AI model{(model.Folder == null ? "" : $" in {model.Folder}")} can't be used, as {reason}, {simplerWay}.");
+            return null;
         }
 
+        private const string FastStoneOpen = "FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.";
+
+        // FastStone's marks turned on that can't be set stop the run before any measuring, as a warning would scroll away and the
+        // marks go missing unnoticed
         private void CheckFastStone()
         {
             if (!platform.IsWindows)
@@ -226,7 +242,7 @@ namespace FDR.Tools.Library
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
         // writes the outputs turned on
-        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks) MeasureFolder(FolderToRate folderToRate, bool reanalyze, CancellationToken token)
+        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool reanalyze, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -259,7 +275,7 @@ namespace FDR.Tools.Library
                 var file = MeasuredFileOf(photos[index]);
                 if (byName.TryGetValue(file.Name, out var entry))
                 {
-                    var how = HowFor(entry, file, reanalyze, MeasurementType.FromTheEarlier);
+                    var how = HowFor(entry, file, reanalyze, model != null, MeasurementType.FromTheEarlier);
                     if (how == MeasurementType.FromTheEarlier) outcomes[index] = new PhotoOutcome(how, entry with { File = file.Name, Gone = null }, entry, null, null);
                     else toMeasure.Add((index, how, entry, null));
                     continue;
@@ -272,7 +288,7 @@ namespace FDR.Tools.Library
                     continue;
                 }
                 away.Remove(renamed);
-                var howRenamed = HowFor(renamed, file, reanalyze, MeasurementType.Renamed);
+                var howRenamed = HowFor(renamed, file, reanalyze, model != null, MeasurementType.Renamed);
                 if (howRenamed == MeasurementType.Renamed) outcomes[index] = new PhotoOutcome(howRenamed, renamed with { File = file.Name, Hash = hash ?? renamed.Hash, Gone = null }, renamed, renamed.File, null);
                 else toMeasure.Add((index, howRenamed, renamed, hash));
             }
@@ -284,8 +300,9 @@ namespace FDR.Tools.Library
             try
             {
                 if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
-                // The decoded picture and the maps of its edges take about four times the RAW's size
-                Common.ParallelForEachWithinMemory(toMeasure, item => MeasuredFileOf(photos[item.Index]).Length * 4, token,
+                // The decoded picture and the maps of its edges take about four times the RAW's size, the model's upright picture as
+                // much again
+                Common.ParallelForEachWithinMemory(toMeasure, item => MeasuredFileOf(photos[item.Index]).Length * (model == null ? 4 : 8), token,
                     measured => $"Rate cancelled after measuring {measured} of {toMeasure.Count} photos in {folder.FullName}; the measurements so far are kept.",
                     item =>
                     {
@@ -293,11 +310,11 @@ namespace FDR.Tools.Library
                         var file = MeasuredFileOf(photo);
                         try
                         {
-                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo);
-                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, null, null, measures, item.Earlier?.Outputs);
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model);
+                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, model?.Version.ToString(CultureInfo.InvariantCulture), null, measures, item.Earlier?.Outputs);
                             outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
                         }
-                        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException)
+                        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException or OnnxRuntimeException)
                         {
                             outcomes[item.Index] = new PhotoOutcome(item.How, null, null, null, exception.Message);
                         }
@@ -319,14 +336,18 @@ namespace FDR.Tools.Library
             return (list, sidecars, marks);
         }
 
-        // How a photo of the file gets its measures: again when asked, when its file changed since or when it was measured an
-        // older way, else from the file
-        private static MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, MeasurementType unchanged)
+        // How a photo of the file gets its measures: again when asked, when its file changed since, when it was measured an older
+        // way or without the model when that's used, else from the file
+        private static MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, bool withTheModel, MeasurementType unchanged)
         {
             if (reanalyze) return MeasurementType.Asked;
             if (entry.Size != file.Length || entry.LastChange != file.LastWriteTimeUtc) return MeasurementType.Changed;
-            return entry.MeasuringVersion != Measuring.Version ? MeasurementType.OlderWay : unchanged;
+            if (entry.MeasuringVersion != Measuring.Version) return MeasurementType.OlderWay;
+            return withTheModel && entry.Model == null ? MeasurementType.WithTheModel : unchanged;
         }
+
+        // What a run judges the photo by: with the model turned off its AF place, also when the eye was found in an earlier run
+        private PhotoMeasures? MeasuresToJudge(PhotoOutcome? outcome) => outcome?.Entry?.Measures.ToJudge(settings.AiModel.Use);
 
         // The measured photos, those taken from the file and the rest of the file's, the ones whose file is gone marked with the
         // time they were found so; a photo that came back loses its mark. Only written when something changed, so an unchanged
@@ -367,7 +388,7 @@ namespace FDR.Tools.Library
                 .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.How.GetDisplayName()}").ToList();
             if (counts.Count > 0) reporter.Info($"Measurements of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts)}");
 
-            var measures = outcomes.Select(outcome => outcome?.Entry?.Measures).ToList();
+            var measures = outcomes.Select(MeasuresToJudge).ToList();
             var places = new List<string>();
             foreach (var part in new[] { TrackedPart.Eye, TrackedPart.Face, TrackedPart.Head, TrackedPart.Body })
                 places.Add($"{part.GetDisplayName()} in {measures.Count(measure => measure?.Place is { TracksAPart: true, TrackedBox: not null } place && place.Tracked == part)}");
@@ -376,8 +397,14 @@ namespace FDR.Tools.Library
             places.Add($"none in {measures.Count(measure => measure?.Place?.Box == null)}");
             reporter.Info($"AF places of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", places.Where(place => !place.EndsWith(" in 0", StringComparison.Ordinal)))}");
 
-            var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.Sharpness?.Steepness == null);
-            if (fewEdges > 0) reporter.Info($"Photos with too few clear edges at their AF place for a sharpness value: {fewEdges} in {folder}");
+            var animals = measures.Count(measure => measure?.Animal != null);
+            if (animals > 0)
+            {
+                var found = measures.Count(measure => measure?.JudgedAtTheEyeFound == true);
+                reporter.Info($"Eyes the AI model found in {folder}: {found}" + (found < animals ? $"; no clear head in {animals - found}, judged at the camera's AF place" : ""));
+            }
+            var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.JudgedSharpness?.Steepness == null);
+            if (fewEdges > 0) reporter.Info($"Photos with too few clear edges for a sharpness value: {fewEdges} in {folder}");
             if (newlyGone > 0) reporter.Info($"Photos gone since they were measured: {newlyGone} in {folder}");
             var unreadable = measures.Count(measure => measure?.PlaceUnreadable == true);
             if (unreadable > 0) reporter.Warning($"RAWs whose AF place can't be read: {unreadable} in {folder}");
@@ -390,14 +417,14 @@ namespace FDR.Tools.Library
                 var photo = photos[index];
                 if (outcome?.Failure != null)
                     reporter.Verbose($"Can't measure {MeasuredFileOf(photo).FullName}: {outcome.Failure}");
-                if (outcome?.Entry?.Measures is not { } measure) continue;
+                if (measures[index] is not { } measure) continue;
                 if (measure.PlaceUnreadable)
                     reporter.Verbose($"Can't read the AF place of {MeasuredFileOf(photo).FullName}: {measure.WhyNoPlace}");
                 else if (measure.Place?.Box is { } box)
                     reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box, measure.Points)}");
                 else
                     reporter.Verbose($"No AF place for {photo.Jpg.FullName}: {measure.WhyNoPlace}");
-                var how = outcome.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "");
+                var how = outcome!.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "");
                 reporter.Verbose($"Measures of {photo.Jpg.FullName}, {how}: {Described(measure)}");
             }
         }
@@ -408,7 +435,7 @@ namespace FDR.Tools.Library
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
-            var measures = outcomes.Select(outcome => outcome?.Entry?.Measures).ToList();
+            var measures = outcomes.Select(MeasuresToJudge).ToList();
             var levels = measures.Select(measure => measure != null ? Levels.Of(measure, settings) : null).ToList();
             PosesFound found;
             try
@@ -471,8 +498,8 @@ namespace FDR.Tools.Library
             var rows = new List<CsvList.Row>();
             for (int index = 0; index < photos.Count; index++)
             {
-                if (outcomes[index]?.Entry?.Measures is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
-                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.Sharpness!.Steepness!.Value) : (int?)null;
+                if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
+                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSharpness!.Steepness!.Value) : (int?)null;
                 rows.Add(new CsvList.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
@@ -774,7 +801,8 @@ namespace FDR.Tools.Library
 
         // Where the sharpness was measured, as the levels take it, in the words of the AF places' counts
         internal static string? MeasuredAtOf(PhotoMeasures measures) =>
-            measures.Place is not { } place || measures.Sharpness == null ? null
+            measures.Place is not { } place || measures.JudgedSharpness == null ? null
+            : measures.JudgedAtTheEyeFound ? Levels.TheEyeFound
             : place is { TracksAPart: true, TrackedBox: not null } ? place.Tracked.GetDisplayName()
             : measures.Points != null ? "the AF points in focus" : "the AF area";
 
@@ -788,15 +816,18 @@ namespace FDR.Tools.Library
         {
             ArgumentNullException.ThrowIfNull(measures);
             var parts = new List<string>();
-            if (measures.Place is { } place && measures.Sharpness is { } sharpness)
+            if (measures.Place is { } place && measures.JudgedSharpness is { } sharpness)
             {
-                var where = place is { TracksAPart: true, TrackedBox: not null }
+                var where = measures.JudgedAtTheEyeFound ? $"in the {Measuring.SquareSize}-pixel square at {Levels.TheEyeFound}"
+                    : place is { TracksAPart: true, TrackedBox: not null }
                     ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
                     : measures.Points is { } points ? $"at the AF points in focus ({SquaresDescribed(points)})" : "at the AF area's centre";
                 var value = sharpness.Steepness is { } steepness ? $"sharpness {Levels.ThousandthsOf(steepness)}" : "too few clear edges for a sharpness value";
                 parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
             }
-            if (measures.Light is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
+            if (measures.JudgedLight is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
+            if (measures.Animal is { } animal)
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"the AI model's {(measures.JudgedAtTheEyeFound ? "head" : "best guess of a head, not clear enough,")} at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores {animal.HeadScore:0.00}, the eye {animal.Eye.Score:0.00}"));
             var exposure = new List<string>();
             if (measures.Exposure.ExposureTime is { } time) exposure.Add(time >= 1 ? $"{time:0.#} s" : $"1/{Math.Round(1 / time):0} s");
             if (measures.Exposure.FNumber is { } fNumber) exposure.Add($"f/{fNumber:0.#}");

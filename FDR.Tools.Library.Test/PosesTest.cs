@@ -215,6 +215,25 @@ namespace FDR.Tools.Library.Test
             PosesOf(Found([(shots[0] with { Steepness = null }, BodyTracked), (shots[1], BodyTracked), (shots[2], BodyTracked)])).Should().Equal(1, 1, 1);
         }
 
+        // Where each photo is judged at the eye the AI model found, by the sharpness and the light there, not at the AF place, whose
+        // sharpness is the other way round here and whose light is all the same, darker
+        [Test]
+        public void ThePhotosJudgedAtTheEyeFoundAreComparedByIt()
+        {
+            static PhotoMeasures AtTheEyeFound(Shot shot)
+            {
+                var measures = Measures(shot);
+                var eye = new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100);
+                return measures with { Sharpness = measures.Sharpness! with { Steepness = 0.6 - shot.Steepness }, Light = new LightMeasure(100, 120, 0, 0), Animal = new AnimalMeasure(400, 240, 3, 50, 200, eye, null), JudgedAtTheEyeFound = true };
+            }
+            static PosesFound FoundAtTheEyes(params Shot[] shots) =>
+                Poses.Find(shots.Select(shot => (PhotoMeasures?)AtTheEyeFound(shot)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), new RateSettings(), CancellationToken.None);
+
+            PosesOf(FoundAtTheEyes(new Shot(0) { Steepness = 0.50 }, new Shot(1) { MovedAcross = 7, X = 456, Steepness = 0.30 }, new Shot(2) { MovedAcross = 14, X = 512, Steepness = 0.20 })).Should().Equal(1, 1, 2);
+            FoundAtTheEyes(new Shot(0) { Steepness = 0.45, Bright = 100 }, new Shot(1) { Steepness = 0.40 }, new Shot(2) { Steepness = 0.35 }).Photos.Select(photo => photo!.Best)
+                .Should().Equal(null, BestType.SharpestOfThePoseInItsLight, null);
+        }
+
         // Neither of other sizes, e.g. another camera's, nor without a shooting time
         [Test]
         public void ShotsOfOtherSizesOrWithoutAShootingTimeAreNeverOnePose()

@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace FDR.Tools.Library.Test
 {
-    // The levels without the model, from each photo's own sharpness and the limits of its place, or why it has none
+    // The levels, from each photo's own sharpness and the limits of its place, or why it has none
     [TestFixture]
     public class LevelsTest
     {
@@ -30,6 +30,19 @@ namespace FDR.Tools.Library.Test
         public void ATrackedEyeFaceOrHeadHasItsLimits(string part, double steepness, string level, bool verySharp, string reason)
         {
             Levels.Of(Measured(Tracked(System.Enum.Parse<TrackedPart>(part)), steepness), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
+        }
+
+        // The eye the AI model found has the tracked eye's limits, whatever the camera tracked, here the body
+        [TestCase(0.2499, "Trash", false, "sharpness 249 at the eye the AI model found, Trash below 250")]
+        [TestCase(0.3300, "Sharp", false, "sharpness 330 at the eye the AI model found, Sharp from 330")]
+        [TestCase(0.3800, "Sharp", true, "sharpness 380 at the eye the AI model found, very sharp from 380")]
+        [TestCase(null, null, false, "too few clear edges at the eye the AI model found for a sharpness value")]
+        public void TheEyeTheModelFoundHasTheTrackedEyesLimits(double? steepness, string? level, bool verySharp, string reason)
+        {
+            var eye = new EyeMeasure(3, new SharpnessMeasure(4000, 3000, steepness, 50), new LightMeasure(100, 200, 0, 0), 100);
+            var measures = Measured(Tracked(TrackedPart.Body), 0.2) with { Animal = new AnimalMeasure(4000, 3000, 3, 200, 800, eye, null), JudgedAtTheEyeFound = true };
+
+            Levels.Of(measures, new RateSettings()).Should().Be(new PhotoLevel(level == null ? null : System.Enum.Parse<Level>(level), verySharp, level == null ? WhyNoLevel.TooFewEdges : null, reason));
         }
 
         // Their own limits, never Trash by default; 0.345 is 345, though 0.345 × 10000 is a hair under 3450 as the computer works
