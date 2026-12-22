@@ -16,6 +16,10 @@ namespace FDR.Tools.Library
         // The head's square, 48 x 48 patches
         internal const int SquareSize = 672;
 
+        // The whole frame made smaller for the outline's first look, 72 x 48 patches, or 48 x 72 upright
+        internal const int FrameLongSide = 1008;
+        internal const int FrameShortSide = 672;
+
         // The model's average colour, which reads as nothing there, beyond the photo's edges
         internal static readonly Rgb24 Grey = new(124, 116, 104);
 
@@ -24,16 +28,23 @@ namespace FDR.Tools.Library
         private static readonly float[] ColorSpreads = [0.229f, 0.224f, 0.225f];
 
         private static readonly int Places = AiModel.PlacesOf(SquareSize, SquareSize);
+        private static readonly int FramePlaces = AiModel.PlacesOf(FrameLongSide, FrameShortSide);
 
         private readonly InferenceSession session;
         private readonly RunOptions runOptions = new();
         private readonly float[] headPlaces;
+        private readonly float[] landscapePlaces;
+        private readonly float[] portraitPlaces;
+        private readonly float[] outline;
         private bool disposed;
 
-        private AiModelSession(InferenceSession session, float[] headPlaces)
+        private AiModelSession(InferenceSession session, float[] headPlaces, float[] landscapePlaces, float[] portraitPlaces, float[] outline)
         {
             this.session = session;
             this.headPlaces = headPlaces;
+            this.landscapePlaces = landscapePlaces;
+            this.portraitPlaces = portraitPlaces;
+            this.outline = outline;
         }
 
         // From a folder the check found installed
@@ -45,8 +56,12 @@ namespace FDR.Tools.Library
             var folder = model.Folder!;
             AiModel.LoadRuntime(AiModel.RuntimePathOf(platform, folder));
             var headPlaces = AiModel.ReadNumbers(Path.Combine(folder, "head.bin"), AiModel.Finder, Places * AiModel.NumbersOfAPatch);
+            var framePath = Path.Combine(folder, "frame.bin");
+            var landscapePlaces = AiModel.ReadNumbers(framePath, 0, FramePlaces * AiModel.NumbersOfAPatch);
+            var portraitPlaces = AiModel.ReadNumbers(framePath, FramePlaces * AiModel.NumbersOfAPatch, FramePlaces * AiModel.NumbersOfAPatch);
+            var outline = AiModel.ReadNumbers(Path.Combine(folder, "outline.bin"), 0, AiModel.Finder);
             using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
-            return new AiModelSession(new InferenceSession(Path.Combine(folder, AiModel.ModelFileName), options), headPlaces);
+            return new AiModelSession(new InferenceSession(Path.Combine(folder, AiModel.ModelFileName), options), headPlaces, landscapePlaces, portraitPlaces, outline);
         }
 
         // The RAW's largest JPEG, the camera's own picture, turned upright as the camera recorded it
@@ -55,7 +70,11 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(raw);
             using var handle = File.OpenHandle(raw.FullName, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
             var file = new FileParts(handle, 256 * 1024);
-            var content = RawContent.Read(file, raw.Name, true);
+            return UprightPictureOf(file, RawContent.Read(file, raw.Name, true));
+        }
+
+        internal static Image<Rgb24> UprightPictureOf(FileParts file, RawContent content)
+        {
             var picture = Image.Load<Rgb24>(content.ReadLargestJpeg(file, out _, out _, out _));
             var turn = TurnOf(content.Metadata);
             if (turn != RotateMode.None) picture.Mutate(context => context.Rotate(turn));
@@ -76,19 +95,56 @@ namespace FDR.Tools.Library
         public float[] Look(Image<Rgb24> picture, Rectangle square)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            float[] input;
-            using (var pixels = SquareOf(picture, square)) input = InputOf(pixels);
-            using var value = OrtValue.CreateTensorValueFromMemory(input, [1, 3, SquareSize, SquareSize]);
+            using var pixels = SquareOf(picture, square);
+            return PatchesOf(pixels, headPlaces);
+        }
+
+        // The whole frame's patches as Look gives a square's, with the frame's place correction, for the outline's first look
+        public float[] LookAtFrame(Image<Rgb24> upright)
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            using var frame = FrameOf(upright);
+            return PatchesOf(frame, frame.Height > frame.Width ? portraitPlaces : landscapePlaces);
+        }
+
+        // Halved, then resized, as the outline's first look was learned; a photo of other proportions squeezed to the size
+        internal static Image<Rgb24> FrameOf(Image<Rgb24> upright)
+        {
+            ArgumentNullException.ThrowIfNull(upright);
+            var portrait = upright.Height > upright.Width;
+            return upright.Clone(context => context
+                .Resize(Math.Max(1, upright.Width / 2), Math.Max(1, upright.Height / 2), KnownResamplers.Box)
+                .Resize(portrait ? FrameShortSide : FrameLongSide, portrait ? FrameLongSide : FrameShortSide, KnownResamplers.Bicubic));
+        }
+
+        // The outline part's score of each patch, animal above 0, background below
+        public double[] OutlineScoresOf(float[] patches)
+        {
+            ArgumentNullException.ThrowIfNull(patches);
+            var scores = new double[patches.Length / AiModel.NumbersOfAPatch];
+            for (var place = 0; place < scores.Length; place++)
+            {
+                var sum = (double)outline[AiModel.NumbersOfAPatch];
+                for (var number = 0; number < AiModel.NumbersOfAPatch; number++) sum += (double)patches[place * AiModel.NumbersOfAPatch + number] * outline[number];
+                scores[place] = sum;
+            }
+            return scores;
+        }
+
+        private float[] PatchesOf(Image<Rgb24> pixels, float[] averages)
+        {
+            var places = AiModel.PlacesOf(pixels.Width, pixels.Height);
+            using var value = OrtValue.CreateTensorValueFromMemory(InputOf(pixels), [1, 3, pixels.Height, pixels.Width]);
             using var outputs = session.Run(runOptions, [session.InputNames[0]], [value], [session.OutputNames[0]]);
             var numbers = outputs[0].GetTensorDataAsSpan<float>();
-            if (numbers.Length != (Places + 1) * AiModel.NumbersOfAPatch) throw new InvalidDataException($"{AiModel.ModelFileName} gave {numbers.Length} numbers for a square; it has to give {(Places + 1) * AiModel.NumbersOfAPatch}.");
-            // The first patch's numbers are the whole square's summary
+            if (numbers.Length != (places + 1) * AiModel.NumbersOfAPatch) throw new InvalidDataException($"{AiModel.ModelFileName} gave {numbers.Length} numbers for {pixels.Width} x {pixels.Height} pixels; it has to give {(places + 1) * AiModel.NumbersOfAPatch}.");
+            // The first patch's numbers are the whole picture's summary
             var patches = numbers[AiModel.NumbersOfAPatch..].ToArray();
-            for (var place = 0; place < Places; place++)
+            for (var place = 0; place < places; place++)
             {
                 var patch = patches.AsSpan(place * AiModel.NumbersOfAPatch, AiModel.NumbersOfAPatch);
                 ToLengthOne(patch);
-                var average = headPlaces.AsSpan(place * AiModel.NumbersOfAPatch, AiModel.NumbersOfAPatch);
+                var average = averages.AsSpan(place * AiModel.NumbersOfAPatch, AiModel.NumbersOfAPatch);
                 for (var number = 0; number < patch.Length; number++) patch[number] -= average[number];
                 ToLengthOne(patch);
             }

@@ -22,18 +22,20 @@ namespace FDR.Tools.Library.Test
 
         private string ModelFolder => Path.Combine(tempFolderPath, "Model");
 
-        private AiModelState TinyModelFolder(float[] places, int numbers = Numbers)
+        private AiModelState TinyModelFolder(float[] places, int numbers = Numbers, IReadOnlyDictionary<string, byte[]>? more = null)
         {
-            TestModelFolders.Write(TestPlatform, ModelFolder, null, null, new Dictionary<string, byte[]> { [AiModel.ModelFileName] = TestModelFolders.TinyModel(numbers), ["head.bin"] = TestModelFolders.HeadFile(places) });
+            var contents = new Dictionary<string, byte[]> { [AiModel.ModelFileName] = TestModelFolders.TinyModel(numbers), ["head.bin"] = TestModelFolders.HeadFile(places) };
+            foreach (var (name, content) in more ?? new Dictionary<string, byte[]>()) contents[name] = content;
+            TestModelFolders.Write(TestPlatform, ModelFolder, null, null, contents);
             var model = AiModel.Check(TestPlatform, ModelFolder);
             model.Type.Should().Be(AiModelStateType.Installed);
             return model;
         }
 
-        private static float[] RandomPlaces(int seed)
+        private static float[] RandomPlaces(int seed, int places = Patches * Patches)
         {
             var random = new Random(seed);
-            return Enumerable.Range(0, Patches * Patches * Numbers).Select(_ => (float)(random.NextDouble() * 0.1 - 0.05)).ToArray();
+            return Enumerable.Range(0, places * Numbers).Select(_ => (float)(random.NextDouble() * 0.1 - 0.05)).ToArray();
         }
 
         private static Image<Rgb24> RandomPicture(int width, int height, int seed)
@@ -55,11 +57,12 @@ namespace FDR.Tools.Library.Test
         {
             float[] averages = [0.485f, 0.456f, 0.406f];
             float[] spreads = [0.229f, 0.224f, 0.225f];
-            var patches = new float[Patches * Patches * Numbers];
-            for (var row = 0; row < Patches; row++)
-                for (var column = 0; column < Patches; column++)
+            int columns = square.Width / 14, rows = square.Height / 14;
+            var patches = new float[columns * rows * Numbers];
+            for (var row = 0; row < rows; row++)
+                for (var column = 0; column < columns; column++)
                 {
-                    var place = row * Patches + column;
+                    var place = row * columns + column;
                     var patch = patches.AsSpan(place * Numbers, Numbers);
                     for (var number = 0; number < Numbers; number++)
                     {
@@ -97,6 +100,59 @@ namespace FDR.Tools.Library.Test
             patches.Zip(expected, (number, wanted) => Math.Abs(number - wanted)).Max().Should().BeLessThan(1e-6f);
         }
 
+        // The outline's first look: the frame's 72 x 48 patches, or 48 x 72 upright, with the frame's place correction of its shape
+        [TestCase(1200, 800, false)]
+        [TestCase(800, 1200, true)]
+        public void ALookAtTheWholeFrameTakesOffTheFramesPlaceCorrection(int width, int height, bool portrait)
+        {
+            var (landscapePlaces, portraitPlaces) = (RandomPlaces(3, 72 * 48), RandomPlaces(4, 72 * 48));
+            var frame = MemoryMarshal.AsBytes(landscapePlaces.Concat(portraitPlaces).ToArray().AsSpan()).ToArray();
+            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1), Numbers, new Dictionary<string, byte[]> { ["frame.bin"] = frame }));
+            using var picture = RandomPicture(width, height, 2);
+
+            var patches = model.LookAtFrame(picture);
+
+            using var pixels = AiModelSession.FrameOf(picture);
+            var expected = Expected(pixels, portrait ? portraitPlaces : landscapePlaces);
+            patches.Should().HaveCount(72 * 48 * Numbers);
+            patches.Zip(expected, (number, wanted) => Math.Abs(number - wanted)).Max().Should().BeLessThan(1e-6f);
+        }
+
+        // Halved first, then resized, as the helper that made the outline's learning set did; a photo of other proportions
+        // squeezed to the size
+        [TestCase(1500, 1000, 1008, 672)]
+        [TestCase(1000, 1500, 672, 1008)]
+        [TestCase(1600, 1200, 1008, 672)]
+        [TestCase(1200, 1600, 672, 1008)]
+        public void TheWholeFrameIsHalvedThenResizedBicubic(int width, int height, int frameWidth, int frameHeight)
+        {
+            using var picture = RandomPicture(width, height, 5);
+
+            using var frame = AiModelSession.FrameOf(picture);
+
+            using var expected = picture.Clone(context => context.Resize(width / 2, height / 2, KnownResamplers.Box).Resize(frameWidth, frameHeight, KnownResamplers.Bicubic));
+            (frame.Width, frame.Height).Should().Be((frameWidth, frameHeight));
+            var (framePixels, expectedPixels) = (new Rgb24[frameWidth * frameHeight], new Rgb24[frameWidth * frameHeight]);
+            frame.CopyPixelDataTo(framePixels);
+            expected.CopyPixelDataTo(expectedPixels);
+            framePixels.Should().Equal(expectedPixels);
+        }
+
+        // outline.bin's 384 weights and its bias
+        [Test]
+        public void TheOutlinePartScoresEachPatch()
+        {
+            var random = new Random(6);
+            var outline = Enumerable.Range(0, Numbers + 1).Select(_ => (float)(random.NextDouble() - 0.5)).ToArray();
+            var patches = Enumerable.Range(0, 3 * Numbers).Select(_ => (float)(random.NextDouble() - 0.5)).ToArray();
+            using var model = AiModelSession.Open(TestPlatform, TinyModelFolder(RandomPlaces(1), Numbers, new Dictionary<string, byte[]> { ["outline.bin"] = MemoryMarshal.AsBytes(outline.AsSpan()).ToArray() }));
+
+            var scores = model.OutlineScoresOf(patches);
+
+            var expected = Enumerable.Range(0, 3).Select(place => outline[Numbers] + Enumerable.Range(0, Numbers).Sum(number => (double)patches[place * Numbers + number] * outline[number])).ToArray();
+            scores.Should().BeEquivalentTo(expected, options => options.Using<double>(context => context.Subject.Should().BeApproximately(context.Expectation, 1e-9)).WhenTypeIs<double>());
+        }
+
         [Test]
         public void AModelGivingAnotherNumberOfNumbersIsRefused()
         {
@@ -104,7 +160,7 @@ namespace FDR.Tools.Library.Test
             using var picture = RandomPicture(100, 100, 2);
 
             FluentActions.Invoking(() => model.Look(picture, new Rectangle(0, 0, 100, 100)))
-                .Should().Throw<InvalidDataException>().WithMessage("model.onnx gave 875900 numbers for a square; it has to give 885120.");
+                .Should().Throw<InvalidDataException>().WithMessage("model.onnx gave 875900 numbers for 672 x 672 pixels; it has to give 885120.");
         }
 
         [Test]
@@ -127,6 +183,7 @@ namespace FDR.Tools.Library.Test
             model.Dispose();
 
             FluentActions.Invoking(() => model.Look(picture, new Rectangle(0, 0, 100, 100))).Should().Throw<ObjectDisposedException>();
+            FluentActions.Invoking(() => model.LookAtFrame(picture)).Should().Throw<ObjectDisposedException>();
         }
 
         // The test run's, loaded at its start from the test project's package, serves every model folder after it, as every
