@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 
 namespace FDR.Tuning.Test
@@ -47,6 +48,18 @@ namespace FDR.Tuning.Test
         {
             client?.Dispose();
             if (app != null) await app.DisposeAsync();
+        }
+
+        [Test]
+        public async Task TheLibrarysRunIsStoppedWithTheTool()
+        {
+            var collector = app.Services.GetRequiredService<LibraryCollector>();
+            app.Services.GetServices<IHostedService>().Should().Contain(collector);
+
+            collector.Start();
+            await app.StopAsync();
+
+            collector.Running.IsCompleted.Should().BeTrue();
         }
 
         [Test]

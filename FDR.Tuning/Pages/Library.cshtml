@@ -1,0 +1,181 @@
+@page
+@model LibraryModel
+@{
+    ViewData["Title"] = "Library";
+
+    // The ones in an order of their own are shown whole, as a distribution
+    int ShownAtOnce(LibraryProperty property) => property is LibraryProperty.Camera or LibraryProperty.Lens or LibraryProperty.PictureSize ? 12 : int.MaxValue;
+
+    string DaysOf(LibraryCount count) => count is not { First: { } first, Last: { } last } ? "" : first == last ? LibraryModel.TextOf(first) : $"{LibraryModel.TextOf(first)} – {LibraryModel.TextOf(last)}";
+
+    async Task Rows(LibraryProperty property, IEnumerable<LibraryCount> counts, int all)
+    {
+        foreach (var count in counts)
+        {
+            var share = 100.0 * count.Photos / all;
+            <tr>
+                <td>
+                    <a class="text-decoration-none text-break" asp-page="/Library" asp-all-route-data="Model.With(property, count.Value)">@count.Value</a>
+                    <div class="statistics-bar" style="width: @share.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                </td>
+                @if (property is LibraryProperty.Camera or LibraryProperty.Lens)
+                {
+                    <td class="small text-secondary">@DaysOf(count)</td>
+                }
+                <td class="text-end">@IndexModel.NumberOf(count.Photos)</td>
+                <td class="text-end text-secondary">@(share is > 0 and < 0.1 ? "<0.1" : share.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%</td>
+            </tr>
+        }
+    }
+}
+<style>
+    /* How many of the photos, as a line under the value */
+    .statistics-bar {
+        height: 4px;
+        min-width: 1px;
+        margin-top: 2px;
+        border-radius: 0 2px 2px 0;
+        background: var(--bs-primary);
+    }
+
+    .statistics-table td:not(:first-child) {
+        width: 1%;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The list can't be shown: @Model.Error</p>
+}
+else if (!Model.IsSetUp)
+{
+    <p>Choose the work folder and the sample folders on the <a asp-page="/Settings">Settings</a> page first.</p>
+}
+else
+{
+    <p class="form-text mt-0">The list of the photos in the sample folders, with what the camera recorded about each. The newest day is read first, and each folder is saved when it's done, so it can be stopped at any time. Later runs read only the new and the changed photos. A RAW and its JPG are one photo.</p>
+
+    <div id="Run" data-is-running="@(Model.Status.IsRunning ? "true" : "false")">
+        <form method="post" class="mb-2">
+            @if (Model.Status.IsRunning)
+            {
+                <button type="submit" class="btn btn-danger" asp-page-handler="Stop"><span class="fa fa-stop"></span> Stop</button>
+            }
+            else
+            {
+                <button type="submit" class="btn btn-primary" asp-page-handler="Start"><span class="fa fa-play"></span> Start</button>
+            }
+        </form>
+        @if (Model.Status.IsRunning)
+        {
+            <div class="progress" role="progressbar" aria-label="Photos read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <div class="progress-bar" style="width: 0"></div>
+            </div>
+            <div class="d-flex justify-content-between small mt-1">
+                <span id="Counts"></span>
+                <span id="Time"></span>
+            </div>
+            <p class="form-text">Keep this program running, the computer plugged in and its lid open: then the computer doesn't go to sleep until the run ends. The screen can turn off.</p>
+        }
+        <p id="RunText" class="text-break@(Model.Status.State == CollectorState.Failed ? " text-danger" : "")">@LibraryModel.TextOf(Model.Status)</p>
+    </div>
+
+    @if (Model.Library.UnreadableLines > 0)
+    {
+        <div class="alert alert-warning text-break">@(Model.Library.UnreadableLines == 1 ? "A line" : $"{IndexModel.NumberOf(Model.Library.UnreadableLines)} lines") of @Model.ListFilePath can't be read, most probably cut off when the connection was lost. The next run reads those folders again.</div>
+    }
+    @if (Model.Statistics == null)
+    {
+        <p>No photos in the list yet.</p>
+    }
+    else
+    {
+        var statistics = Model.Statistics;
+        <h2 class="fs-5 mt-4">Statistics</h2>
+        <form method="get" class="row g-2 align-items-end mb-3">
+            @foreach (var (property, value) in Model.Chosen)
+            {
+                <input type="hidden" name="@property" value="@value">
+            }
+            <div class="col-auto">
+                <label class="form-label mb-0 small" for="From">First day</label>
+                <input type="date" class="form-control form-control-sm" id="From" name="From" value="@(Model.From is { } from ? LibraryModel.TextOf(from) : "")">
+            </div>
+            <div class="col-auto">
+                <label class="form-label mb-0 small" for="To">Last day</label>
+                <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(Model.To is { } to ? LibraryModel.TextOf(to) : "")">
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-sm btn-primary">Show</button>
+            </div>
+        </form>
+        <p class="mb-2"><strong>@LibraryModel.CountOf(statistics.All.Photos, "photo")</strong>@(statistics.All.Days > 0 ? $" of {LibraryModel.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
+        @if (Model.Chosen.Count == 0)
+        {
+            <p class="form-text mt-0">Choose a value to see only the photos with it, then another one, for any combination.</p>
+        }
+        else
+        {
+            <p>
+                @foreach (var (property, value) in Model.Chosen)
+                {
+                    <a class="btn btn-sm btn-outline-primary mb-1 text-break" asp-page="/Library" asp-all-route-data="Model.With(property, null)" title="Show the photos with any other value too">@property.GetDisplayName(): @value <span class="fa fa-xmark"></span></a>
+                }
+            </p>
+        }
+        @if (Model.IsAnythingChosen)
+        {
+            <p><a class="btn btn-sm btn-outline-secondary" href="/Library">Show all photos</a></p>
+        }
+        @if (statistics.All.Photos > 0)
+        {
+            <div class="row">
+                @foreach (var (property, counts) in statistics.Counts.Where(count => !Model.Chosen.ContainsKey(count.Key)))
+                {
+                    var shown = ShownAtOnce(property);
+                    <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">
+                        <h3 class="fs-6 mt-3">@property.GetDisplayName()</h3>
+                        <table class="table table-sm statistics-table mb-0">
+                            <tbody>
+                                @{ await Rows(property, counts.Take(shown), statistics.All.Photos); }
+                            </tbody>
+                        </table>
+                        @if (counts.Count > shown)
+                        {
+                            <details>
+                                <summary class="small text-primary">@IndexModel.NumberOf(counts.Count - shown) more, with @LibraryModel.CountOf(counts.Skip(shown).Sum(count => count.Photos), "photo")</summary>
+                                <table class="table table-sm statistics-table mb-0">
+                                    <tbody>
+                                        @{ await Rows(property, counts.Skip(shown), statistics.All.Photos); }
+                                    </tbody>
+                                </table>
+                            </details>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        <p class="form-text">The focal length is the lens' own, not converted to full frame. Some older cameras don't name the lens, only its shortest and longest focal length.</p>
+    }
+    @if (Model.Unreadable.Count > 0)
+    {
+        <details class="mt-3">
+            <summary>@LibraryModel.CountOf(Model.Unreadable.Count, "photo") couldn't be read</summary>
+            <ul class="small text-break">
+                @foreach (var line in Model.Unreadable.Take(200))
+                {
+                    <li>@line</li>
+                }
+            </ul>
+        </details>
+    }
+}
+
+@section Scripts {
+    <script src="~/js/library.js" asp-append-version="true"></script>
+}

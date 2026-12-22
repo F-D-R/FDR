@@ -1,14 +1,11 @@
-using System.Text;
 using FDR.Tools.Library;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using Newtonsoft.Json.Serialization;
 
 namespace FDR.Tuning
 {
     // The samples in the work folder: a text file with a JSON object on each line, and the small copies and pictures beside it.
-    // Lines are only added at the end, each written at once, so a lost connection costs the last one at most, and a later line
-    // counts over an earlier one of the same.
+    // A later line counts over an earlier one of the same (see JsonLinesFile).
     public sealed class SampleStore
     {
         public const string FileName = "samples.jsonl";
@@ -16,9 +13,6 @@ namespace FDR.Tuning
         public const string PicturesFolderName = "pictures";
 
         private const string TypeName = "type";
-        private const int BusyAttempts = 100;
-
-        private static readonly TimeSpan busyPause = TimeSpan.FromMilliseconds(50);
 
         private static readonly IReadOnlyDictionary<string, Type> LineTypes = new Dictionary<string, Type>()
         {
@@ -27,20 +21,15 @@ namespace FDR.Tuning
             ["learned"] = typeof(LearnedShot)
         };
 
-        private static readonly JsonSerializer serializer = JsonSerializer.Create(new JsonSerializerSettings()
-        {
-            ContractResolver = new CamelCasePropertyNamesContractResolver(),
-            NullValueHandling = NullValueHandling.Ignore
-        });
-
         private readonly object sync = new();
+        private readonly JsonLinesFile file;
         private Samples samples = Samples.None;
-        private long readLength = -1;
 
         public SampleStore(string workFolderPath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(workFolderPath);
             WorkFolderPath = workFolderPath;
+            file = new JsonLinesFile(FilePath);
         }
 
         public string WorkFolderPath { get; }
@@ -51,34 +40,14 @@ namespace FDR.Tuning
 
         public string PicturesFolderPath => Path.Combine(WorkFolderPath, PicturesFolderName);
 
-        // Read again when another program added to the file; as it only grows, its length tells
         public Samples Load()
         {
             lock (sync)
             {
-                var file = new FileInfo(FilePath);
-                var length = file.Exists ? file.Length : 0;
-                if (length == readLength) return samples;
+                if (file.IsAsRead) return samples;
                 var read = Samples.None;
-                if (length > 0)
-                {
-                    using var stream = OpenWhenNotBusy(FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    using var reader = new StreamReader(stream, Encoding.UTF8);
-                    for (var line = reader.ReadLine(); line != null; line = reader.ReadLine())
-                    {
-                        if (string.IsNullOrWhiteSpace(line)) continue;
-                        try
-                        {
-                            read = read.With(Parse(line));
-                        }
-                        catch (JsonException)
-                        {
-                            read = read with { UnreadableLines = read.UnreadableLines + 1 };
-                        }
-                    }
-                }
-                readLength = length;
-                return samples = read;
+                var unreadable = file.Read(line => read = read.With(Parse(line)));
+                return samples = read with { UnreadableLines = unreadable };
             }
         }
 
@@ -127,12 +96,12 @@ namespace FDR.Tuning
         internal static object? Parse(string text)
         {
             var line = JObject.Parse(text);
-            return (string?)line[TypeName] is { } name && LineTypes.TryGetValue(name, out var type) ? line.ToObject(type, serializer) : null;
+            return (string?)line[TypeName] is { } name && LineTypes.TryGetValue(name, out var type) ? line.ToObject(type, JsonLinesFile.Serializer) : null;
         }
 
         internal static string TextOf(object line)
         {
-            var text = JObject.FromObject(line, serializer);
+            var text = JObject.FromObject(line, JsonLinesFile.Serializer);
             text.AddFirst(new JProperty(TypeName, LineTypes.Single(type => type.Value == line.GetType()).Key));
             return text.ToString(Formatting.None);
         }
@@ -142,38 +111,8 @@ namespace FDR.Tuning
             lock (sync)
             {
                 Load();
-                Directory.CreateDirectory(WorkFolderPath);
-                using var stream = OpenWhenNotBusy(FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-                // Else another program added to it just now, so it's read again
-                var isAsRead = stream.Length == readLength;
-                // A line cut off by a lost connection stays alone, not glued to this one
-                var separator = "";
-                if (stream.Length > 0)
-                {
-                    stream.Seek(-1, SeekOrigin.End);
-                    if (stream.ReadByte() != '\n') separator = "\n";
-                }
-                stream.Seek(0, SeekOrigin.End);
-                stream.Write(Encoding.UTF8.GetBytes(separator + TextOf(line) + "\n"));
-                stream.Flush(true);
+                file.Append(TextOf(line));
                 samples = samples.With(line);
-                readLength = isAsRead ? stream.Length : -1;
-            }
-        }
-
-        // A NAS refuses the opening now and then, about one in a hundred, for a moment after the file was closed
-        private FileStream OpenWhenNotBusy(FileMode mode, FileAccess access, FileShare share)
-        {
-            for (var attempt = 1; ; attempt++)
-            {
-                try
-                {
-                    return new FileStream(FilePath, mode, access, share);
-                }
-                catch (IOException error) when (attempt < BusyAttempts && error is not (FileNotFoundException or DirectoryNotFoundException))
-                {
-                    Thread.Sleep(busyPause);
-                }
             }
         }
 

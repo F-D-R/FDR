@@ -56,6 +56,13 @@ namespace FDR.Tools.Library
         // and for a CR3 whose box doesn't hold a TIFF, as a conversion doesn't need it
         public TiffDirectory? MakerNote { get; private set; }
 
+        // What a CRW tells of its photo beside the EXIF entries made of it, read with the metadata; null for the other formats,
+        // whose EXIF has them: the picture's size, and the lens' shortest and longest focal length in millimetres, as it doesn't
+        // name the lens
+        public (int Width, int Height)? CrwSize { get; private set; }
+
+        public (double Shortest, double Longest)? CrwFocalLengths { get; private set; }
+
         // Where the timed metadata lies, read with the metadata: the samples of a CR3's CTMD track, records of the camera's state
         // at the shot, among them a maker note with Canon's camera info, which holds the AF tracking record
         public List<(long Offset, long Length)> TimedMetadata { get; } = new();
@@ -363,6 +370,7 @@ namespace FDR.Tools.Library
         private const int MakeModelTag = 0x080A;
         private const int ImageInfoTag = 0x1810;
         private const int TimeStampTag = 0x180E;
+        private const int CameraSettingsTag = 0x102D;
 
         // The heaps from the header to the end of the content (DPP's recipe may follow): the JPEG image is the one from the raw
         // data. Its metadata isn't EXIF, so the camera, the date and the orientation are made into EXIF entries: the make and the
@@ -411,8 +419,17 @@ namespace FDR.Tools.Library
                 }
                 else if (withMetadata && id == ImageInfoTag && size >= 16)
                 {
+                    var (width, height) = (BinaryPrimitives.ReadInt32LittleEndian(file.Read(offset, 4)), BinaryPrimitives.ReadInt32LittleEndian(file.Read(offset + 4, 4)));
+                    if (width > 0 && height > 0) CrwSize = (width, height);
                     int rotation = BinaryPrimitives.ReadInt32LittleEndian(file.Read(offset + 12, 4));
                     Metadata.ImageEntries.Add(TiffEntry.Short(ExifBlock.OrientationTag, OrientationOf(rotation)));
+                }
+                else if (withMetadata && id == CameraSettingsTag && size >= 52)
+                {
+                    // 16-bit numbers, as in Canon's maker note: the longest focal length, the shortest, and how many make a millimetre
+                    var lens = file.Read(offset + 46, 6);
+                    var (longest, shortest, unit) = (BinaryPrimitives.ReadUInt16LittleEndian(lens), BinaryPrimitives.ReadUInt16LittleEndian(lens[2..]), BinaryPrimitives.ReadUInt16LittleEndian(lens[4..]));
+                    if (longest > 0 && shortest > 0 && unit > 0) CrwFocalLengths = ((double)shortest / unit, (double)longest / unit);
                 }
                 else if (withMetadata && id == TimeStampTag && size >= 4)
                 {

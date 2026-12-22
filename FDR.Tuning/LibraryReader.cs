@@ -1,0 +1,138 @@
+using System.Globalization;
+using FDR.Tools.Library;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
+using MetadataExtractor.Formats.Exif.Makernotes;
+using MetadataExtractor.Formats.Jpeg;
+
+namespace FDR.Tuning
+{
+    // Reads what a photo's file tells about it. Neither its GPS position nor its owner's name is taken, as nothing here needs them.
+    internal static class LibraryReader
+    {
+        // On the NAS each read costs more than its bytes, so a file's start is read in one go: it has all of this
+        internal const int StartLength = 128 * 1024;
+
+        // What the listing knows of the photo, with what its file tells. What a RAW doesn't tell, as a CRW its exposure, comes
+        // from its JPG, if it has one.
+        public static LibraryPhoto Read(LibraryPhoto listed, string path, string? jpgPath)
+        {
+            var isCrw = listed.IsRaw && RawContent.FormatOf(path) == RawFormat.Crw;
+            var photo = isCrw ? OfCrw(listed, path) : OfFile(listed, path);
+            if (!listed.IsRaw || photo.Iso != null || jpgPath == null) return photo;
+            var jpg = OfFile(listed, jpgPath);
+            photo = photo with
+            {
+                Taken = photo.Taken ?? jpg.Taken, Camera = photo.Camera ?? jpg.Camera, Lens = jpg.Lens ?? photo.Lens,
+                Iso = jpg.Iso, Aperture = photo.Aperture ?? jpg.Aperture, Shutter = photo.Shutter ?? jpg.Shutter, FocalLength = photo.FocalLength ?? jpg.FocalLength
+            };
+            return photo.Width != null ? photo : photo with { Width = jpg.Width, Height = jpg.Height, Orientation = jpg.Orientation };
+        }
+
+        private static LibraryPhoto OfCrw(LibraryPhoto listed, string path)
+        {
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            var content = RawContent.Read(new FileParts(handle, StartLength), path, true);
+            TiffEntry? EntryOf(List<TiffEntry> entries, ushort tag) => entries.FirstOrDefault(entry => entry.Tag == tag);
+            return listed with
+            {
+                Taken = Measuring.TakenOf(EntryOf(content.Metadata.ExifEntries, ExifBlock.DateTimeOriginalTag)?.Text(), null),
+                Camera = CameraOf(EntryOf(content.Metadata.ImageEntries, ExifBlock.MakeTag)?.Text(), EntryOf(content.Metadata.ImageEntries, ExifBlock.ModelTag)?.Text()),
+                Lens = content.CrwFocalLengths is { } lens ? LensOf(lens.Shortest, lens.Longest) : null,
+                Width = content.CrwSize?.Width,
+                Height = content.CrwSize?.Height,
+                Orientation = EntryOf(content.Metadata.ImageEntries, ExifBlock.OrientationTag)?.Numbers() is [var orientation] ? (int)orientation : null
+            };
+        }
+
+        private static LibraryPhoto OfFile(LibraryPhoto listed, string path)
+        {
+            var directories = DirectoriesOf(path);
+            var image = directories.OfType<ExifIfd0Directory>().FirstOrDefault();
+            var exif = ExifOf(directories);
+            var (taken, exposure) = Measuring.TakenAndExposureOf(exif);
+            var (width, height) = SizeOf(directories, exif);
+            return listed with
+            {
+                Taken = taken,
+                Camera = CameraOf(image?.GetString(ExifDirectoryBase.TagMake), image?.GetString(ExifDirectoryBase.TagModel)),
+                Lens = Given(exif?.GetString(ExifDirectoryBase.TagLensModel)) ?? CanonLensOf(directories.OfType<CanonMakernoteDirectory>().FirstOrDefault(directory => directory.TagCount > 0)),
+                Width = width,
+                Height = height,
+                Orientation = NumberOf(image, ExifDirectoryBase.TagOrientation) is >= 1 and <= 8 and var orientation ? orientation : null,
+                Iso = exposure.Iso,
+                Aperture = exposure.FNumber,
+                Shutter = exposure.ExposureTime,
+                FocalLength = exposure.FocalLength
+            };
+        }
+
+        private static IReadOnlyList<MetadataExtractor.Directory> DirectoriesOf(string path)
+        {
+            byte[] start;
+            bool isWhole;
+            using (var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess))
+            {
+                var file = new FileParts(handle, StartLength);
+                isWhole = file.Length <= StartLength;
+                start = file.Read(0, (int)Math.Min(file.Length, StartLength)).ToArray();
+            }
+            // One with long segments before its picture is read in many small reads
+            return DirectoriesOfStart(start, isWhole) ?? ImageMetadataReader.ReadMetadata(path);
+        }
+
+        // The directories of a RAW's other images are of this type too
+        private static ExifSubIfdDirectory? ExifOf(IReadOnlyList<MetadataExtractor.Directory> directories) =>
+            directories.OfType<ExifSubIfdDirectory>().FirstOrDefault(directory => directory.ContainsTag(ExifDirectoryBase.TagExposureTime) || directory.ContainsTag(ExifDirectoryBase.TagDateTimeOriginal));
+
+        // Null if a file's start doesn't tell enough: a JPG's size comes after its EXIF
+        internal static IReadOnlyList<MetadataExtractor.Directory>? DirectoriesOfStart(byte[] start, bool isWhole)
+        {
+            try
+            {
+                var directories = ImageMetadataReader.ReadMetadata(new MemoryStream(start));
+                return isWhole || directories.OfType<JpegDirectory>().Any() || ExifOf(directories) != null ? directories : null;
+            }
+            catch (Exception exception) when (!isWhole && exception is ImageProcessingException or IOException)
+            {
+                return null;
+            }
+        }
+
+        // The JPG's own; a RAW's as its EXIF gives it, else its largest image's, as its first one can be a small preview
+        private static (int? Width, int? Height) SizeOf(IReadOnlyList<MetadataExtractor.Directory> directories, ExifSubIfdDirectory? exif)
+        {
+            (int? Width, int? Height) In(MetadataExtractor.Directory? directory, int widthTag, int heightTag) =>
+                NumberOf(directory, widthTag) is { } width && NumberOf(directory, heightTag) is { } height ? (width, height) : (null, null);
+            var jpg = In(directories.OfType<JpegDirectory>().FirstOrDefault(), JpegDirectory.TagImageWidth, JpegDirectory.TagImageHeight);
+            if (jpg.Width != null) return jpg;
+            var photo = In(exif, ExifDirectoryBase.TagExifImageWidth, ExifDirectoryBase.TagExifImageHeight);
+            return photo.Width != null ? photo
+                : directories.OfType<ExifDirectoryBase>().Select(directory => In(directory, ExifDirectoryBase.TagImageWidth, ExifDirectoryBase.TagImageHeight)).OrderByDescending(size => (long)(size.Width ?? 0) * (size.Height ?? 0)).FirstOrDefault();
+        }
+
+        // The cameras before EXIF had the lens name it in Canon's own part, the first ones only by its focal lengths
+        private static string? CanonLensOf(CanonMakernoteDirectory? canon)
+        {
+            if (canon == null) return null;
+            if (Given(canon.GetString(CanonMakernoteDirectory.TagLensModel)) is { } name) return name;
+            var (longest, shortest, unit) = (NumberOf(canon, CanonMakernoteDirectory.CameraSettings.TagLongFocalLength), NumberOf(canon, CanonMakernoteDirectory.CameraSettings.TagShortFocalLength), NumberOf(canon, CanonMakernoteDirectory.CameraSettings.TagFocalUnitsPerMm));
+            return longest != null && shortest != null && unit != null ? LensOf((double)shortest / unit.Value, (double)longest / unit.Value) : null;
+        }
+
+        private static string LensOf(double shortest, double longest) =>
+            string.Intern(shortest == longest ? string.Create(CultureInfo.InvariantCulture, $"{shortest:0.#} mm") : string.Create(CultureInfo.InvariantCulture, $"{shortest:0.#}-{longest:0.#} mm"));
+
+        private static string? CameraOf(string? make, string? model)
+        {
+            make = Given(make);
+            model = Given(model);
+            return make == null || model == null || model.StartsWith(make, StringComparison.OrdinalIgnoreCase) ? model ?? make : string.Intern($"{make} {model}");
+        }
+
+        private static int? NumberOf(MetadataExtractor.Directory? directory, int tag) => directory != null && directory.TryGetInt32(tag, out var number) && number > 0 ? number : null;
+
+        // The same few names on hundreds of thousands of photos, so each is kept once
+        private static string? Given(string? text) => string.IsNullOrWhiteSpace(text) ? null : string.Intern(text.Trim());
+    }
+}

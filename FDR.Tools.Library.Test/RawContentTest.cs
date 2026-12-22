@@ -114,6 +114,33 @@ namespace FDR.Tools.Library.Test
             RawContent.OrientationOf(rotation).Should().Be((ushort)orientation);
         }
 
+        // The longest focal length, the shortest, and how many units make a millimetre, at 23 to 25 of the camera settings
+        [TestCase(40, 17, 1, 26, 17.0, 40.0)]
+        [TestCase(900, 900, 5, 49, 180.0, 180.0)]
+        [TestCase(0, 17, 1, 26, null, null)]
+        [TestCase(40, 0, 1, 26, null, null)]
+        [TestCase(40, 17, 0, 26, null, null)]
+        [TestCase(40, 17, 1, 25, null, null)]
+        public void ACrwTellsItsSizeAndItsLensFocalLengths(int longest, int shortest, int unit, int length, double? shortestInMillimetres, double? longestInMillimetres)
+        {
+            var settings = new ushort[49];
+            (settings[23], settings[24], settings[25]) = ((ushort)longest, (ushort)shortest, (ushort)unit);
+
+            var content = RawContent.Read(new FileParts(TestRaws.Crw(TestRaws.Jpeg(48, 32), 90, new DateTime(2004, 7, 3), settings[..length])), "a.CRW", true);
+
+            content.CrwSize.Should().Be((3072, 2048));
+            content.CrwFocalLengths.Should().Be(shortestInMillimetres == null ? null : (shortestInMillimetres.Value, longestInMillimetres!.Value));
+        }
+
+        [Test]
+        public void ARawOfAnotherFormatHasItsSizeAndLensInItsExif()
+        {
+            var content = RawContent.Read(new FileParts(Cr3()), "a.CR3", true);
+
+            content.CrwSize.Should().BeNull();
+            content.CrwFocalLengths.Should().BeNull();
+        }
+
         [Test]
         public void AnExifTheJpegHasIsReplaced()
         {

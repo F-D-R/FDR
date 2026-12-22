@@ -199,7 +199,11 @@ namespace FDR.Tools.Library
 
         private static (DateTime? Taken, Exposure Exposure) TakenAndExposureOf(FileInfo jpg)
         {
-            var exif = ImageMetadataReader.ReadMetadata(jpg.FullName).OfType<ExifSubIfdDirectory>().FirstOrDefault();
+            return TakenAndExposureOf(ImageMetadataReader.ReadMetadata(jpg.FullName).OfType<ExifSubIfdDirectory>().FirstOrDefault());
+        }
+
+        internal static (DateTime? Taken, Exposure Exposure) TakenAndExposureOf(ExifSubIfdDirectory? exif)
+        {
             if (exif == null) return (null, new Exposure(null, null, null, null));
             double? FractionOf(int tag) => exif.TryGetRational(tag, out var value) && value.Denominator != 0 && value.ToDouble() > 0 ? value.ToDouble() : null;
             int? iso = exif.TryGetInt32(ExifDirectoryBase.TagIsoEquivalent, out var number) && number > 0 ? number : null;

@@ -287,7 +287,10 @@ namespace FDR.Tools.Library.Test
 
         // A CRW: its header, then the heap of the file: the sensor data, the JPEG from it, and the image properties' heap with
         // the image info (the rotation in it), the time stamp and the heap holding the make and the model
-        public static byte[] Crw(byte[] jpeg, int rotation, DateTime taken)
+        public static byte[] Crw(byte[] jpeg, int rotation, DateTime taken) => Crw(jpeg, rotation, taken, null);
+
+        // With the camera settings too, 16-bit numbers as in Canon's maker note
+        public static byte[] Crw(byte[] jpeg, int rotation, DateTime taken, ushort[]? cameraSettings)
         {
             var header = new byte[26];
             header[0] = (byte)'I';
@@ -303,7 +306,8 @@ namespace FDR.Tools.Library.Test
             BinaryPrimitives.WriteUInt32LittleEndian(timeStamp.AsSpan(0, 4), (uint)new DateTimeOffset(taken, TimeSpan.Zero).ToUnixTimeSeconds());
 
             var makeModel = Heap((0x080A, Encoding.ASCII.GetBytes(Make + "\0" + Model + "\0")));
-            var properties = Heap((0x1810, imageInfo), (0x180E, timeStamp), (0x2807, makeModel));
+            var settings = cameraSettings == null ? Array.Empty<(ushort, byte[])>() : [(0x102D, cameraSettings.SelectMany(value => new[] { (byte)value, (byte)(value >> 8) }).ToArray())];
+            var properties = Heap([(0x1810, imageInfo), (0x180E, timeStamp), (0x2807, makeModel), .. settings]);
             var root = Heap((0x2005, Enumerable.Repeat((byte)0x77, 6000).ToArray()), (0x2007, jpeg), (0x300A, properties));
             return header.Concat(root).ToArray();
         }
