@@ -74,7 +74,7 @@ dotnet test FDR.sln
 - `FDR`: the command line.
 - `FDR.Web`: the web, an ASP.NET Core Razor Pages app.
 - `FDR.Web.Shared`: the parts of the web another app can use too: the pages' frame and style, and the folder selector.
-- `FDR.Tuning`: the tool for tuning the AI model and Rate's limits, for the development only, not part of a release. `dotnet run --project FDR.Tuning` starts it at http://localhost:5100.
+- `FDR.Tuning`: the tool for tuning the AI model and Rate's limits, for the development only, not part of a release. `dotnet run --project FDR.Tuning` starts it at http://localhost:5100. Published to a folder, it can run beside a fresh build, with another `"Port"` in the copy's own `appsettings.json`.
 - `FDR.Tools.Library.Test`, `FDR.Test`, `FDR.Web.Test`, `FDR.Tuning.Test`: the tests (NUnit).
 - `FDRTools`: the old Windows program, no longer built.
 - `docs/analysis.md`: the design notes and the record of the changes.

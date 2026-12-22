@@ -1,14 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <!-- The tuning tool: the samples and the answers the AI model's learning and Rate's limits come from. For the model's
-       development only, so it isn't published. -->
+       development only, not part of a release. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <IsPublishable>false</IsPublishable>
-    <!-- Else a publish of the solution fails here, on the web.config of nothing published -->
-    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
   </PropertyGroup>
 
   <ItemGroup>

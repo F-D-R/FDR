@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using FDR.Tools.Library;
@@ -68,6 +69,33 @@ namespace FDR.Tuning.Test
             (await client.GetAsync("http://localhost/")).StatusCode.Should().Be(HttpStatusCode.OK);
             (await client.GetAsync("http://nas.example/")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
             (await client.GetAsync("http://other.example/")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        }
+
+        [Test]
+        public void ThePortIsTheUsualOneUnlessGiven()
+        {
+            TuningApp.PortOf(app.Configuration).Should().Be(5100);
+        }
+
+        [Test]
+        public async Task APublishedCopyListensAtThePortOfItsOwnSettings()
+        {
+            var port = FreePort();
+            var settings = $$"""{ "Port": {{port}}, "Kestrel": { "Endpoints": { "Http": { "Url": "http://*:{{FreePort()}}" } } }, "{{ConfigService.FileSetting}}": {{Quoted(ConfigurationsFilePath)}} }""";
+            File.WriteAllText(Path.Combine(tempFolderPath, ConfigService.SettingsFileName), settings);
+            await using var copy = TuningApp.Create([], tempFolderPath, TestPlatform, null);
+            await copy.StartAsync();
+
+            copy.Urls.Should().Equal($"http://localhost:{port}");
+            using var copysClient = new HttpClient();
+            (await copysClient.GetAsync($"http://localhost:{port}/")).StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        private static int FreePort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
         }
 
         [Test]
