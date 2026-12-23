@@ -15,19 +15,22 @@ namespace FDR.Tuning
         // On the NAS each read costs more than its bytes, so a file's start is read in one go: it has all of this
         internal const int StartLength = 128 * 1024;
 
-        // One higher when photos are to be read again, as they were read wrong before: 1 for how the CRWs are turned
-        internal const int Version = 1;
+        // One higher when photos are to be read again, as they were read wrong before: 1 for how the CRWs are turned, 2 for the
+        // NEFs' size
+        internal const int Version = 2;
 
         // Whether a photo read by an earlier version is to be read again
-        public static bool IsOutdated(int version, LibraryPhoto photo) => version < 1 && photo.HasJpg && IsCrw(photo.Name);
+        public static bool IsOutdated(int version, LibraryPhoto photo) =>
+            version < 1 && photo.HasJpg && IsCrw(photo.Name) || version < 2 && Path.GetExtension(photo.Name).Equals(".nef", StringComparison.OrdinalIgnoreCase);
 
         // What the listing knows of the photo, with what its file tells. What a RAW doesn't tell, as a CRW its exposure, comes
         // from its JPG, if it has one.
         public static LibraryPhoto Read(LibraryPhoto listed, string path, string? jpgPath)
         {
             if (IsCrw(path)) return OfCrw(listed, path, jpgPath);
-            var photo = OfFile(listed, path);
-            return !listed.IsRaw || photo.Iso != null || jpgPath == null ? photo : WithItsJpgs(photo, OfFile(listed, jpgPath));
+            if (!listed.IsRaw) return OfFile(listed, path);
+            var photo = OfRaw(listed, path);
+            return photo.Iso != null || jpgPath == null ? photo : WithItsJpgs(photo, OfFile(listed, jpgPath));
         }
 
         private static bool IsCrw(string name) => RawContent.FormatOf(name) == RawFormat.Crw;
@@ -87,6 +90,32 @@ namespace FDR.Tuning
 
         private static LibraryPhoto OfFile(LibraryPhoto listed, string path) => Of(listed, DirectoriesOf(path));
 
+        // A NEF's EXIF doesn't give its size, and its start only its thumbnail's, but its own picture is as large as the photo.
+        // A DNG's is smaller than its images.
+        private static LibraryPhoto OfRaw(LibraryPhoto listed, string path)
+        {
+            var directories = DirectoriesOf(path);
+            var photo = Of(listed, directories);
+            if (photo.Width is not { } width || photo.Height is not { } height || SizeByExif(ExifOf(directories)).Width != null) return photo;
+            return SizeOfPictureIn(path) is { } picture && (long)picture.Width * picture.Height > (long)width * height ? photo with { Width = picture.Width, Height = picture.Height } : photo;
+        }
+
+        // Null when it has no picture that can be read, which the rest doesn't need
+        private static Size? SizeOfPictureIn(string path)
+        {
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            var file = new FileParts(handle, StartLength);
+            try
+            {
+                RawContent.Read(file, path, false).ReadLargestJpeg(file, out var width, out var height, out _);
+                return new Size(width, height);
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+        }
+
         private static LibraryPhoto Of(LibraryPhoto listed, IReadOnlyList<MetadataExtractor.Directory> directories)
         {
             var image = directories.OfType<ExifIfd0Directory>().FirstOrDefault();
@@ -143,14 +172,17 @@ namespace FDR.Tuning
         // The JPG's own; a RAW's as its EXIF gives it, else its largest image's, as its first one can be a small preview
         private static (int? Width, int? Height) SizeOf(IReadOnlyList<MetadataExtractor.Directory> directories, ExifSubIfdDirectory? exif)
         {
-            (int? Width, int? Height) In(MetadataExtractor.Directory? directory, int widthTag, int heightTag) =>
-                NumberOf(directory, widthTag) is { } width && NumberOf(directory, heightTag) is { } height ? (width, height) : (null, null);
-            var jpg = In(directories.OfType<JpegDirectory>().FirstOrDefault(), JpegDirectory.TagImageWidth, JpegDirectory.TagImageHeight);
+            var jpg = SizeIn(directories.OfType<JpegDirectory>().FirstOrDefault(), JpegDirectory.TagImageWidth, JpegDirectory.TagImageHeight);
             if (jpg.Width != null) return jpg;
-            var photo = In(exif, ExifDirectoryBase.TagExifImageWidth, ExifDirectoryBase.TagExifImageHeight);
+            var photo = SizeByExif(exif);
             return photo.Width != null ? photo
-                : directories.OfType<ExifDirectoryBase>().Select(directory => In(directory, ExifDirectoryBase.TagImageWidth, ExifDirectoryBase.TagImageHeight)).OrderByDescending(size => (long)(size.Width ?? 0) * (size.Height ?? 0)).FirstOrDefault();
+                : directories.OfType<ExifDirectoryBase>().Select(directory => SizeIn(directory, ExifDirectoryBase.TagImageWidth, ExifDirectoryBase.TagImageHeight)).OrderByDescending(size => (long)(size.Width ?? 0) * (size.Height ?? 0)).FirstOrDefault();
         }
+
+        private static (int? Width, int? Height) SizeByExif(ExifSubIfdDirectory? exif) => SizeIn(exif, ExifDirectoryBase.TagExifImageWidth, ExifDirectoryBase.TagExifImageHeight);
+
+        private static (int? Width, int? Height) SizeIn(MetadataExtractor.Directory? directory, int widthTag, int heightTag) =>
+            NumberOf(directory, widthTag) is { } width && NumberOf(directory, heightTag) is { } height ? (width, height) : (null, null);
 
         // The cameras before EXIF had the lens name it in Canon's own part, the first ones only by its focal lengths
         private static string? CanonLensOf(CanonMakernoteDirectory? canon)

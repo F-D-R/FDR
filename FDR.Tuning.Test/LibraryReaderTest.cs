@@ -187,6 +187,33 @@ namespace FDR.Tuning.Test
             (photo.Width, photo.Height).Should().Be((4000, 3000));
         }
 
+        // As a Nikon D70 writes it: the start has only the thumbnail's size, and the sensor's has margins the photo doesn't
+        private static byte[] NefWithItsSensorFarAway(byte[] picture, params (ushort, ushort, object)[] exif) => new TestTiff(false)
+            .Directory("thumbnail", null, (0x0100, 4, new uint[] { 160 }), (0x0101, 4, new uint[] { 120 }), (0x0112, 3, new ushort[] { 8 }), (0x014A, 4, new TestTiff.Places("preview", "sensor")), (0x8769, 4, new TestTiff.Place("exif")))
+            .Directory("preview", null, (0x0103, 3, new ushort[] { 6 }), (0x0201, 4, new TestTiff.Place("picture")), (0x0202, 4, new TestTiff.LengthOf("picture")))
+            .Directory("exif", null, [(0x829A, 5, new (uint, uint)[] { (1, 100) }), .. exif])
+            .Directory("long", null, (0xC634, 7, new byte[LibraryReader.StartLength]))
+            .Directory("sensor", null, (0x0100, 4, new uint[] { 304 }), (0x0101, 4, new uint[] { 202 }))
+            .Block("picture", picture).ToArray();
+
+        [Test]
+        public void ANefsSizeIsItsOwnPicturesNotItsThumbnails()
+        {
+            var photo = Read("photo.nef", NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200)));
+
+            (photo.Width, photo.Height, photo.Orientation, photo.Shutter).Should().Be((300, 200, 8, 0.01));
+        }
+
+        [Test]
+        public void ARawsOwnPictureDoesntCountIfItsSmallerOrDamagedOrTheExifGivesTheSize()
+        {
+            (int?, int?) SizeOf(byte[] raw) => Read("photo.nef", raw) is var photo ? (photo.Width, photo.Height) : default;
+
+            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(120, 80))).Should().Be((160, 120));
+            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200)[..^100])).Should().Be((160, 120));
+            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200), (0xA002, 4, new uint[] { 280 }), (0xA003, 4, new uint[] { 190 }))).Should().Be((280, 190));
+        }
+
         [Test]
         public void ARawWithItsExposureFarFromItsStartIsReadFurther()
         {
