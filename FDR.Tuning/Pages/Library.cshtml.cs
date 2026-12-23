@@ -100,6 +100,7 @@ namespace FDR.Tuning.Pages
         {
             var notListed = status.FoldersNotListed.Count == 0 ? "" : $" {CountOf(status.FoldersNotListed.Count, "folder")} couldn't be opened, the first one: {status.FoldersNotListed[0]}";
             var unreadable = status.Unreadable == 0 ? "" : $" {CountOf(status.Unreadable, "photo")} couldn't be read.";
+            var turned = status.SamplesTurned == 0 ? "" : $" {CountOf(status.SamplesTurned, "sample")} turned as the photos are.";
             var read = $"{CountOf(status.Read, "photo")} read";
             return status switch
             {
@@ -107,8 +108,8 @@ namespace FDR.Tuning.Pages
                 { Away: { } away } => $"{away} can't be reached just now: waiting for it.",
                 { State: CollectorState.Listing } => $"Counting the photos first: {CountOf(status.Photos, "file")} in {CountOf(status.Folders, "folder")} so far.",
                 { State: CollectorState.Reading } => $"{CountOf(status.Photos, "photo")} found in {CountOf(status.Folders, "folder")}, {IndexModel.NumberOf(status.ToRead)} of them new or changed. {(status.Folder == null ? "" : $"Reading {status.Folder}.")}{unreadable}{notListed}",
-                { State: CollectorState.Done, ToRead: 0 } => $"Nothing new: all {CountOf(status.Photos, "photo")} found were in the list already.{notListed}",
-                { State: CollectorState.Done } => $"Done in {Common.GetTimeString(status.Elapsed)}: {read}.{unreadable}{notListed}",
+                { State: CollectorState.Done, ToRead: 0 } => $"Nothing new: all {CountOf(status.Photos, "photo")} found were in the list already.{turned}{notListed}",
+                { State: CollectorState.Done } => $"Done in {Common.GetTimeString(status.Elapsed)}: {read}.{turned}{unreadable}{notListed}",
                 { State: CollectorState.Stopped } => $"Stopped, with {read} and saved. Start goes on from there.{unreadable}",
                 _ => $"Ended by an error, with {read}: {status.Error}"
             };

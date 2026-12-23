@@ -15,11 +15,11 @@ namespace FDR.Tuning
     }
 
     // What the page shows of a run. Photos are the ones found, their files while the folders are listed; ToRead are new or changed; Unreadable are the ones read
-    // now that couldn't be. Away is the folder that can't be reached just now, and Error why the run ended.
-    public sealed record CollectorStatus(CollectorState State, int Folders, int Photos, int ToRead, int Read, int Unreadable, IReadOnlyList<string> FoldersNotListed,
+    // now that couldn't be. SamplesTurned are the samples put right after it. Away is the folder that can't be reached just now, and Error why the run ended.
+    public sealed record CollectorStatus(CollectorState State, int Folders, int Photos, int ToRead, int Read, int Unreadable, int SamplesTurned, IReadOnlyList<string> FoldersNotListed,
         string? Folder, string? Away, TimeSpan Elapsed, string? Error)
     {
-        public static readonly CollectorStatus NotStarted = new(CollectorState.NotStarted, 0, 0, 0, 0, 0, [], null, null, TimeSpan.Zero, null);
+        public static readonly CollectorStatus NotStarted = new(CollectorState.NotStarted, 0, 0, 0, 0, 0, 0, [], null, null, TimeSpan.Zero, null);
 
         public bool IsRunning => State is CollectorState.Listing or CollectorState.Reading;
 
@@ -159,9 +159,10 @@ namespace FDR.Tuning
             {
                 var folder = configurations.FolderWrittenWithVariable(listed.Path, null).Replace(Path.DirectorySeparatorChar, '/');
                 names.Add(folder);
-                var before = library.Folders.GetValueOrDefault(folder)?.Photos ?? [];
+                var listedBefore = library.Folders.GetValueOrDefault(folder);
+                var before = listedBefore?.Photos ?? [];
                 var beforeByName = before.ToDictionary(photo => photo.Name, StringComparer.Ordinal);
-                var known = listed.Photos.Where(photo => beforeByName.TryGetValue(photo.Photo.Name, out var one) && IsAsBefore(one, photo.Photo)).ToDictionary(photo => photo.Photo.Name, photo => beforeByName[photo.Photo.Name], StringComparer.Ordinal);
+                var known = listed.Photos.Where(photo => beforeByName.TryGetValue(photo.Photo.Name, out var one) && IsAsBefore(one, photo.Photo) && !LibraryReader.IsOutdated(listedBefore!.Version, one)).ToDictionary(photo => photo.Photo.Name, photo => beforeByName[photo.Photo.Name], StringComparer.Ordinal);
                 if (known.Count == listed.Photos.Count && known.Count == before.Count) continue;
                 toDo.Add((folder, listed, known));
                 toRead += listed.Photos.Count - known.Count;
@@ -180,6 +181,25 @@ namespace FDR.Tuning
                 ReadFolder(list, workFolderPath, folder, listed, known, token);
             }
             Patiently(workFolderPath, list.Tidy, token);
+            Change(status => status with { Folder = null });
+            TurnSamples(configurations, workFolder.Open()!, list.Load(), token);
+        }
+
+        // One that can't be is tried again by the next run
+        private void TurnSamples(AppConfig configurations, SampleStore store, PhotoLibrary library, CancellationToken token)
+        {
+            var toTurn = SampleTurner.Find(Patiently(store.WorkFolderPath, store.Load, token), library);
+            Parallel.ForEach(toTurn, new ParallelOptions() { MaxDegreeOfParallelism = ReadsAtATime, CancellationToken = token }, one =>
+            {
+                try
+                {
+                    var path = Path.GetFullPath(Path.Combine(configurations.FillInVariables(one.Photo.FolderOfFile), one.Photo.FileName));
+                    if (Patiently(Path.GetDirectoryName(path)!, () => SampleTurner.Turn(store, one.Sample, one.Photo, path), token)) Change(status => status with { SamplesTurned = status.SamplesTurned + 1 });
+                }
+                catch (Exception exception) when (exception is not (OperationCanceledException or LibraryAwayException))
+                {
+                }
+            });
         }
 
         // Unreadable ones are tried again
@@ -233,7 +253,7 @@ namespace FDR.Tuning
             }
             finally
             {
-                Patiently(workFolderPath, () => list.Save(new LibraryFolder(folder, DateTime.Now, photos.Values.OrderBy(photo => photo.Name, StringComparer.Ordinal).ToList())), CancellationToken.None);
+                Patiently(workFolderPath, () => list.Save(new LibraryFolder(folder, DateTime.Now, photos.Values.OrderBy(photo => photo.Name, StringComparer.Ordinal).ToList(), LibraryReader.Version)), CancellationToken.None);
             }
         }
 

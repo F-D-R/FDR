@@ -135,6 +135,24 @@ namespace FDR.Tuning.Test
                 "<library>/photos/240517_a/RAW/5.CR3: a camera", "<library>/photos/240518_b/1.jpg: a camera", "<library>/photos/240519_c/1.jpg: read again");
         }
 
+        // A CRW's turning comes from its JPG since the first version
+        [Test]
+        public void WhatAnEarlierVersionReadWrongIsReadAgainOnce()
+        {
+            Make("240517_a/1.jpg", "240517_a/RAW/1.CRW", "240517_a/RAW/2.CRW", "240517_a/3.jpg", "240517_a/RAW/3.CR3", "240518_b/1.jpg", "240518_b/RAW/1.CR2");
+            Run();
+            var listPath = Path.Combine(tempFolderPath, "work", "library.jsonl");
+            var text = File.ReadAllText(listPath);
+            text.Should().Contain(",\"version\":1}");
+            File.WriteAllText(listPath, text.Replace(",\"version\":1}", "}"));
+            answer = photo => photo with { Camera = "read again" };
+
+            ReadsOf(() => Run().ToRead.Should().Be(1)).Should().Equal("240517_a/RAW/1.CRW");
+
+            TheList.Should().Equal("<library>/photos/240517_a/RAW/1.CRW: read again", "<library>/photos/240517_a/RAW/2.CRW: a camera", "<library>/photos/240517_a/RAW/3.CR3: a camera", "<library>/photos/240518_b/RAW/1.CR2: a camera");
+            ReadsOf(() => Run()).Should().BeEmpty();
+        }
+
         [Test]
         public void WithNothingNewTheListIsLeftAsItIs()
         {

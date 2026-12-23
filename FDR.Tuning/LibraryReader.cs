@@ -4,6 +4,8 @@ using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 using MetadataExtractor.Formats.Exif.Makernotes;
 using MetadataExtractor.Formats.Jpeg;
+using ImageFormatException = SixLabors.ImageSharp.ImageFormatException;
+using Size = SixLabors.ImageSharp.Size;
 
 namespace FDR.Tuning
 {
@@ -13,14 +15,25 @@ namespace FDR.Tuning
         // On the NAS each read costs more than its bytes, so a file's start is read in one go: it has all of this
         internal const int StartLength = 128 * 1024;
 
+        // One higher when photos are to be read again, as they were read wrong before: 1 for how the CRWs are turned
+        internal const int Version = 1;
+
+        // Whether a photo read by an earlier version is to be read again
+        public static bool IsOutdated(int version, LibraryPhoto photo) => version < 1 && photo.HasJpg && IsCrw(photo.Name);
+
         // What the listing knows of the photo, with what its file tells. What a RAW doesn't tell, as a CRW its exposure, comes
         // from its JPG, if it has one.
         public static LibraryPhoto Read(LibraryPhoto listed, string path, string? jpgPath)
         {
-            var isCrw = listed.IsRaw && RawContent.FormatOf(path) == RawFormat.Crw;
-            var photo = isCrw ? OfCrw(listed, path) : OfFile(listed, path);
-            if (!listed.IsRaw || photo.Iso != null || jpgPath == null) return photo;
-            var jpg = OfFile(listed, jpgPath);
+            if (IsCrw(path)) return OfCrw(listed, path, jpgPath);
+            var photo = OfFile(listed, path);
+            return !listed.IsRaw || photo.Iso != null || jpgPath == null ? photo : WithItsJpgs(photo, OfFile(listed, jpgPath));
+        }
+
+        private static bool IsCrw(string name) => RawContent.FormatOf(name) == RawFormat.Crw;
+
+        private static LibraryPhoto WithItsJpgs(LibraryPhoto photo, LibraryPhoto jpg)
+        {
             photo = photo with
             {
                 Taken = photo.Taken ?? jpg.Taken, Camera = photo.Camera ?? jpg.Camera, Lens = jpg.Lens ?? photo.Lens,
@@ -32,10 +45,34 @@ namespace FDR.Tuning
         // Of a file in memory, as a small copy unzipped
         public static LibraryPhoto ReadWhole(LibraryPhoto listed, byte[] file) => Of(listed, ImageMetadataReader.ReadMetadata(new MemoryStream(file)));
 
-        private static LibraryPhoto OfCrw(LibraryPhoto listed, string path)
+        private static LibraryPhoto OfCrw(LibraryPhoto listed, string path, string? jpgPath)
         {
             using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-            var content = RawContent.Read(new FileParts(handle, StartLength), path, true);
+            var file = new FileParts(handle, StartLength);
+            var content = RawContent.Read(file, path, true);
+            var photo = OfCrw(listed, content);
+            if (jpgPath == null) return photo;
+            var jpg = File.ReadAllBytes(jpgPath);
+            var ofJpg = ReadWhole(listed, jpg);
+            photo = WithItsJpgs(photo, ofJpg);
+            return content.CrwSize is { } size && TurnOf(file, content, new Size(size.Width, size.Height), jpg, ofJpg.Orientation) is { } orientation ? photo with { Orientation = orientation } : photo;
+        }
+
+        // Null too when one of the pictures can't be read, which the rest doesn't need
+        private static int? TurnOf(FileParts file, RawContent content, Size size, byte[] jpg, int? jpgOrientation)
+        {
+            try
+            {
+                return PictureTurn.Of(content.ReadLargestJpeg(file, out _, out _, out _), size, jpg, jpgOrientation);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or ImageFormatException or NotSupportedException)
+            {
+                return null;
+            }
+        }
+
+        private static LibraryPhoto OfCrw(LibraryPhoto listed, RawContent content)
+        {
             TiffEntry? EntryOf(List<TiffEntry> entries, ushort tag) => entries.FirstOrDefault(entry => entry.Tag == tag);
             return listed with
             {

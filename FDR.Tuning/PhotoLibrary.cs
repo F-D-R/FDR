@@ -19,8 +19,8 @@ namespace FDR.Tuning
         internal static bool? IsPortraitOf(int? width, int? height, int? orientation) => width == null || height == null ? null : orientation is >= 5 ? width > height : height > width;
     }
 
-    // A folder of photos, written as the settings' folders are, with a variable
-    public sealed record LibraryFolder(string Folder, DateTime Read, IReadOnlyList<LibraryPhoto> Photos)
+    // A folder of photos, written as the settings' folders are, with a variable, and the version of the reader that read it
+    public sealed record LibraryFolder(string Folder, DateTime Read, IReadOnlyList<LibraryPhoto> Photos, [property: JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] int Version = 0)
     {
         [JsonIgnore]
         public DateOnly? Day => DayOf(Folder);

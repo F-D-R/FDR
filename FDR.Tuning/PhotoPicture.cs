@@ -19,16 +19,22 @@ namespace FDR.Tuning
             var size = Image.Identify(jpeg).Size;
             var options = Math.Max(size.Width, size.Height) > LongestSide ? new DecoderOptions() { TargetSize = new Size(LongestSide, LongestSide) } : new DecoderOptions();
             using var picture = Image.Load<Rgb24>(options, jpeg);
-            var exif = new ExifProfile();
-            exif.SetValue(ExifTag.Orientation, (ushort)(orientation ?? 1));
-            picture.Metadata.ExifProfile = exif;
-            picture.Mutate(context => context.AutoOrient());
-            picture.Metadata.ExifProfile = null;
+            TurnUpright(picture, orientation);
             picture.Metadata.XmpProfile = null;
             picture.Metadata.IptcProfile = null;
             using var small = new MemoryStream();
             picture.SaveAsJpeg(small, new JpegEncoder() { Quality = 85 });
             return small.ToArray();
+        }
+
+        // By the orientation given, whatever its own EXIF says, which is taken off
+        public static void TurnUpright(Image picture, int? orientation)
+        {
+            var exif = new ExifProfile();
+            exif.SetValue(ExifTag.Orientation, (ushort)(orientation ?? 1));
+            picture.Metadata.ExifProfile = exif;
+            picture.Mutate(context => context.AutoOrient());
+            picture.Metadata.ExifProfile = null;
         }
 
         // A JPG's identity, as a RAW's picture's is (SmallCopy.IdOf), but without its metadata: filling in its EXIF later doesn't
