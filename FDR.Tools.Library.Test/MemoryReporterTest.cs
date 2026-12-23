@@ -114,12 +114,12 @@ namespace FDR.Tools.Library.Test
             memory.Progress(10, 100);
             memory.Read().Progress.Should().Be(new ReportProgress(10, 100, TimeSpan.FromSeconds(4), null));
 
-            // Then the rest at the rate so far: 20 in 6 seconds, so 80 more take 24
+            // Then the rest at the speed so far: 20 in 6 seconds, so 80 more take 24
             clock.Advance(2);
             memory.Progress(20, 100);
             memory.Read().Progress.Should().Be(new ReportProgress(20, 100, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(24)));
 
-            // While the count waits (e.g. for the next batch of files), the time goes on, and the wait counts in the rate, so the
+            // While the count waits (e.g. for the next batch of files), the time goes on, and the wait counts in the speed, so the
             // estimate grows: 20 in 8 seconds, so 80 more take 32
             clock.Advance(2);
             memory.Read().Progress.Should().Be(new ReportProgress(20, 100, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(32)));
@@ -148,15 +148,102 @@ namespace FDR.Tools.Library.Test
             memory.Read().Progress.Should().Be(new ReportProgress(10, 50, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(80)), "5 in 10 seconds since the 50 started, so 40 more take 80");
         }
 
+        // Counts the files a second for so many seconds
+        private static void Go(MemoryReporter memory, ManualClock clock, int total, ref int done, int seconds, int files)
+        {
+            for (var second = 0; second < seconds; second++)
+            {
+                clock.Advance(1);
+                memory.Progress(done += files, total);
+            }
+        }
+
+        [Test]
+        public void TheEstimateFollowsTheSpeedOfTheLastMinute()
+        {
+            // As in a run that goes on after a stop: what's done already is only looked at, then the slow work starts
+            var clock = new ManualClock();
+            var memory = new MemoryReporter(clock);
+            var done = 0;
+            memory.Progress(0, 20_000);
+
+            Go(memory, clock, 20_000, ref done, 600, 30);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(67), "2,000 more at 30 a second");
+
+            Go(memory, clock, 20_000, ref done, 35, 3);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(133), "1,895 more at 14.25 a second, 25 seconds at 30 and 35 at 3");
+
+            Go(memory, clock, 20_000, ref done, 25, 3);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(607), "1,820 more at 3 a second");
+            memory.Read().Progress!.Elapsed.Should().Be(TimeSpan.FromSeconds(660), "the time is still the whole bar's");
+        }
+
+        [Test]
+        public void TheEstimateOfSlowFilesFollowsTheLastHundred()
+        {
+            // Two videos in the last minute wouldn't tell the speed
+            var clock = new ManualClock();
+            var memory = new MemoryReporter(clock);
+            memory.Progress(0, 300);
+            for (var done = 1; done <= 175; done++)
+            {
+                clock.Advance(done <= 150 ? 10 : 30);
+                memory.Progress(done, 300);
+            }
+
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(1875), "75 files of 10 seconds and 25 of 30 are 15 seconds a file, for 125 more");
+        }
+
+        [Test]
+        public void AWaitCountsInTheEstimateLaterToo()
+        {
+            var clock = new ManualClock();
+            var memory = new MemoryReporter(clock);
+            var done = 0;
+            memory.Progress(0, 10_000);
+            Go(memory, clock, 10_000, ref done, 600, 10);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(400));
+
+            clock.Advance(30);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(600), "600 files in the minute before the wait and its half minute, for 4,000 more");
+            clock.Advance(30);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(800), "it grows as long as the wait lasts");
+
+            // A minute after it the wait is forgotten
+            Go(memory, clock, 10_000, ref done, 62, 10);
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(338));
+        }
+
+        [Test]
+        public void ANewLoopForgetsTheSpeedOfTheOneBefore()
+        {
+            var clock = new ManualClock();
+            var memory = new MemoryReporter(clock);
+            var done = 0;
+            memory.Progress(0, 1000);
+            Go(memory, clock, 1000, ref done, 90, 10);
+
+            done = 0;
+            memory.Progress(0, 1000);
+            Go(memory, clock, 1000, ref done, 10, 2);
+
+            memory.Read().Progress!.Remaining.Should().Be(TimeSpan.FromSeconds(490), "980 more at 2 a second");
+        }
+
         [Test]
         public void TheEstimateIsRoundedUpAndNeedsSomethingDone()
         {
-            var ten = TimeSpan.FromSeconds(10);
-            ProgressTime.Remaining(3, 10, 0, ten).Should().Be(TimeSpan.FromSeconds(24), "7 more at 3 in 10 seconds take 23.3, shown as 24, so it never shows 0 while some are left");
-            ProgressTime.Remaining(8, 10, 3, ten).Should().Be(TimeSpan.FromSeconds(4), "5 since the bar started from 3, so 2 more take 4");
-            ProgressTime.Remaining(0, 10, 0, TimeSpan.FromSeconds(60)).Should().BeNull("nothing done yet tells no rate");
-            ProgressTime.Remaining(5, 10, 0, TimeSpan.FromSeconds(4.9)).Should().BeNull("too early");
-            ProgressTime.Remaining(10, 10, 0, TimeSpan.FromSeconds(30)).Should().Be(TimeSpan.Zero);
+            static TimeSpan? Remaining(int done, int total, int startDone, double seconds)
+            {
+                var time = new ProgressTime(startDone);
+                time.Add(TimeSpan.FromSeconds(seconds), done);
+                return time.Remaining(total, TimeSpan.FromSeconds(seconds));
+            }
+            Remaining(3, 10, 0, 10).Should().Be(TimeSpan.FromSeconds(24), "7 more at 3 in 10 seconds take 23.3, shown as 24, so it never shows 0 while some are left");
+            Remaining(8, 10, 3, 10).Should().Be(TimeSpan.FromSeconds(4), "5 since the bar started from 3, so 2 more take 4");
+            Remaining(0, 10, 0, 60).Should().BeNull("nothing done yet tells no speed");
+            Remaining(5, 10, 0, 4.9).Should().BeNull("too early");
+            Remaining(10, 10, 0, 30).Should().Be(TimeSpan.Zero);
         }
 
         [Test]

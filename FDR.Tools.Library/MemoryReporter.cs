@@ -39,22 +39,50 @@ namespace FDR.Tools.Library
         public int Percent => ProgressPercent.Of(Done, Total);
     }
 
-    // The times on the web's progress bar
-    public static class ProgressTime
+    // The time left of a loop: the rest at the speed of its last minute, as a run can be ten times as fast where the work is done
+    // already. Files that take long are few in a minute, so the speed is of at least the last 100: with fewer, large videos
+    // among the photos make it jump.
+    public sealed class ProgressTime
     {
-        // The estimate shows after this long, when the rate so far says something
+        // The estimate shows after this long, when the speed so far says something
         public static readonly TimeSpan EstimateAfter = TimeSpan.FromSeconds(5);
 
-        // The time left: the rest at the average rate since the bar started (from startDone done), up to now. While the files
-        // go steadily, it counts down; while the count waits, the wait counts too, so the estimate grows: if the files in
-        // progress take longer and longer, the rest probably will too (so it goes up and down a little as Verify finishes its
-        // files 8 at a time). Rounded up to whole seconds, so it doesn't show 0 while something is left. Null while it's too
-        // early (elapsed is the bar's time so far), or before anything is done.
-        public static TimeSpan? Remaining(int done, int total, int startDone, TimeSpan elapsed)
+        private static readonly TimeSpan SpeedOver = TimeSpan.FromMinutes(1);
+        private const int SpeedOfAtLeast = 100;
+
+        // The counts the speed is taken from, the oldest first, at most one a second
+        private readonly Queue<(TimeSpan Elapsed, int Done)> counts = new();
+        private (TimeSpan Elapsed, int Done) newest;
+        private int done;
+
+        public ProgressTime(int startDone)
         {
-            if (elapsed < EstimateAfter || done <= startDone) return null;
-            var seconds = Math.Max(0, total - done) * elapsed.TotalSeconds / (done - startDone);
-            return TimeSpan.FromSeconds(Math.Ceiling(seconds));
+            done = startDone;
+            newest = (TimeSpan.Zero, startDone);
+            counts.Enqueue(newest);
+        }
+
+        // elapsed is the loop's time so far
+        public void Add(TimeSpan elapsed, int done)
+        {
+            this.done = done;
+            if (elapsed - newest.Elapsed >= TimeSpan.FromSeconds(1))
+            {
+                newest = (elapsed, done);
+                counts.Enqueue(newest);
+            }
+            while (counts.Count > 1 && counts.ElementAt(1) is var second && elapsed - second.Elapsed >= SpeedOver && done - second.Done >= SpeedOfAtLeast) counts.Dequeue();
+        }
+
+        // While the files go steadily, it counts down; while the count waits, the wait counts too, so the estimate grows: if the
+        // files in progress take longer and longer, the rest probably will too (so it goes up and down a little as Verify
+        // finishes its files 8 at a time). Rounded up to whole seconds, so it doesn't show 0 while something is left. Null while
+        // it's too early, or before anything is done.
+        public TimeSpan? Remaining(int total, TimeSpan elapsed)
+        {
+            var (since, doneBefore) = counts.Peek();
+            if (elapsed < EstimateAfter || done <= doneBefore) return null;
+            return TimeSpan.FromSeconds(Math.Ceiling(Math.Max(0, total - done) * (elapsed - since).TotalSeconds / (done - doneBefore)));
         }
     }
 
@@ -77,12 +105,12 @@ namespace FDR.Tools.Library
         // The clock of the progress bar's times; a test gives its own
         private readonly TimeProvider time;
 
-        // The loop the bar counts: when it started, and from what count. A new loop starts as the console's does, when the bar
+        // The loop the bar counts: when it started, and its time left. A new loop starts as the console's does, when the bar
         // starts from 0 or counts another total; a step in between doesn't end it (an import counts its copies of every day's
         // folder in one bar).
         private int loopTotal = -1;
-        private int loopStartDone;
         private long loopStart;
+        private ProgressTime loopTime = new(0);
 
         public MemoryReporter(TimeProvider? time = null)
         {
@@ -106,9 +134,10 @@ namespace FDR.Tools.Library
                 if (done == 0 || total != loopTotal)
                 {
                     loopTotal = total;
-                    loopStartDone = done;
                     loopStart = time.GetTimestamp();
+                    loopTime = new ProgressTime(done);
                 }
+                else loopTime.Add(time.GetElapsedTime(loopStart), done);
                 progress = new ReportProgress(done, total);
             }
         }
@@ -194,7 +223,7 @@ namespace FDR.Tools.Library
                 if (timedProgress != null)
                 {
                     var elapsed = time.GetElapsedTime(loopStart);
-                    timedProgress = timedProgress with { Elapsed = elapsed, Remaining = ProgressTime.Remaining(timedProgress.Done, timedProgress.Total, loopStartDone, elapsed) };
+                    timedProgress = timedProgress with { Elapsed = elapsed, Remaining = loopTime.Remaining(timedProgress.Total, elapsed) };
                 }
                 return new ReportSnapshot(entries.GetRange(from, entries.Count - from), timedProgress, result, warnings, errors);
             }

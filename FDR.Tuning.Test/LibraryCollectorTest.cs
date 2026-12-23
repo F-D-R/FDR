@@ -44,7 +44,7 @@ namespace FDR.Tuning.Test
             }
         }
 
-        private LibraryCollector NewCollector(Func<LibraryPhoto, string, string?, LibraryPhoto>? read = null)
+        private LibraryCollector NewCollector(Func<LibraryPhoto, string, string?, LibraryPhoto>? read = null, TimeProvider? clock = null)
         {
             var configService = NewConfigService();
             var settingsFile = new TuningSettingsFile(configService);
@@ -55,7 +55,7 @@ namespace FDR.Tuning.Test
                 return answer(photo);
             }))
             {
-                Pauses = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)], AwayPause = TimeSpan.FromMilliseconds(10), LongestAway = TimeSpan.FromMilliseconds(300)
+                Pauses = [TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1), TimeSpan.FromMilliseconds(1)], AwayPause = TimeSpan.FromMilliseconds(10), LongestAway = TimeSpan.FromMilliseconds(300), Clock = clock ?? TimeProvider.System
             };
         }
 
@@ -431,14 +431,61 @@ namespace FDR.Tuning.Test
             Directory.GetFileSystemEntries(PathOf("")).Should().BeEmpty();
         }
 
-        [Test]
-        public void TheTimeLeftIsKnownWhileThePhotosAreRead()
+        // Moves only when the test says, but for the listing's 100 seconds, after the start has read it
+        private sealed class SlowListingClock : TimeProvider
         {
-            var status = CollectorStatus.NotStarted with { State = CollectorState.Reading, ToRead = 100, Read = 20, Elapsed = TimeSpan.FromSeconds(10) };
+            private long ticks;
+            private bool started;
 
-            status.Remaining.Should().Be(TimeSpan.FromSeconds(40));
-            (status with { State = CollectorState.Listing }).Remaining.Should().BeNull();
-            (status with { State = CollectorState.Done }).Remaining.Should().BeNull();
+            public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+            public override long GetTimestamp()
+            {
+                var now = ticks;
+                if (!started) Advance(100);
+                started = true;
+                return now;
+            }
+
+            public void Advance(double seconds) => ticks += TimeSpan.FromSeconds(seconds).Ticks;
+        }
+
+        [Test]
+        public void TheTimeLeftFollowsTheSpeedOfTheLastMinute()
+        {
+            // One photo a day, so one is read at a time: 100 at 10 a second, then 130 at one a second
+            var firstDay = new DateOnly(2024, 1, 1);
+            var files = Enumerable.Range(0, 230).Select(day => $"{firstDay.AddDays(day):yyMMdd}/1.jpg").ToArray();
+            Make(files);
+            var clock = new SlowListingClock();
+            LibraryCollector collector = null!;
+            var before = new List<CollectorStatus>();
+            collector = NewCollector((photo, _, _) =>
+            {
+                before.Add(collector.Status);
+                clock.Advance(before.Count <= 100 ? 0.1 : 1);
+                return photo;
+            }, clock);
+            collector.Status.Should().Be(CollectorStatus.NotStarted);
+
+            // The second run reads the changed files with the same collector
+            for (var run = 1; run <= 2; run++)
+            {
+                before.Clear();
+                collector.Start();
+
+                var end = EndOf(collector);
+                before.Should().HaveCount(230);
+                before[0].Elapsed.Should().Be(TimeSpan.Zero, "the listing isn't in the time");
+                before[40].Remaining.Should().BeNull("4 seconds tell no speed yet");
+                before[100].Remaining.Should().Be(TimeSpan.FromSeconds(13), "130 more at 10 a second");
+                before[210].Remaining.Should().Be(TimeSpan.FromSeconds(20), "20 more at one a second");
+                before[210].Elapsed.Should().Be(TimeSpan.FromSeconds(120));
+                end.Should().BeEquivalentTo(new { State = CollectorState.Done, Read = 230, Elapsed = TimeSpan.FromSeconds(140), Remaining = (TimeSpan?)null });
+                clock.Advance(60);
+                collector.Status.Elapsed.Should().Be(TimeSpan.FromSeconds(140), "the time stops with the run");
+                foreach (var file in files) File.WriteAllText(PathOf(file), "another content, longer");
+            }
         }
     }
 }

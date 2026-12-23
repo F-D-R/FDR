@@ -17,13 +17,11 @@ namespace FDR.Tuning
     // What the page shows of a run. Photos are the ones found, their files while the folders are listed; ToRead are new or changed; Unreadable are the ones read
     // now that couldn't be. SamplesTurned are the samples put right after it. Away is the folder that can't be reached just now, and Error why the run ended.
     public sealed record CollectorStatus(CollectorState State, int Folders, int Photos, int ToRead, int Read, int Unreadable, int SamplesTurned, IReadOnlyList<string> FoldersNotListed,
-        string? Folder, string? Away, TimeSpan Elapsed, string? Error)
+        string? Folder, string? Away, TimeSpan Elapsed, string? Error, TimeSpan? Remaining = null)
     {
         public static readonly CollectorStatus NotStarted = new(CollectorState.NotStarted, 0, 0, 0, 0, 0, 0, [], null, null, TimeSpan.Zero, null);
 
         public bool IsRunning => State is CollectorState.Listing or CollectorState.Reading;
-
-        public TimeSpan? Remaining => State == CollectorState.Reading ? ProgressTime.Remaining(Read, ToRead, 0, Elapsed) : null;
     }
 
     // Collects the list of the library's photos, one run at a time: lists the sample folders, then reads the photos that are new or
@@ -39,7 +37,9 @@ namespace FDR.Tuning
         private readonly TuningSettingsFile settingsFile;
         private readonly WorkFolder workFolder;
         private readonly Func<LibraryPhoto, string, string?, LibraryPhoto> read;
-        private readonly Stopwatch time = new();
+        private long startedAt;
+        private TimeSpan? endedAfter = TimeSpan.Zero;
+        private ProgressTime progressTime = new(0);
         private CollectorStatus status = CollectorStatus.NotStarted;
         private CancellationTokenSource? stop;
         private Task run = Task.CompletedTask;
@@ -63,11 +63,15 @@ namespace FDR.Tuning
 
         internal TimeSpan LongestAway { get; init; } = TimeSpan.FromMinutes(10);
 
+        internal TimeProvider Clock { get; init; } = TimeProvider.System;
+
+        private TimeSpan Elapsed => endedAfter ?? Clock.GetElapsedTime(startedAt);
+
         public CollectorStatus Status
         {
             get
             {
-                lock (sync) return status with { Elapsed = time.Elapsed };
+                lock (sync) return status with { Elapsed = Elapsed, Remaining = status.State == CollectorState.Reading ? progressTime.Remaining(status.ToRead, Elapsed) : null };
             }
         }
 
@@ -87,7 +91,7 @@ namespace FDR.Tuning
             {
                 if (status.IsRunning) return;
                 status = CollectorStatus.NotStarted with { State = CollectorState.Listing };
-                time.Restart();
+                StartTheTime();
                 stop = new CancellationTokenSource();
                 var token = stop.Token;
                 run = Task.Run(() => RunToItsEnd(token));
@@ -130,9 +134,16 @@ namespace FDR.Tuning
         {
             lock (sync)
             {
-                time.Stop();
+                endedAfter = Elapsed;
                 status = status with { State = state, Folder = null, Away = null, Error = error };
             }
+        }
+
+        // Called under the lock
+        private void StartTheTime()
+        {
+            startedAt = Clock.GetTimestamp();
+            endedAfter = null;
         }
 
         private void Change(Func<CollectorStatus, CollectorStatus> change)
@@ -172,8 +183,12 @@ namespace FDR.Tuning
                 foreach (var gone in library.Folders.Keys.Where(folder => !names.Contains(folder)).ToList())
                     Patiently(workFolderPath, () => list.Save(new LibraryFolder(gone, DateTime.Now, [])), token);
 
-            time.Restart();
-            Change(status => status with { State = CollectorState.Reading, ToRead = toRead });
+            Change(status =>
+            {
+                StartTheTime();
+                progressTime = new ProgressTime(0);
+                return status with { State = CollectorState.Reading, ToRead = toRead };
+            });
             foreach (var (folder, listed, known) in toDo)
             {
                 token.ThrowIfCancellationRequested();
@@ -269,7 +284,11 @@ namespace FDR.Tuning
             {
                 photo = File.Exists(listed.Path) ? listed.Photo with { Error = exception.Message } : null;
             }
-            Change(status => status with { Read = status.Read + 1, Unreadable = status.Unreadable + (photo?.Error != null ? 1 : 0) });
+            Change(status =>
+            {
+                progressTime.Add(Elapsed, status.Read + 1);
+                return status with { Read = status.Read + 1, Unreadable = status.Unreadable + (photo?.Error != null ? 1 : 0) };
+            });
             return photo;
         }
 
