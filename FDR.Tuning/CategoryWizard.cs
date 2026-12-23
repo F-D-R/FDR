@@ -194,7 +194,7 @@ namespace FDR.Tuning
             var sampleFolders = settingsFile.Load().Settings.SampleFolders.Where(folder => TuningFolders.SampleFolderOf(configurations, folder.Folder).Error == null)
                 .Select(folder => (WrittenOf(configurations, TuningFolders.SampleFolderOf(configurations, folder.Folder).Path!), (IReadOnlyCollection<SampleCategory>)folder.Categories)).ToList();
             var folders = choices.FoldersOf(workFolder.OpenLibrary()!.Load(), sampleFolders);
-            var picker = new LibraryPicker(folders, choices.Fits, choices.Order, samples, shown, random);
+            var picker = new LibraryPicker(folders, choices.Fits, choices.Order, choices.Step, samples, shown, random);
             var candidates = new System.Collections.Concurrent.ConcurrentBag<LibraryCandidate>();
             LibraryCandidate? Take()
             {

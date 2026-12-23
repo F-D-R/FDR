@@ -25,8 +25,24 @@ namespace FDR.Tuning
         Random
     }
 
+    // The least time between two new photos, in seconds: ones taken right after each other are much alike, but a kind the user has
+    // few of needs them too
+    public enum PhotoStep
+    {
+        [Display(Name = "Each photo")]
+        EachPhoto = 0,
+        [Display(Name = "10 seconds")]
+        TenSeconds = 10,
+        [Display(Name = "30 seconds")]
+        ThirtySeconds = 30,
+        [Display(Name = "1 minute")]
+        OneMinute = 60,
+        [Display(Name = "5 minutes")]
+        FiveMinutes = 300
+    }
+
     // What the user looks for. The folder and the ones after it are for new photos, the answer for samples with one; null is any.
-    public sealed record CategoryChoices(PhotoSource Source, string? Folder, SampleCategory? MostlyShows, string? Camera, string? Orientation, string? PictureSize, bool? IsTracked, PhotoOrder Order, CategoryAnswer? Answer)
+    public sealed record CategoryChoices(PhotoSource Source, string? Folder, SampleCategory? MostlyShows, string? Camera, string? Orientation, string? PictureSize, bool? IsTracked, PhotoOrder Order, PhotoStep Step, CategoryAnswer? Answer)
     {
         internal bool Fits(LibraryPhoto photo) =>
             (Camera == null || (photo.Camera ?? LibraryStatistics.NotGiven) == Camera)

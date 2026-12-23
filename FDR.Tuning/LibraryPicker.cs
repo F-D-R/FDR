@@ -11,22 +11,24 @@ namespace FDR.Tuning
         public DateOnly? Day => Photo.Taken is { } taken ? DateOnly.FromDateTime(taken) : LibraryFolder.DayOf(Folder);
     }
 
-    // Picks photos from the library. Never two of the same minute, nor one of a minute that has a sample or a skipped photo already.
+    // Picks photos from the library, at least a step apart in time from each other, and from the samples and the skipped photos
     internal sealed class LibraryPicker
     {
         private readonly object sync = new();
         private readonly Random random;
         private readonly Queue<LibraryCandidate> candidates;
-        private readonly HashSet<long> minutes = [];
+        private readonly long step;
+        private readonly SortedSet<long> times = [];
         private readonly HashSet<string> names = new(PhotoLibrary.FolderComparer);
 
         // Offered are the ones shown just now, which may get their answer yet. In the order of the shooting time it goes on after
         // them, then from the start again, where the ones left without an answer are.
-        public LibraryPicker(IEnumerable<LibraryFolder> folders, Func<LibraryPhoto, bool> fits, PhotoOrder order, Samples samples, IReadOnlyCollection<LibraryCandidate> offered, Random random)
+        public LibraryPicker(IEnumerable<LibraryFolder> folders, Func<LibraryPhoto, bool> fits, PhotoOrder order, PhotoStep step, Samples samples, IReadOnlyCollection<LibraryCandidate> offered, Random random)
         {
             this.random = random;
-            foreach (var sample in samples.Photos.Values) Use($"{sample.Folder}/{sample.Name}", sample.Taken);
-            foreach (var one in offered) Use(NameOf(one.Folder, one.Photo), one.Photo.Taken);
+            this.step = (int)step * TimeSpan.TicksPerSecond;
+            foreach (var sample in samples.Photos.Values) Use(sample.Folder, sample.Name, sample.Taken);
+            foreach (var one in offered) Use(one);
             var found = folders.Select(folder => folder.Photos.Where(photo => photo.Error == null && fits(photo)).Select(photo => new LibraryCandidate(folder.Folder, photo)));
             candidates = new Queue<LibraryCandidate>(order == PhotoOrder.Random
                 ? InTurn(found)
@@ -45,8 +47,8 @@ namespace FDR.Tuning
             {
                 while (candidates.TryDequeue(out var one))
                 {
-                    if (!IsFree(one.Folder, one.Photo)) continue;
-                    Use(NameOf(one.Folder, one.Photo), one.Photo.Taken);
+                    if (!IsFree(one)) continue;
+                    Use(one);
                     return one;
                 }
                 return null;
@@ -70,17 +72,20 @@ namespace FDR.Tuning
             return shuffled;
         }
 
-        private static string NameOf(string folder, LibraryPhoto photo) => $"{folder}/{photo.Name}";
+        // The earlier samples have their time without the fractions of a second, so it's the second that tells two photos of the
+        // same name apart. A scan without a time is known by its folder.
+        private static string NameOf(string? folder, string fileName, DateTime? taken) => taken is { } time ? $"{time.Ticks / TimeSpan.TicksPerSecond}/{fileName}" : $"{folder}/{fileName}";
 
-        private static long MinuteOf(DateTime taken) => taken.Ticks / TimeSpan.TicksPerMinute;
+        private bool IsFree(LibraryCandidate one) =>
+            !names.Contains(NameOf(one.FolderOfFile, one.FileName, one.Photo.Taken))
+            && (step == 0 || one.Photo.Taken is not { } taken || times.GetViewBetween(taken.Ticks - step + 1, taken.Ticks + step - 1).Count == 0);
 
-        // A scan without a time only by its name
-        private bool IsFree(string folder, LibraryPhoto photo) => photo.Taken is { } taken ? !minutes.Contains(MinuteOf(taken)) : !names.Contains(NameOf(folder, photo));
+        private void Use(LibraryCandidate one) => Use(one.FolderOfFile, one.FileName, one.Photo.Taken);
 
-        private void Use(string name, DateTime? taken)
+        private void Use(string? folder, string fileName, DateTime? taken)
         {
-            if (taken is { } time) minutes.Add(MinuteOf(time));
-            else names.Add(name);
+            names.Add(NameOf(folder, fileName, taken));
+            if (taken is { } time) times.Add(time.Ticks);
         }
     }
 }

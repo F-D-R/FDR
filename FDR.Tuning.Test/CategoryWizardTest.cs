@@ -15,7 +15,7 @@ namespace FDR.Tuning.Test
     public class CategoryWizardTest : TuningTestBase
     {
         private static readonly DateTime Morning = new(2024, 5, 17, 6, 0, 0);
-        private static readonly CategoryChoices New = new(PhotoSource.Library, null, null, null, null, null, null, default, null);
+        private static readonly CategoryChoices New = new(PhotoSource.Library, null, null, null, null, null, null, default, PhotoStep.OneMinute, null);
         private static readonly CategoryChoices NotChecked = New with { Source = PhotoSource.NotChecked };
         private static readonly CategoryChoices Checked = New with { Source = PhotoSource.Checked };
 
@@ -106,6 +106,21 @@ namespace FDR.Tuning.Test
             var end = await wizard.GoOn(choices);
             (end.Photos.Count, end.IsEnd).Should().Be((0, false), "nothing is left to start again with");
             TheSamples.Categories.Values.CountBy(category => category).Should().BeEquivalentTo(new Dictionary<CategoryAnswer, int>() { [CategoryAnswer.Landscape] = 6, [CategoryAnswer.Skip] = 6, [CategoryAnswer.Plants] = 2 });
+        }
+
+        [Test]
+        public async Task AShorterTimeBetweenPhotosFindsMoreOfAShoot()
+        {
+            Listed("240517_a", Enumerable.Range(0, 4).Select(number => NewPhoto("240517_a", $"{number}.jpg", Morning.AddSeconds(number * 10))).ToArray());
+            async Task<string[]> NamesOf(CategoryPage page) => (await PhotosOf(page)).Select(photo => photo!.Name).ToArray();
+
+            var first = wizard.Open(New);
+            (await NamesOf(first)).Should().Equal("0.jpg");
+            await wizard.Answer(first.Photos[0], CategoryAnswer.Landscape);
+
+            wizard.Open(New with { Step = PhotoStep.FiveMinutes }).Photos.Should().BeEmpty();
+            (await NamesOf(wizard.Open(New with { Step = PhotoStep.ThirtySeconds }))).Should().Equal("3.jpg");
+            (await NamesOf(wizard.Open(New with { Step = PhotoStep.EachPhoto }))).Should().Equal("1.jpg", "2.jpg", "3.jpg");
         }
 
         [Test]

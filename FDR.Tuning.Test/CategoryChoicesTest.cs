@@ -8,7 +8,7 @@ namespace FDR.Tuning.Test
 {
     public class CategoryChoicesTest
     {
-        private static readonly CategoryChoices Any = new(PhotoSource.Library, null, null, null, null, null, null, default, null);
+        private static readonly CategoryChoices Any = new(PhotoSource.Library, null, null, null, null, null, null, default, default, null);
 
         private static readonly LibraryPhoto Portrait = new("RAW/1.CR3", 1, default, false, null, "Canon EOS R5m2", null, 8192, 5464, 8, null, null, null, null, null);
         private static readonly LibraryPhoto Scan = new("1.jpg", 1, default, false, null, null, null, 3000, 2000, null, null, null, null, null, null);

@@ -49,6 +49,9 @@ namespace FDR.Tuning.Pages
         public PhotoOrder Order { get; set; }
 
         [BindProperty(SupportsGet = true)]
+        public PhotoStep Step { get; set; } = PhotoStep.OneMinute;
+
+        [BindProperty(SupportsGet = true)]
         public CategoryAnswer? Answer { get; set; }
 
         public string? Error { get; private set; }
@@ -87,8 +90,8 @@ namespace FDR.Tuning.Pages
 
         private CategoryChoices Choices => Source switch
         {
-            PhotoSource.Library => new CategoryChoices(PhotoSource.Library, Folder, MostlyShows, Camera, Orientation, PictureSize, IsTracked, Order, null),
-            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, null, default, Source == PhotoSource.Checked ? Answer : null)
+            PhotoSource.Library => new CategoryChoices(PhotoSource.Library, Folder, MostlyShows, Camera, Orientation, PictureSize, IsTracked, Order, Step, null),
+            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, null, default, default, Source == PhotoSource.Checked ? Answer : null)
         };
 
         public void OnGet()
@@ -193,6 +196,7 @@ namespace FDR.Tuning.Pages
             [nameof(PictureSize)] = PictureSize,
             [nameof(IsTracked)] = IsTracked?.ToString(),
             [nameof(Order)] = Source == PhotoSource.Library ? Order.ToString() : null,
+            [nameof(Step)] = Source == PhotoSource.Library ? Step.ToString() : null,
             [nameof(Answer)] = Answer?.ToString()
         }.Where(choice => !string.IsNullOrEmpty(choice.Value)).ToDictionary();
 

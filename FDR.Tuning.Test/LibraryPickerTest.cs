@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using AwesomeAssertions;
 using NUnit.Framework;
@@ -18,8 +18,8 @@ namespace FDR.Tuning.Test
         // Photos a minute apart
         private static LibraryPhoto[] Photos(DateTime from, int count) => Enumerable.Range(0, count).Select(number => Photo($"RAW/{number}.CR3", from.AddMinutes(number))).ToArray();
 
-        private static LibraryPicker PickerOf(IEnumerable<LibraryFolder> folders, Samples? samples = null, IEnumerable<LibraryCandidate>? offered = null, Func<LibraryPhoto, bool>? fits = null, int seed = 1, PhotoOrder order = PhotoOrder.Random) =>
-            new(folders, fits ?? (_ => true), order, samples ?? Samples.None, offered?.ToList() ?? [], new Random(seed));
+        private static LibraryPicker PickerOf(IEnumerable<LibraryFolder> folders, Samples? samples = null, IEnumerable<LibraryCandidate>? offered = null, Func<LibraryPhoto, bool>? fits = null, int seed = 1, PhotoOrder order = PhotoOrder.Random, PhotoStep step = PhotoStep.OneMinute) =>
+            new(folders, fits ?? (_ => true), order, step, samples ?? Samples.None, offered?.ToList() ?? [], new Random(seed));
 
         private static List<LibraryCandidate> AllOf(LibraryPicker picker)
         {
@@ -83,27 +83,53 @@ namespace FDR.Tuning.Test
             AllOf(PickerOf(folders, null, [Shown(3), Shown(0), new LibraryCandidate("a", before)], null, 1, order)).Select(one => one.Photo.Name).Should().Equal("4", "5", "next", "1", "2");
         }
 
-        [Test]
-        public void OfAMinuteThereIsOnePhotoOnly([Values] PhotoOrder order)
+        // The photos of two folders, named by their second, from the first one on
+        [TestCase(PhotoStep.EachPhoto, "0 0.4 9 10 19 29 30 59 60 299 300")]
+        [TestCase(PhotoStep.TenSeconds, "0 10 29 59 299")]
+        [TestCase(PhotoStep.ThirtySeconds, "0 30 60 299")]
+        [TestCase(PhotoStep.OneMinute, "0 60 299")]
+        [TestCase(PhotoStep.FiveMinutes, "0 300")]
+        public void PhotosAreAtLeastTheStepApart(PhotoStep step, string expected)
         {
-            var folders = new[]
-            {
-                Folder("a", Photo("1", Morning), Photo("2", Morning.AddSeconds(59)), Photo("3", Morning.AddSeconds(60))),
-                Folder("b", Photo("4", Morning.AddSeconds(30)))
-            };
+            LibraryPhoto At(double second) => Photo(second.ToString(CultureInfo.InvariantCulture), Morning.AddSeconds(second));
+            var folders = new[] { Folder("a", At(0), At(0.4), At(10), At(29), At(59), At(299)), Folder("b", At(9), At(19), At(30), At(60), At(300)) };
 
-            for (var seed = 0; seed < 10; seed++)
-                AllOf(PickerOf(folders, null, null, null, seed, order)).Select(one => one.Photo.Taken!.Value.Minute).Should().BeEquivalentTo([0, 1]);
+            AllOf(PickerOf(folders, null, null, null, 1, PhotoOrder.OldestFirst, step)).Select(one => one.Photo.Name).Should().Equal(expected.Split(' '));
         }
 
         [Test]
-        public void AMinuteWithASampleOrOneShownIsLeftOut()
+        public void InAnyOrderNoTwoAreCloserThanTheStep([Values] PhotoOrder order, [Values] PhotoStep step)
         {
-            var folders = new[] { Folder("a", Photos(Morning, 4)) };
+            var folders = new[] { Folder("a", Enumerable.Range(0, 200).Select(number => Photo($"{number}", Morning.AddSeconds(number * 7))).ToArray()) };
 
-            var taken = AllOf(PickerOf(folders, SampleOf("another folder", "renamed.CR3", Morning.AddMinutes(1).AddSeconds(20)), [new LibraryCandidate("b", Photo("shown", Morning.AddMinutes(2)))]));
+            var times = AllOf(PickerOf(folders, null, null, null, 3, order, step)).Select(one => one.Photo.Taken!.Value).Order().ToList();
 
-            taken.Select(one => one.Photo.Name).Should().BeEquivalentTo("RAW/0.CR3", "RAW/3.CR3");
+            times.Should().NotBeEmpty();
+            times.Zip(times.Skip(1), (one, next) => (next - one).TotalSeconds).Should().OnlyContain(seconds => seconds >= (int)step);
+            // And none that would have done is left out
+            folders[0].Photos.Should().OnlyContain(photo => times.Any(time => time == photo.Taken || Math.Abs((time - photo.Taken!.Value).TotalSeconds) < (int)step));
+        }
+
+        [Test]
+        public void ThePhotosAroundASampleOrOneShownAreLeftOutToo()
+        {
+            var folders = new[] { Folder("a", Photos(Morning, 6)) };
+
+            var taken = AllOf(PickerOf(folders, SampleOf("another folder", "renamed.CR3", Morning.AddMinutes(1).AddSeconds(20)), [new LibraryCandidate("b", Photo("shown", Morning.AddMinutes(4)))]));
+
+            taken.Select(one => one.Photo.Name).Should().BeEquivalentTo("RAW/0.CR3", "RAW/3.CR3", "RAW/5.CR3");
+        }
+
+        // The earlier samples have no fractions of a second
+        [Test]
+        public void EachPhotoButTheSampleItselfWhateverFolderItsInNow()
+        {
+            var burst = Enumerable.Range(0, 4).Select(number => Photo($"RAW/{number}.CR3", Morning.AddSeconds(0.2 * number))).ToArray();
+            var folders = new[] { Folder("a", [.. burst, Photo("RAW/1.CR3", Morning.AddSeconds(1))]) };
+
+            var taken = AllOf(PickerOf(folders, SampleOf("another folder/RAW", "1.CR3", Morning), [new LibraryCandidate("a", burst[3])], null, 1, PhotoOrder.OldestFirst, PhotoStep.EachPhoto));
+
+            taken.Select(one => (one.Photo.Name, one.Photo.Taken!.Value.Second)).Should().BeEquivalentTo([("RAW/0.CR3", 0), ("RAW/2.CR3", 0), ("RAW/1.CR3", 1)]);
         }
 
         // As a scan
