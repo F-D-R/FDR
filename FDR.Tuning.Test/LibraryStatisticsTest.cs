@@ -8,7 +8,7 @@ namespace FDR.Tuning.Test
 {
     public class LibraryStatisticsTest
     {
-        private static readonly LibraryPhoto Nothing = new("1.jpg", 1, default, false, null, null, null, null, null, null, null, null, null, null, null);
+        private static readonly LibraryPhoto Nothing = new("RAW/1.CR2", 1, default, true, null, null, null, null, null, null, null, null, null, null, null);
 
         private static readonly LibraryPhoto OfTheR5 = new("RAW/1.CR3", 1, default, true, new DateTime(2024, 5, 17, 5, 23, 21), "Canon EOS R5", "EF600mm f/4L IS II USM", 8192, 5464, 8, 800, 4, 1 / 1000.0, 600, null);
 
@@ -26,7 +26,7 @@ namespace FDR.Tuning.Test
 
             statistics.Counts.Keys.Should().Equal(Enum.GetValues<LibraryProperty>());
             statistics.Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG");
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464");
         }
 
         [Test]
@@ -34,7 +34,7 @@ namespace FDR.Tuning.Test
         {
             var statistics = Of(LibraryOf(("folder", [Nothing, Nothing, OfTheR5])));
 
-            foreach (var (property, counts) in statistics.Counts.Where(counts => counts.Key != LibraryProperty.Files))
+            foreach (var (property, counts) in statistics.Counts)
                 counts.Select(count => (count.Value, count.Photos)).Should().HaveCount(2, "{0}", property).And.HaveElementAt(1, (LibraryStatistics.NotGiven, 2));
         }
 
@@ -140,9 +140,19 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void TheFilesTellWhetherThereIsARaw()
+        public void OnlyThePhotosWithBothARawAndAJpgAreCounted()
         {
-            ValuesOf(LibraryProperty.Files, OfTheR5, OfTheR5, OfTheR5, OfTheR5 with { HasJpg = false }, OfTheR5 with { HasJpg = false }, Nothing).Should().Equal("RAW and JPG: 3", "RAW only: 2", "JPG only: 1");
+            var scan = Nothing with { Name = "1.jpg", HasJpg = false, Width = 3782, Height = 2526 };
+            var panorama = OfTheR5 with { Name = "2.jpg", HasJpg = false, Width = 15234, Height = 4011 };
+            var rawAlone = OfTheR5 with { HasJpg = false };
+            var library = LibraryOf(("<library>/1998/980510_a", [scan]), ("<library>/2024/240517_a", [OfTheR5, panorama, rawAlone]));
+
+            var statistics = Of(library);
+
+            statistics.All.Should().Be(new LibraryCount("", 1, 1, new DateOnly(2024, 5, 17), new DateOnly(2024, 5, 17)));
+            statistics.Counts.Values.Should().AllSatisfy(counts => counts.Single().Photos.Should().Be(1));
+            Of(library, (LibraryProperty.PictureSize, "15234 × 4011")).All.Photos.Should().Be(0);
+            Of(LibraryOf(("<library>/1998/980510_a", [scan]))).All.Photos.Should().Be(0);
         }
     }
 }

@@ -97,6 +97,7 @@ else
     {
         var statistics = Model.Statistics;
         <h2 class="fs-5 mt-4">Statistics</h2>
+        <p class="form-text mt-0">Only photos with both a RAW and a JPG are counted, so no scans, crops or panoramas saved as a JPG alone.</p>
         <form method="get" class="row g-2 align-items-end mb-3">
             @foreach (var (property, value) in Model.Chosen)
             {

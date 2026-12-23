@@ -23,15 +23,14 @@ namespace FDR.Tuning
         [Display(Name = "Orientation")]
         Orientation,
         [Display(Name = "Picture size")]
-        PictureSize,
-        [Display(Name = "Files")]
-        Files
+        PictureSize
     }
 
     // The photos with one value of a property, and the days they were taken on, as far as that's known
     public sealed record LibraryCount(string Value, int Photos, int Days, DateOnly? First, DateOnly? Last);
 
-    // The photos counted by each property, all of them or the ones with the chosen values, of the days from one to the other
+    // The photos with both a RAW and a JPG counted by each property, all of them or the ones with the chosen values, of the days
+    // from one to the other
     public sealed record LibraryStatistics(LibraryCount All, IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>> Counts)
     {
         // A value like any other, so the photos without one can be chosen too
@@ -57,7 +56,7 @@ namespace FDR.Tuning
         {
             ArgumentNullException.ThrowIfNull(library);
             ArgumentNullException.ThrowIfNull(chosen);
-            var photos = library.Folders.Values.SelectMany(folder => folder.Photos.Select(photo => (Photo: photo, Day: DayOf(folder, photo))))
+            var photos = library.WithRawAndJpg().Folders.Values.SelectMany(folder => folder.Photos.Select(photo => (Photo: photo, Day: DayOf(folder, photo))))
                 .Where(photo => (from == null || photo.Day >= from) && (to == null || photo.Day <= to) && chosen.All(value => ValueOf(value.Key, photo.Photo, photo.Day).Text == value.Value)).ToList();
 
             LibraryCount CountOf(string value, IReadOnlyCollection<(LibraryPhoto Photo, DateOnly? Day)> counted)
@@ -86,7 +85,7 @@ namespace FDR.Tuning
         internal static string PictureSizeOf(int? width, int? height) =>
             width is { } one && height is { } other ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(one, other)} × {Math.Min(one, other)}") : NotGiven;
 
-        // A scan or a converted JPG often doesn't tell its day, but its folder does
+        // A photo that doesn't tell its day was taken on its folder's
         private static DateOnly? DayOf(LibraryFolder folder, LibraryPhoto photo) => photo.Taken is { } taken ? DateOnly.FromDateTime(taken) : folder.Day;
 
         private static (double Order, string Text) ValueOf(LibraryProperty property, LibraryPhoto photo, DateOnly? day)
@@ -102,7 +101,6 @@ namespace FDR.Tuning
                 LibraryProperty.Iso => photo.Iso is { } iso ? IsoOf(iso) : (0, NotGiven),
                 LibraryProperty.Orientation => (0, OrientationOf(photo.Width, photo.Height, photo.Orientation)),
                 LibraryProperty.PictureSize => (0, PictureSizeOf(photo.Width, photo.Height)),
-                LibraryProperty.Files => (0, photo.IsRaw ? photo.HasJpg ? "RAW and JPG" : "RAW only" : "JPG only"),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, null)
             };
         }

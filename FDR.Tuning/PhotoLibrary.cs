@@ -42,8 +42,8 @@ namespace FDR.Tuning
 
         public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer), 0);
 
-        // The photos that can be samples. A RAW alone is mostly one whose JPG the user deleted while culling, a JPG alone a picture
-        // that was cut or put together, or a scan of film.
+        // The photos that can be samples, and the only ones counted. A RAW alone is mostly one whose JPG the user deleted while
+        // culling, a JPG alone a picture that was cut or put together, or a scan of film.
         public PhotoLibrary WithRawAndJpg() => this with
         {
             Folders = Folders.Values.Select(folder => folder with { Photos = folder.Photos.Where(photo => photo.IsRaw && photo.HasJpg).ToList() }).Where(folder => folder.Photos.Count > 0)
