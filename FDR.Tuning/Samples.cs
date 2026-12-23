@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.ComponentModel.DataAnnotations;
+using FDR.Tools.Library;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
@@ -64,6 +65,9 @@ namespace FDR.Tuning
         // A scan often doesn't tell its day, but its folder does
         [JsonIgnore]
         public DateOnly? Day => Taken is { } taken ? DateOnly.FromDateTime(taken) : Folder == null ? null : LibraryFolder.DayOf(Folder);
+
+        [JsonIgnore]
+        public bool IsRaw => RawContent.CanRead(Name);
     }
 
     public sealed record CategoryGiven(string Sample, CategoryAnswer Category, DateTime Answered);

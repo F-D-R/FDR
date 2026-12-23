@@ -12,7 +12,7 @@ namespace FDR.Tuning.Test
         private static readonly PhotoData Standing = Lying with { Orientation = 8 };
 
         private static SamplePhoto PhotoOn(string id, DateOnly? day, string? camera = "One", PhotoData? data = null, bool withCopy = true, SampleCategory? before = null) =>
-            new(id, before, id, null, camera, day?.ToDateTime(new TimeOnly(6, 0)), default, withCopy ? id + ".jpg" : null, data);
+            new(id, before, id + ".CR3", null, camera, day?.ToDateTime(new TimeOnly(6, 0)), default, withCopy ? id + ".jpg" : null, data);
 
         private static CategoryGiven Given(string sample, CategoryAnswer category) => new(sample, category, default);
 
@@ -122,6 +122,22 @@ namespace FDR.Tuning.Test
             counts.Cameras.Should().Equal("One");
             TextOf(counts.All.All).Should().Be("1/1");
             (counts.NotChecked, counts.Skipped, counts.SkippedWithCopy, counts.WithoutSize).Should().Be((1, 2, 1, 0));
+        }
+
+        // A picture that was cut or put together, or a scan
+        [Test]
+        public void SamplesOfAJpgAloneArentCounted()
+        {
+            var counts = SampleCounts.Of(SamplesOf(
+                PhotoOn("raw", Day, "One", Lying), Given("raw", CategoryAnswer.Bird),
+                PhotoOn("jpg", Day, "Two", Lying) with { Name = "jpg.jpg" }, Given("jpg", CategoryAnswer.Bird),
+                PhotoOn("jpg without a size", Day, "Two", null) with { Name = "other.JPG" }, Given("jpg without a size", CategoryAnswer.People),
+                PhotoOn("skipped jpg", Day, "Two", Lying) with { Name = "skipped.jpg" }, Given("skipped jpg", CategoryAnswer.Skip)));
+
+            counts.Cameras.Should().Equal("One");
+            TextOf(counts.All.All).Should().Be("1/1");
+            counts.Tracked.Should().ContainSingle();
+            (counts.WithoutRaw, counts.WithoutSize).Should().Be((2, 0));
         }
     }
 }

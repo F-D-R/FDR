@@ -15,7 +15,7 @@ namespace FDR.Tuning
     public sealed record CategoryCount(CategoryAnswer? Category, IReadOnlyList<CameraCount> Cameras, SampleCount All);
 
     // The samples whose category the user gave, by what they show, the camera and how the picture is held, to see what's missing
-    public sealed record SampleCounts(IReadOnlyList<string> Cameras, bool HasOtherCameras, IReadOnlyList<CategoryCount> Categories, CategoryCount All, int WithoutSize, IReadOnlyList<(string Value, SampleCount Count)> Tracked, int NotChecked, int Skipped, int SkippedWithCopy)
+    public sealed record SampleCounts(IReadOnlyList<string> Cameras, bool HasOtherCameras, IReadOnlyList<CategoryCount> Categories, CategoryCount All, int WithoutSize, int WithoutRaw, IReadOnlyList<(string Value, SampleCount Count)> Tracked, int NotChecked, int Skipped, int SkippedWithCopy)
     {
         // The ones with the most samples have numbers of their own, the rest are together
         internal const int MostCameras = 5;
@@ -36,7 +36,9 @@ namespace FDR.Tuning
         public static SampleCounts Of(Samples samples)
         {
             ArgumentNullException.ThrowIfNull(samples);
-            var photos = samples.Photos.Values.Where(photo => photo.Copy != null && samples.Categories.ContainsKey(photo.Id) && !samples.IsSkipped(photo.Id)).ToList();
+            var withCategory = samples.Photos.Values.Where(photo => photo.Copy != null && samples.Categories.ContainsKey(photo.Id) && !samples.IsSkipped(photo.Id)).ToList();
+            // A JPG alone isn't offered any more: it was cut or put together, or it's a scan. A RAW whose JPG is gone by now is still good.
+            var photos = withCategory.Where(photo => photo.IsRaw).ToList();
             // In the order they were first used
             var cameras = photos.Where(photo => photo.Camera != null).GroupBy(photo => photo.Camera!).OrderByDescending(camera => camera.Count()).ThenBy(camera => camera.Key, StringComparer.Ordinal).Take(MostCameras)
                 .OrderBy(camera => camera.Min(photo => photo.Day) ?? DateOnly.MaxValue).ThenBy(camera => camera.Key, StringComparer.Ordinal).Select(camera => camera.Key).ToList();
@@ -61,6 +63,7 @@ namespace FDR.Tuning
                 Enum.GetValues<CategoryAnswer>().Where(category => category != CategoryAnswer.Skip).Select(category => CountOf(category)).ToList(),
                 CountOf(null),
                 photos.Count(photo => IsStanding(photo) == null),
+                withCategory.Count - photos.Count,
                 photos.GroupBy(photo => photo.Data?.Tracked ?? "Not recorded").Select(tracked => (tracked.Key, SampleCount.Of(tracked.ToList()))).OrderByDescending(tracked => tracked.Item2.Samples).ThenBy(tracked => tracked.Key, StringComparer.Ordinal).ToList(),
                 samples.Photos.Values.Count(photo => IsToCheck(samples, photo)),
                 samples.Photos.Keys.Count(samples.IsSkipped),

@@ -52,7 +52,8 @@ namespace FDR.Tuning
             && (IsTracked != true || RawContent.FormatOf(photo.Name) == RawFormat.Cr3);
 
         // The library's folders to look in: a folder with this place or name, with all below it, else every one with the text in it.
-        // Scans are left out last, so a year of them doesn't find other folders by a part of their names.
+        // The photos that can't be samples are left out last, so a year without any doesn't find other folders by a part of their
+        // names.
         internal IReadOnlyList<LibraryFolder> FoldersOf(PhotoLibrary library, IReadOnlyList<(string Folder, IReadOnlyCollection<SampleCategory> Categories)> sampleFolders)
         {
             var folders = library.Folders.Values.ToList();
@@ -64,8 +65,8 @@ namespace FDR.Tuning
             // The mark of the closest sample folder above counts
             if (MostlyShows is { } category)
                 folders = folders.Where(folder => sampleFolders.Where(sample => IsIn(folder.Folder, sample.Folder)).OrderByDescending(sample => sample.Folder.Length).Take(1).Any(sample => sample.Categories.Contains(category))).ToList();
-            var offered = library.WithoutScans().Folders;
-            return folders.Where(folder => offered.ContainsKey(folder.Folder)).ToList();
+            var offered = library.WithRawAndJpg().Folders;
+            return folders.Select(folder => offered.GetValueOrDefault(folder.Folder)).OfType<LibraryFolder>().ToList();
         }
 
         private static bool IsIn(string folder, string other) =>

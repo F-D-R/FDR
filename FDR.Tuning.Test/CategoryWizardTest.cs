@@ -63,10 +63,10 @@ namespace FDR.Tuning.Test
                 ".CR2" => TestRaws.Cr2(picture, TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(120, 80)),
                 _ => picture
             });
-            return new LibraryPhoto(name, 1, default, false, taken, camera, null, 120, 80, null, null, null, null, null, null);
+            return new LibraryPhoto(name, 1, default, RawContent.CanRead(name), taken, camera, null, 120, 80, null, null, null, null, null, null);
         }
 
-        private LibraryFolder NewPhotos(string folder, DateTime from, int count, string extension = ".jpg") =>
+        private LibraryFolder NewPhotos(string folder, DateTime from, int count, string extension = ".CR2") =>
             Listed(folder, Enumerable.Range(0, count).Select(number => NewPhoto(folder, number.ToString("00") + extension, from.AddMinutes(number))).ToArray());
 
         private LibraryFolder Listed(string folder, params LibraryPhoto[] photos)
@@ -111,16 +111,16 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task AShorterTimeBetweenPhotosFindsMoreOfAShoot()
         {
-            Listed("240517_a", Enumerable.Range(0, 4).Select(number => NewPhoto("240517_a", $"{number}.jpg", Morning.AddSeconds(number * 10))).ToArray());
+            Listed("240517_a", Enumerable.Range(0, 4).Select(number => NewPhoto("240517_a", $"{number}.CR2", Morning.AddSeconds(number * 10))).ToArray());
             async Task<string[]> NamesOf(CategoryPage page) => (await PhotosOf(page)).Select(photo => photo!.Name).ToArray();
 
             var first = wizard.Open(New);
-            (await NamesOf(first)).Should().Equal("0.jpg");
+            (await NamesOf(first)).Should().Equal("0.CR2");
             await wizard.Answer(first.Photos[0], CategoryAnswer.Landscape);
 
             wizard.Open(New with { Step = PhotoStep.FiveMinutes }).Photos.Should().BeEmpty();
-            (await NamesOf(wizard.Open(New with { Step = PhotoStep.ThirtySeconds }))).Should().Equal("3.jpg");
-            (await NamesOf(wizard.Open(New with { Step = PhotoStep.EachPhoto }))).Should().Equal("1.jpg", "2.jpg", "3.jpg");
+            (await NamesOf(wizard.Open(New with { Step = PhotoStep.ThirtySeconds }))).Should().Equal("3.CR2");
+            (await NamesOf(wizard.Open(New with { Step = PhotoStep.EachPhoto }))).Should().Equal("1.CR2", "2.CR2", "3.CR2");
         }
 
         [Test]
@@ -197,9 +197,9 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task AnotherPhotoComesInPlaceOfOneThatCantBeShown()
         {
-            Listed("240517_a", NewPhoto("240517_a", "gone.jpg", Morning), NewPhoto("240517_a", "damaged.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "good.jpg", Morning.AddMinutes(2)));
+            Listed("240517_a", NewPhoto("240517_a", "gone.CR2", Morning), NewPhoto("240517_a", "damaged.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "good.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "alone.jpg", Morning.AddMinutes(3)), NewPhoto("240517_a", "alone.CR2", Morning.AddMinutes(4)) with { HasJpg = false });
             NewPhotos("240518_b", Morning.AddDays(1), 40);
-            File.Delete(FileOf("240517_a", "gone.jpg"));
+            File.Delete(FileOf("240517_a", "gone.CR2"));
             File.WriteAllBytes(FileOf("240517_a", "damaged.CR3"), new byte[5000]);
 
             var names = new List<string>();
@@ -211,7 +211,7 @@ namespace FDR.Tuning.Test
                 page = await wizard.GoOn(choices);
             }
 
-            names.Should().HaveCount(12).And.Contain("good.jpg").And.NotContain(["gone.jpg", "damaged.CR3", "none"]);
+            names.Should().HaveCount(12).And.Contain("good.CR2").And.NotContain(["gone.CR2", "damaged.CR3", "alone.jpg", "alone.CR2", "none"]);
         }
 
         [Test]
@@ -222,14 +222,14 @@ namespace FDR.Tuning.Test
 
             var page = wizard.Open(New);
 
-            (await FluentActions.Awaiting(() => page.Photos[0].Prepared).Should().ThrowAsync<InvalidDataException>()).WithMessage("<library>/photos/240517_a/*.jpg can't be read: *");
+            (await FluentActions.Awaiting(() => page.Photos[0].Prepared).Should().ThrowAsync<InvalidDataException>()).WithMessage("<library>/photos/240517_a/*.CR2 can't be read: *");
         }
 
         // Each try can take long with the NAS out of reach
         [Test]
         public async Task OnlyAFewThatCantBeReadAreTriedForAPlace()
         {
-            Listed("240517_a", Enumerable.Range(0, 300).Select(number => LibraryPickerTest.Photo($"{number}.jpg", Morning.AddMinutes(number))).ToArray());
+            Listed("240517_a", Enumerable.Range(0, 300).Select(number => LibraryPickerTest.Photo($"{number}.CR2", Morning.AddMinutes(number)) with { HasJpg = true }).ToArray());
 
             var page = wizard.Open(New);
 
@@ -241,24 +241,24 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task OnlyPhotosWhoseTrackingFitsAreShown()
         {
-            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR2", Morning.AddMinutes(1)), NewPhoto("240517_a", "3.jpg", Morning.AddMinutes(2)));
+            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR2", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)));
 
             (await NamesOf(wizard.Open(New with { IsTracked = true }))).Should().Equal("1.CR3");
-            (await NamesOf(wizard.Open(New with { IsTracked = false }))).Where(name => name != "none").Should().BeEquivalentTo("2.CR2", "3.jpg");
+            (await NamesOf(wizard.Open(New with { IsTracked = false }))).Where(name => name != "none").Should().BeEquivalentTo("2.CR2", "3.CR2");
             (await NamesOf(wizard.Open(New))).Should().HaveCount(3).And.NotContain("none");
         }
 
-        // As a scan moved, whose time doesn't tell it's the same
+        // As a photo moved, whose time doesn't tell it's the same
         [Test]
         public async Task ASampleUnderAnotherNameIsntOffered()
         {
-            Listed("240517_a", NewPhoto("240517_a", "1.jpg", null));
+            Listed("240517_a", NewPhoto("240517_a", "1.CR2", null));
             var page = wizard.Open(New);
             await PhotosOf(page);
             await wizard.Answer(page.Photos[0], CategoryAnswer.Skip);
             Directory.Move(FileOf("240517_a", ""), FileOf("240517_moved", ""));
             Listed("240517_a");
-            Listed("240517_moved", new LibraryPhoto("1.jpg", 1, default, false, null, null, null, null, null, null, null, null, null, null, null));
+            Listed("240517_moved", new LibraryPhoto("1.CR2", 1, default, true, null, null, null, null, null, null, null, null, null, null, null));
 
             (await NamesOf(NewWizard().Open(New))).Should().Equal("none");
         }
@@ -266,7 +266,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task EachAnswerKeepsWhatItNeedsAndNothingIsWrittenAmongThePhotos()
         {
-            var photos = new[] { NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "4.jpg", Morning.AddMinutes(3)) };
+            var photos = new[] { NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "RAW/4.CR2", Morning.AddMinutes(3)) };
             Listed("240517_a", photos);
             var before = ThePhotosFiles;
             var page = wizard.Open(New with { Folder = "240517_a" });

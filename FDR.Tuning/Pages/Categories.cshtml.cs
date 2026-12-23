@@ -7,9 +7,6 @@ namespace FDR.Tuning.Pages
 {
     public class CategoriesModel : PageModel
     {
-        // The picture sizes most photos have; the rest are pictures cut by hand
-        private const int MostPictureSizes = 20;
-
         private const string NotOpen = "This page isn't open any more: load it again.";
 
         private readonly TuningSettingsFile settingsFile;
@@ -103,10 +100,10 @@ namespace FDR.Tuning.Pages
                 var samples = store.Load();
                 NotChecked = samples.Photos.Values.Count(photo => SampleCounts.IsToCheck(samples, photo));
                 Checked = samples.Photos.Values.Count(photo => photo.Copy != null && samples.Categories.ContainsKey(photo.Id));
-                Library = workFolder.OpenLibrary()!.Load().WithoutScans();
+                Library = workFolder.OpenLibrary()!.Load().WithRawAndJpg();
                 Cameras = LibraryStatistics.ValuesOf(Library, LibraryProperty.Camera);
                 Orientations = LibraryStatistics.ValuesOf(Library, LibraryProperty.Orientation);
-                PictureSizes = LibraryStatistics.ValuesOf(Library, LibraryProperty.PictureSize).Take(MostPictureSizes).ToList();
+                PictureSizes = LibraryStatistics.ValuesOf(Library, LibraryProperty.PictureSize);
                 Folders = Library.Folders.Keys.Concat(Library.Folders.Keys.Select(AboveOf).OfType<string>().Distinct(PhotoLibrary.FolderComparer)).OrderDescending(StringComparer.Ordinal).ToList();
                 Marks = settingsFile.Load().Settings.SampleFolders.SelectMany(folder => folder.Categories).Distinct().Order().ToList();
                 Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Category!.Value.GetDisplayName(), count => count.All.Samples);

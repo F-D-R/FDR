@@ -213,11 +213,11 @@ else if (!Model.IsSetUp)
 
     @if (Model.Library.Folders.Count == 0)
     {
-        <p data-source="@PhotoSource.Library">The list of your photos is still empty: start it on the <a asp-page="/Library">Library</a> page first.</p>
+        <p data-source="@PhotoSource.Library">The list of your photos has none with both a RAW and a JPG yet: start it on the <a asp-page="/Library">Library</a> page first.</p>
     }
     @if (Model.Photos is not { } offered)
     {
-        <p class="form-text">Choose where the photos come from. New photos are at least the chosen time apart, from your samples and the ones you skipped too, as photos taken right after each other are much alike. For more of a kind you have few of, choose a shorter time. In a random order they come from as many folders as there are. Folders older than your first photo with a digital camera are left out, as they have scans.</p>
+        <p class="form-text">Choose where the photos come from. New photos are at least the chosen time apart, from your samples and the ones you skipped too, as photos taken right after each other are much alike. For more of a kind you have few of, choose a shorter time. In a random order they come from as many folders as there are. Only photos with both a RAW and a JPG are offered.</p>
     }
     else if (offered.IsEnd)
     {
@@ -232,7 +232,7 @@ else if (!Model.IsSetUp)
         {
             PhotoSource.NotChecked => "All of these samples have an answer.",
             PhotoSource.Checked when Model.Answer == CategoryAnswer.Skip => "No sample is taken out. New photos you skipped can't be shown here, as nothing is kept of them.",
-            PhotoSource.Library => $"No new photos are left for these choices.{(Model.Step == PhotoStep.EachPhoto ? "" : " With a shorter time between photos there may be more.")} Folders older than your first photo with a digital camera are left out, as they have scans.",
+            PhotoSource.Library => $"No new photos are left for these choices.{(Model.Step == PhotoStep.EachPhoto ? "" : " With a shorter time between photos there may be more.")} Only photos with both a RAW and a JPG are offered.",
             _ => "No photos fit these choices."
         })</p>
     }

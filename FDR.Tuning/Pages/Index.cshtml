@@ -159,6 +159,10 @@ else
                 </tfoot>
             </table>
         </div>
+        @if (counts.WithoutRaw > 0)
+        {
+            <p class="form-text mt-0">@LibraryModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted, as it has" : "aren't counted, as they have") a JPG only, without a RAW.</p>
+        }
         @if (counts.WithoutSize > 0)
         {
             <p class="form-text mt-0">The picture size of @LibraryModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>

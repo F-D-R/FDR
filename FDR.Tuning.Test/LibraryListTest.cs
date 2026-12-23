@@ -25,29 +25,19 @@ namespace FDR.Tuning.Test
         private static PhotoLibrary LibraryOf(params LibraryFolder[] folders) => PhotoLibrary.None with { Folders = PhotoLibrary.None.Folders.AddRange(folders.Select(folder => KeyValuePair.Create(folder.Folder, folder))) };
 
         [Test]
-        public void TheFoldersBeforeTheFirstDigitalPhotoAreScans()
+        public void OnlyARawWithAJpgCanBeASample()
         {
-            var film = Whole with { Camera = null, Taken = null };
-            var library = LibraryOf(
-                Folder("990405_a", film, film with { Taken = new DateTime(2000, 1, 23) }),
-                Folder("031224_b", film with { Camera = "a scanner" }),
-                Folder("040104_c", film),
-                Folder("040107_d", film, film with { Camera = "a camera", Taken = new DateTime(1980, 1, 1) }),
-                Folder("040111_e", film),
-                Folder("240517_f", Whole),
-                Folder("without a day", film));
+            var raw = Whole with { Name = "RAW/1.CR3", HasJpg = true };
+            var rawAlone = Whole with { Name = "RAW/2.CR2", HasJpg = false };
+            var jpgAlone = Whole with { Name = "3.jpg", HasJpg = false };
+            var library = LibraryOf(Folder("240517_a", raw, rawAlone, jpgAlone), Folder("240518_b", jpgAlone), Folder("240519_c", rawAlone), Folder("240520_d", raw with { Error = "It's damaged." }));
 
-            library.WithoutScans().Folders.Keys.Select(name => name[^1]).Should().BeEquivalentTo(['d', 'e', 'f', 'y']);
-        }
+            var left = library.WithRawAndJpg();
 
-        // All of them are scans then, or their days aren't known
-        [Test]
-        public void WithoutADigitalPhotoWithADayEveryFolderStays()
-        {
-            var film = Whole with { Camera = null, Taken = null };
-
-            LibraryOf(Folder("990405_a", film), Folder("without a day", Whole)).WithoutScans().Folders.Should().HaveCount(2);
-            PhotoLibrary.None.WithoutScans().Folders.Should().BeEmpty();
+            left.Folders.Values.Select(folder => (folder.Folder[^1], folder.Photos.Single().Name)).Should().BeEquivalentTo([('a', "RAW/1.CR3"), ('d', "RAW/1.CR3")]);
+            left.Folders.ContainsKey("<LIBRARY>/2024/240517_a").Should().Be(!OperatingSystem.IsLinux());
+            library.Folders.Should().HaveCount(4);
+            PhotoLibrary.None.WithRawAndJpg().Folders.Should().BeEmpty();
         }
 
         [Test]

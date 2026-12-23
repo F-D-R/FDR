@@ -42,13 +42,13 @@ namespace FDR.Tuning
 
         public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer), 0);
 
-        // The folders older than the first one with a digital camera's photo are scans of film, no use as samples. By the folder's
-        // day, as a scan can have a time, of the scanning; and a scanner is there as a camera, but without a time.
-        public PhotoLibrary WithoutScans()
+        // The photos that can be samples. A RAW alone is mostly one whose JPG the user deleted while culling, a JPG alone a picture
+        // that was cut or put together, or a scan of film.
+        public PhotoLibrary WithRawAndJpg() => this with
         {
-            var first = Folders.Values.Where(folder => folder.Photos.Any(photo => photo.Camera != null && photo.Taken != null)).Min(folder => folder.Day);
-            return this with { Folders = Folders.RemoveRange(Folders.Values.Where(folder => folder.Day < first).Select(folder => folder.Folder)) };
-        }
+            Folders = Folders.Values.Select(folder => folder with { Photos = folder.Photos.Where(photo => photo.IsRaw && photo.HasJpg).ToList() }).Where(folder => folder.Photos.Count > 0)
+                .ToImmutableDictionary(folder => folder.Folder, FolderComparer)
+        };
     }
 
     // The list of the library's photos in the work folder, a line for each folder, a later one counting over an earlier one; one

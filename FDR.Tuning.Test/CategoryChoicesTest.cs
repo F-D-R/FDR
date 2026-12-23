@@ -14,7 +14,7 @@ namespace FDR.Tuning.Test
         private static readonly LibraryPhoto Scan = new("1.jpg", 1, default, false, null, null, null, 3000, 2000, null, null, null, null, null, null);
 
         private static readonly PhotoLibrary Library = new[] { "<library>/2023/230517_a", "<library>/2024/240517_a", "<library>/2024/240517_a/more", "<library>/2024/240517_ab", "<library>/2024/240519_b" }
-            .Aggregate(PhotoLibrary.None, (library, name) => library with { Folders = library.Folders.Add(name, new LibraryFolder(name, default, [Scan])) });
+            .Aggregate(PhotoLibrary.None, (library, name) => library with { Folders = library.Folders.Add(name, new LibraryFolder(name, default, [Portrait with { HasJpg = true }])) });
 
         private static string[] FoldersOf(CategoryChoices choices, params (string, IReadOnlyCollection<SampleCategory>)[] sampleFolders) =>
             choices.FoldersOf(Library, sampleFolders).Select(folder => folder.Folder["<library>/".Length..]).Order(StringComparer.Ordinal).ToArray();
@@ -62,22 +62,25 @@ namespace FDR.Tuning.Test
         public void AFolderOfExactlyThatNameComesBeforeAPartOfOne(string text, string expected)
         {
             var library = new[] { "<library>/2005/050501_a", "<library>/2005/050502_b", "<library>/2020/200531_c" }
-                .Aggregate(PhotoLibrary.None, (library, name) => library with { Folders = library.Folders.Add(name, new LibraryFolder(name, default, [Scan])) });
+                .Aggregate(PhotoLibrary.None, (library, name) => library with { Folders = library.Folders.Add(name, new LibraryFolder(name, default, [Portrait with { HasJpg = true }])) });
 
             (Any with { Folder = text }).FoldersOf(library, []).Select(folder => folder.Folder["<library>/".Length..]).Should().BeEquivalentTo(expected.Split(' '));
         }
 
-        [TestCase(null, "2004/040107_a 2004/040111_b 2020/200105_c")]
-        [TestCase("2004", "2004/040107_a 2004/040111_b")]
+        [TestCase(null, "2004/040107_a 2020/200105_c")]
+        [TestCase("2004", "2004/040107_a")]
         [TestCase("2001", "", Description = "not the shoot of January 2020")]
-        [TestCase("scans", "")]
-        public void FoldersOfScansAreLeftOut(string? text, string expected)
+        [TestCase("jpgs", "")]
+        public void OnlyFoldersWithARawAndItsJpgAreOffered(string? text, string expected)
         {
-            var digital = Scan with { Camera = "Canon EOS 10D", Taken = new DateTime(2004, 1, 7) };
-            var library = new[] { ("2001/010501 scans", Scan), ("2004/040107_a", digital), ("2004/040111_b", Scan), ("2020/200105_c", digital) }
-                .Aggregate(PhotoLibrary.None, (library, folder) => library with { Folders = library.Folders.Add("<library>/" + folder.Item1, new LibraryFolder("<library>/" + folder.Item1, default, [folder.Item2])) });
+            var whole = Portrait with { HasJpg = true };
+            var library = new (string Name, LibraryPhoto[] Photos)[] { ("2001/010501 jpgs", [Scan]), ("2004/040107_a", [Scan, whole, Portrait]), ("2004/040111_b", [Portrait]), ("2020/200105_c", [whole]) }
+                .Aggregate(PhotoLibrary.None, (library, folder) => library with { Folders = library.Folders.Add("<library>/" + folder.Name, new LibraryFolder("<library>/" + folder.Name, default, folder.Photos)) });
 
-            (Any with { Folder = text }).FoldersOf(library, []).Select(folder => folder.Folder["<library>/".Length..]).Should().BeEquivalentTo(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            var folders = (Any with { Folder = text }).FoldersOf(library, []);
+
+            folders.Select(folder => folder.Folder["<library>/".Length..]).Should().BeEquivalentTo(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            folders.SelectMany(folder => folder.Photos).Should().OnlyContain(photo => photo == whole);
         }
 
         [Test]
