@@ -37,6 +37,10 @@ namespace FDR.Tuning
         // A value like any other, so the photos without one can be chosen too
         public const string NotGiven = "Not given";
 
+        // How a picture is held
+        public const string Landscape = "Landscape";
+        public const string Portrait = "Portrait";
+
         private static readonly double[] Apertures = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
         private static readonly int[] FocalLengths = [15, 24, 35, 50, 70, 100, 200, 300, 400, 600];
 
@@ -77,7 +81,7 @@ namespace FDR.Tuning
                 .Select(value => new LibraryCount(value.Key, value.Value, 0, null, null)).OrderByDescending(count => count.Photos).ThenBy(count => count.Value, StringComparer.Ordinal).ToList();
 
         internal static string OrientationOf(int? width, int? height, int? orientation) =>
-            LibraryPhoto.IsPortraitOf(width, height, orientation) is { } isPortrait ? width == height ? "Square" : isPortrait ? "Portrait" : "Landscape" : NotGiven;
+            LibraryPhoto.IsPortraitOf(width, height, orientation) is { } isPortrait ? width == height ? "Square" : isPortrait ? Portrait : Landscape : NotGiven;
 
         internal static string PictureSizeOf(int? width, int? height) =>
             width is { } one && height is { } other ? string.Create(CultureInfo.InvariantCulture, $"{Math.Max(one, other)} × {Math.Min(one, other)}") : NotGiven;

@@ -7,82 +7,121 @@ namespace FDR.Tuning.Test
 {
     public class SampleCountsTest
     {
-        // One kept for checking, and one for learning
-        private static readonly DateOnly CheckingDay = Enumerable.Range(0, 100).Select(number => new DateOnly(2024, 5, 1).AddDays(number)).First(CheckingDays.IsOneInFour);
-        private static readonly DateOnly LearningDay = Enumerable.Range(0, 100).Select(number => new DateOnly(2024, 5, 1).AddDays(number)).First(day => !CheckingDays.IsOneInFour(day));
+        private static readonly DateOnly Day = new(2024, 5, 17);
+        private static readonly PhotoData Lying = new(8192, 5464, 1, null, null, null, null, null, null);
+        private static readonly PhotoData Standing = Lying with { Orientation = 8 };
 
-        private static readonly PhotoData Portrait = new(8192, 5464, 8, null, null, null, null, null, "Eye");
-
-        private static SamplePhoto PhotoOn(string id, DateOnly day, string? camera = "One", PhotoData? data = null, bool withCopy = true, SampleCategory? before = null) =>
-            new(id, before, id, null, camera, day.ToDateTime(new TimeOnly(6, 0)), default, withCopy ? id + ".jpg" : null, data);
+        private static SamplePhoto PhotoOn(string id, DateOnly? day, string? camera = "One", PhotoData? data = null, bool withCopy = true, SampleCategory? before = null) =>
+            new(id, before, id, null, camera, day?.ToDateTime(new TimeOnly(6, 0)), default, withCopy ? id + ".jpg" : null, data);
 
         private static CategoryGiven Given(string sample, CategoryAnswer category) => new(sample, category, default);
 
         private static Samples SamplesOf(params object[] lines) => lines.Aggregate(Samples.None, (samples, line) => samples.With(line));
 
-        private static (string, int, int)[] ValuesOf(System.Collections.Generic.IReadOnlyList<SampleCount> counts) => counts.Select(count => (count.Value, count.ForLearning, count.ForChecking)).ToArray();
+        // A number of birds by a camera, each on another day
+        private static object[] BirdsBy(string? camera, int count, DateOnly from) =>
+            Enumerable.Range(0, count).SelectMany(number => new object[] { PhotoOn($"{camera} {number}", from.AddDays(number), camera, Lying), Given($"{camera} {number}", CategoryAnswer.Bird) }).ToArray();
 
-        // The same whatever the version: a day once for checking is never learned from
-        [Test]
-        public void TheDaysForCheckingStayTheSame()
-        {
-            Enumerable.Range(1, 31).Where(day => CheckingDays.IsOneInFour(new DateOnly(2024, 5, day))).Should().Equal(MayDaysForChecking);
-        }
+        // Samples and days, the lying ones, then the standing ones
+        private static string TextOf(CameraCount camera) => $"{TextOf(camera.Lying)} {TextOf(camera.Standing)}";
 
-        private static readonly int[] MayDaysForChecking = [4, 9, 13, 14, 15, 16, 17, 18, 21, 24];
+        private static string TextOf(SampleCount count) => $"{count.Samples}/{count.Days}";
 
         [Test]
-        public void AboutOneDayInFourIsForChecking()
-        {
-            var share = Enumerable.Range(0, 5000).Count(number => CheckingDays.IsOneInFour(new DateOnly(2010, 1, 1).AddDays(number))) / 5000.0;
-
-            share.Should().BeInRange(0.23, 0.27);
-        }
-
-        [Test]
-        public void TheDaysFromBeforeTheToolAreAlwaysForLearning()
-        {
-            var isForChecking = (Samples samples) => new CheckingDays(samples).IsForChecking(PhotoOn("new", CheckingDay));
-
-            isForChecking(Samples.None).Should().BeTrue();
-            isForChecking(SamplesOf(PhotoOn("another new one", CheckingDay))).Should().BeTrue();
-            isForChecking(SamplesOf(PhotoOn("old", CheckingDay, null, null, true, SampleCategory.Animal))).Should().BeFalse();
-            isForChecking(SamplesOf(new LearnedShot("shot", CheckingDay, null, null))).Should().BeFalse();
-            isForChecking(SamplesOf(new LearnedShot("shot", LearningDay, null, null))).Should().BeTrue();
-            new CheckingDays(Samples.None).IsForChecking(PhotoOn("new", LearningDay)).Should().BeFalse();
-        }
-
-        [Test]
-        public void AScansDayIsItsFoldersAndWithoutOneItsForLearning()
-        {
-            var scan = new SamplePhoto("scan", null, "1.jpg", $"<library>/2024/{CheckingDay:yyMMdd}_a", null, null, default, "scan.jpg");
-
-            scan.Day.Should().Be(CheckingDay);
-            new CheckingDays(Samples.None).IsForChecking(scan).Should().BeTrue();
-            new CheckingDays(Samples.None).IsForChecking(scan with { Folder = "<library>/scans" }).Should().BeFalse();
-            new CheckingDays(Samples.None).IsForChecking(scan with { Folder = null }).Should().BeFalse();
-        }
-
-        [Test]
-        public void TheSamplesAreCountedByEachPropertyOnItsOwn()
+        public void TheSamplesAreCountedByWhatTheyShowTheCameraAndHowThePictureIsHeld()
         {
             var counts = SampleCounts.Of(SamplesOf(
-                PhotoOn("a", LearningDay, "One", Portrait), Given("a", CategoryAnswer.Bird),
-                PhotoOn("b", CheckingDay, "One", Portrait with { Orientation = 1, Tracked = "Nothing" }), Given("b", CategoryAnswer.Bird),
-                PhotoOn("c", CheckingDay, null, null), Given("c", CategoryAnswer.Landscape),
-                PhotoOn("not checked", LearningDay, "Two", null, true, SampleCategory.Animal),
-                PhotoOn("gone", LearningDay, "Two", null, false, SampleCategory.Animal),
-                PhotoOn("skipped", LearningDay, "Two", null, false), Given("skipped", CategoryAnswer.Skip),
-                PhotoOn("taken out", LearningDay, "Two"), Given("taken out", CategoryAnswer.Bird), Given("taken out", CategoryAnswer.Skip)));
+                PhotoOn("a", Day, "One", Lying), Given("a", CategoryAnswer.Bird),
+                PhotoOn("b", Day, "One", Lying), Given("b", CategoryAnswer.Bird),
+                PhotoOn("c", Day.AddDays(1), "One", Lying), Given("c", CategoryAnswer.Bird),
+                PhotoOn("d", Day, "One", Standing), Given("d", CategoryAnswer.Bird),
+                PhotoOn("e", Day.AddDays(2), "Two", Standing), Given("e", CategoryAnswer.Bird),
+                PhotoOn("f", Day.AddDays(2), "Two", Lying), Given("f", CategoryAnswer.Landscape)));
 
-            ValuesOf(counts.Categories).Should().Equal(("Bird", 1, 1), ("Mammal", 0, 0), ("Other animal", 0, 0), ("Landscape", 0, 1), ("People", 0, 0), ("Buildings", 0, 0), ("Vehicles", 0, 0), ("Plants", 0, 0), ("Something else", 0, 0));
-            counts.Categories[0].All.Should().Be(2);
-            counts.Properties.Select(property => property.Property).Should().Equal("Camera", "Orientation", "Picture size", "What the camera tracked");
-            ValuesOf(counts.Properties[0].Counts).Should().Equal(("One", 1, 1), ("Not given", 0, 1));
-            ValuesOf(counts.Properties[1].Counts).Should().Equal(("Landscape", 0, 1), ("Not given", 0, 1), ("Portrait", 1, 0));
-            ValuesOf(counts.Properties[2].Counts).Should().Equal(("8192 × 5464", 1, 1), ("Not given", 0, 1));
-            ValuesOf(counts.Properties[3].Counts).Should().Equal(("Eye", 1, 0), ("Not recorded", 0, 1), ("Nothing", 0, 1));
-            (counts.NotChecked, counts.Skipped, counts.SkippedWithCopy).Should().Be((1, 2, 1));
+            counts.Cameras.Should().Equal("One", "Two");
+            counts.HasOtherCameras.Should().BeFalse();
+            counts.Categories.Select(category => category.Category).Should().Equal(Enum.GetValues<CategoryAnswer>().Where(category => category != CategoryAnswer.Skip).Cast<CategoryAnswer?>());
+            var birds = counts.Categories.Single(category => category.Category == CategoryAnswer.Bird);
+            birds.Cameras.Select(TextOf).Should().Equal("3/2 1/1", "0/0 1/1");
+            TextOf(birds.All).Should().Be("5/3");
+            var landscapes = counts.Categories.Single(category => category.Category == CategoryAnswer.Landscape);
+            landscapes.Cameras.Select(TextOf).Should().Equal("0/0 0/0", "1/1 0/0");
+            TextOf(landscapes.All).Should().Be("1/1");
+            TextOf(counts.Categories.Single(category => category.Category == CategoryAnswer.People).All).Should().Be("0/0");
+            counts.All.Category.Should().BeNull();
+            counts.All.Cameras.Select(TextOf).Should().Equal("3/2 1/1", "1/1 1/1");
+            TextOf(counts.All.All).Should().Be("6/3");
+        }
+
+        // The numbers of a camera with few samples would only make the table wider
+        [Test]
+        public void TheCamerasWithTheMostSamplesAreInTheOrderTheyWereUsedAndTheRestTogether()
+        {
+            // The camera with one sample first
+            int[] firstYears = [2010, 2002, 2009, 2005, 2008, 2006, 2007];
+            firstYears.Should().HaveCount(SampleCounts.MostCameras + 2);
+            var lines = firstYears.SelectMany((year, index) => BirdsBy($"Camera {index + 1}", index + 1, new DateOnly(year, 5, 17))).ToArray();
+
+            var counts = SampleCounts.Of(SamplesOf(lines));
+            var withOneWithoutACamera = SampleCounts.Of(SamplesOf([.. lines, .. BirdsBy(null, 1, Day)]));
+
+            counts.Cameras.Should().Equal("Camera 4", "Camera 6", "Camera 7", "Camera 5", "Camera 3");
+            counts.HasOtherCameras.Should().BeTrue();
+            counts.All.Cameras.Select(TextOf).Should().Equal("4/4 0/0", "6/6 0/0", "7/7 0/0", "5/5 0/0", "3/3 0/0", "3/3 0/0");
+            counts.All.All.Samples.Should().Be(28);
+            withOneWithoutACamera.All.Cameras.Select(TextOf).Should().Equal("4/4 0/0", "6/6 0/0", "7/7 0/0", "5/5 0/0", "3/3 0/0", "4/4 0/0");
+        }
+
+        // As of a scan
+        [Test]
+        public void SamplesWithoutACameraAreWithTheOthers()
+        {
+            var counts = SampleCounts.Of(SamplesOf(BirdsBy(null, 2, Day)));
+
+            counts.Cameras.Should().BeEmpty();
+            counts.HasOtherCameras.Should().BeTrue();
+            counts.All.Cameras.Select(TextOf).Should().Equal("2/2 0/0");
+        }
+
+        [Test]
+        public void ASampleWithoutADayOrAPictureSizeIsCountedToo()
+        {
+            var counts = SampleCounts.Of(SamplesOf(
+                PhotoOn("no day", null, "One", Lying), Given("no day", CategoryAnswer.Bird),
+                PhotoOn("no data", Day, "One", null), Given("no data", CategoryAnswer.Bird),
+                PhotoOn("no size", Day, "One", Lying with { Width = null }), Given("no size", CategoryAnswer.Bird)));
+
+            counts.Categories[0].Cameras.Select(TextOf).Should().Equal("1/0 0/0");
+            TextOf(counts.Categories[0].All).Should().Be("3/1");
+            counts.WithoutSize.Should().Be(2);
+        }
+
+        [Test]
+        public void WhatTheCameraTrackedIsCountedOnItsOwn()
+        {
+            var counts = SampleCounts.Of(SamplesOf(
+                PhotoOn("a", Day, "One", Lying with { Tracked = "Eye" }), Given("a", CategoryAnswer.Bird),
+                PhotoOn("b", Day, "One", Lying with { Tracked = "Eye" }), Given("b", CategoryAnswer.Mammal),
+                PhotoOn("c", Day, "One", Lying with { Tracked = "Body" }), Given("c", CategoryAnswer.Bird),
+                PhotoOn("d", Day, "One", null), Given("d", CategoryAnswer.Bird)));
+
+            counts.Tracked.Select(tracked => (tracked.Value, TextOf(tracked.Count))).Should().Equal(("Eye", "2/1"), ("Body", "1/1"), ("Not recorded", "1/1"));
+        }
+
+        [Test]
+        public void OnlySamplesWithACategoryAndACopyAreCounted()
+        {
+            var counts = SampleCounts.Of(SamplesOf(
+                PhotoOn("counted", Day, "One", Lying), Given("counted", CategoryAnswer.Bird),
+                PhotoOn("not checked", Day, "Two", Lying, true, SampleCategory.Animal),
+                PhotoOn("gone", Day, "Two", Lying, false, SampleCategory.Animal),
+                PhotoOn("skipped", Day, "Two", Lying, false), Given("skipped", CategoryAnswer.Skip),
+                PhotoOn("without a copy", Day, "Two", Lying, false), Given("without a copy", CategoryAnswer.Bird),
+                PhotoOn("taken out", Day, "Two", Lying), Given("taken out", CategoryAnswer.Bird), Given("taken out", CategoryAnswer.Skip)));
+
+            counts.Cameras.Should().Equal("One");
+            TextOf(counts.All.All).Should().Be("1/1");
+            (counts.NotChecked, counts.Skipped, counts.SkippedWithCopy, counts.WithoutSize).Should().Be((1, 2, 1, 0));
         }
     }
 }

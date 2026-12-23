@@ -106,7 +106,7 @@ namespace FDR.Tuning.Pages
                 PictureSizes = LibraryStatistics.ValuesOf(Library, LibraryProperty.PictureSize).Take(MostPictureSizes).ToList();
                 Folders = Library.Folders.Keys.Concat(Library.Folders.Keys.Select(AboveOf).OfType<string>().Distinct(PhotoLibrary.FolderComparer)).OrderDescending(StringComparer.Ordinal).ToList();
                 Marks = settingsFile.Load().Settings.SampleFolders.SelectMany(folder => folder.Categories).Distinct().Order().ToList();
-                Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Value, count => count.All);
+                Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Category!.Value.GetDisplayName(), count => count.All.Samples);
                 if (Source != null && (Source != PhotoSource.Library || Library.Folders.Count > 0)) Photos = wizard.Open(Choices);
                 if (Source == PhotoSource.Checked && Photos?.Photos.Count > 0)
                 {

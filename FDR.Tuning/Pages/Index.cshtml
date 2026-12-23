@@ -8,29 +8,37 @@
         <td class="text-end">@(number == 0 ? "–" : IndexModel.NumberOf(number))</td>
     }
 
-    void Counts(string title, IReadOnlyList<SampleCount> counts, bool hasTotal)
+    // A click looks for more of them, but only one camera at a time can be looked for
+    async Task Samples(SampleCount count, bool isMarked, string? camera = null, string? orientation = null)
     {
-        <table class="table table-sm">
-            <thead>
-                <tr>
-                    <th>@title</th>
-                    <th class="text-end">For learning</th>
-                    <th class="text-end">For checking</th>
-                    <th class="text-end">All</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var count in counts.Concat(hasTotal ? [new SampleCount("All", counts.Sum(count => count.ForLearning), counts.Sum(count => count.ForChecking))] : []).Select((count, index) => (count, IsTotal: index == counts.Count)))
-                {
-                    <tr class="@(count.IsTotal ? "fw-bold" : "")">
-                        <td>@count.count.Value</td>
-                        @{ Number(count.count.ForLearning); }
-                        @{ Number(count.count.ForChecking); }
-                        @{ Number(count.count.All); }
-                    </tr>
-                }
-            </tbody>
-        </table>
+        <td class="text-end @(isMarked && count.Samples < SampleCounts.Few ? "table-warning" : "")">
+            @if (camera != null)
+            {
+                <a class="text-decoration-none" asp-page="/Categories" asp-route-Source="@PhotoSource.Library" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Look for more: new photos of this camera, @(orientation == LibraryStatistics.Portrait ? "standing" : "lying") ones">@IndexModel.NumberOf(count.Samples)</a>
+            }
+            else
+            {
+                @IndexModel.NumberOf(count.Samples)
+            }
+            @if (count.Days > 0)
+            {
+                <div class="small text-body-secondary text-nowrap">@LibraryModel.CountOf(count.Days, "day")</div>
+            }
+        </td>
+    }
+
+    async Task Category(string name, CategoryCount category, SampleCounts counts, bool isMarked)
+    {
+        <tr class="@(category.Category == null ? "fw-bold" : "")">
+            <th scope="row" class="text-nowrap">@name</th>
+            @for (var number = 0; number < category.Cameras.Count; number++)
+            {
+                var camera = number < counts.Cameras.Count ? counts.Cameras[number] : null;
+                await Samples(category.Cameras[number].Lying, isMarked && camera != null, camera, LibraryStatistics.Landscape);
+                await Samples(category.Cameras[number].Standing, isMarked && camera != null, camera, LibraryStatistics.Portrait);
+            }
+            @{ await Samples(category.All, false); }
+        </tr>
     }
 
     // The photos, the ones with their small copy, and the ones that are gone
@@ -54,6 +62,28 @@
         </tr>
     }
 }
+<style>
+    .picture-shape {
+        display: inline-block;
+        width: 1.05rem;
+        height: 0.7rem;
+        border: 2px solid currentColor;
+        border-radius: 2px;
+        vertical-align: -0.05rem;
+    }
+
+    .picture-shape.is-standing {
+        width: 0.7rem;
+        height: 1.05rem;
+        vertical-align: -0.2rem;
+    }
+
+    /* A line before each camera and before All */
+    .sample-counts tbody th ~ :nth-child(even), .sample-counts tfoot th ~ :nth-child(even), .sample-counts thead tr:first-child > :not(:first-child), .sample-counts thead tr:last-child > :nth-child(odd) {
+        border-left: 1px solid var(--bs-border-color);
+    }
+</style>
+
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
 
@@ -91,18 +121,73 @@ else
         }
 
         <h2 class="fs-5 mt-4">Samples with a category</h2>
-        <p class="form-text mt-0">About one shooting day in four is kept for checking: what's learned from the other days is tried on photos it has never seen. The day itself decides it, and the days of the earlier rounds are always for learning. Each table counts all the samples. Add the ones that are missing on the <a asp-page="/Categories">Categories</a> page.</p>
-        <div class="row">
-            <div class="col-12 col-lg-6">
-                @{ Counts("What they show", counts.Categories, true); }
-            </div>
-            @foreach (var (property, values) in counts.Properties.Where(property => property.Counts.Count > 0))
-            {
-                <div class="col-12 col-lg-6">
-                    @{ Counts(property, values, false); }
-                </div>
-            }
+        <p class="form-text mt-0">How many samples you have of each kind, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCounts.Few are marked. Click a number to look for more photos of that camera, lying or standing.</p>
+        <div class="table-responsive">
+            <table class="table table-sm sample-counts">
+                <thead>
+                    <tr>
+                        <th rowspan="2"></th>
+                        @foreach (var camera in counts.Cameras.Concat(counts.HasOtherCameras ? ["Others"] : []))
+                        {
+                            <th colspan="2" class="text-center">
+                                @camera
+                                @if (SampleCounts.FirstPhotos.TryGetValue(camera, out var first))
+                                {
+                                    <div class="small fw-normal text-body-secondary text-nowrap" title="Your first photo with it">from @LibraryModel.TextOf(first)</div>
+                                }
+                            </th>
+                        }
+                        <th rowspan="2" class="text-end">All</th>
+                    </tr>
+                    <tr>
+                        @foreach (var _ in counts.All.Cameras)
+                        {
+                            <th class="text-end"><span class="picture-shape" role="img" aria-label="Lying" title="Lying"></span></th>
+                            <th class="text-end"><span class="picture-shape is-standing" role="img" aria-label="Standing" title="Standing"></span></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var category in counts.Categories)
+                    {
+                        // Something else can't be made better by more samples
+                        await Category(category.Category!.Value.GetDisplayName(), category, counts, category.Category != CategoryAnswer.SomethingElse);
+                    }
+                </tbody>
+                <tfoot>
+                    @{ await Category("All", counts.All, counts, false); }
+                </tfoot>
+            </table>
         </div>
+        @if (counts.WithoutSize > 0)
+        {
+            <p class="form-text mt-0">The picture size of @LibraryModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>
+        }
+        @if (counts.Tracked.Count > 0)
+        {
+            <div class="row">
+                <div class="col-12 col-md-6 col-lg-4">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>What the camera tracked</th>
+                                <th class="text-end">Samples</th>
+                                <th class="text-end">Days</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var (value, count) in counts.Tracked)
+                            {
+                                <tr>
+                                    <td>@value</td>
+                                    @{ Number(count.Samples); Number(count.Days); }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
         @if (counts.Skipped > 0)
         {
             <p>@LibraryModel.CountOf(counts.Skipped, "photo") skipped.</p>
