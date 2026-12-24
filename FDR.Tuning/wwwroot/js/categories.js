@@ -165,7 +165,8 @@
             picture.alt = '';
             picture.src = addressOf('Picture', photo);
             box.replaceChildren(picture);
-            photo.querySelector('.photo-text').textContent = found.text || ' ';
+            photo.querySelector('.photo-name').textContent = found.name;
+            photo.querySelector('.photo-taken').textContent = found.taken ?? '';
             photo.title = found.details;
             photo.dataset.isReady = 'true';
             if (found.answer && !photo.dataset.answer) photo.dataset.answer = photo.dataset.saved = found.answer;

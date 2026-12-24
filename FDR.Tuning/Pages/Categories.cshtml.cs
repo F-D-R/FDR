@@ -161,7 +161,8 @@ namespace FDR.Tuning.Pages
                 if (await offered.Prepared is not { } photo) return new JsonResult(new { isMissing = true });
                 return new JsonResult(new
                 {
-                    text = string.Join(" · ", new[] { photo.Name, photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? photo.Day?.ToString("O", CultureInfo.InvariantCulture) }.OfType<string>()),
+                    name = photo.Name,
+                    taken = photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? photo.Day?.ToString("O", CultureInfo.InvariantCulture),
                     details = string.Join("\n", new[] { $"{photo.Folder}/{photo.Name}", photo.Camera }.OfType<string>()),
                     answer = offered.Answer?.ToString()
                 });
