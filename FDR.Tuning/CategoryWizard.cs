@@ -113,7 +113,8 @@ namespace FDR.Tuning
         {
             ArgumentNullException.ThrowIfNull(page);
             var samples = OpenStore().Load();
-            var all = InOrder(samples).Where(photo => Fits(page.Choices, samples, photo) || page.Samples.Contains(photo.Id)).ToList();
+            var fits = FitOf(page.Choices, samples);
+            var all = InOrder(samples).Where(photo => fits(photo) || page.Samples.Contains(photo.Id)).ToList();
             var first = all.FindIndex(photo => photo.Id == page.Samples[0]) + 1;
             return (first, first + page.Samples.Count - 1, all.Count);
         }
@@ -244,21 +245,21 @@ namespace FDR.Tuning
             samples.Photos.Values.OrderByDescending(photo => photo.Day ?? DateOnly.MinValue).ThenBy(photo => photo.Taken).ThenBy(photo => photo.Name, StringComparer.Ordinal).ThenBy(photo => photo.Id, StringComparer.Ordinal).ToList();
 
         // Samples without a copy can't be shown
-        private static bool Fits(CategoryChoices choices, Samples samples, SamplePhoto photo) => choices.Source == PhotoSource.NotChecked
-            ? SampleCounts.IsToCheck(samples, photo)
-            : photo.Copy != null && samples.Categories.TryGetValue(photo.Id, out var category) && (choices.Answer == null ? category != CategoryAnswer.Skip : category == choices.Answer);
+        private static Func<SamplePhoto, bool> FitOf(CategoryChoices choices, Samples samples) =>
+            choices.Source == PhotoSource.NotChecked ? photo => SampleCounts.IsToCheck(samples, photo) : choices.FitOf(samples);
 
         // The ones not checked yet are of one day on a page, so one answer often does for the whole page
         private CategoryPage NewPageOfSamples(CategoryChoices choices, SampleStore store, IReadOnlyList<string> shown, bool onlyOthers, CancellationTokenSource reading)
         {
             var samples = store.Load();
             var all = InOrder(samples);
+            var fits = FitOf(choices, samples);
             // After the last one shown
             var start = shown.Count == 0 ? 0 : all.FindIndex(photo => photo.Id == shown[^1]) + 1;
             var found = all.Skip(start);
             // Then from the start again, where the ones left without an answer are; with an answer they'd go around without an end
             if (choices.Source == PhotoSource.NotChecked) found = found.Concat(all.Take(start));
-            found = found.Where(photo => Fits(choices, samples, photo) && !(onlyOthers && shown.Contains(photo.Id)));
+            found = found.Where(photo => fits(photo) && !(onlyOthers && shown.Contains(photo.Id)));
             if (choices.Source == PhotoSource.NotChecked && found.FirstOrDefault() is { } first) found = found.TakeWhile(photo => photo.Day == first.Day);
             var chosen = found.Take(PhotosOnAPage).ToList();
 

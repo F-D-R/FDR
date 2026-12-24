@@ -71,6 +71,15 @@ namespace FDR.Tuning.Pages
         // The folders of photos and the ones above them, to find one by a part of its name
         public IReadOnlyList<string> Folders { get; private set; } = [];
 
+        // The same of the samples with an answer
+        public IReadOnlyList<LibraryCount> SampleCameras { get; private set; } = [];
+
+        public IReadOnlyList<LibraryCount> SampleOrientations { get; private set; } = [];
+
+        public IReadOnlyList<LibraryCount> SamplePictureSizes { get; private set; } = [];
+
+        public IReadOnlyList<string> SampleFolders { get; private set; } = [];
+
         // The categories a sample folder is marked with in the settings
         public IReadOnlyList<SampleCategory> Marks { get; private set; } = [];
 
@@ -88,7 +97,8 @@ namespace FDR.Tuning.Pages
         private CategoryChoices Choices => Source switch
         {
             PhotoSource.Library => new CategoryChoices(PhotoSource.Library, Folder, MostlyShows, Camera, Orientation, PictureSize, IsTracked, Order, Step, null),
-            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, null, default, default, Source == PhotoSource.Checked ? Answer : null)
+            PhotoSource.Checked => new CategoryChoices(PhotoSource.Checked, Folder, null, Camera, Orientation, PictureSize, null, default, default, Answer),
+            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, null, default, default, null)
         };
 
         public void OnGet()
@@ -99,19 +109,26 @@ namespace FDR.Tuning.Pages
                 IsSetUp = true;
                 var samples = store.Load();
                 NotChecked = samples.Photos.Values.Count(photo => SampleCounts.IsToCheck(samples, photo));
-                Checked = samples.Photos.Values.Count(photo => photo.Copy != null && samples.Categories.ContainsKey(photo.Id));
-                Library = workFolder.OpenLibrary()!.Load().WithRawAndJpg();
+                var answered = samples.Photos.Values.Where(photo => SampleCounts.IsAnswered(samples, photo)).ToList();
+                Checked = answered.Count;
+                SampleCameras = LibraryStatistics.CountsOf(answered.Select(photo => photo.Camera ?? LibraryStatistics.NotGiven));
+                SampleOrientations = LibraryStatistics.CountsOf(answered.Select(photo => LibraryStatistics.OrientationOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation)));
+                SamplePictureSizes = LibraryStatistics.CountsOf(answered.Select(photo => LibraryStatistics.PictureSizeOf(photo.Data?.Width, photo.Data?.Height)));
+                var all = workFolder.OpenLibrary()!.Load();
+                // Without the folder of the RAWs, as the library's are
+                SampleFolders = WithTheOnesAbove(answered.Select(photo => photo.Folder).OfType<string>().Distinct().Select(folder => AboveOf(folder) is { } above && all.Folders.ContainsKey(above) ? above : folder));
+                Library = all.WithRawAndJpg();
                 Cameras = LibraryStatistics.ValuesOf(Library, LibraryProperty.Camera);
                 Orientations = LibraryStatistics.ValuesOf(Library, LibraryProperty.Orientation);
                 PictureSizes = LibraryStatistics.ValuesOf(Library, LibraryProperty.PictureSize);
-                Folders = Library.Folders.Keys.Concat(Library.Folders.Keys.Select(AboveOf).OfType<string>().Distinct(PhotoLibrary.FolderComparer)).OrderDescending(StringComparer.Ordinal).ToList();
+                Folders = WithTheOnesAbove(Library.Folders.Keys);
                 Marks = settingsFile.Load().Settings.SampleFolders.SelectMany(folder => folder.Categories).Distinct().Order().ToList();
                 Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Category!.Value.GetDisplayName(), count => count.All.Samples);
                 if (Source != null && (Source != PhotoSource.Library || Library.Folders.Count > 0)) Photos = wizard.Open(Choices);
                 if (Source == PhotoSource.Checked && Photos?.Photos.Count > 0)
                 {
-                    var (first, last, all) = wizard.PlaceOf(Photos);
-                    Place = $"{IndexModel.NumberOf(first)}–{IndexModel.NumberOf(last)} of {IndexModel.NumberOf(all)}";
+                    var (first, last, count) = wizard.PlaceOf(Photos);
+                    Place = $"{IndexModel.NumberOf(first)}–{IndexModel.NumberOf(last)} of {IndexModel.NumberOf(count)}";
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -144,8 +161,8 @@ namespace FDR.Tuning.Pages
                 if (await offered.Prepared is not { } photo) return new JsonResult(new { isMissing = true });
                 return new JsonResult(new
                 {
-                    text = string.Join(" · ", new[] { photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? photo.Day?.ToString("O", CultureInfo.InvariantCulture), photo.Camera }.OfType<string>()),
-                    file = $"{photo.Folder}/{photo.Name}",
+                    text = string.Join(" · ", new[] { photo.Name, photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? photo.Day?.ToString("O", CultureInfo.InvariantCulture) }.OfType<string>()),
+                    details = string.Join("\n", new[] { $"{photo.Folder}/{photo.Name}", photo.Camera }.OfType<string>()),
                     answer = offered.Answer?.ToString()
                 });
             }
@@ -201,6 +218,12 @@ namespace FDR.Tuning.Pages
         public static int KeyOf(CategoryAnswer answer) => ((int)answer + 1) % 10;
 
         private static bool IsOfOnePhoto(Exception exception) => exception is IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException;
+
+        private static IReadOnlyList<string> WithTheOnesAbove(IEnumerable<string> folders)
+        {
+            var own = folders.ToList();
+            return own.Concat(own.Select(AboveOf).OfType<string>()).Distinct(PhotoLibrary.FolderComparer).OrderDescending(StringComparer.Ordinal).ToList();
+        }
 
         private static string? AboveOf(string folder) => folder.LastIndexOf('/') is > 0 and var end ? folder[..end] : null;
     }

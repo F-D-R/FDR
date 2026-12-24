@@ -76,8 +76,10 @@ namespace FDR.Tuning
 
         // The values of a property, the most photos first, to choose from
         internal static IReadOnlyList<LibraryCount> ValuesOf(PhotoLibrary library, LibraryProperty property) =>
-            library.Folders.Values.SelectMany(folder => folder.Photos.Select(photo => ValueOf(property, photo, null).Text)).CountBy(value => value)
-                .Select(value => new LibraryCount(value.Key, value.Value, 0, null, null)).OrderByDescending(count => count.Photos).ThenBy(count => count.Value, StringComparer.Ordinal).ToList();
+            CountsOf(library.Folders.Values.SelectMany(folder => folder.Photos.Select(photo => ValueOf(property, photo, null).Text)));
+
+        internal static IReadOnlyList<LibraryCount> CountsOf(IEnumerable<string> values) =>
+            values.CountBy(value => value).Select(value => new LibraryCount(value.Key, value.Value, 0, null, null)).OrderByDescending(count => count.Photos).ThenBy(count => count.Value, StringComparer.Ordinal).ToList();
 
         internal static string OrientationOf(int? width, int? height, int? orientation) =>
             LibraryPhoto.IsPortraitOf(width, height, orientation) is { } isPortrait ? width == height ? "Square" : isPortrait ? Portrait : Landscape : NotGiven;

@@ -73,6 +73,10 @@ namespace FDR.Tuning
         // Taken over from before the tool, and still to be seen by the user; one whose photo was gone by then can't be shown
         internal static bool IsToCheck(Samples samples, SamplePhoto photo) => photo.Copy != null && !samples.Categories.ContainsKey(photo.Id);
 
+        // With an answer, and a copy to show. A JPG alone isn't used any more, so it's only here to be taken back when it was skipped.
+        internal static bool IsAnswered(Samples samples, SamplePhoto photo) =>
+            photo.Copy != null && samples.Categories.TryGetValue(photo.Id, out var category) && (photo.IsRaw || category == CategoryAnswer.Skip);
+
         private static bool? IsStanding(SamplePhoto photo) => LibraryPhoto.IsPortraitOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation);
     }
 }

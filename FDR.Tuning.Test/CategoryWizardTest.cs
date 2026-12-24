@@ -415,6 +415,23 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public async Task TheSamplesWithAnAnswerAreShownByTheirFolderToo()
+        {
+            TakeOver("240517_a", Morning, 8);
+            TakeOver("240518_b", Morning.AddDays(1), 2);
+            for (var page = wizard.Open(NotChecked); page.Photos.Count > 0; page = await wizard.GoOn(NotChecked))
+                foreach (var photo in page.Photos) await wizard.Answer(photo, CategoryAnswer.Bird);
+            var choices = Checked with { Folder = "240517_a" };
+
+            var first = wizard.Open(choices);
+            wizard.PlaceOf(first).Should().Be((1, 6, 8));
+            (await PhotosOf(first)).Should().OnlyContain(photo => photo!.Folder == "<library>/photos/240517_a/RAW");
+            var second = await wizard.GoOn(choices);
+            (await NamesOf(second)).Should().Equal("06.CR3", "07.CR3");
+            (await wizard.GoOn(choices)).IsEnd.Should().BeTrue();
+        }
+
+        [Test]
         public async Task TheSamplesWithAnAnswerEndAfterTheLastAndStartAgainFromThere()
         {
             TakeOver("240517_a", Morning, 8);

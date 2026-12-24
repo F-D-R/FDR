@@ -166,7 +166,7 @@
             picture.src = addressOf('Picture', photo);
             box.replaceChildren(picture);
             photo.querySelector('.photo-text').textContent = found.text || ' ';
-            photo.title = found.file;
+            photo.title = found.details;
             photo.dataset.isReady = 'true';
             if (found.answer && !photo.dataset.answer) photo.dataset.answer = photo.dataset.saved = found.answer;
         }

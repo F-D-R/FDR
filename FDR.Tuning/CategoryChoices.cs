@@ -41,32 +41,50 @@ namespace FDR.Tuning
         FiveMinutes = 300
     }
 
-    // What the user looks for. The folder and the ones after it are for new photos, the answer for samples with one; null is any.
+    // What the user looks for; null is any. The answer is for samples with one, which only the folder, the camera, the orientation and
+    // the picture size are for too; the rest is for new photos.
     public sealed record CategoryChoices(PhotoSource Source, string? Folder, SampleCategory? MostlyShows, string? Camera, string? Orientation, string? PictureSize, bool? IsTracked, PhotoOrder Order, PhotoStep Step, CategoryAnswer? Answer)
     {
         internal bool Fits(LibraryPhoto photo) =>
-            (Camera == null || (photo.Camera ?? LibraryStatistics.NotGiven) == Camera)
-            && (Orientation == null || LibraryStatistics.OrientationOf(photo.Width, photo.Height, photo.Orientation) == Orientation)
-            && (PictureSize == null || LibraryStatistics.PictureSizeOf(photo.Width, photo.Height) == PictureSize)
+            Fits(photo.Camera, photo.Width, photo.Height, photo.Orientation)
             // Only these tell what the camera tracked, so the others needn't be opened to see it
             && (IsTracked != true || RawContent.FormatOf(photo.Name) == RawFormat.Cr3);
 
-        // The library's folders to look in: a folder with this place or name, with all below it, else every one with the text in it.
-        // The photos that can't be samples are left out last, so a year without any doesn't find other folders by a part of their
-        // names.
+        // The samples with an answer these are for
+        internal Func<SamplePhoto, bool> FitOf(Samples samples)
+        {
+            var folders = NamedBy(Folder) is { } text ? FoldersNamed(text, samples.Photos.Values.Select(photo => photo.Folder).OfType<string>().Distinct().ToList()).ToHashSet() : null;
+            return photo => SampleCounts.IsAnswered(samples, photo)
+                && (Answer == null ? samples.Categories[photo.Id] != CategoryAnswer.Skip : samples.Categories[photo.Id] == Answer)
+                && (folders == null || photo.Folder != null && folders.Contains(photo.Folder))
+                && Fits(photo.Camera, photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation);
+        }
+
+        private bool Fits(string? camera, int? width, int? height, int? orientation) =>
+            (Camera == null || (camera ?? LibraryStatistics.NotGiven) == Camera)
+            && (Orientation == null || LibraryStatistics.OrientationOf(width, height, orientation) == Orientation)
+            && (PictureSize == null || LibraryStatistics.PictureSizeOf(width, height) == PictureSize);
+
+        // The library's folders to look in. The photos that can't be samples are left out last, so a year without any doesn't find
+        // other folders by a part of their names.
         internal IReadOnlyList<LibraryFolder> FoldersOf(PhotoLibrary library, IReadOnlyList<(string Folder, IReadOnlyCollection<SampleCategory> Categories)> sampleFolders)
         {
             var folders = library.Folders.Values.ToList();
-            if (Folder?.Trim().Replace('\\', '/').TrimEnd('/') is { Length: > 0 } text)
-            {
-                var below = folders.Where(folder => $"/{folder.Folder}/".Contains($"/{text}/", StringComparison.OrdinalIgnoreCase)).ToList();
-                folders = below.Count > 0 ? below : folders.Where(folder => folder.Folder.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
+            if (NamedBy(Folder) is { } text) folders = FoldersNamed(text, library.Folders.Keys.ToList()).Select(folder => library.Folders[folder]).ToList();
             // The mark of the closest sample folder above counts
             if (MostlyShows is { } category)
                 folders = folders.Where(folder => sampleFolders.Where(sample => IsIn(folder.Folder, sample.Folder)).OrderByDescending(sample => sample.Folder.Length).Take(1).Any(sample => sample.Categories.Contains(category))).ToList();
             var offered = library.WithRawAndJpg().Folders;
             return folders.Select(folder => offered.GetValueOrDefault(folder.Folder)).OfType<LibraryFolder>().ToList();
+        }
+
+        private static string? NamedBy(string? folder) => folder?.Trim().Replace('\\', '/').TrimEnd('/') is { Length: > 0 } text ? text : null;
+
+        // A folder with this place or name, with all below it, else every one with the text in it
+        private static IReadOnlyList<string> FoldersNamed(string text, IReadOnlyList<string> folders)
+        {
+            var below = folders.Where(folder => $"/{folder}/".Contains($"/{text}/", StringComparison.OrdinalIgnoreCase)).ToList();
+            return below.Count > 0 ? below : folders.Where(folder => folder.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
         private static bool IsIn(string folder, string other) =>

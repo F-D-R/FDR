@@ -3,13 +3,33 @@
 @{
     ViewData["Title"] = "Categories";
 
-    async Task Values(IReadOnlyList<LibraryCount> values, string? chosen)
+    // The new photos and the samples have different ones to choose from; the script sends only the ones of the source chosen
+    async Task Choice(PhotoSource source, string name, string label, IReadOnlyList<LibraryCount> values, string? chosen)
     {
-        <option value="">Any</option>
-        @foreach (var value in values)
-        {
-            <option value="@value.Value" selected="@(value.Value == chosen)">@value.Value (@IndexModel.NumberOf(value.Photos))</option>
-        }
+        <div class="col-auto" data-source="@source">
+            <label class="form-label mb-0 small" for="@source@name">@label</label>
+            <select class="form-select form-select-sm" id="@source@name" name="@name">
+                <option value="">Any</option>
+                @foreach (var value in values)
+                {
+                    <option value="@value.Value" selected="@(value.Value == chosen)">@value.Value (@IndexModel.NumberOf(value.Photos))</option>
+                }
+            </select>
+        </div>
+    }
+
+    async Task FolderChoice(PhotoSource source, IReadOnlyList<string> folders)
+    {
+        <div class="col-12 col-md-auto flex-grow-1" data-source="@source">
+            <label class="form-label mb-0 small" for="@(source)Folder">Folder</label>
+            <input class="form-control form-control-sm" id="@(source)Folder" name="Folder" value="@Model.Folder" list="@(source)Folders" autocomplete="off" placeholder="Any, or a part of its name">
+            <datalist id="@(source)Folders">
+                @foreach (var folder in folders)
+                {
+                    <option value="@folder"></option>
+                }
+            </datalist>
+        </div>
     }
 }
 <style>
@@ -129,16 +149,10 @@ else if (!Model.IsSetUp)
                 }
             </select>
         </div>
-        <div class="col-12 col-md-auto flex-grow-1" data-source="@PhotoSource.Library">
-            <label class="form-label mb-0 small" for="Folder">Folder</label>
-            <input class="form-control form-control-sm" id="Folder" name="Folder" value="@Model.Folder" list="Folders" autocomplete="off" placeholder="Any, or a part of its name">
-            <datalist id="Folders">
-                @foreach (var folder in Model.Folders)
-                {
-                    <option value="@folder"></option>
-                }
-            </datalist>
-        </div>
+        @{
+            await FolderChoice(PhotoSource.Library, Model.Folders);
+            await FolderChoice(PhotoSource.Checked, Model.SampleFolders);
+        }
         @if (Model.Marks.Count > 0)
         {
             <div class="col-auto" data-source="@PhotoSource.Library">
@@ -152,24 +166,11 @@ else if (!Model.IsSetUp)
                 </select>
             </div>
         }
-        <div class="col-auto" data-source="@PhotoSource.Library">
-            <label class="form-label mb-0 small" for="Camera">Camera</label>
-            <select class="form-select form-select-sm" id="Camera" name="Camera">
-                @{ await Values(Model.Cameras, Model.Camera); }
-            </select>
-        </div>
-        <div class="col-auto" data-source="@PhotoSource.Library">
-            <label class="form-label mb-0 small" for="Orientation">Orientation</label>
-            <select class="form-select form-select-sm" id="Orientation" name="Orientation">
-                @{ await Values(Model.Orientations, Model.Orientation); }
-            </select>
-        </div>
-        <div class="col-auto" data-source="@PhotoSource.Library">
-            <label class="form-label mb-0 small" for="PictureSize">Picture size</label>
-            <select class="form-select form-select-sm" id="PictureSize" name="PictureSize">
-                @{ await Values(Model.PictureSizes, Model.PictureSize); }
-            </select>
-        </div>
+        @{
+            await Choice(PhotoSource.Library, "Camera", "Camera", Model.Cameras, Model.Camera);
+            await Choice(PhotoSource.Library, "Orientation", "Orientation", Model.Orientations, Model.Orientation);
+            await Choice(PhotoSource.Library, "PictureSize", "Picture size", Model.PictureSizes, Model.PictureSize);
+        }
         <div class="col-auto" data-source="@PhotoSource.Library">
             <label class="form-label mb-0 small" for="IsTracked">The camera tracked</label>
             <select class="form-select form-select-sm" id="IsTracked" name="IsTracked">
@@ -206,6 +207,11 @@ else if (!Model.IsSetUp)
                 }
             </select>
         </div>
+        @{
+            await Choice(PhotoSource.Checked, "Camera", "Camera", Model.SampleCameras, Model.Camera);
+            await Choice(PhotoSource.Checked, "Orientation", "Orientation", Model.SampleOrientations, Model.Orientation);
+            await Choice(PhotoSource.Checked, "PictureSize", "Picture size", Model.SamplePictureSizes, Model.PictureSize);
+        }
         <div class="col-auto">
             <button type="submit" class="btn btn-sm btn-primary">Show</button>
         </div>

@@ -53,6 +53,28 @@ namespace FDR.Tuning.Test
             TextOf(counts.All.All).Should().Be("6/3");
         }
 
+        // As a click on a number shows its samples
+        [Test]
+        public void EachNumberIsOfTheSamplesItsChoicesFind()
+        {
+            var photos = Enumerable.Range(0, 60).Select(number => PhotoOn($"{number}", Day.AddDays(number % 7), number % 3 == 0 ? "One" : "Two", number % 5 < 2 ? Standing : Lying, number % 11 != 0) with { Name = number % 13 == 0 ? $"{number}.jpg" : $"{number}.CR3" });
+            var samples = SamplesOf(photos.SelectMany((photo, number) => new object[] { photo, Given(photo.Id, (CategoryAnswer)(number % 10)) }).ToArray());
+            var counts = SampleCounts.Of(samples);
+            int Found(CategoryAnswer? answer, string? camera = null, string? orientation = null) =>
+                samples.Photos.Values.Count(new CategoryChoices(PhotoSource.Checked, null, null, camera, orientation, null, null, default, default, answer).FitOf(samples));
+
+            foreach (var category in counts.Categories.Append(counts.All))
+            {
+                Found(category.Category).Should().Be(category.All.Samples);
+                foreach (var (camera, count) in counts.Cameras.Zip(category.Cameras))
+                {
+                    Found(category.Category, camera, LibraryStatistics.Landscape).Should().Be(count.Lying.Samples);
+                    Found(category.Category, camera, LibraryStatistics.Portrait).Should().Be(count.Standing.Samples);
+                }
+            }
+            counts.All.Cameras.Should().OnlyContain(camera => camera.Lying.Samples > 0 && camera.Standing.Samples > 0);
+        }
+
         // The numbers of a camera with few samples would only make the table wider
         [Test]
         public void TheCamerasWithTheMostSamplesAreInTheOrderTheyWereUsedAndTheRestTogether()

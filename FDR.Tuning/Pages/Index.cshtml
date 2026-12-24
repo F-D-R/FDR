@@ -8,18 +8,25 @@
         <td class="text-end">@(number == 0 ? "–" : IndexModel.NumberOf(number))</td>
     }
 
-    // A click looks for more of them, but only one camera at a time can be looked for
-    async Task Samples(SampleCount count, bool isMarked, string? camera = null, string? orientation = null)
+    // A click shows them, and the + looks for more of the ones there are few of. Only one camera at a time can be looked for, so
+    // the other cameras' numbers show nothing.
+    async Task Samples(SampleCount count, bool isShown, bool isFew, CategoryAnswer? category, string? camera = null, string? orientation = null)
     {
-        <td class="text-end @(isMarked && count.Samples < SampleCounts.Few ? "table-warning" : "")">
-            @if (camera != null)
-            {
-                <a class="text-decoration-none" asp-page="/Categories" asp-route-Source="@PhotoSource.Library" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Look for more: new photos of this camera, @(orientation == LibraryStatistics.Portrait ? "standing" : "lying") ones">@IndexModel.NumberOf(count.Samples)</a>
-            }
-            else
-            {
-                @IndexModel.NumberOf(count.Samples)
-            }
+        <td class="text-end @(isFew ? "table-warning" : "")">
+            <div class="text-nowrap">
+                @if (isFew)
+                {
+                    <a class="text-decoration-none me-1" asp-page="/Categories" asp-route-Source="@PhotoSource.Library" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Look for more: new photos of this camera, @(orientation == LibraryStatistics.Portrait ? "standing" : "lying") ones" aria-label="Look for more">+</a>
+                }
+                @if (isShown && count.Samples > 0)
+                {
+                    <a class="text-decoration-none" asp-page="/Categories" asp-route-Source="@PhotoSource.Checked" asp-route-Answer="@category" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Show @(count.Samples == 1 ? "it" : "them")">@IndexModel.NumberOf(count.Samples)</a>
+                }
+                else
+                {
+                    @IndexModel.NumberOf(count.Samples)
+                }
+            </div>
             @if (count.Days > 0)
             {
                 <div class="small text-body-secondary text-nowrap">@LibraryModel.CountOf(count.Days, "day")</div>
@@ -34,10 +41,10 @@
             @for (var number = 0; number < category.Cameras.Count; number++)
             {
                 var camera = number < counts.Cameras.Count ? counts.Cameras[number] : null;
-                await Samples(category.Cameras[number].Lying, isMarked && camera != null, camera, LibraryStatistics.Landscape);
-                await Samples(category.Cameras[number].Standing, isMarked && camera != null, camera, LibraryStatistics.Portrait);
+                foreach (var (count, orientation) in new[] { (category.Cameras[number].Lying, LibraryStatistics.Landscape), (category.Cameras[number].Standing, LibraryStatistics.Portrait) })
+                    await Samples(count, camera != null, isMarked && camera != null && count.Samples < SampleCounts.Few, category.Category, camera, orientation);
             }
-            @{ await Samples(category.All, false); }
+            @{ await Samples(category.All, true, false, category.Category); }
         </tr>
     }
 
@@ -121,7 +128,7 @@ else
         }
 
         <h2 class="fs-5 mt-4">Samples with a category</h2>
-        <p class="form-text mt-0">How many samples you have of each kind, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCounts.Few are marked. Click a number to look for more photos of that camera, lying or standing.</p>
+        <p class="form-text mt-0">How many samples you have of each kind, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCounts.Few are marked. Click a number to see the samples, or the + beside it to look for more photos of that camera, lying or standing.</p>
         <div class="table-responsive">
             <table class="table table-sm sample-counts">
                 <thead>
@@ -161,7 +168,7 @@ else
         </div>
         @if (counts.WithoutRaw > 0)
         {
-            <p class="form-text mt-0">@LibraryModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted, as it has" : "aren't counted, as they have") a JPG only, without a RAW.</p>
+            <p class="form-text mt-0">@LibraryModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted or shown, as it has" : "aren't counted or shown, as they have") a JPG only, without a RAW.</p>
         }
         @if (counts.WithoutSize > 0)
         {

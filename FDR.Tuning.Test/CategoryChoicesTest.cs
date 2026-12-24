@@ -42,6 +42,50 @@ namespace FDR.Tuning.Test
             OnlyFits(Any with { IsTracked = false }, true, true);
         }
 
+        private static SamplePhoto Sample(string id, string? folder, string? camera, PhotoData? data, string? copy = "copy", string extension = ".CR3") =>
+            new(id, null, id + extension, folder, camera, null, default, copy, data);
+
+        private static readonly Samples Samples = new (SamplePhoto Photo, CategoryAnswer? Answer)[]
+        {
+            (Sample("bird", "<library>/2024/240517_a/RAW", "One", new PhotoData(8192, 5464, 8, null, null, null, null, null, null)), CategoryAnswer.Bird),
+            (Sample("boat", "<library>/2024/240517_ab/RAW", "One", new PhotoData(8192, 5464, 1, null, null, null, null, null, null)), CategoryAnswer.Vehicles),
+            (Sample("car", "<library>/2023/230517_a/RAW", "Two", new PhotoData(3000, 2000, 1, null, null, null, null, null, null)), CategoryAnswer.Vehicles),
+            (Sample("unknown", null, null, null), CategoryAnswer.Bird),
+            (Sample("skipped", "<library>/2023/230517_a/RAW", "Two", null), CategoryAnswer.Skip),
+            (Sample("skippedJpg", "<library>/2023/230517_a", "Two", null, "copy", ".jpg"), CategoryAnswer.Skip),
+            (Sample("scan", "<library>/2023/230517_a", "Two", null, "copy", ".jpg"), CategoryAnswer.Bird),
+            (Sample("gone", "<library>/2023/230517_a/RAW", "Two", null, null), CategoryAnswer.Bird),
+            (Sample("open", "<library>/2023/230517_a/RAW", "Two", null), null)
+        }.Aggregate(Samples.None, (samples, sample) => samples.With(sample.Photo).With(sample.Answer is { } answer ? new CategoryGiven(sample.Photo.Id, answer, default) : null));
+
+        private static string SamplesFor(CategoryChoices choices) => string.Join(' ', Samples.Photos.Values.Where((choices with { Source = PhotoSource.Checked }).FitOf(Samples)).Select(photo => photo.Id).Order(StringComparer.Ordinal));
+
+        [Test]
+        public void SamplesWithAnAnswerAreFoundByTheChoicesToo()
+        {
+            SamplesFor(Any).Should().Be("bird boat car unknown", "a JPG alone isn't used any more, and one without a copy can't be shown");
+            SamplesFor(Any with { Answer = CategoryAnswer.Bird }).Should().Be("bird unknown");
+            SamplesFor(Any with { Answer = CategoryAnswer.Vehicles }).Should().Be("boat car");
+            SamplesFor(Any with { Answer = CategoryAnswer.Skip }).Should().Be("skipped skippedJpg", "what was skipped can be taken back");
+            SamplesFor(Any with { Camera = "One" }).Should().Be("bird boat");
+            SamplesFor(Any with { Camera = LibraryStatistics.NotGiven }).Should().Be("unknown");
+            SamplesFor(Any with { Orientation = LibraryStatistics.Portrait }).Should().Be("bird");
+            SamplesFor(Any with { Orientation = LibraryStatistics.Landscape }).Should().Be("boat car");
+            SamplesFor(Any with { PictureSize = "3000 × 2000" }).Should().Be("car");
+            SamplesFor(Any with { Answer = CategoryAnswer.Vehicles, Camera = "One", Orientation = LibraryStatistics.Landscape }).Should().Be("boat");
+        }
+
+        [TestCase("  ", "bird boat car unknown")]
+        [TestCase("<library>/2024", "bird boat")]
+        [TestCase(@"<library>\2024\240517_a\", "bird")]
+        [TestCase("240517_A", "bird")]
+        [TestCase("0517_a", "bird boat car")]
+        [TestCase("2022", "")]
+        public void ASamplesFolderIsFoundAsANewPhotos(string folder, string expected)
+        {
+            SamplesFor(Any with { Folder = folder }).Should().Be(expected);
+        }
+
         [TestCase(null, "2023/230517_a 2024/240517_a 2024/240517_a/more 2024/240517_ab 2024/240519_b")]
         [TestCase("  ", "2023/230517_a 2024/240517_a 2024/240517_a/more 2024/240517_ab 2024/240519_b")]
         [TestCase("<library>/2024", "2024/240517_a 2024/240517_a/more 2024/240517_ab 2024/240519_b")]
