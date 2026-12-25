@@ -1500,6 +1500,7 @@ Settled so far:
 Open:
 - Which side holds the titles, albums and categories. Proposed: the site's database, edited from FDR through the interface, with a copy saved to the NAS regularly, so the backup covers it. FDR talks only to the interface, as the direct connection to the provider's MySQL is hard to make and fragile (the user).
 - Entering the texts while seeing the photo, as the old tool's form did: a page of FDR.Web (proposed).
+- How the site's categories meet the program's own keywords (see The photo library with keywords).
 - The signature's method. Proposed: ECDSA P-256 with SHA-256, built into .NET (`ECDsa`) and into PHP's openssl (`openssl_verify`), so the site needs no extra extension; sodium's Ed25519, the first idea, isn't built into .NET.
 - `FTP.cs` and `PublishConfigs`: likely not needed with the HTTPS interface.
 - Instagram: not discussed yet.
@@ -1519,3 +1520,34 @@ Open here, as they touch FDR (the site's own open items are in its notes):
 
 - [x] The licence: MIT (see "Licenses" in the re-analysis).
 - [x] `README.md`, one line since 2022 ("FDR Tools for handling camera image files"), now tells a visitor what the program is for, in plain words for photographers: the commands in a photo's order from the card to the archive, the file types, what it needs (.NET 10's ASP.NET Core Runtime, Windows or Linux), how to build it (no downloads yet: `dotnet publish FDR.Web`, with an ImageSharp key of one's own as `sixlabors.lic`), the first steps, the configurations and where they're kept, the projects, and the licences. Left out on purpose: the options, the settings and the exit codes, which the help makes from the code, so a copy would go stale, and the user's own setup. Checked: the commands and `-help rename` as written; a publish of FDR.Web into a scratch folder held the command line, the web and both settings files (deleted after); the configurations' places and the web's default address as the code has them.
+
+### The photo library with keywords (planned, 2026-12-25)
+
+The user's idea, from the tuning tool's Library and Categories pages: the list of all photos, its statistics and the categories are too useful to be only in a tool for the model's development. They're needed for publishing too, as the site's database has similar categories. The need is settled; the database's structure is designed in detail later (the user).
+
+Settled with the user:
+1. The library is a part of the program: the list of the photos with their EXIF info, the statistics (asked for by another user too, for a trip) and the categories. The tuning tool stays a program of its own and uses the same library.
+2. Keywords for the photos, a category being only a broader one. No sentences describing a picture.
+3. A database holds the keywords, and the list of the photos moves into it too. As a text file the list is still read in a second (211,269 photos), but a photo has several keywords, they change one by one, and they're searched together with the camera, the lens and the date.
+4. Each file is a picture of its own there, with its own path, hash and keywords: the RAW and every JPG. An edited JPG is a new picture that mustn't be mixed with the original, as the edited one is published, not the original.
+5. A picture moved or renamed outside the program is found again by its hash, where FastStone's database, which knows a picture by its full path, loses it. Hash writes it beside each photo, so a hashed photo needn't be read for it.
+6. What came from the same source is tied by the base name: the name without what's after the number, `240517_001` for `240517_001.cr3`, `240517_001.jpg` and `240517_001c.jpg`. It's the photo's ID, but not a unique one, as the photo can have several versions. Nothing else about the tie is stored. The rule is Cleanup's (`Raw.IsJpgOf`), which the tuning tool's list uses too, but there a RAW and its JPGs are one entry.
+7. The base name is looked up in the whole library, whatever the folder, so a copy in a folder of selected photos is shown together with the original, and the program can tell where else an image has copies.
+8. The database is an SQLite file, which the program can use already, for FastStone's marks. On Linux it needs SQLite's own library, as the one used now comes with Windows. It's in `%LOCALAPPDATA%` (on Linux the folder the AI model is in too), as SQLite's makers warn against using it over a network share, and not in `%APPDATA%` beside the configurations: a roaming profile would copy the whole file at every sign-in and sign-out after a change, and of the changes made on two computers one would be lost. The NAS gets a copy after changes as the backup, with a few older ones kept, in case a mistake is noticed later. The backup drive's backup has to include them (the user), as the keywords can't be made again from the photos. The copies' folder is a setting of its own (the user), not the central configurations file's folder, as that setting names a file and says nothing of other files put beside it. While the folder isn't set, the program warns that the database has no backup, once it has keywords; before that nothing can be lost, as the list can be read from the photos again. Several computers use the web of the one that has the database.
+
+Checked on the list of the user's library (2026-12-25), which has one entry for a RAW and its JPGs: about 207,000 of the 211,269 photos are named by date and number. 680 of these names are in more than one folder: 451 copies and selections, 271 of them with a picture without a shooting time to compare, 218 panoramas with their photos, and 11, all of one day with two folders both numbered from 1, that belong to two different photos. The other 4,315 photos (2%) have the camera's or another own name, and 271 of these names come up again for photos of other times, as a camera's numbers start again.
+
+Proposed, not settled:
+- The backup copies are made with SQLite's own backup, as a file copied while the database is written can be damaged; checked before an older copy is dropped; made later when the NAS is away. If the database is missing or damaged, the program says so and offers the newest good copy, and doesn't start an empty one by itself, whose copies would push out the good ones.
+- The shooting time compared too, where both pictures have one, so different photos with the same base name aren't tied; a warning at import and rename when a base name already belongs to another photo; the camera's own names tied only within their folder.
+- A panorama, named by its first and last photo (`240517_001-005p`), shown with all the photos it was made of.
+- Keywords confirmed once for all the pictures tied together, then changed on each if needed; a later edit starts with a copy of them. In the statistics the pictures tied together count as one shot, and photos without a RAW count too, which the tuning tool leaves out.
+- A picture that isn't found is only marked as missing, and its keywords stay until the user cleans up, as the NAS may only be off.
+- Cleanup keeps looking only at the photo folder and its RAW folder, but warns before deleting a RAW that has a picture elsewhere.
+- The tuning tool's samples stay in their text file.
+
+Open:
+- The database's structure.
+- The keywords' list and its languages.
+- What suggests the keywords. Not DINOv2 as it is, which learned from pictures alone, without words. Proposed: a model that learned pictures together with texts, such as CLIP, which says how well each word of a list fits a photo, so a new word needs no learning. Not tried yet; its size, speed and licence, and how well it knows the species, are to be checked, first on the samples that have a category already.
+- Whether the keywords are written into the pictures or their XMP sidecars too, for other programs. Rate writes the poses into the RAWs' sidecars as keywords already.
