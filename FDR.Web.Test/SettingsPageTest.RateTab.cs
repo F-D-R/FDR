@@ -19,7 +19,7 @@ namespace FDR.Web.Test
 
         private const string Likeness = "Poses.LikenessPercent";
         private const string FrameShift = "Poses.FrameShiftPercent";
-        private const string TrashBelow = "SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow";
+        private const string TrashBelow = "SharpnessLimits.Eye.TrashBelow";
 
         private static IElement RateFieldOf(IDocument page, string setting) => page.QuerySelectorAll($"[data-rate-setting='{setting}']").Single();
 
@@ -58,7 +58,7 @@ namespace FDR.Web.Test
             ChangeTheRateSettings(settings =>
             {
                 settings["Poses"] = new JObject { ["LikenessPercent"] = 80 };
-                settings["SharpnessLimits"] = new JObject { ["TrackedEyeFaceOrHead"] = new JObject { ["TrashBelow"] = null } };
+                settings["SharpnessLimits"] = new JObject { ["Eye"] = new JObject { ["TrashBelow"] = null } };
                 settings["CsvList"] = new JObject { ["Write"] = true, ["Name"] = "list.csv" };
             });
             var inTheFile = RateSettingsInTheFile;
@@ -126,7 +126,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task AnEmptiedRateSettingIsWrittenAsNull()
         {
-            ChangeTheRateSettings(settings => settings["SharpnessLimits"] = new JObject { ["TrackedEyeFaceOrHead"] = new JObject { ["TrashBelow"] = 300 } });
+            ChangeTheRateSettings(settings => settings["SharpnessLimits"] = new JObject { ["Eye"] = new JObject { ["TrashBelow"] = 300 } });
             var page = await OpenPage(Address + RateTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, TrashBelow, " "));
@@ -134,8 +134,8 @@ namespace FDR.Web.Test
             var after = await Save(page, changes);
 
             MessagesOf(after).Should().Equal(Saved);
-            TheConfigurationsFile["RateSettings"]!["SharpnessLimits"]!["TrackedEyeFaceOrHead"]!["TrashBelow"]!.Type.Should().Be(JTokenType.Null);
-            RateSettingsInTheFile.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow.Should().BeNull();
+            TheConfigurationsFile["RateSettings"]!["SharpnessLimits"]!["Eye"]!["TrashBelow"]!.Type.Should().Be(JTokenType.Null);
+            RateSettingsInTheFile.SharpnessLimits.Eye.TrashBelow.Should().BeNull();
             ((IHtmlInputElement)RateFieldOf(after, TrashBelow)).Value.Should().BeEmpty();
         }
 

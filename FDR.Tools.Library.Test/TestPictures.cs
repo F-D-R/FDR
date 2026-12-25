@@ -36,9 +36,12 @@ namespace FDR.Tools.Library.Test
             return Jpeg(picture);
         }
 
-        // An R5 Mark II's full-size JPEG at an eighth of its size, 1024×683, as the AF place's box is scaled to it: dark (50) on the
-        // left, bright (200) from column 624 on, an edge between the blocks, so the eye's box at 4956, 3101 of the camera's
-        // pixels, 620, 388 of the picture's, is on an ideal edge
-        public static readonly byte[] EdgeAtTheEye = GrayJpeg(1024, 683, (x, y) => x < 624 ? (byte)50 : (byte)200);
+        // An R5 Mark II's full-size JPEG at an eighth of its size, 1024×683, as the AF place's box is scaled to it, with an edge over
+        // 3 pixels at the eye's box, at 4956, 3101 of the camera's pixels, 620, 388 of the picture's: its sharpness of 333 is Sharp
+        // by the default limits, not very sharp
+        public static readonly byte[] EdgeAtTheEye = GrayJpeg(1024, 683, EdgeOver3Pixels);
+
+        // Dark (50) on the left, bright (200) from column 626 on
+        public static byte EdgeOver3Pixels(int x, int y) => (byte)Math.Clamp(50 + 50 * (x - 623), 50, 200);
     }
 }

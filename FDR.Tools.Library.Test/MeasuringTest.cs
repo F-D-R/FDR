@@ -11,7 +11,7 @@ using static FDR.Tools.Library.Test.TestCanonAutofocus;
 namespace FDR.Tools.Library.Test
 {
     // What's measured of a photo: the sharpness, the light and the detail at its AF place, the exposure, the shooting time and
-    // the colour averages, as the prototype measured them for the calibration
+    // the colour averages
     [TestFixture]
     public class MeasuringTest : TempFolderTestBase
     {
@@ -52,37 +52,69 @@ namespace FDR.Tools.Library.Test
         // From 50 to 200 between columns 199 and 200
         private static byte Step(int x, int y) => x < 200 ? (byte)50 : (byte)200;
 
-        // An ideal edge: after the blur, its step from pixel to pixel is 3/8 of its rise on both of its sides, a row of 6 strong
-        // edges with the flat pixels at 4 and 5 from it whose rise reaches it (measured 0, as the prototype did): 768 in 128
-        // rows. Half of the light square is dark, so its median falls between; the Laplacian is ±150 beside the edge, in 2 of
-        // the detail square's 192 columns.
+        // An ideal edge: the brightness changes by half of its rise a pixel on both of its sides, so there are 2 strong edges in a
+        // row, 256 in 128 rows. Half of the light square is dark, so its median falls between; the Laplacian is ±150 beside the
+        // edge, in 2 of the detail square's 192 columns.
         [Test]
-        public void AnIdealEdgeMeasures0375()
+        public void AnIdealEdgeMeasuresAHalf()
         {
             var measures = MeasureAt(Step, 400, 300, EyeAt(400, 300, 200, 150));
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.375, 768));
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.5, 256));
             measures.Light.Should().Be(new LightMeasure(125, 200, 0, 0));
             measures.Detail.Should().Be(234.4);
             (measures.Width, measures.Height).Should().Be((400, 300));
         }
 
-        // A soft edge, a ramp over 6 pixels: its steepest steps are 25 of the rise of 150
-        [Test]
-        public void ARampIsLessSteep()
+        // An edge over more pixels: one over their number
+        [TestCase(2, 0.5)]
+        [TestCase(3, 0.3333)]
+        [TestCase(4, 0.25)]
+        [TestCase(5, 0.2)]
+        [TestCase(6, 0.1667)]
+        public void AnEdgeMeasuresByThePixelsItTakes(int pixels, double steepness)
         {
-            var measures = MeasureAt((x, y) => (byte)Math.Clamp(50 + 25 * (x - 199), 50, 200), 400, 300, EyeAt(400, 300, 200, 150));
+            var measures = MeasureAt((x, y) => (byte)Math.Clamp((int)Math.Round(50 + 150.0 / pixels * (x - 199)), 50, 200), 400, 300, EyeAt(400, 300, 200, 150));
 
-            measures.Sharpness!.Steepness.Should().Be(0.1667);
-            measures.Sharpness.StrongEdges.Should().Be(640);
+            measures.Sharpness!.Steepness.Should().Be(steepness);
         }
 
-        // Against a plain port of the prototype's own code (numpy's rolling maxima, its percentile and its median), on a picture of
+        // The noise makes single pixels of an edge steeper: here the edge is over 3 pixels, but cut to the pixel in every fifth row,
+        // so it's a half there, and beside it a little over a third, as the port measures it
+        [Test]
+        public void ASingleSteepPixelOfAnEdgeDoesntCount()
+        {
+            var measures = MeasureAt((x, y) => y % 5 == 0 ? (x < 201 ? (byte)50 : (byte)200) : (byte)Math.Clamp(50 + 50 * (x - 199), 50, 200), 400, 300, EyeAt(400, 300, 200, 150));
+
+            measures.Sharpness!.Steepness.Should().Be(0.3727);
+        }
+
+        // Where nothing changes there's no edge, though one is near: a dark disk on an even ground has far more such pixels around its
+        // rim than edges, and measured 0 with them
+        [Test]
+        public void EvenPixelsBesideAnEdgeArentEdges()
+        {
+            var measures = MeasureAt(Disk, 400, 300, EyeAt(400, 300, 200, 150));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.6205, 28));
+        }
+
+        // Dark, of a radius of 40 pixels around the picture's centre, a pixel on its rim by the share of it inside
+        private static byte Disk(int x, int y)
+        {
+            int inside = 0;
+            for (int across = 0; across < 8; across++)
+                for (int down = 0; down < 8; down++)
+                    if (Math.Pow(x + (across + 0.5) / 8 - 200, 2) + Math.Pow(y + (down + 0.5) / 8 - 150, 2) <= 1600) inside++;
+            return (byte)Math.Round(200 - 150 * inside / 64.0);
+        }
+
+        // Against plain Python ports, written apart from the program (the light's and the detail's of the prototype), on a picture of
         // coloured blocks of 3 pixels: the same values at its centre, and at two corners, where the squares are moved in
-        [TestCase(150, 100, 0.3655, 392, 150, 100, 128, 202, 0.0688, 0.0135, 17781.0)]
-        [TestCase(20, 30, 0.3672, 403, 71, 71, 128, 203, 0.0706, 0.0142, 17653.4)]
-        [TestCase(290, 195, 0.3707, 401, 229, 129, 128, 201, 0.0691, 0.0125, 17822.2)]
-        public void TheMeasuresAreThePrototypes(int centreX, int centreY, double steepness, int strongEdges, int measuredX, int measuredY, double median, double brightestTenth, double burnt, double dark, double detail)
+        [TestCase(150, 100, 0.5332, 348, 150, 100, 128, 202, 0.0688, 0.0135, 17781.0)]
+        [TestCase(20, 30, 0.5298, 359, 71, 71, 128, 203, 0.0706, 0.0142, 17653.4)]
+        [TestCase(290, 195, 0.5301, 369, 229, 129, 128, 201, 0.0691, 0.0125, 17822.2)]
+        public void TheMeasuresAreThePorts(int centreX, int centreY, double steepness, int strongEdges, int measuredX, int measuredY, double median, double brightestTenth, double burnt, double dark, double detail)
         {
             using var picture = new Image<Rgb24>(300, 200);
             for (int y = 0; y < 200; y++)
@@ -99,8 +131,69 @@ namespace FDR.Tools.Library.Test
             measures.Detail.Should().Be(detail);
         }
 
-        // Flat, or with an edge too weak to be told from the noise (a rise of 20, under 24): no steepness, no strong edges
-        [TestCase(70)]
+        // The edges are measured by their direction, and the average of the directions is the photo's: with an edge of another direction
+        // and softness in each quarter, over 2, 3, 4 and 6 pixels, and those where the quarters meet, as the port measures it, 0.5
+        // without the directions
+        [Test]
+        public void TheDirectionsAreAveraged()
+        {
+            static byte FourDirections(int x, int y)
+            {
+                double across = x < 200 ? x - 168 : x - 232, down = y < 150 ? y - 118 : y - 182;
+                var (distance, pixels) = (x < 200, y < 150) switch
+                {
+                    (true, true) => (across, 2),
+                    (false, true) => (down, 3),
+                    (true, false) => ((across + down) / Math.Sqrt(2), 4),
+                    _ => ((across - down) / Math.Sqrt(2), 6),
+                };
+                return (byte)Math.Round(Math.Clamp(125 + 150.0 / pixels * distance, 50, 200));
+            }
+
+            MeasureAt(FourDirections, 400, 300, EyeAt(400, 300, 200, 150)).Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.3551, 586));
+        }
+
+        // Motion blur leaves the edges along the movement sharp: a dark square whose sides across it are over 6 pixels, those along it
+        // over 2, is halfway between the two, not as sharp as the sharp ones
+        [Test]
+        public void AMovementIsntHiddenByTheEdgesAlongIt()
+        {
+            static byte MovedSideways(int x, int y) =>
+                (byte)Math.Round(200 - 150 * Math.Clamp((43 - Math.Abs(x - 200)) / 6.0, 0, 1) * Math.Clamp((41 - Math.Abs(y - 150)) / 2.0, 0, 1));
+
+            MeasureAt(MovedSideways, 400, 300, EyeAt(400, 300, 200, 150)).Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.3333, 872));
+        }
+
+        // A direction counts from 6 edges on: beside a soft bar, over 6 pixels, a sharp line reaching into the square by 6 edges and by 5
+        [TestCase(258, 0.3333)]
+        [TestCase(259, 0.1667)]
+        public void ADirectionOfFewerThan6EdgesIsLeftOut(int lineFrom, double steepness)
+        {
+            byte BarAndLine(int x, int y) => x >= 230 ? (x >= lineFrom && y == 213 ? (byte)200 : (byte)50) : (byte)Math.Clamp(x < 190 ? 50 + 25 * (x - 159) : 200 - 25 * (x - 189), 50, 200);
+
+            MeasureAt(BarAndLine, 400, 300, EyeAt(400, 300, 200, 150)).Sharpness!.Steepness.Should().Be(steepness);
+        }
+
+        // With 6 edges in no direction, but 12 in all, they're measured together: a small disk of 4 in each
+        [Test]
+        public void WithTooFewEdgesInEveryDirectionTheyreMeasuredTogether()
+        {
+            var measures = MeasureAt((x, y) => (byte)Math.Round(Math.Clamp(125 + 75 * (Math.Sqrt(Math.Pow(x + 0.5 - 200, 2) + Math.Pow(y + 0.5 - 150, 2)) - 12), 50, 200)), 400, 300, EyeAt(400, 300, 200, 150));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.4333, 16));
+        }
+
+        // An edge counts from a rise of 24 on
+        [Test]
+        public void ARiseOf24IsEnoughForAnEdge()
+        {
+            var measures = MeasureAt((x, y) => x < 200 ? (byte)50 : (byte)74, 400, 300, EyeAt(400, 300, 200, 150));
+
+            measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, 0.5, 256));
+        }
+
+        // Flat, or with an edge too weak to be told from the noise: no steepness, no strong edges
+        [TestCase(73)]
         [TestCase(50)]
         public void TooFewStrongEdgesGiveNoSteepness(int bright)
         {
@@ -109,13 +202,13 @@ namespace FDR.Tools.Library.Test
             measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, null, 0));
         }
 
-        // A steepness takes 12 strong edges at least: a bright corner whose edges reach into the square's corner by 11, and by 12
-        // (the flat pixels beside them, measured 0), as the prototype's port counts them
-        [TestCase(258, 219, null, 11)]
-        [TestCase(265, 217, 0.0, 12)]
-        public void ASteepnessTakesAtLeast12StrongEdges(int fromX, int fromY, double? steepness, int strongEdges)
+        // A steepness takes 12 strong edges at least: a bright corner reaching into the square's corner by 11, a bright line by 12, as
+        // the port counts them
+        [TestCase(257, 210, 299, null, 11)]
+        [TestCase(259, 210, 210, 0.5, 12)]
+        public void ASteepnessTakesAtLeast12StrongEdges(int fromX, int fromY, int toY, double? steepness, int strongEdges)
         {
-            var measures = MeasureAt((x, y) => x >= fromX && y >= fromY ? (byte)200 : (byte)50, 400, 300, EyeAt(400, 300, 200, 150));
+            var measures = MeasureAt((x, y) => x >= fromX && y >= fromY && y <= toY ? (byte)200 : (byte)50, 400, 300, EyeAt(400, 300, 200, 150));
 
             measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, steepness, strongEdges));
         }
@@ -129,7 +222,7 @@ namespace FDR.Tools.Library.Test
         {
             var measures = MeasureAt((x, y) => x < measuredX ? (byte)50 : (byte)200, 400, 300, EyeAt(imageWidth, imageHeight, centreX, centreY));
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(measuredX, measuredY, 0.375, 768));
+            measures.Sharpness.Should().Be(new SharpnessMeasure(measuredX, measuredY, 0.5, 256));
         }
 
         // A face, a head or a body is measured at its sharpest spot, the square moved across its box in steps of 32 pixels: here
@@ -145,7 +238,7 @@ namespace FDR.Tools.Library.Test
 
             var measures = MeasureAt(TwoEdges, 800, 400, Tracking(800, 400, Enum.Parse<TrackedPart>(part), new AutofocusBox(400, 200, 400, 200)));
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(456, 164, 0.375, 768));
+            measures.Sharpness.Should().Be(new SharpnessMeasure(456, 164, 0.5, 256));
             measures.Light.Should().Be(new LightMeasure(200, 200, 0, 0.2708));
             measures.Detail.Should().Be(376.0);
         }
@@ -186,14 +279,13 @@ namespace FDR.Tools.Library.Test
             measures.Detail.Should().Be(1.0);
         }
 
-        // The square at such a box's centre counts the strong edges beyond its only square's too: the dark pixels 5 before a
-        // bright line 68 pixels on from the centre, in the lines its rise reaches up to the square's last, 10 as the prototype
-        // counts them; the box turned upright with the line
+        // The square at such a box's centre counts the strong edges beyond its only square's too: those of a bright line starting 60
+        // pixels on from the centre, 10 as the port counts them; the box turned upright with the line
         [TestCase(142, 100)]
         [TestCase(100, 142)]
         public void TheSquareAtABoxsCentreCountsItsOwnStrongEdges(int width, int height)
         {
-            byte BrightLine(int x, int y) => (width > height ? x >= 268 && y == 260 : y >= 268 && x == 260) ? (byte)200 : (byte)50;
+            byte BrightLine(int x, int y) => (width > height ? x >= 260 && y == 260 : y >= 260 && x == 260) ? (byte)200 : (byte)50;
 
             var measures = MeasureAt(BrightLine, 400, 400, Tracking(400, 400, TrackedPart.Face, new AutofocusBox(200, 200, width, height)));
 
@@ -208,20 +300,20 @@ namespace FDR.Tools.Library.Test
 
             var measures = MeasureAt(Step, 400, 300, place);
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(210, 150, 0.375, 768));
+            measures.Sharpness.Should().Be(new SharpnessMeasure(210, 150, 0.5, 256));
             measures.Points.Should().BeNull();
         }
 
         // Nothing tracked, the AF points in focus are measured, each in its square: the median of the sharpest three of enough
-        // strong edges, the flat one left out, as the prototype's port measures them (0.2917 the ramp over 3 pixels); the light and
-        // the detail around that one, the middle square, its ramp at its middle
+        // strong edges, the flat one left out (a third the ramp over 3 pixels); the light and the
+        // detail around that one, the middle square, its ramp at its middle
         [Test]
         public void ThePointsInFocusAreMeasuredByTheMedianOfTheSharpestThree()
         {
             var measures = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(700, 150), PointAt(500, 150), PointAt(100, 150), PointAt(300, 150)));
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(100, 150, 0.2917, 512));
-            measures.Points.Should().BeEquivalentTo(new PointsMeasure(4, 4, [new(300, 150, 0.375, 768), new(100, 150, 0.2917, 512), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
+            measures.Sharpness.Should().Be(new SharpnessMeasure(100, 150, 0.3333, 256));
+            measures.Points.Should().BeEquivalentTo(new PointsMeasure(4, 4, [new(300, 150, 0.5, 256), new(100, 150, 0.3333, 256), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
             measures.Light.Should().Be(new LightMeasure(75, 200, 0, 0));
             measures.Detail.Should().Be(26.0);
         }
@@ -233,19 +325,19 @@ namespace FDR.Tools.Library.Test
             var two = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(300, 150), PointAt(700, 150), PointAt(500, 150)));
             var one = MeasureAt(FourEdges, 800, 300, PointsInFocus(800, 300, PointAt(700, 150), PointAt(300, 150)));
 
-            two.Sharpness.Should().Be(new SharpnessMeasure(500, 150, Math.Round((0.375 + 0.1667) / 2, 4), 640));
-            two.Points.Should().BeEquivalentTo(new PointsMeasure(3, 3, [new(300, 150, 0.375, 768), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
+            two.Sharpness.Should().Be(new SharpnessMeasure(500, 150, Math.Round((0.5 + 0.1667) / 2, 4), 640));
+            two.Points.Should().BeEquivalentTo(new PointsMeasure(3, 3, [new(300, 150, 0.5, 256), new(500, 150, 0.1667, 640)]), options => options.WithStrictOrdering());
             (two.Light, two.Detail).Should().Be((new LightMeasure(62.5, 200, 0, 0), 6.5));
-            one.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.375, 768));
-            one.Points.Should().BeEquivalentTo(new PointsMeasure(2, 2, [new(300, 150, 0.375, 768)]));
+            one.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.5, 256));
+            one.Points.Should().BeEquivalentTo(new PointsMeasure(2, 2, [new(300, 150, 0.5, 256)]));
         }
 
-        // With no square of enough strong edges, no steepness, at the square of the most: the dark pixels 5 before a bright line 60
-        // rows below a square's centre, 10 of them as the prototype counts them, though the flat one is the first
+        // With no square of enough strong edges, no steepness, at the square of the most: those of a bright line's end 60 rows below a
+        // square's centre, 10 as the port counts them, though the flat one is the first
         [Test]
         public void WithNoSquareOfEnoughEdgesTheOneOfTheMostWithoutSteepness()
         {
-            var measures = MeasureAt((x, y) => x >= 268 && x < 400 && y == 210 ? (byte)200 : (byte)50, 800, 300, PointsInFocus(800, 300, PointAt(650, 150), PointAt(200, 150)));
+            var measures = MeasureAt((x, y) => x >= 260 && x < 400 && y == 210 ? (byte)200 : (byte)50, 800, 300, PointsInFocus(800, 300, PointAt(650, 150), PointAt(200, 150)));
 
             measures.Sharpness.Should().Be(new SharpnessMeasure(200, 150, null, 10));
             measures.Points.Should().BeEquivalentTo(new PointsMeasure(2, 2, []));
@@ -261,8 +353,8 @@ namespace FDR.Tools.Library.Test
 
             var measures = MeasureAt((x, y) => x < 613 ? (byte)50 : (byte)200, 1400, 800, place);
 
-            measures.Sharpness.Should().Be(new SharpnessMeasure(613, 329, 0.375, 768));
-            measures.Points.Should().BeEquivalentTo(new PointsMeasure(3, 21, [new(613, 187, 0.375, 768), new(613, 329, 0.375, 768), new(613, 471, 0.375, 768)]), options => options.WithStrictOrdering());
+            measures.Sharpness.Should().Be(new SharpnessMeasure(613, 329, 0.5, 256));
+            measures.Points.Should().BeEquivalentTo(new PointsMeasure(3, 21, [new(613, 187, 0.5, 256), new(613, 329, 0.5, 256), new(613, 471, 0.5, 256)]), options => options.WithStrictOrdering());
         }
 
         // A tracked eye, face or head is measured at its box though points are in focus; with the tracking not recorded the points
@@ -280,7 +372,7 @@ namespace FDR.Tools.Library.Test
             var noneRecorded = MeasureAt(FourEdges, 800, 300, notRecorded with { Area = new AutofocusBox(500, 150, 10, 10), PointsInFocus = null });
 
             (atEye.Sharpness, atEye.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
-            atPoints.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.375, 768));
+            atPoints.Sharpness.Should().Be(new SharpnessMeasure(300, 150, 0.5, 256));
             atPoints.Points.Should().NotBeNull();
             (noneInFocus.Sharpness, noneInFocus.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
             (noneRecorded.Sharpness, noneRecorded.Points).Should().Be((new SharpnessMeasure(500, 150, 0.1667, 640), (PointsMeasure?)null));
@@ -430,11 +522,11 @@ namespace FDR.Tools.Library.Test
             measures.Taken.Should().Be(new DateTime(2024, 5, 17, 6, 12, 34, 560));
             measures.Exposure.Should().Be(new Exposure(1 / 250.0, 4, 400, 600));
             measures.Place!.TrackedBox.Should().Be(new AutofocusBox(4956, 3101, 156, 158));
-            measures.Sharpness.Should().Be(new SharpnessMeasure(620, 388, 0.375, 768));
+            measures.Sharpness.Should().Be(new SharpnessMeasure(620, 388, 0.3333, 256));
             measures.Light.Should().Be(new LightMeasure(50, 200, 0, 0));
-            measures.Detail.Should().Be(234.4);
+            measures.Detail.Should().Be(26.0);
             measures.ColumnAverages[1][77].Should().Be(500);
-            measures.ColumnAverages[1][78].Should().Be(2000);
+            measures.ColumnAverages[1][79].Should().Be(2000);
         }
 
         // Above ISO 65535 the ISO entry says 65535, and ISOSpeed tells it

@@ -95,7 +95,7 @@ namespace FDR.Tools.Library.Test
         {
             var description = CommandHelp.DescriptionOf(Operation.Rate);
 
-            description.Should().Contain(paragraph => paragraph.StartsWith("Each photo gets a level from its own sharpness: Trash, Soft or Sharp, by the limits in the settings, a set of them for each of these places: Tracked eye, face or head; AF points in focus. The sharpness is shown in thousandths: "));
+            description.Should().Contain(paragraph => paragraph.StartsWith("Each photo gets a level from its own sharpness: Trash, Soft or Sharp, by the limits in the settings, a set of them for each of these places: Eye; Tracked face or head; AF points in focus. The sharpness is shown in thousandths: a perfectly sharp edge, from dark to light from one pixel to the next, measures 500, a slanted one up to 707. "));
             description.Should().Contain(paragraph => paragraph.Contains("A picture of more than 5464 rows is measured scaled down to that many"));
         }
 

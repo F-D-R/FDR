@@ -19,23 +19,29 @@ namespace FDR.Tools.Library.Test
             new(width, height, null, new Exposure(null, null, null, null), place, place == null ? "it has no RAW" : null, false,
                 place?.Box == null ? null : new SharpnessMeasure(4000, 3000, steepness, 50), null, null, [[]], [[]], points);
 
-        // In thousandths, cut, as shown, so each limit is as calibrated: 0.2499 is 249, Trash, and 0.3299 is 329, Soft. A face and
-        // a head have the eye's limits.
-        [TestCase("Eye", 0.2499, "Trash", false, "sharpness 249 at the eye, Trash below 250")]
-        [TestCase("Eye", 0.2500, "Soft", false, "sharpness 250 at the eye, Sharp from 330")]
-        [TestCase("Face", 0.3299, "Soft", false, "sharpness 329 at the face, Sharp from 330")]
-        [TestCase("Head", 0.3300, "Sharp", false, "sharpness 330 at the head, Sharp from 330")]
-        [TestCase("Eye", 0.3799, "Sharp", false, "sharpness 379 at the eye, Sharp from 330")]
-        [TestCase("Eye", 0.3800, "Sharp", true, "sharpness 380 at the eye, very sharp from 380")]
-        public void ATrackedEyeFaceOrHeadHasItsLimits(string part, double steepness, string level, bool verySharp, string reason)
+        // In thousandths, cut, as shown, so each limit is as calibrated: 0.2299 is 229, Trash, and 0.2999 is 299, Soft
+        [TestCase("Eye", 0.2299, "Trash", false, "sharpness 229 at the eye, Trash below 230")]
+        [TestCase("Eye", 0.2300, "Soft", false, "sharpness 230 at the eye, Sharp from 300")]
+        [TestCase("Eye", 0.2999, "Soft", false, "sharpness 299 at the eye, Sharp from 300")]
+        [TestCase("Eye", 0.3000, "Sharp", false, "sharpness 300 at the eye, Sharp from 300")]
+        [TestCase("Eye", 0.3399, "Sharp", false, "sharpness 339 at the eye, Sharp from 300")]
+        [TestCase("Eye", 0.3400, "Sharp", true, "sharpness 340 at the eye, very sharp from 340")]
+        // A face and a head have their own, as they measure sharper than their eye
+        [TestCase("Face", 0.2399, "Trash", false, "sharpness 239 at the face, Trash below 240")]
+        [TestCase("Head", 0.2400, "Soft", false, "sharpness 240 at the head, Sharp from 330")]
+        [TestCase("Head", 0.3299, "Soft", false, "sharpness 329 at the head, Sharp from 330")]
+        [TestCase("Face", 0.3300, "Sharp", false, "sharpness 330 at the face, Sharp from 330")]
+        [TestCase("Head", 0.3799, "Sharp", false, "sharpness 379 at the head, Sharp from 330")]
+        [TestCase("Face", 0.3800, "Sharp", true, "sharpness 380 at the face, very sharp from 380")]
+        public void ATrackedPartHasItsLimits(string part, double steepness, string level, bool verySharp, string reason)
         {
             Levels.Of(Measured(Tracked(System.Enum.Parse<TrackedPart>(part)), steepness), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
         }
 
         // The eye the AI model found has the tracked eye's limits, whatever the camera tracked, here the body
-        [TestCase(0.2499, "Trash", false, "sharpness 249 at the eye the AI model found, Trash below 250")]
-        [TestCase(0.3300, "Sharp", false, "sharpness 330 at the eye the AI model found, Sharp from 330")]
-        [TestCase(0.3800, "Sharp", true, "sharpness 380 at the eye the AI model found, very sharp from 380")]
+        [TestCase(0.2299, "Trash", false, "sharpness 229 at the eye the AI model found, Trash below 230")]
+        [TestCase(0.3000, "Sharp", false, "sharpness 300 at the eye the AI model found, Sharp from 300")]
+        [TestCase(0.3400, "Sharp", true, "sharpness 340 at the eye the AI model found, very sharp from 340")]
         [TestCase(null, null, false, "too few clear edges at the eye the AI model found for a sharpness value")]
         public void TheEyeTheModelFoundHasTheTrackedEyesLimits(double? steepness, string? level, bool verySharp, string reason)
         {
@@ -47,26 +53,30 @@ namespace FDR.Tools.Library.Test
 
         // Their own limits, never Trash by default; 0.345 is 345, though 0.345 × 10000 is a hair under 3450 as the computer works
         // it out, and the fourth decimal is cut, not rounded
-        [TestCase(0.0, "Soft", false, "sharpness 0 at the AF points in focus, Sharp from 330")]
-        [TestCase(0.345, "Sharp", false, "sharpness 345 at the AF points in focus, Sharp from 330")]
-        [TestCase(0.3300, "Sharp", false, "sharpness 330 at the AF points in focus, Sharp from 330")]
-        [TestCase(0.3799, "Sharp", false, "sharpness 379 at the AF points in focus, Sharp from 330")]
-        [TestCase(0.3800, "Sharp", true, "sharpness 380 at the AF points in focus, very sharp from 380")]
+        [TestCase(0.0, "Soft", false, "sharpness 0 at the AF points in focus, Sharp from 300")]
+        [TestCase(0.345, "Sharp", true, "sharpness 345 at the AF points in focus, very sharp from 340")]
+        [TestCase(0.3000, "Sharp", false, "sharpness 300 at the AF points in focus, Sharp from 300")]
+        [TestCase(0.3399, "Sharp", false, "sharpness 339 at the AF points in focus, Sharp from 300")]
+        [TestCase(0.3400, "Sharp", true, "sharpness 340 at the AF points in focus, very sharp from 340")]
         public void ThePointsInFocusHaveTheirOwnLimits(double steepness, string level, bool verySharp, string reason)
         {
             Levels.Of(Measured(NothingTracked, steepness, SomePoints), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
         }
 
-        // Each place's limits as set: the eye's without Trash, the points' with it
+        // Each place's limits as set: the eye's without Trash, a face's and a head's and the points' with it
         [Test]
         public void TheLimitsAreTheSettings()
         {
             var settings = new RateSettings();
-            (settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom) = (null, 200, 300);
+            (settings.SharpnessLimits.Eye.TrashBelow, settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (null, 200, 300);
+            (settings.SharpnessLimits.TrackedFaceOrHead.TrashBelow, settings.SharpnessLimits.TrackedFaceOrHead.SharpFrom, settings.SharpnessLimits.TrackedFaceOrHead.VerySharpFrom) = (110, 120, 130);
             (settings.SharpnessLimits.AutofocusPointsInFocus.TrashBelow, settings.SharpnessLimits.AutofocusPointsInFocus.SharpFrom, settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom) = (150, 220, 350);
 
             Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.01), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 10 at the eye, Sharp from 200"));
             Levels.Of(Measured(Tracked(TrackedPart.Eye), 0.30), settings).Should().Be(new PhotoLevel(Level.Sharp, true, null, "sharpness 300 at the eye, very sharp from 300"));
+            Levels.Of(Measured(Tracked(TrackedPart.Face), 0.10), settings).Should().Be(new PhotoLevel(Level.Trash, false, null, "sharpness 100 at the face, Trash below 110"));
+            Levels.Of(Measured(Tracked(TrackedPart.Head), 0.11), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 110 at the head, Sharp from 120"));
+            Levels.Of(Measured(Tracked(TrackedPart.Head), 0.13), settings).Should().Be(new PhotoLevel(Level.Sharp, true, null, "sharpness 130 at the head, very sharp from 130"));
             Levels.Of(Measured(NothingTracked, 0.14, SomePoints), settings).Should().Be(new PhotoLevel(Level.Trash, false, null, "sharpness 140 at the AF points in focus, Trash below 150"));
             Levels.Of(Measured(NothingTracked, 0.21, SomePoints), settings).Should().Be(new PhotoLevel(Level.Soft, false, null, "sharpness 210 at the AF points in focus, Sharp from 220"));
         }

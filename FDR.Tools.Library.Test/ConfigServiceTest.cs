@@ -805,7 +805,7 @@ namespace FDR.Tools.Library.Test
             var outcome = service.Save([Delete(Rename, "second", loaded.RenameConfigs["second"])], null, [], null, [], [], [
                 new RateSettingChange("Poses.LikenessPercent", 90, 80),
                 new RateSettingChange("Movements.ShortestSeconds", 2.5, 1.5),
-                new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", null, 250),
+                new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230),
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1),
                 new RateSettingChange("FastStoneMarks.Files", MarkedFiles.Raws, MarkedFiles.Jpgs),
                 new RateSettingChange("CsvList.Write", true, false),
@@ -813,11 +813,11 @@ namespace FDR.Tools.Library.Test
 
             outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
             SavedFile["RateSettings"]!.ToString(Formatting.None).Should().Be(
-                """{"Poses":{"LikenessPercent":90},"Movements":{"ShortestSeconds":2.5},"SharpnessLimits":{"TrackedEyeFaceOrHead":{"TrashBelow":null}},"XmpSidecars":{"Ratings":{"Trash":null}},"FastStoneMarks":{"Files":"Raws"},"CsvList":{"Write":true,"Name":"list.csv"}}""");
+                """{"Poses":{"LikenessPercent":90},"Movements":{"ShortestSeconds":2.5},"SharpnessLimits":{"Eye":{"TrashBelow":null}},"XmpSidecars":{"Ratings":{"Trash":null}},"FastStoneMarks":{"Files":"Raws"},"CsvList":{"Write":true,"Name":"list.csv"}}""");
             ((JObject)SavedFile["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
             File.Exists(PlaceFilePath + ".bak").Should().BeTrue("the file was written once");
             var settings = service.Current.RateSettings;
-            (settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow, settings.XmpSidecars.Ratings.Trash).Should().Be((90, 2.5, null, null));
+            (settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.SharpnessLimits.Eye.TrashBelow, settings.XmpSidecars.Ratings.Trash).Should().Be((90, 2.5, null, null));
             (settings.FastStoneMarks.Files, settings.CsvList.Write, settings.CsvList.Name).Should().Be((MarkedFiles.Raws, true, "list.csv"));
         }
 

@@ -480,10 +480,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingChangedOnOneSideIsTakenByBoth()
         {
-            var outcome = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""), WithRate(""), WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340 } } }"""));
+            var outcome = Merge(WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 } }"""), WithRate(""), WithRate(""", "RateSettings": { "SharpnessLimits": { "Eye": { "SharpFrom": 310 } } }"""));
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
-                (RateOf(file).Poses.LikenessPercent, Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead)).Should().Be((85, (250, 340, 380)));
+                (RateOf(file).Poses.LikenessPercent, Of(RateOf(file).SharpnessLimits.Eye)).Should().Be((85, (230, 310, 340)));
             outcome.SettingsReplaced.Should().BeEmpty();
         }
 
@@ -516,13 +516,13 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ALimitSetIsMergedWhole()
         {
-            var outcome = Merge(WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340 } } }"""), WithRate(""),
-                WithRate(""", "RateSettings": { "SharpnessLimits": { "TrackedEyeFaceOrHead": { "VerySharpFrom": 335 }, "AutofocusPointsInFocus": { "SharpFrom": 300 } } }"""));
+            var outcome = Merge(WithRate(""", "RateSettings": { "SharpnessLimits": { "Eye": { "SharpFrom": 310 } } }"""), WithRate(""),
+                WithRate(""", "RateSettings": { "SharpnessLimits": { "Eye": { "VerySharpFrom": 305 }, "AutofocusPointsInFocus": { "SharpFrom": 270 } } }"""));
 
             foreach (var file in new[] { outcome.Local, outcome.Central })
-                (Of(RateOf(file).SharpnessLimits.TrackedEyeFaceOrHead), Of(RateOf(file).SharpnessLimits.AutofocusPointsInFocus)).Should().Be(((250, 330, 335), (null, 300, 380)));
-            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.SharpnessLimits.TrackedEyeFaceOrHead",
-                """{"TrashBelow":250,"SharpFrom":330,"VerySharpFrom":335}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""));
+                (Of(RateOf(file).SharpnessLimits.Eye), Of(RateOf(file).SharpnessLimits.AutofocusPointsInFocus)).Should().Be(((230, 300, 305), (null, 270, 340)));
+            outcome.SettingsReplaced.Should().Equal(new SettingReplaced("RateSettings.SharpnessLimits.Eye",
+                """{"TrashBelow":230,"SharpFrom":300,"VerySharpFrom":305}""", """{"TrashBelow":230,"SharpFrom":310,"VerySharpFrom":340}"""));
         }
 
         // A file without a setting has its default, so it needn't get it; in any letter case, a limit set given in part
@@ -530,7 +530,7 @@ namespace FDR.Tools.Library.Test
         public void ARateSettingIsComparedAsTheProgramReadsIt()
         {
             var local = WithRate(""", "ratesettings": { "poses": { "likenesspercent": 85 } }""");
-            var central = WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "sharpfrom": 330 } }, "Movements": { "ShortestSeconds": 1.50 } }""");
+            var central = WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "SharpnessLimits": { "Eye": { "sharpfrom": 300 } }, "Movements": { "ShortestSeconds": 1.50 } }""");
 
             var outcome = Merge(local, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 85 }, "Movements": { "BestPerMovement": 3 } }"""), central);
             var withoutThem = Merge(WithRate(""), WithRate(""", "RateSettings": null"""), WithRate(""", "RateSettings": { "Poses": null, "Movements": {} }"""));
@@ -548,11 +548,11 @@ namespace FDR.Tools.Library.Test
         {
             var local = WithRate(""", "ratesettings": { "poses": { "likenesspercent": 85 } }""");
 
-            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "TrashBelow": null } } }"""));
+            var outcome = Merge(local, local, WithRate(""", "RateSettings": { "Poses": { "LikenessPercent": 80 }, "SharpnessLimits": { "Eye": { "TrashBelow": null } } }"""));
 
-            outcome.Local["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"poses":{"likenesspercent":80},"SharpnessLimits":{"TrackedEyeFaceOrHead":{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}}}""");
+            outcome.Local["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"poses":{"likenesspercent":80},"SharpnessLimits":{"Eye":{"TrashBelow":null,"SharpFrom":300,"VerySharpFrom":340}}}""");
             outcome.Local.Properties().Should().NotContain(setting => setting.Name == nameof(AppConfig.RateSettings));
-            Of(RateOf(outcome.Local).SharpnessLimits.TrackedEyeFaceOrHead).Should().Be(((int?)null, 330, 380));
+            Of(RateOf(outcome.Local).SharpnessLimits.Eye).Should().Be(((int?)null, 300, 340));
         }
 
         // A file whose Rate settings or group are empty (null) has them as an object then

@@ -802,7 +802,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AMissingCentralFileGetsTheRateSettingsThatArentTheirDefaults()
         {
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 90 }, "Movements": { "BestPerMovement": 2 }, "SharpnessLimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 330 } } }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "Poses": { "LikenessPercent": 90 }, "Movements": { "BestPerMovement": 2 }, "SharpnessLimits": { "Eye": { "SharpFrom": 300 } } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Created);
 
@@ -982,7 +982,7 @@ namespace FDR.Tools.Library.Test
             {
                 SettingsReplaced = [new SettingReplaced("RateSettings.Poses.LikenessPercent", "80", "85"),
                     new SettingReplaced("RateSettings.Poses.FrameShiftPercent", "10", """{"SharpFrom":330}"""),
-                    new SettingReplaced("RateSettings.SharpnessLimits.TrackedEyeFaceOrHead", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
+                    new SettingReplaced("RateSettings.SharpnessLimits.Eye", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"TrashBelow":250,"SharpFrom":340,"VerySharpFrom":380}"""),
                     new SettingReplaced("RateSettings.SharpnessLimits.AutofocusPointsInFocus", """{"TrashBelow":null,"SharpFrom":330,"VerySharpFrom":380}""", """{"SharpFrom":"high"}"""),
                     new SettingReplaced("RateSettings.Movements.ShortestSeconds", "2.0", "\"long\"")]
             };
@@ -990,7 +990,7 @@ namespace FDR.Tools.Library.Test
             ConfigSync.MessagesOf(synced).Should().Equal(
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.Poses.LikenessPercent is now 80, as in the central configurations file, in place of this computer's 85."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.Poses.FrameShiftPercent is now 10, as in the central configurations file, in place of this computer's {\"SharpFrom\":330}."),
-                new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's Trash below 250, sharp from 340, very sharp from 380."),
+                new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.Eye is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's Trash below 250, sharp from 340, very sharp from 380."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.SharpnessLimits.AutofocusPointsInFocus is now never Trash, sharp from 330, very sharp from 380, as in the central configurations file, in place of this computer's {\"SharpFrom\":\"high\"}."),
                 new ConfigSyncMessage(MessageType.Warning, "RateSettings.Movements.ShortestSeconds is now 2.0, as in the central configurations file, in place of this computer's \"long\"."));
         }

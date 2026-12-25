@@ -47,7 +47,7 @@ namespace FDR.Tools.Library.Test
 
         private string Counts(string counts) => $"Measurements of the 2 photos in {PhotosPath}: {counts}";
         private string EyesLine => $"Eyes the AI model found in {PhotosPath}: 1; no clear head in 1, judged at the camera's AF place";
-        private string SharpAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Sharp, 1 without a level (1 too few clear edges)";
+        private string BestAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)";
         private string NoneSharp => $"Levels of the 2 photos in {PhotosPath}: 2 without a level (2 too few clear edges)";
 
         private string DetailsOf(string name, string how) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Measures of {Path.Combine(PhotosPath, name + ".jpg")}, {how}: ", StringComparison.Ordinal));
@@ -65,7 +65,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}").And.Contain("Measuring done: 2 photos in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
             reporter.Of(MessageType.Info).Should().ContainInOrder(Counts("2 measured"), $"AF places of the 2 photos in {PhotosPath}: the AF points in focus in 2", EyesLine,
-                $"Photos with too few clear edges for a sharpness value: 1 in {PhotosPath}").And.Contain(SharpAtTheEye);
+                $"Photos with too few clear edges for a sharpness value: 1 in {PhotosPath}").And.Contain(BestAtTheEye);
             var measured = Measured();
             measured.Values.Select(photo => photo.Model).Should().Equal("1", "1");
             var animal = measured["eye"].Measures.Animal!;
@@ -76,8 +76,8 @@ namespace FDR.Tools.Library.Test
             DetailsOf("eye", "measured").Should().Contain($": sharpness {thousandths} in the 128-pixel square at the eye the AI model found, centred at {eye.CentreX}, {eye.CentreY}; brightness {animal.Eye.Light.Median:0} of 255 there; "
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.80, the eye 2.93; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ");
-            reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {thousandths} at the eye the AI model found, Sharp from 330"));
-            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{thousandths};1;;{(int)Level.Sharp};Sharp;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
+            reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {thousandths} at the eye the AI model found, very sharp from 340"));
+            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{thousandths};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Turned off, the photos are judged at their AF places, those measured with the model too, whose file stays as it was; on
@@ -95,7 +95,7 @@ namespace FDR.Tools.Library.Test
             File.GetLastWriteTimeUtc(MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath))).Should().Be(written);
             Measured()["eye"].Measures.Animal.Should().NotBeNull();
 
-            Run().Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(EyesLine).And.Contain(SharpAtTheEye);
+            Run().Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(EyesLine).And.Contain(BestAtTheEye);
             reporter.ReportedProgress.Should().BeEmpty();
         }
 
@@ -111,9 +111,9 @@ namespace FDR.Tools.Library.Test
             Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
-            Run().Of(MessageType.Info).Should().Contain(Counts("2 measured again with the AI model")).And.Contain(SharpAtTheEye);
+            Run().Of(MessageType.Info).Should().Contain(Counts("2 measured again with the AI model")).And.Contain(BestAtTheEye);
 
-            Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(SharpAtTheEye);
+            Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(BestAtTheEye);
         }
 
         // It gets no level anyway, so the model doesn't spend its seconds on it

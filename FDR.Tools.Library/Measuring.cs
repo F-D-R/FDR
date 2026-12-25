@@ -23,7 +23,7 @@ namespace FDR.Tools.Library
     }
 
     // How sharp the photo is at its AF place: the steepness of the edges in the square of Measuring.SquareSize pixels centred at
-    // CentreX, CentreY of the picture measured (0.31, shown as 310, see Measuring.Steepness), null with too few strong edges, and how
+    // CentreX, CentreY of the picture measured (0.31, shown as 310, see Edges), null with too few strong edges, and how
     // many strong edges it's of
     internal sealed record SharpnessMeasure(int CentreX, int CentreY, double? Steepness, int StrongEdges);
 
@@ -81,7 +81,7 @@ namespace FDR.Tools.Library
     internal static class Measuring
     {
         // Raised when a measure changes, so the photos measured the older way are measured again; not by every program update
-        internal const int Version = 2;
+        internal const int Version = 3;
 
         internal const int ReferenceHeight = 5464;
 
@@ -90,7 +90,9 @@ namespace FDR.Tools.Library
         internal const int Step = 32;
         private const int Reach = 5;
         private const int LeastRise = 24;
+        private const int Along = 2;
         private const int LeastEdges = 12;
+        private const int LeastEdgesOfADirection = 6;
         private const double Part = 0.9;
         private const int Border = Reach + 2;
         private const int PatchSize = SquareSize + 2 * Border;
@@ -525,50 +527,83 @@ namespace FDR.Tools.Library
             public byte BrightestAt(int x, int y) => brightest[(y - Top) * Width + x - Left];
         }
 
-        // How steep the edges are: each strong edge's step from one pixel to the next against the whole rise around it, after a
-        // light blur, so 1 would be an edge within a pixel and an ideal one measures 0.375; the noise's weak edges are left out.
-        // Worked out once for the part of the picture the squares take, the same as for each square on its own (the prototype's
-        // way), as a square leaves out the border its own blur and maxima would differ in.
+        // How steep the edges are: each strong edge's step from one pixel to the next against the whole rise around it, so about one
+        // over the pixels it takes, an ideal one 0.5; the noise's weak edges are left out. The picture isn't smoothed, as that makes
+        // sharp edges softer too: the noise's single steep pixels are left out by their neighbours along the edge. The edges of each
+        // direction are measured on their own and averaged, as motion blur leaves those along the movement sharp. Worked out once for
+        // the part of the picture the squares take, the same as for each square on its own, as a square leaves out the border its
+        // own maxima would differ in.
         private sealed class Edges
         {
             private readonly int left, top, pictureWidth, pictureHeight;
-            private readonly List<(int X, int Y, double Steepness)>[,] cells;
+            private readonly List<(int X, int Y, double Steepness, int Direction)>[,] cells;
 
             public Edges(GrayArea gray)
             {
                 int width = gray.Width, height = gray.Height;
                 (left, top) = (gray.Left, gray.Top);
                 (pictureWidth, pictureHeight) = (gray.PictureWidth, gray.PictureHeight);
-                var blurred = new float[width * height];
+                var brightness = new float[width * height];
                 for (int y = 0; y < height; y++)
                     for (int x = 0; x < width; x++)
-                    {
-                        int px = left + x, py = top + y;
-                        blurred[y * width + x] = x == 0 || y == 0 || x == width - 1 || y == height - 1 ? gray.At(px, py)
-                            : (4f * gray.At(px, py) + 2f * (gray.At(px - 1, py) + gray.At(px + 1, py) + gray.At(px, py - 1) + gray.At(px, py + 1))
-                                + gray.At(px - 1, py - 1) + gray.At(px + 1, py - 1) + gray.At(px - 1, py + 1) + gray.At(px + 1, py + 1)) / 16f;
-                    }
+                        brightness[y * width + x] = gray.At(left + x, top + y);
+                var across = new float[width * height];
+                var down = new float[width * height];
                 var magnitude = new float[width * height];
                 for (int y = 0; y < height; y++)
                     for (int x = 0; x < width; x++)
                     {
-                        float gx = x == 0 || x == width - 1 ? 0 : (blurred[y * width + x + 1] - blurred[y * width + x - 1]) / 2f;
-                        float gy = y == 0 || y == height - 1 ? 0 : (blurred[(y + 1) * width + x] - blurred[(y - 1) * width + x]) / 2f;
-                        magnitude[y * width + x] = MathF.Sqrt(gx * gx + gy * gy);
+                        int at = y * width + x;
+                        across[at] = x == 0 || x == width - 1 ? 0 : (brightness[at + 1] - brightness[at - 1]) / 2f;
+                        down[at] = y == 0 || y == height - 1 ? 0 : (brightness[at + width] - brightness[at - width]) / 2f;
+                        magnitude[at] = MathF.Sqrt(across[at] * across[at] + down[at] * down[at]);
                     }
-                var highest = Slide(blurred, width, height, Reach, true);
-                var lowest = Slide(blurred, width, height, Reach, false);
+                var highest = Slide(brightness, width, height, Reach, true);
+                var lowest = Slide(brightness, width, height, Reach, false);
                 var peaks = Slide(magnitude, width, height, 2, true);
 
-                cells = new List<(int, int, double)>[(width + Step - 1) / Step, (height + Step - 1) / Step];
-                for (int y = 0; y < height; y++)
-                    for (int x = 0; x < width; x++)
+                cells = new List<(int, int, double, int)>[(width + Step - 1) / Step, (height + Step - 1) / Step];
+                for (int y = Border; y < height - Border; y++)
+                    for (int x = Border; x < width - Border; x++)
                     {
                         int at = y * width + x;
                         float rise = highest[at] - lowest[at];
-                        if (magnitude[at] < peaks[at] - 1e-6f || rise < LeastRise) continue;
-                        (cells[x / Step, y / Step] ??= new()).Add((left + x, top + y, magnitude[at] / Math.Max(rise, 1f)));
+                        if (magnitude[at] == 0 || magnitude[at] < peaks[at] || rise < LeastRise) continue;
+                        double step = StepAlong(magnitude, width, x, y, across[at] / magnitude[at], down[at] / magnitude[at]);
+                        (cells[x / Step, y / Step] ??= new()).Add((left + x, top + y, step / rise, DirectionOf(across[at], down[at])));
                     }
+            }
+
+            // The middle one of the steps at an edge's pixel and at two more along it on both sides, each the highest within a pixel
+            // across it, as an edge isn't quite straight; the direction is the one the brightness rises in, across the edge
+            private static double StepAlong(float[] magnitude, int width, int x, int y, double directionX, double directionY)
+            {
+                Span<double> steps = stackalloc double[2 * Along + 1];
+                for (int along = -Along; along <= Along; along++)
+                {
+                    if (along == 0)
+                    {
+                        steps[Along] = magnitude[y * width + x];
+                        continue;
+                    }
+                    double highest = 0;
+                    for (double beside = -1; beside <= 1; beside += 0.5)
+                        highest = Math.Max(highest, Between(magnitude, width, x - along * directionY + beside * directionX, y + along * directionX + beside * directionY));
+                    steps[along + Along] = highest;
+                }
+                steps.Sort();
+                return steps[Along];
+            }
+
+            // Which of four directions the brightness rises or falls in, 45 degrees each: across, down and the two between them
+            private static int DirectionOf(double across, double down) => ((int)Math.Round(Math.Atan2(down, across) / (Math.PI / 4)) + 4) % 4;
+
+            // A value between the pixels, by the four around it
+            private static double Between(float[] values, int width, double x, double y)
+            {
+                int left = (int)Math.Floor(x), top = (int)Math.Floor(y), at = top * width + left;
+                double partX = x - left, partY = y - top;
+                return (values[at] * (1 - partX) + values[at + 1] * partX) * (1 - partY) + (values[at + width] * (1 - partX) + values[at + width + 1] * partX) * partY;
             }
 
             // The steepness in the square around a centre, its patch moved into the picture at its edges
@@ -578,12 +613,17 @@ namespace FDR.Tools.Library
                 var (patchTop, patchHeight) = Place(centreY, PatchSize, pictureHeight);
                 int fromX = patchLeft + Border, toX = patchLeft + patchWidth - Border, fromY = patchTop + Border, toY = patchTop + patchHeight - Border;
                 var values = new List<double>();
+                var byDirection = new List<double>[] { [], [], [], [] };
                 for (int cellY = Math.Max(0, (fromY - top) / Step); cellY <= Math.Min(cells.GetLength(1) - 1, (toY - 1 - top) / Step); cellY++)
                     for (int cellX = Math.Max(0, (fromX - left) / Step); cellX <= Math.Min(cells.GetLength(0) - 1, (toX - 1 - left) / Step); cellX++)
                         if (cells[cellX, cellY] is { } points)
-                            values.AddRange(points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY).Select(point => point.Steepness));
-                values.Sort();
-                double? steepness = values.Count >= LeastEdges ? Math.Round(Percentile(values.ToArray(), Part), 4) : null;
+                            foreach (var point in points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY))
+                            {
+                                values.Add(point.Steepness);
+                                byDirection[point.Direction].Add(point.Steepness);
+                            }
+                var directions = byDirection.Where(direction => direction.Count >= LeastEdgesOfADirection).DefaultIfEmpty(values);
+                double? steepness = values.Count >= LeastEdges ? Math.Round(directions.Average(direction => Percentile(direction.Order().ToArray(), Part)), 4) : null;
                 return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, steepness, values.Count);
             }
 

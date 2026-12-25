@@ -436,7 +436,7 @@ namespace FDR.Tools.Library
             return messages;
         }
 
-        // E.g. "Trash below 250, sharp from 330, very sharp from 380" for a limit set, any other as the file has it, as the settings
+        // E.g. "Trash below 230, sharp from 300, very sharp from 340" for a limit set, any other as the file has it, as the settings
         // have no labels yet
         private static string Shown(string setting, string value)
         {

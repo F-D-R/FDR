@@ -20,7 +20,8 @@ namespace FDR.Tools.Library.Test
         {
             RateSettingFields.All.Select(field => field.Setting).Should().Equal(
                 "AiModel.Use", "AiModel.Folder",
-                "SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", "SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", "SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom",
+                "SharpnessLimits.Eye.TrashBelow", "SharpnessLimits.Eye.SharpFrom", "SharpnessLimits.Eye.VerySharpFrom",
+                "SharpnessLimits.TrackedFaceOrHead.TrashBelow", "SharpnessLimits.TrackedFaceOrHead.SharpFrom", "SharpnessLimits.TrackedFaceOrHead.VerySharpFrom",
                 "SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom",
                 "Poses.LikenessPercent", "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds",
                 "Movements.ShortestSeconds", "Movements.BestPerMovement",
@@ -50,10 +51,12 @@ namespace FDR.Tools.Library.Test
 
         [TestCase("AiModel.Use", "Use AI model", null, "Use AI model", "on")]
         [TestCase("AiModel.Folder", "Model folder", null, "Model folder", "empty")]
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", "Trash below", "‰", "Trash below [‰]", "250 ‰")]
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", "Sharp from", "‰", "Sharp from [‰]", "330 ‰")]
+        [TestCase("SharpnessLimits.Eye.TrashBelow", "Trash below", "‰", "Trash below [‰]", "230 ‰")]
+        [TestCase("SharpnessLimits.Eye.SharpFrom", "Sharp from", "‰", "Sharp from [‰]", "300 ‰")]
+        [TestCase("SharpnessLimits.TrackedFaceOrHead.TrashBelow", "Trash below", "‰", "Trash below [‰]", "240 ‰")]
+        [TestCase("SharpnessLimits.TrackedFaceOrHead.VerySharpFrom", "Very sharp from", "‰", "Very sharp from [‰]", "380 ‰")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "Trash below", "‰", "Trash below [‰]", "empty")]
-        [TestCase("SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom", "Very sharp from", "‰", "Very sharp from [‰]", "380 ‰")]
+        [TestCase("SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom", "Very sharp from", "‰", "Very sharp from [‰]", "340 ‰")]
         [TestCase("Poses.FrameShiftPercent", "Max frame shift", "%", "Max frame shift [%]", "10%")]
         [TestCase("Poses.TimeWindowSeconds", "Time window", "s", "Time window [s]", "120 s")]
         [TestCase("Poses.LikenessPercent", "Likeness", "%", "Likeness [%]", "90%")]
@@ -101,7 +104,7 @@ namespace FDR.Tools.Library.Test
         }
 
         // As the configurations file checks them, so the page checks the same while typing
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", 0, 1000)]
+        [TestCase("SharpnessLimits.Eye.TrashBelow", 0, 1000)]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom", 0, 1000)]
         [TestCase("Poses.FrameShiftPercent", 0, 40)]
         [TestCase("Poses.TimeWindowSeconds", 1, 600)]
@@ -115,8 +118,8 @@ namespace FDR.Tools.Library.Test
             (Field(setting).Least, Field(setting).Most).Should().Be((least, most));
         }
 
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", true, true, true, false)]
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", true, true, false, false)]
+        [TestCase("SharpnessLimits.Eye.TrashBelow", true, true, true, false)]
+        [TestCase("SharpnessLimits.Eye.SharpFrom", true, true, false, false)]
         [TestCase("Movements.ShortestSeconds", true, false, false, false)]
         [TestCase("XmpSidecars.Ratings.Trash", true, true, false, false)]
         [TestCase("CsvList.Write", false, false, false, false)]
@@ -224,9 +227,9 @@ namespace FDR.Tools.Library.Test
             Field("Poses.FrameShiftPercent").ValueOf("-5", out _).Should().Be(-5, "the range is the configurations file's check");
             Field("Movements.ShortestSeconds").ValueOf("2.5", out _).Should().Be(2.5);
             Field("Movements.ShortestSeconds").ValueOf("3", out _).Should().Be(3.0);
-            Field("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow").ValueOf("", out error).Should().BeNull();
+            Field("SharpnessLimits.Eye.TrashBelow").ValueOf("", out error).Should().BeNull();
             error.Should().BeNull();
-            Field("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow").ValueOf("200", out _).Should().Be(200);
+            Field("SharpnessLimits.Eye.TrashBelow").ValueOf("200", out _).Should().Be(200);
             Field("XmpSidecars.Ratings.Trash").ValueOf(" ", out error).Should().BeNull();
             error.Should().BeNull();
             Field("XmpSidecars.Ratings.Trash").ValueOf("-1", out _).Should().Be(-1);
@@ -263,8 +266,9 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits", "Rating limits")]
         [TestCase("Poses", "Same pose")]
         [TestCase("Movements", "Movement sequences")]
+        [TestCase("SharpnessLimits.TrackedFaceOrHead", "Rating limits, tracked face or head")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus", "Rating limits, AF points in focus")]
-        [TestCase("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", "Rating limits, tracked eye, face or head, trash below")]
+        [TestCase("SharpnessLimits.Eye.TrashBelow", "Rating limits, eye, trash below")]
         [TestCase("Poses.LikenessPercent", "Same pose, likeness")]
         [TestCase("CsvList.Name", "CSV list, file name")]
         [TestCase("XmpSidecars.Ratings.Trash", "XMP sidecars, ratings, trash")]
@@ -277,8 +281,9 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AGroupHasItsNameAndHelpToo()
         {
-            RateSettingFields.NameOf("SharpnessLimits.TrackedEyeFaceOrHead").Should().Be("Tracked eye, face or head");
-            RateSettingFields.DescriptionOf("SharpnessLimits.TrackedEyeFaceOrHead").Should().StartWith("For the photos whose sharpness is measured at the eye the AI model found, or where the camera tracked");
+            RateSettingFields.NameOf("SharpnessLimits.Eye").Should().Be("Eye");
+            RateSettingFields.DescriptionOf("SharpnessLimits.Eye").Should().Be("For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked.");
+            RateSettingFields.NameOf("SharpnessLimits.TrackedFaceOrHead").Should().Be("Tracked face or head");
             RateSettingFields.NameOf("XmpSidecars.Ratings").Should().Be("Ratings");
             RateSettingFields.DescriptionOf("FastStoneMarks.Marks").Should().StartWith("The mark each level's photos get");
             RateSettingFields.DescriptionOf("Poses").Should().BeNull();
@@ -306,7 +311,7 @@ namespace FDR.Tools.Library.Test
             var errors = RateSettingFields.ErrorsWith(settings, [
                 new RateSettingChange("Poses.LikenessPercent", 120, 90),
                 new RateSettingChange("Poses.FrameShiftPercent", 50, 10),
-                new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom", 400, 330),
+                new RateSettingChange("SharpnessLimits.Eye.SharpFrom", 400, 300),
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 1200, null),
                 new RateSettingChange("Movements.ShortestSeconds", 0.25, 1.5),
                 new RateSettingChange("CsvList.Name", "list.txt", "ratings.csv"),
@@ -315,7 +320,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("FastStoneMarks.Files", (MarkedFiles)7, MarkedFiles.Jpgs)]);
 
             errors.Should().Equal(
-                "Rating limits, tracked eye, face or head: sharp from (400) can't be above very sharp from (380).",
+                "Rating limits, eye: sharp from (400) can't be above very sharp from (340).",
                 "Rating limits, AF points in focus: trash below has to be a number from 0 to 1000, not 1200.",
                 "Same pose, likeness: it has to be from 0 to 100, not 120.",
                 "Same pose, max frame shift: it has to be from 0 to 40, not 50.",
@@ -324,9 +329,9 @@ namespace FDR.Tools.Library.Test
                 "XMP sidecars, ratings, soft: it has to be from -1 to 5, or empty to leave it alone, not 7.",
                 "FastStone's marks, files: it has to be one of Jpgs, Raws, JpgsAndRaws, not 7.",
                 "FastStone's marks, marks, sharp: it has to be -1 for the tag, from 1 to 5, or empty to leave it alone, not 0.");
-            (settings.Poses.LikenessPercent, settings.SharpnessLimits.TrackedEyeFaceOrHead.SharpFrom, settings.CsvList.Name).Should().Be((90, 330, "ratings.csv"));
+            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.CsvList.Name).Should().Be((90, 300, "ratings.csv"));
             RateSettingFields.ErrorsWith(settings, []).Should().BeEmpty();
-            RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", null, 250)]).Should().BeEmpty();
+            RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230)]).Should().BeEmpty();
             FluentActions.Invoking(() => RateSettingFields.ErrorsWith(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>();
         }
 
@@ -361,15 +366,15 @@ namespace FDR.Tools.Library.Test
         public void ALimitSetsErrorsAreItsRangesBeforeItsOrder()
         {
             var errors = RateSettingFields.ErrorsWith(new RateSettings(), [
-                new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.TrashBelow", -1, 250),
-                new RateSettingChange("SharpnessLimits.TrackedEyeFaceOrHead.VerySharpFrom", -5, 380),
+                new RateSettingChange("SharpnessLimits.Eye.TrashBelow", -1, 230),
+                new RateSettingChange("SharpnessLimits.Eye.VerySharpFrom", -5, 340),
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 340, null),
-                new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", 390, 330)]);
+                new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", 390, 300)]);
 
             errors.Should().Equal(
-                "Rating limits, tracked eye, face or head: trash below has to be a number from 0 to 1000, not -1.",
-                "Rating limits, tracked eye, face or head: very sharp from has to be a number from 0 to 1000, not -5.",
-                "Rating limits, AF points in focus: sharp from (390) can't be above very sharp from (380).");
+                "Rating limits, eye: trash below has to be a number from 0 to 1000, not -1.",
+                "Rating limits, eye: very sharp from has to be a number from 0 to 1000, not -5.",
+                "Rating limits, AF points in focus: sharp from (390) can't be above very sharp from (340).");
         }
     }
 }

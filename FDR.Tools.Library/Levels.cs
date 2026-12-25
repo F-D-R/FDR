@@ -35,9 +35,9 @@ namespace FDR.Tools.Library
     // A photo's level and whether it's very sharp, or why it has none, and what decided it, for the details
     internal sealed record PhotoLevel(Level? Level, bool VerySharp, WhyNoLevel? WhyNone, string Reason);
 
-    // The levels from each photo's own sharpness: the eye the AI model found and a tracked eye, face or head by their limits, the AF
-    // points in focus by theirs. A body tracked doesn't tell how sharp the eye is, nor the AF area alone where the camera focused, so
-    // they get none; they still belong to their pose.
+    // The levels from each photo's own sharpness: the eye the AI model found and a tracked eye by the eye's limits, a tracked face
+    // or head and the AF points in focus each by theirs. A body tracked doesn't tell how sharp the eye is, nor the AF area alone
+    // where the camera focused, so they get none; they still belong to their pose.
     internal static class Levels
     {
         internal const string TheEyeFound = "the eye the AI model found";
@@ -55,13 +55,13 @@ namespace FDR.Tools.Library
             string where;
             if (measures.JudgedAtTheEyeFound)
             {
-                limits = settings.SharpnessLimits.TrackedEyeFaceOrHead;
+                limits = settings.SharpnessLimits.Eye;
                 where = $"at {TheEyeFound}";
             }
             else if (place is { TracksAPart: true, TrackedBox: not null })
             {
                 if (place.Tracked == TrackedPart.Body) return None(WhyNoLevel.BodyTracked, "the camera tracked the body, which doesn't tell how sharp the eye is");
-                limits = settings.SharpnessLimits.TrackedEyeFaceOrHead;
+                limits = place.Tracked == TrackedPart.Eye ? settings.SharpnessLimits.Eye : settings.SharpnessLimits.TrackedFaceOrHead;
                 where = $"at {place.Tracked.GetDisplayName()}";
             }
             else if (measures.Points != null)
@@ -87,7 +87,7 @@ namespace FDR.Tools.Library
 
         private static PhotoLevel None(WhyNoLevel why, string reason) => new(null, false, why, reason);
 
-        // E.g. "Sharp from 330"
+        // E.g. "Sharp from 300"
         private static string LimitText(string limit, int value) => $"{SharpnessLimits.DisplayNameOf(limit)} {value}";
     }
 }

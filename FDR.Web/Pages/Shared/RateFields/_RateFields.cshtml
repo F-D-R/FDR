@@ -2,8 +2,8 @@
 @* All of Rate's settings, in the order Rate works: judging the photos, then the outputs, each output a partial of its own, as the
    Rate page shows them too *@
 @{
-    var limitSets = new[] { nameof(SharpnessLimitSets.TrackedEyeFaceOrHead), nameof(SharpnessLimitSets.AutofocusPointsInFocus) }
-        .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set)).ToList();
+    var limitSets = typeof(SharpnessLimitSets).GetProperties()
+        .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set.Name)).ToList();
 }
 <h5 class="fw-bold">Judging the photos</h5>
 <partial name="/Pages/Shared/RateFields/_RateAiModel.cshtml" model="Model" />

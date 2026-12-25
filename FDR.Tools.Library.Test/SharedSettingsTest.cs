@@ -18,7 +18,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheSharedSettingsAreListed()
         {
-            SharedSettings.Paths.Should().Equal("JpgFolder", "RawFolder", "RateSettings.SharpnessLimits.TrackedEyeFaceOrHead", "RateSettings.SharpnessLimits.AutofocusPointsInFocus",
+            SharedSettings.Paths.Should().Equal("JpgFolder", "RawFolder", "RateSettings.SharpnessLimits.Eye", "RateSettings.SharpnessLimits.TrackedFaceOrHead", "RateSettings.SharpnessLimits.AutofocusPointsInFocus",
                 "RateSettings.Poses.LikenessPercent", "RateSettings.Poses.FrameShiftPercent", "RateSettings.Poses.TimeWindowSeconds", "RateSettings.Movements.ShortestSeconds", "RateSettings.Movements.BestPerMovement",
                 "RateSettings.CsvList", "RateSettings.XmpSidecars", "RateSettings.FastStoneMarks");
         }

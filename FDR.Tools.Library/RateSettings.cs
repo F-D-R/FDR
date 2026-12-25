@@ -85,15 +85,20 @@ namespace FDR.Tools.Library
     public sealed class SharpnessLimitSets
     {
         // As calibrated on the user's judgements of eyes
-        [Display(Name = "Tracked eye, face or head", Description = "For the photos whose sharpness is measured at the eye the AI model found, or where the camera tracked an eye, a face or a head.")]
-        public SharpnessLimits TrackedEyeFaceOrHead { get; } = new(250, 330, 380);
+        [Display(Name = "Eye", Description = "For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked.")]
+        public SharpnessLimits Eye { get; } = new(230, 300, 340);
+
+        // As calibrated on the user's judgements of faces and heads
+        [Display(Name = "Tracked face or head", Description = "For the photos whose sharpness is measured where the camera tracked a face or a head. These usually measure sharper than their eye, so the limits are higher.")]
+        public SharpnessLimits TrackedFaceOrHead { get; } = new(240, 330, 380);
 
         // The eye's until calibrated on shots measured at their points, never Trash until then
         [Display(Name = "AF points in focus", Description = "For the photos whose sharpness is measured at the camera's AF points in focus, as it tracked no eye, face or head.")]
-        public SharpnessLimits AutofocusPointsInFocus { get; } = new(null, 330, 380);
+        public SharpnessLimits AutofocusPointsInFocus { get; } = new(null, 300, 340);
 
         internal IEnumerable<string> Errors() =>
-            TrackedEyeFaceOrHead.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(TrackedEyeFaceOrHead)}")
+            Eye.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(Eye)}")
+                .Concat(TrackedFaceOrHead.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(TrackedFaceOrHead)}"))
                 .Concat(AutofocusPointsInFocus.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(AutofocusPointsInFocus)}"));
     }
 
@@ -335,17 +340,17 @@ namespace FDR.Tools.Library
             VerySharpFrom = verySharpFrom;
         }
 
-        [Display(Name = "Trash below", Description = "A photo less sharp than this is Trash; empty, never. In thousandths of the sharpness: 250 ‰ is 25% in the CSV list.")]
+        [Display(Name = "Trash below", Description = "A photo less sharp than this is Trash; empty, never. In thousandths of the sharpness: 230 ‰ is 23% in the CSV list.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int? TrashBelow { get; set; }
 
-        [Display(Name = "Sharp from", Description = "A photo at least this sharp is Sharp, a less sharp one Soft. In thousandths of the sharpness: 330 ‰ is 33% in the CSV list.")]
+        [Display(Name = "Sharp from", Description = "A photo at least this sharp is Sharp, a less sharp one Soft. In thousandths of the sharpness: 300 ‰ is 30% in the CSV list.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int SharpFrom { get; set; }
 
-        [Display(Name = "Very sharp from", Description = "The sharpest photo of a pose is Best if it's at least this sharp; otherwise it stays Sharp or Soft. In thousandths of the sharpness: 380 ‰ is 38% in the CSV list.")]
+        [Display(Name = "Very sharp from", Description = "The sharpest photo of a pose is Best if it's at least this sharp; otherwise it stays Sharp or Soft. In thousandths of the sharpness: 340 ‰ is 34% in the CSV list.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int VerySharpFrom { get; set; }

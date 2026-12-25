@@ -24,14 +24,15 @@ namespace FDR.Tools.Library.Test
 
         private static (int?, int, int) Of(SharpnessLimits limits) => (limits.TrashBelow, limits.SharpFrom, limits.VerySharpFrom);
 
-        // The limits of the levels by default: a tracked eye's as calibrated, the points' the same until calibrated, without Trash
+        // The limits of the levels by default: an eye's and a face's and head's as calibrated, the points' as the eye's until calibrated, without Trash
         [Test]
         public void TheLimitsHaveDefaults()
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.SharpnessLimits.TrackedEyeFaceOrHead).Should().Be((250, 330, 380));
-            Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be(((int?)null, 330, 380));
+            Of(settings.SharpnessLimits.Eye).Should().Be((230, 300, 340));
+            Of(settings.SharpnessLimits.TrackedFaceOrHead).Should().Be((240, 330, 380));
+            Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be(((int?)null, 300, 340));
         }
 
         // A limit given replaces its default only, in any letter case; Trash below empty means never Trash. Equal limits leave a
@@ -39,11 +40,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ALimitGivenReplacesItsDefaultOnly()
         {
-            var text = """{ "RateSettings": { "sharpnesslimits": { "TrackedEyeFaceOrHead": { "SharpFrom": 340, "TrashBelow": null }, "autofocuspointsinfocus": { "trashbelow": 200, "SHARPFROM": 200, "VerySharpFrom": 200 } } } }""";
+            var text = """{ "RateSettings": { "sharpnesslimits": { "Eye": { "SharpFrom": 310, "TrashBelow": null }, "trackedfaceorhead": { "SharpFrom": 350 }, "autofocuspointsinfocus": { "trashbelow": 200, "SHARPFROM": 200, "VerySharpFrom": 200 } } } }""";
 
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
-            Of(settings.SharpnessLimits.TrackedEyeFaceOrHead).Should().Be(((int?)null, 340, 380));
+            Of(settings.SharpnessLimits.Eye).Should().Be(((int?)null, 310, 340));
+            Of(settings.SharpnessLimits.TrackedFaceOrHead).Should().Be((240, 350, 380));
             Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be((200, 200, 200));
         }
 
@@ -162,11 +164,12 @@ namespace FDR.Tools.Library.Test
         }
 
         // Each in thousandths, from 0 to 1000, Trash below not above sharp from, nor that above very sharp from
-        [TestCase("TrackedEyeFaceOrHead", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
-        [TestCase("TrackedEyeFaceOrHead", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]
+        [TestCase("Eye", """{ "SharpFrom": 1001, "VerySharpFrom": 1001 }""", "Sharp from has to be a number from 0 to 1000, not 1001.")]
+        [TestCase("Eye", """{ "TrashBelow": -1 }""", "Trash below has to be a number from 0 to 1000, not -1.")]
         [TestCase("AutofocusPointsInFocus", """{ "VerySharpFrom": 1001 }""", "Very sharp from has to be a number from 0 to 1000, not 1001.")]
-        [TestCase("TrackedEyeFaceOrHead", """{ "TrashBelow": 331 }""", "Trash below (331) can't be above sharp from (330).")]
-        [TestCase("AutofocusPointsInFocus", """{ "SharpFrom": 381 }""", "Sharp from (381) can't be above very sharp from (380).")]
+        [TestCase("Eye", """{ "TrashBelow": 301 }""", "Trash below (301) can't be above sharp from (300).")]
+        [TestCase("TrackedFaceOrHead", """{ "TrashBelow": 331 }""", "Trash below (331) can't be above sharp from (330).")]
+        [TestCase("AutofocusPointsInFocus", """{ "SharpFrom": 341 }""", "Sharp from (341) can't be above very sharp from (340).")]
         public void ALimitOutOfRangeOrOrderIsAnError(string setting, string limits, string error)
         {
             var text = $$"""{ "RateSettings": { "SharpnessLimits": { "{{setting}}": {{limits}} } } }""";

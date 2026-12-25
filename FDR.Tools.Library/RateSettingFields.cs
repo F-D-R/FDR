@@ -195,7 +195,7 @@ namespace FDR.Tools.Library
 
         public static RateSettingField? Of(string setting) => All.FirstOrDefault(field => field.Setting == setting);
 
-        // Of a setting or a group, e.g. "Rating limits" for SharpnessLimits, "Tracked eye, face or head" for its first set
+        // Of a setting or a group, e.g. "Rating limits" for SharpnessLimits, "Eye" for its first set
         public static string NameOf(string setting) => NameOf(PropertiesOf(setting)[^1]);
 
         public static string? DescriptionOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.Description;
@@ -203,7 +203,7 @@ namespace FDR.Tools.Library
         // Of an output, e.g. "CSV" for the CSV list, as the Rate page lists the ones turned on
         public static string? ShortNameOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.ShortName;
 
-        // E.g. "Rating limits, tracked eye, face or head" for a limit set, its section's name first
+        // E.g. "Rating limits, eye" for a limit set, its section's name first
         public static string FullNameOf(string setting)
         {
             var properties = PropertiesOf(setting);
