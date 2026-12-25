@@ -73,13 +73,16 @@ namespace FDR.Tools.Library.Test
             var animal = measured["eye"].Measures.Animal!;
             (animal.HeadScore, animal.Eye.Score, measured["eye"].Measures.Sharpness!.Steepness).Should().Be((3.8, 2.93, null));
             measured["nohead"].Measures.Animal!.HeadScore.Should().BeLessThan(0);
-            var thousandths = Levels.ThousandthsOf(animal.Eye.Sharpness.Steepness!.Value);
+            var measuredValue = Levels.ThousandthsOf(animal.Eye.Sharpness.Steepness!.Value);
+            var correction = AnimalSize.CorrectionOf(animal, measured["eye"].Measures.Height);
+            correction.Should().BeNegative("the animal is small");
+            var corrected = measuredValue + correction;
             var eye = animal.Eye.Sharpness;
-            DetailsOf("eye", "measured").Should().Contain($": sharpness {thousandths} in the 128-pixel square at the eye the AI model found, centred at {eye.CentreX}, {eye.CentreY}; brightness {animal.Eye.Light.Median:0} of 255 there; "
-                + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.80, the eye 2.93; ");
+            DetailsOf("eye", "measured").Should().Contain($": sharpness {measuredValue}, corrected to {corrected} for the animal's size, in the 128-pixel square at the eye the AI model found, centred at {eye.CentreX}, {eye.CentreY}; brightness {animal.Eye.Light.Median:0} of 255 there; "
+                + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.80, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ");
-            reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {thousandths} at the eye the AI model found, very sharp from 340"));
-            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{thousandths};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
+            reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the animal's size, very sharp from 340"));
+            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Turned off, the photos are judged at their AF places, those measured with the model too, whose file stays as it was; on
@@ -303,7 +306,19 @@ namespace FDR.Tools.Library.Test
 
             (judged.JudgedAtTheEyeFound, judged.JudgedSharpness, judged.JudgedLight, judged.Animal != null).Should().Be((atTheEye, atTheEye ? eye.Sharpness : atThePlace, atTheEye ? eye.Light : light, withTheModel));
             Rate.MeasuredAtOf(judged).Should().Be(atTheEye ? "the eye the AI model found" : "the AF points in focus");
-            Rate.Described(judged).Should().StartWith(atTheEye ? "sharpness 380 " : "sharpness 200 ").And.Contain($"brightness {(atTheEye ? 91 : 50)} of 255 there");
+            Rate.Described(judged).Should().StartWith(atTheEye ? "sharpness 380, corrected to 360 for the animal's size, in the 128-pixel square at the eye " : "sharpness 200 at ").And.Contain($"brightness {(atTheEye ? 91 : 50)} of 255 there");
+        }
+
+        // With no body found the size isn't known: neither told nor counted
+        [TestCase(540, "sharpness 380, corrected to 360 for the animal's size, in", "the eye 1.00; the whole animal about 540 pixels large")]
+        [TestCase(0, "sharpness 380 in", "the eye 1.00")]
+        public void TheAnimalsSizeIsToldIfItsKnown(int bodySize, string start, string end)
+        {
+            var eye = new EyeMeasure(1, new SharpnessMeasure(900, 364, 0.38, 78), new LightMeasure(91, 180, 0, 0), 345);
+            var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[]], [[]],
+                null, new AnimalMeasure(890, 370, 3, 140, bodySize, eye, null));
+
+            Rate.Described(measures.ToJudge(true)).Should().StartWith(start).And.EndWith(end);
         }
 
         // A photo without a head or an AF place: at its AF place, or nowhere

@@ -85,7 +85,7 @@ namespace FDR.Tools.Library
     public sealed class SharpnessLimitSets
     {
         // As calibrated on the user's judgements of eyes
-        [Display(Name = "Eye", Description = "For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked.")]
+        [Display(Name = "Eye", Description = "For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, a large animal counts as a little sharper and a small one as a little less sharp.")]
         public SharpnessLimits Eye { get; } = new(230, 300, 340);
 
         // As calibrated on the user's judgements of faces and heads

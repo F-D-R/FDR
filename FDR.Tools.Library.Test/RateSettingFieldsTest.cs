@@ -291,7 +291,7 @@ namespace FDR.Tools.Library.Test
         public void AGroupHasItsNameAndHelpToo()
         {
             RateSettingFields.NameOf("SharpnessLimits.Eye").Should().Be("Eye");
-            RateSettingFields.DescriptionOf("SharpnessLimits.Eye").Should().Be("For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked.");
+            RateSettingFields.DescriptionOf("SharpnessLimits.Eye").Should().Be("For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, a large animal counts as a little sharper and a small one as a little less sharp.");
             RateSettingFields.NameOf("SharpnessLimits.TrackedFaceOrHead").Should().Be("Tracked face or head");
             RateSettingFields.NameOf("XmpSidecars.Ratings").Should().Be("Ratings");
             RateSettingFields.DescriptionOf("FastStoneMarks.Marks").Should().StartWith("The mark each level's photos get");

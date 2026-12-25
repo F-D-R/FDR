@@ -206,7 +206,7 @@ In a square of 192 × 192 pixels around the same place:
 >
 > - The steepness and the fine detail together choose between the photos of a pose. Today the steepness alone does. The fine detail is measured already, so nothing has to be measured again.
 > - The fine detail, the ISO and the light value count in the level too. The light value tells how much light there was, worked out from the exposure time, the aperture and the ISO. In low light the noise and the camera's noise reduction smear the fine detail. In a trial of 112 photos this gave the same level as judged by eye in 61%, the steepness alone in 54%. To be confirmed on more photos first.
-> - Where the AI model tells the animal's size, the level comes from the steepness, the size, the fine detail and the ISO together. In the trials that got the same level as judged by eye in 63%, the steepness alone in 54%. How its limits will look in the settings is still open.
+> - With the AI model they count together with the animal's size, see [The fine detail and the ISO count too](#the-fine-detail-and-the-iso-count-too).
 
 ## Ideas for part 1
 
@@ -279,7 +279,7 @@ The model looks for the animal the camera focused on:
 5. In this square the outline of the animal is made finer by the colours: what has the colours of the inside of the animal belongs to it, what has the colours of the background just around it doesn't.
 6. If the outline is in several separate parts, only one is kept: the one with the highest scores, added up, inside the piece from point 3. So if a branch crosses the animal, the part behind the branch can be missing, e.g. a bird's tail.
 
-The outline is used for two things: the head is looked for on it (step 6), and the area inside it gives the animal's size: the square root of the area, in pixels of the photo. So an animal that covers as much as a square of 1000 × 1000 pixels is 1000 pixels large. Open wings make it larger, as they're inside the outline. The size isn't used for the level yet.
+The outline is used for two things: the head is looked for on it (step 6), and the area inside it gives the animal's size: the square root of the area, in pixels of the photo. So an animal that covers as much as a square of 1000 × 1000 pixels is 1000 pixels large. Open wings make it larger, as they're inside the outline. What the size is used for is in step 9.
 
 What follows:
 
@@ -292,7 +292,7 @@ The square around the animal (step 5) has 48 × 48 patches. Each gets a second s
 
 1. Of the patches on the animal and those right beside, above or below them, the one with the highest score is the head. A patch is on the animal if more than 15% of it is inside the outline. The middle of the patch chosen is the *head's place*, and its score is the head's score.
 2. If that score is under 2.5, the patch with the highest score in the whole square is taken instead, as the outline may have missed the head. So the head can also be found outside the outline, and then it may be the head of another animal.
-3. The patches joined to this one, side by side or one above the other, belong to the head too if their score is more than 40% of its score. They give the head's size: the square root of their area, in pixels of the photo. So a head of 9 patches, each covering 20 × 20 pixels of the photo, is 60 pixels large.
+3. The patches joined to this one, side by side or one above the other, belong to the head too if their score is more than 40% of its score. They give the head's size: the square root of their area, in pixels of the photo. So a head of 9 patches, each covering 20 × 20 pixels of the photo, is 60 pixels large. The size is used in step 9.
 
 A head is *clear* if its score is at least 2.5. Only with a clear head is the photo judged at the eye found (steps 7 and 8). This limit of 2.5 isn't a setting. How well it works, on 232 photos of birds, mostly flying:
 
@@ -352,8 +352,7 @@ What the model adds, *kept* and *shown* as in part 1:
 | What | What it's for |
 |---|---|
 | The head's place and score | The eye is looked for around the place, and the score decides whether the photo is judged at the eye found. Kept and shown. |
-| The head's size | Kept and shown, but not used. |
-| The animal's size | Kept, but not used. |
+| The head's size and the animal's size | The sharpness at the eye found is corrected by them, see step 9. Kept and shown. |
 | The eye's place, and the sharpness and the light there | The level comes from the sharpness, the Best of a pose from both. Kept, and shown if the photo is judged there. |
 | The eye's score | Kept and shown, but not used. |
 | The fine detail at the eye | Kept, but not used. |
@@ -362,7 +361,7 @@ What the model adds, *kept* and *shown* as in part 1:
 
 ### How well it works
 
-Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
+These numbers are from before the size counted (step 9). Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
 
 | What the camera tracked | Right at the camera's place | Right at the eye found |
 |---|---|---|
@@ -382,27 +381,55 @@ The model's known mistakes:
 - The model finds the head, but the eye can't be seen, as it's closed, or the head is turned away or too dark. The photo is still judged at the place taken for the eye.
 - The model takes feathers beside the eye for the eye.
 
+## Step 9. Correcting the sharpness by the animal's size
+
+The same sharpness doesn't look the same on a small and on a large animal. A bird that fills the picture may be a little soft and still show its feathers. On a small, distant bird that's as soft, they can't be seen any more.
+
+So the sharpness measured at the eye found (step 8) is corrected by the size of the animal in the photo:
+
+1. The size used here is made of the head's size (step 6) and the whole animal's size (step 5), which count equally: they're multiplied, and the square root is taken. So a head of 350 pixels on an animal of 1,400 pixels gives 700 pixels. The head alone would be wrong for a bird with open wings: its head is small, though the bird fills the picture.
+2. At 700 pixels nothing changes. Each time the size doubles, the sharpness gets 15 more. Each time it halves, it gets 15 less.
+3. A size under 200 pixels counts as 200, and one over 1,400 pixels as 1,400. The photos the 15 was set on had hardly any animals smaller or larger than these, so nothing is known about them. And a wrong outline does less harm this way.
+
+What it gives:
+
+| The size | The correction | A sharpness of 300 becomes |
+|---|---|---|
+| 200 pixels or less | −27 | 273 |
+| 350 pixels | −15 | 285 |
+| 500 pixels | −7 | 293 |
+| 700 pixels | 0 | 300 |
+| 1,000 pixels | +8 | 308 |
+| 1,400 pixels or more | +15 | 315 |
+
+What follows:
+
+- **The corrected sharpness is the one that counts**: it's compared with the "Eye" limits, it's what the photos of a pose are compared by, and it's in the "Sharpness" column of the CSV list. The details of the run's messages show both numbers.
+- **It can change the level only within 27 of a limit.** The sharpness itself still counts by far the most.
+- **Only the sharpness at the eye found is corrected.** A photo without a clear head is judged where the camera focused, and the size doesn't count there.
+- **It isn't a setting**, as it belongs to how the model finds the head and the outline.
+- **The size also depends on the pose.** In the series measured where the outline changed the most, the largest size of a bird was about 1.4 times its smallest, e.g. with open and with closed wings. That changes its sharpness by 7.
+- **In a photo of more than 5,464 rows** the size is made smaller too, as the picture is for the measuring (step 4).
+
+> **Goal:** the 700 pixels and the 15 set again on more photos, also of other animals than birds.
+
 ## What the model is still meant for
 
 This is agreed, but the program doesn't do it yet. The numbers come from trials on whole folders of bird photos.
 
-### The size counts in the level
+### The fine detail and the ISO count too
 
-The same sharpness number doesn't mean the same on a small and on a large animal. A bird that fills the picture may be a little soft and still show its feathers. A small, distant bird with the same number shows hardly anything.
-
-> **Goal:** the level comes from four things together, at a clear head:
+> **Goal:** at a clear head two more things count in the level, beside the sharpness at the eye and the size:
 >
 > | What | How it counts |
 > |---|---|
-> | The steepness of the edges at the eye | By far the most. |
-> | The size: the head's and the whole animal's together | An animal twice as large gets 0.4 of a level more at the same steepness. The head alone would be wrong for a bird with open wings: its head is small, though the bird fills the picture. |
 > | The fine detail around the eye | More detail, higher level. It counts more on large animals, as there the feathers can be seen. |
 > | The ISO | A higher one, lower level, but only on large animals: from ISO 800 to 6400 about 0.8 of a level less. The camera's noise reduction smears the fine feathers, and on a small animal they can't be seen anyway. |
 >
-> - In a trial the four together got the same level as judged by eye in 63% of the photos, the steepness alone in 54%.
-> - All four are kept already, so no photo has to be measured again.
-> - Their weights have to be worked out again first, as the steepness is measured in a new way since then.
-> - How its limits will look in the settings is still open. It may be a single setting for how strict Rate is.
+> - In a trial the four together got the same level as judged by eye in 63% of the photos, the sharpness alone in 54%.
+> - Both are kept already, so no photo has to be measured again.
+> - How much they count has to be worked out again first, as the sharpness is measured in a new way since then.
+> - They'd correct the sharpness as the size does, so the limits stay as they are.
 
 ### A photo with no head to see
 

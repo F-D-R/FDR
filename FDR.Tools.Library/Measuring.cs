@@ -59,6 +59,14 @@ namespace FDR.Tools.Library
         [JsonIgnore]
         public SharpnessMeasure? JudgedSharpness => JudgedAtTheEyeFound ? Animal!.Eye.Sharpness : Sharpness;
 
+        // In whole thousandths, so the sharpness measured and the one judged by, as shown, differ by it exactly
+        [JsonIgnore]
+        public int SizeCorrection => JudgedAtTheEyeFound ? AnimalSize.CorrectionOf(Animal!, Height) : 0;
+
+        // What the photo is judged by and compared with the others: the steepness, at the eye found corrected by the animal's size
+        [JsonIgnore]
+        public double? JudgedSteepness => JudgedSharpness?.Steepness is { } steepness ? Math.Max(0, Math.Round(steepness + SizeCorrection / 1000.0, 4)) : null;
+
         [JsonIgnore]
         public LightMeasure? JudgedLight => JudgedAtTheEyeFound ? Animal!.Eye.Light : Light;
 
@@ -80,6 +88,9 @@ namespace FDR.Tools.Library
     // measured softer
     internal static class Measuring
     {
+        // How much smaller a picture is measured
+        internal static double ScaleOf(int pictureHeight) => pictureHeight > ReferenceHeight ? (double)ReferenceHeight / pictureHeight : 1;
+
         // Raised when a measure changes, so the photos measured the older way are measured again; not by every program update
         internal const int Version = 3;
 
@@ -444,7 +455,7 @@ namespace FDR.Tools.Library
             public View(Image<Rgb24> picture)
             {
                 this.picture = picture;
-                scale = picture.Height > ReferenceHeight ? (double)ReferenceHeight / picture.Height : 1;
+                scale = ScaleOf(picture.Height);
                 Width = scale == 1 ? picture.Width : Math.Max(1, (int)Math.Round(picture.Width * scale));
                 Height = scale == 1 ? picture.Height : ReferenceHeight;
             }

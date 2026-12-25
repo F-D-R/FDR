@@ -38,7 +38,7 @@ namespace FDR.Tools.Library.Test
             Levels.Of(Measured(Tracked(System.Enum.Parse<TrackedPart>(part)), steepness), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
         }
 
-        // The eye the AI model found has the tracked eye's limits, whatever the camera tracked, here the body
+        // The eye the AI model found has the tracked eye's limits, whatever the camera tracked, here the body; the size here changes nothing
         [TestCase(0.2299, "Trash", false, "sharpness 229 at the eye the AI model found, Trash below 230")]
         [TestCase(0.3000, "Sharp", false, "sharpness 300 at the eye the AI model found, Sharp from 300")]
         [TestCase(0.3400, "Sharp", true, "sharpness 340 at the eye the AI model found, very sharp from 340")]
@@ -46,9 +46,54 @@ namespace FDR.Tools.Library.Test
         public void TheEyeTheModelFoundHasTheTrackedEyesLimits(double? steepness, string? level, bool verySharp, string reason)
         {
             var eye = new EyeMeasure(3, new SharpnessMeasure(4000, 3000, steepness, 50), new LightMeasure(100, 200, 0, 0), 100);
-            var measures = Measured(Tracked(TrackedPart.Body), 0.2) with { Animal = new AnimalMeasure(4000, 3000, 3, 200, 800, eye, null), JudgedAtTheEyeFound = true };
+            var measures = AtTheEyeFound(steepness, 350, 1400);
 
             Levels.Of(measures, new RateSettings()).Should().Be(new PhotoLevel(level == null ? null : System.Enum.Parse<Level>(level), verySharp, level == null ? WhyNoLevel.TooFewEdges : null, reason));
+        }
+
+        private static PhotoMeasures AtTheEyeFound(double? steepness, int headSize, int bodySize, int width = 8192, int height = 5464)
+        {
+            var eye = new EyeMeasure(3, new SharpnessMeasure(4000, 3000, steepness, 50), new LightMeasure(100, 200, 0, 0), 100);
+            return Measured(Tracked(TrackedPart.Body), 0.2, null, width, height) with { Animal = new AnimalMeasure(4000, 3000, 3, headSize, bodySize, eye, null), JudgedAtTheEyeFound = true };
+        }
+
+        // There the animal's size counts first, 15 more for one twice as large and 15 less for one half as large, both numbers in the
+        // reason, the measured one cut as it's shown; never below 0
+        [TestCase(0.2850, 700, 2800, "Sharp", false, "sharpness 300 at the eye the AI model found, 285 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(0.2849, 700, 2800, "Soft", false, "sharpness 299 at the eye the AI model found, 284 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(0.3250, 700, 2800, "Sharp", true, "sharpness 340 at the eye the AI model found, 325 before the correction for the animal's size, very sharp from 340")]
+        [TestCase(0.2449, 175, 700, "Trash", false, "sharpness 229 at the eye the AI model found, 244 before the correction for the animal's size, Trash below 230")]
+        // Exactly on a limit, though 0.215 + 0.015 is a hair under 0.23 as the computer works it out
+        [TestCase(0.2150, 700, 2800, "Soft", false, "sharpness 230 at the eye the AI model found, 215 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(0.3550, 175, 700, "Sharp", true, "sharpness 340 at the eye the AI model found, 355 before the correction for the animal's size, very sharp from 340")]
+        [TestCase(0.0100, 175, 700, "Trash", false, "sharpness 0 at the eye the AI model found, 10 before the correction for the animal's size, Trash below 230")]
+        [TestCase(0.2850, 700, 0, "Soft", false, "sharpness 285 at the eye the AI model found, Sharp from 300")]
+        [TestCase(null, 700, 2800, null, false, "too few clear edges at the eye the AI model found for a sharpness value")]
+        public void TheAnimalsSizeCountsAtTheEyeFound(double? steepness, int headSize, int bodySize, string? level, bool verySharp, string reason)
+        {
+            Levels.Of(AtTheEyeFound(steepness, headSize, bodySize), new RateSettings())
+                .Should().Be(new PhotoLevel(level == null ? null : System.Enum.Parse<Level>(level), verySharp, level == null ? WhyNoLevel.TooFewEdges : null, reason));
+        }
+
+        // Of the measurements kept, a photo of a larger picture has its animal's size in that picture's pixels
+        [Test]
+        public void TheAnimalsSizeCountsInThePixelsMeasured()
+        {
+            var place = Tracked(TrackedPart.Body) with { ImageWidth = 16384, ImageHeight = 10928 };
+            Levels.Of(AtTheEyeFound(0.2850, 700, 2800, 16384, 10928) with { Place = place }, new RateSettings()).Reason.Should().Be("sharpness 285 at the eye the AI model found, Sharp from 300");
+        }
+
+        // Judged at the camera's place, whether the head isn't clear or the model is turned off, it doesn't count
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheAnimalsSizeDoesntCountAtTheCamerasPlace(bool withTheModel)
+        {
+            var measures = Measured(Tracked(TrackedPart.Eye), 0.2850) with { Animal = AtTheEyeFound(0.2850, 700, 2800).Animal! with { HeadScore = withTheModel ? 1 : 3 } };
+
+            var judged = measures.ToJudge(withTheModel);
+
+            (judged.SizeCorrection, judged.JudgedSteepness).Should().Be((0, 0.2850));
+            Levels.Of(judged, new RateSettings()).Reason.Should().Be("sharpness 285 at the eye, Sharp from 300");
         }
 
         // Their own limits, never Trash by default; 0.345 is 345, though 0.345 × 10000 is a hair under 3450 as the computer works

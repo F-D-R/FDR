@@ -140,10 +140,10 @@ namespace FDR.Tools.Library
         // value last, each in its order
         private static IEnumerable<int> FoundersInOrder(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels) =>
             Enumerable.Range(0, measures.Count).Where(photo => measures[photo] != null)
-                .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.JudgedSharpness?.Steepness ?? -1).ThenBy(photo => photo);
+                .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);
 
         private static IEnumerable<int> BySharpness(IEnumerable<int> photos, IReadOnlyList<PhotoMeasures?> measures) =>
-            photos.OrderByDescending(photo => measures[photo]!.JudgedSharpness?.Steepness ?? -1).ThenBy(photo => photo);
+            photos.OrderByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);
 
         private static double Median(double[] ordered) => ordered.Length % 2 == 1 ? ordered[ordered.Length / 2] : (ordered[ordered.Length / 2 - 1] + ordered[ordered.Length / 2]) / 2;
 

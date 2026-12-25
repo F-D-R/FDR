@@ -35,9 +35,9 @@ namespace FDR.Tools.Library
     // A photo's level and whether it's very sharp, or why it has none, and what decided it, for the details
     internal sealed record PhotoLevel(Level? Level, bool VerySharp, WhyNoLevel? WhyNone, string Reason);
 
-    // The levels from each photo's own sharpness: the eye the AI model found and a tracked eye by the eye's limits, a tracked face
-    // or head and the AF points in focus each by theirs. A body tracked doesn't tell how sharp the eye is, nor the AF area alone
-    // where the camera focused, so they get none; they still belong to their pose.
+    // The levels from each photo's own sharpness: the eye the AI model found, corrected by the animal's size, and a tracked eye by the
+    // eye's limits, a tracked face or head and the AF points in focus each by theirs. A body tracked doesn't tell how sharp the eye is,
+    // nor the AF area alone where the camera focused, so they get none; they still belong to their pose.
     internal static class Levels
     {
         internal const string TheEyeFound = "the eye the AI model found";
@@ -72,9 +72,9 @@ namespace FDR.Tools.Library
             else
                 return None(WhyNoLevel.AreaAlone, "only the AF area is recorded, with no AF point in focus, which doesn't tell where the camera focused");
 
-            if (sharpness.Steepness is not { } steepness) return None(WhyNoLevel.TooFewEdges, $"too few clear edges {where} for a sharpness value");
+            if (sharpness.Steepness is not { } measured || measures.JudgedSteepness is not { } steepness) return None(WhyNoLevel.TooFewEdges, $"too few clear edges {where} for a sharpness value");
             int thousandths = ThousandthsOf(steepness);
-            var value = $"sharpness {thousandths} {where}";
+            var value = $"sharpness {thousandths} {where}" + (measures.SizeCorrection != 0 ? $", {ThousandthsOf(measured)} before the correction for the animal's size" : "");
             if (thousandths < limits.TrashBelow) return new PhotoLevel(Level.Trash, false, null, $"{value}, {LimitText(nameof(SharpnessLimits.TrashBelow), limits.TrashBelow.Value)}");
             if (thousandths < limits.SharpFrom) return new PhotoLevel(Level.Soft, false, null, $"{value}, {LimitText(nameof(SharpnessLimits.SharpFrom), limits.SharpFrom)}");
             bool verySharp = thousandths >= limits.VerySharpFrom;

@@ -234,6 +234,28 @@ namespace FDR.Tools.Library.Test
                 .Should().Equal(null, BestType.SharpestOfThePoseInItsLight, null);
         }
 
+        // Corrected by the animal's size there: the photo measured less sharp comes first if its animal is as much larger
+        [Test]
+        public void ThePhotosJudgedAtTheEyeFoundAreComparedAfterTheSizeCorrection()
+        {
+            static PhotoMeasures OfSize(Shot shot, int bodySize)
+            {
+                var measures = Measures(shot);
+                return measures with { Animal = new AnimalMeasure(400, 240, 3, 700, bodySize, new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100), null), JudgedAtTheEyeFound = true };
+            }
+            static PosesFound FoundOfSizes(params (Shot Shot, int BodySize)[] shots) =>
+                Poses.Find(shots.Select(shot => (PhotoMeasures?)OfSize(shot.Shot, shot.BodySize)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), new RateSettings(), CancellationToken.None);
+            BestType?[] BestOf(int firstSize, int secondSize) =>
+                FoundOfSizes((new Shot(0) { Steepness = 0.40 }, firstSize), (new Shot(1) { Steepness = 0.41 }, secondSize)).Photos.Select(photo => photo!.Best).ToArray();
+            int?[] PosesOfSizes(int firstSize, int lastSize) =>
+                PosesOf(FoundOfSizes((new Shot(0) { Steepness = 0.40 }, firstSize), (new Shot(1) { MovedAcross = 7, X = 456, Steepness = 0.30 }, 700), (new Shot(2) { MovedAcross = 14, X = 512, Steepness = 0.41 }, lastSize))).ToArray();
+
+            BestOf(700, 700).Should().Equal(null, BestType.SharpestOfThePose);
+            BestOf(2800, 700).Should().Equal(BestType.SharpestOfThePose, null);
+            PosesOfSizes(700, 700).Should().Equal(1, 2, 2);
+            PosesOfSizes(2800, 700).Should().Equal(1, 1, 2);
+        }
+
         // Neither of other sizes, e.g. another camera's, nor without a shooting time
         [Test]
         public void ShotsOfOtherSizesOrWithoutAShootingTimeAreNeverOnePose()

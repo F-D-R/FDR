@@ -405,7 +405,7 @@ namespace FDR.Tools.Library
                 var found = measures.Count(measure => measure?.JudgedAtTheEyeFound == true);
                 reporter.Info($"Eyes the AI model found in {folder}: {found}" + (found < animals ? $"; no clear head in {animals - found}, judged at the camera's AF place" : ""));
             }
-            var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.JudgedSharpness?.Steepness == null);
+            var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.JudgedSteepness == null);
             if (fewEdges > 0) reporter.Info($"Photos with too few clear edges for a sharpness value: {fewEdges} in {folder}");
             if (newlyGone > 0) reporter.Info($"Photos gone since they were measured: {newlyGone} in {folder}");
             var unreadable = measures.Count(measure => measure?.PlaceUnreadable == true);
@@ -501,7 +501,7 @@ namespace FDR.Tools.Library
             for (int index = 0; index < photos.Count; index++)
             {
                 if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
-                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSharpness!.Steepness!.Value) : (int?)null;
+                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
                 rows.Add(new CsvList.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
@@ -824,12 +824,14 @@ namespace FDR.Tools.Library
                     : place is { TracksAPart: true, TrackedBox: not null }
                     ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
                     : measures.Points is { } points ? $"at the AF points in focus ({SquaresDescribed(points)})" : "at the AF area's centre";
-                var value = sharpness.Steepness is { } steepness ? $"sharpness {Levels.ThousandthsOf(steepness)}" : "too few clear edges for a sharpness value";
+                var value = sharpness.Steepness is not { } steepness ? "too few clear edges for a sharpness value"
+                    : $"sharpness {Levels.ThousandthsOf(steepness)}" + (measures.SizeCorrection != 0 ? $", corrected to {Levels.ThousandthsOf(measures.JudgedSteepness!.Value)} for the animal's size," : "");
                 parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
             }
             if (measures.JudgedLight is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
             if (measures.Animal is { } animal)
-                parts.Add(string.Create(CultureInfo.InvariantCulture, $"the AI model's {(measures.JudgedAtTheEyeFound ? "head" : "best guess of a head, not clear enough,")} at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores {animal.HeadScore:0.00}, the eye {animal.Eye.Score:0.00}"));
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"the AI model's {(measures.JudgedAtTheEyeFound ? "head" : "best guess of a head, not clear enough,")} at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores {animal.HeadScore:0.00}, the eye {animal.Eye.Score:0.00}")
+                    + (animal.BodySize > 0 ? $"; the whole animal about {animal.BodySize} pixels large" : ""));
             var exposure = new List<string>();
             if (measures.Exposure.ExposureTime is { } time) exposure.Add(time >= 1 ? $"{time:0.#} s" : $"1/{Math.Round(1 / time):0} s");
             if (measures.Exposure.FNumber is { } fNumber) exposure.Add($"f/{fNumber:0.#}");
