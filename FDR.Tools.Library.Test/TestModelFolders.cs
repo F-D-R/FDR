@@ -11,15 +11,17 @@ using Newtonsoft.Json.Linq;
 namespace FDR.Tools.Library.Test
 {
     // AI model folders for the library's and the web's tests: made-up files, the learned ones of zeros at their sizes, but the
-    // native library if one is given, with model.json naming them with their fingerprints, as the package's would
+    // native library if one is given, with model.json naming them with their fingerprints, as the package's would; those for a graphics
+    // card if they're asked for
     public static class TestModelFolders
     {
         // model.json changed as the test says, e.g. another format; files of the contents given, e.g. TinyModel's
-        public static void Write(Platform platform, string folder, Action<JObject>? change = null, string? runtime = null, IReadOnlyDictionary<string, byte[]>? contents = null)
+        public static void Write(Platform platform, string folder, Action<JObject>? change = null, string? runtime = null, IReadOnlyDictionary<string, byte[]>? contents = null, bool forGraphicsCards = false)
         {
             Directory.CreateDirectory(folder);
             var files = new JObject();
-            foreach (var name in new[] { AiModel.ModelFileName, AiModel.RuntimeFileNameOn(platform) }.Concat(AiModel.LearnedFiles.Keys))
+            foreach (var name in new[] { AiModel.ModelFileName, AiModel.RuntimeFileNameOn(platform) }.Concat(AiModel.LearnedFiles.Keys)
+                .Concat(forGraphicsCards ? AiModel.GraphicsCardFileNamesOn(platform) : []))
             {
                 var path = Path.Combine(folder, name);
                 if (runtime != null && name == AiModel.RuntimeFileNameOn(platform))
@@ -64,7 +66,7 @@ namespace FDR.Tools.Library.Test
         // which are its own pixels as they came in, one colour of one pixel each, as SpaceToDepth puts the patch's pixel (row,
         // column), colour c, in channel (row * 14 + column) * 3 + c; so a test works out what a look gives. ONNX's file is a
         // protocol buffer, written here by hand.
-        public static byte[] TinyModel(int numbers = AiModel.NumbersOfAPatch)
+        public static byte[] TinyModel(int numbers = AiModel.NumbersOfAPatch, float summary = Summary)
         {
             byte[] graph =
             [
@@ -78,7 +80,7 @@ namespace FDR.Tools.Library.Test
                 .. Field(5, Tensor("ends", [1], numbers)),
                 .. Field(5, Tensor("axes", [1], 1)),
                 .. Field(5, Tensor("shape", [3], 1, numbers, -1)),
-                .. Field(5, FloatTensor("summary", [1, 1, numbers], Enumerable.Repeat(Summary, numbers).ToArray())),
+                .. Field(5, FloatTensor("summary", [1, 1, numbers], Enumerable.Repeat(summary, numbers).ToArray())),
                 .. Field(11, ValueInfo("pixel_values", ["batch", "colors", "height", "width"])),
                 .. Field(12, ValueInfo("last_hidden_state", [])),
             ];

@@ -90,8 +90,8 @@ namespace FDR.Web.Test
 
             var marked = page.GetElementById("rate")!.QuerySelectorAll("small[data-bs-title]").Select(note => (Text: note.TextContent.Trim(), Help: note.GetAttribute("data-bs-title"))).ToList();
             marked.Should().Equal(RateSettingFields.All.Where(field => field.ThisComputersOwnHelp != null)
-                .Select(field => (field.Type == typeof(bool) ? "– on/off: this computer only" : "– this computer only", field.ThisComputersOwnHelp)));
-            marked.Select(note => note.Text).Should().Equal("– on/off: this computer only", "– this computer only", "– on/off: this computer only", "– on/off: this computer only", "– on/off: this computer only", "– this computer only");
+                .Select(field => (field.Setting.EndsWith(".Use", StringComparison.Ordinal) || field.Setting.EndsWith(".Write", StringComparison.Ordinal) ? "– on/off: this computer only" : "– this computer only", field.ThisComputersOwnHelp)));
+            marked.Select(note => note.Text).Should().Equal("– on/off: this computer only", "– this computer only", "– this computer only", "– on/off: this computer only", "– on/off: this computer only", "– on/off: this computer only", "– this computer only");
         }
 
         // The page's script shows and hides them as the box is ticked

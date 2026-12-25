@@ -53,11 +53,12 @@ namespace FDR.Web.Test
 
         private static bool OptionsAreOpen(IDocument page) => page.GetElementById("RateOptions")!.ClassList.Contains("show") && page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded") == "true";
 
-        // The AI model's on/off and the outputs' settings, but the model's folder and FastStone's database folder, which are each
-        // computer's own and set on the Settings page
+        // The AI model's on/off and the outputs' settings, but the graphics card, the model's folder and FastStone's database folder,
+        // which are each computer's own and set on the Settings page
         private static readonly string[] Options = RateSettingFields.All.Select(field => field.Setting)
             .Where(setting => setting.Split('.')[0] is nameof(RateSettings.AiModel) or nameof(RateSettings.CsvList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
-            .Where(setting => setting is not ($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}" or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")).ToArray();
+            .Where(setting => setting is not ($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}" or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.UseGraphicsCard)}"
+                or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")).ToArray();
 
         // The page sent, as the user fills it in, and the page it answers with when Rate doesn't run
         private async Task<IHtmlDocument> NotRun(string folder, string options)

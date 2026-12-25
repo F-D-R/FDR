@@ -21,7 +21,7 @@ namespace FDR.Tools.Library.Test
 
         // The parts a model folder's learned files find: red against green for the outline, blue for the head, white for the eye. A
         // patch all blue scores 3.78 as a head by default, one at the eye's corner 3.80, and one all white 2.93 as an eye.
-        public static void WriteModelFolder(Platform platform, string folder, float headWeight = 0.5f, byte[]? model = null)
+        public static void WriteModelFolder(Platform platform, string folder, float headWeight = 0.5f, byte[]? model = null, bool forGraphicsCards = false)
         {
             TestModelFolders.Write(platform, folder, null, OnnxRuntimeSetUp.RuntimePath, new Dictionary<string, byte[]>
             {
@@ -29,7 +29,7 @@ namespace FDR.Tools.Library.Test
                 ["outline.bin"] = Finder(0.1f, -0.1f, 0),
                 ["head.bin"] = [.. Finder(0, 0, headWeight), .. new byte[AiModel.LearnedFiles["head.bin"] - AiModel.Finder * sizeof(float)]],
                 ["eye.bin"] = [.. Finder(0.15f, 0.15f, 0.15f), .. new byte[AiModel.LearnedFiles["eye.bin"] - AiModel.Finder * sizeof(float)]],
-            });
+            }, forGraphicsCards);
         }
 
         // A weight for each colour of every pixel, and no bias

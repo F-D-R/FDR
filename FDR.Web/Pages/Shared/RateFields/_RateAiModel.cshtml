@@ -1,6 +1,7 @@
 @model RateFieldsModel
-@* The AI model's on/off as its heading; on the Settings page's Rate tab its folder and what the folder holds follow, hidden while
-   it's off, as an output's settings are. The status is the page's as loaded, which its script updates while the folder is typed. *@
+@* The AI model's on/off as its heading; on the Settings page's Rate tab the graphics card, the model's folder and what the folder
+   holds follow, hidden while it's off, as an output's settings are. The status is the page's as loaded, which its script updates
+   while the folder is typed. *@
 @{
     var use = Model.Field(nameof(RateSettings.AiModel), nameof(AiModelSettings.Use));
 }
@@ -9,6 +10,7 @@
     @if (!Model.RatePage)
     {
         <div class="rate-options @(use.Text == "true" ? "" : "d-none")">
+            <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.AiModel), nameof(AiModelSettings.UseGraphicsCard)))" />
             <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.AiModel), nameof(AiModelSettings.Folder)))" />
             <div class="row mb-3">
                 <div class="col-sm-9 offset-sm-3">

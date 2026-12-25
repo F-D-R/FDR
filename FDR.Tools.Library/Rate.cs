@@ -43,6 +43,8 @@ namespace FDR.Tools.Library
 
         internal Func<DateTime> Now { get; init; } = () => DateTime.Now;
 
+        internal GraphicsCards GraphicsCards { get; init; } = GraphicsCards.OfThisComputer;
+
         // A photo: its JPG, and its RAW, which is measured; null in a folder of JPGs only, whose JPG is measured
         internal sealed record PhotoToRate(ExifFile Jpg, ExifFile? Raw);
 
@@ -165,8 +167,8 @@ namespace FDR.Tools.Library
             {
                 try
                 {
-                    var session = AiModelSession.Open(platform, model, token);
-                    reporter.Status($"AI model: version {model.Version}, in {model.Folder}");
+                    var session = AiModelSession.Open(platform, model, settings.AiModel.UseGraphicsCard ? GraphicsCards : null, reporter, token);
+                    reporter.Status($"AI model: version {model.Version}, in {model.Folder}, running on {session.RunsOn}");
                     return session;
                 }
                 catch (Exception exception) when (exception is OnnxRuntimeException or IOException or UnauthorizedAccessException)

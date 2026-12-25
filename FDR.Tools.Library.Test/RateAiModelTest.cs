@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using AwesomeAssertions;
+using Microsoft.ML.OnnxRuntime;
 using NUnit.Framework;
 using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
@@ -33,13 +34,13 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null)
+        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null)
         {
             var settings = new RateSettings();
             (settings.AiModel.Use, settings.AiModel.Folder) = (use, modelFolder ?? ModelFolder);
             change?.Invoke(settings);
             reporter = new RecordingReporter();
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(PhotosPath), false, CancellationToken.None);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), false, CancellationToken.None);
             return reporter;
         }
 
@@ -48,6 +49,7 @@ namespace FDR.Tools.Library.Test
         private string Counts(string counts) => $"Measurements of the 2 photos in {PhotosPath}: {counts}";
         private string EyesLine => $"Eyes the AI model found in {PhotosPath}: 1; no clear head in 1, judged at the camera's AF place";
         private string BestAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)";
+        private string ModelLine(string runsOn) => $"AI model: version 1, in {ModelFolder}, running on {runsOn}";
         private string NoneSharp => $"Levels of the 2 photos in {PhotosPath}: 2 without a level (2 too few clear edges)";
 
         private string DetailsOf(string name, string how) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Measures of {Path.Combine(PhotosPath, name + ".jpg")}, {how}: ", StringComparison.Ordinal));
@@ -62,7 +64,7 @@ namespace FDR.Tools.Library.Test
 
             Run(true, null, settings => settings.CsvList.Write = true);
 
-            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}").And.Contain("Measuring done: 2 photos in 1 folder");
+            reporter.Of(MessageType.Status).Should().Contain(ModelLine("the processor, as this computer has no separate graphics card")).And.Contain("Measuring done: 2 photos in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
             reporter.Of(MessageType.Info).Should().ContainInOrder(Counts("2 measured"), $"AF places of the 2 photos in {PhotosPath}: the AF points in focus in 2", EyesLine,
                 $"Photos with too few clear edges for a sharpness value: 1 in {PhotosPath}").And.Contain(BestAtTheEye);
@@ -114,6 +116,117 @@ namespace FDR.Tools.Library.Test
             Run().Of(MessageType.Info).Should().Contain(Counts("2 measured again with the AI model")).And.Contain(BestAtTheEye);
 
             Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(BestAtTheEye);
+        }
+
+        // The computer's separate card, opened with the add-on and the model of the folder, gives the same as the processor
+        [Test]
+        public void TheModelRunsOnTheGraphicsCard()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, null, true);
+            Run();
+            var onTheProcessor = Measured();
+            File.Delete(MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath)));
+            var opened = new List<(string AddOnPath, string ModelPath)>();
+
+            Run(true, null, null, TestGraphicsCards.With((addOnPath, modelPath) =>
+            {
+                opened.Add((addOnPath, modelPath));
+                return new InferenceSession(modelPath);
+            }, TestGraphicsCards.Card));
+
+            opened.Should().Equal((Path.Combine(ModelFolder, AiModel.GraphicsCardFileNamesOn(TestPlatform)[0]), Path.Combine(ModelFolder, AiModel.ModelFileName)));
+            reporter.Of(MessageType.Status).Should().Contain(ModelLine("the graphics card (Test Card)"));
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            reporter.Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.Contain(BestAtTheEye);
+            foreach (var (name, photo) in Measured()) photo.Measures.Animal.Should().BeEquivalentTo(onTheProcessor[name].Measures.Animal);
+        }
+
+        // Turned off, without a separate card, or without its files in the model folder, and the first lines say which
+        [TestCase(false, true, true, "the processor, as the graphics card is turned off in the settings")]
+        [TestCase(true, false, true, "the processor, as this computer has no separate graphics card")]
+        [TestCase(true, true, false, "the processor, as the model folder has no files for the graphics card (Test Card)")]
+        public void WithoutAGraphicsCardToUseTheModelRunsOnTheProcessor(bool use, bool separate, bool files, string runsOn)
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, null, files);
+            var opened = false;
+
+            Run(true, null, settings => settings.AiModel.UseGraphicsCard = use, TestGraphicsCards.With((addOnPath, modelPath) =>
+            {
+                opened = true;
+                return new InferenceSession(modelPath);
+            }, TestGraphicsCards.Card with { Separate = separate }));
+
+            opened.Should().BeFalse();
+            reporter.Of(MessageType.Status).Should().Contain(ModelLine(runsOn));
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            reporter.Of(MessageType.Info).Should().Contain(BestAtTheEye);
+        }
+
+        // E.g. because of its driver: ONNX Runtime's error, or the add-on not knowing the card; the run goes on with the processor
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACardThatCantBeUsedIsToldAndTheProcessorDoesIt(bool runtimesError)
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, null, true);
+
+            Run(true, null, null, TestGraphicsCards.With((addOnPath, modelPath) =>
+                runtimesError ? TestGraphicsCards.OpenAnother(modelPath, [1, 2, 3]) : throw new NotSupportedException("the add-on\r\n   doesn't know it\n"), TestGraphicsCards.Card));
+
+            reporter.Of(MessageType.Warning).Should().Equal("The graphics card (Test Card) can't be used, so the AI model runs on the processor, which takes longer. The error is in the details.");
+            var error = reporter.Of(MessageType.Verbose).Single(line => line.StartsWith("Error of the graphics card (Test Card): ", StringComparison.Ordinal));
+            if (runtimesError) error.Should().Contain("another.onnx"); else error.Should().EndWith(": the add-on doesn't know it");
+            reporter.Of(MessageType.Status).Should().Contain(ModelLine("the processor"));
+            reporter.Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.Contain(BestAtTheEye);
+        }
+
+        // Neither is it known which card then
+        [Test]
+        public void CardsThatCantBeFoundAreToldAndTheProcessorDoesIt()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, null, true);
+
+            Run(true, null, null, TestGraphicsCards.None with { Find = () => throw new NotSupportedException("no list") });
+
+            reporter.Of(MessageType.Warning).Should().Equal("The graphics card can't be used, so the AI model runs on the processor, which takes longer. The error is in the details.");
+            reporter.Of(MessageType.Verbose).Should().Contain("Error of the graphics card: no list");
+            reporter.Of(MessageType.Info).Should().Contain(BestAtTheEye);
+        }
+
+        // By an error, or by results that aren't numbers, which would leave the photos without an eye and be kept so: told once, and
+        // the look that failed is taken again on the processor
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ACardThatStopsWorkingIsToldAndTheProcessorGoesOn(bool error)
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, null, true);
+            var failing = error ? TestModelFolders.TinyModel(589) : TestModelFolders.TinyModel(AiModel.NumbersOfAPatch, float.NaN);
+
+            Run(true, null, null, TestGraphicsCards.With((addOnPath, modelPath) => TestGraphicsCards.OpenAnother(modelPath, failing), TestGraphicsCards.Card));
+
+            reporter.Of(MessageType.Status).Should().Contain(ModelLine("the graphics card (Test Card)"));
+            reporter.Of(MessageType.Warning).Should().Equal("The graphics card (Test Card) stopped working, so the AI model goes on with the processor, which takes longer. The error is in the details.");
+            var told = reporter.Of(MessageType.Verbose).Single(line => line.StartsWith("Error of the graphics card (Test Card): ", StringComparison.Ordinal));
+            if (!error) told.Should().EndWith(": it gave results that aren't numbers");
+            reporter.Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.Contain(BestAtTheEye);
+            Measured().Values.Should().OnlyContain(photo => photo.Model == "1" && photo.Measures.Animal != null);
+        }
+
+        // The processor's own failures aren't put on the card, which is told once
+        [Test]
+        public void ThePhotosCantBeMeasuredIfTheProcessorFailsAfterTheCard()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder, 0.5f, TestModelFolders.TinyModel(589), true);
+
+            Run(true, null, null, TestGraphicsCards.With((addOnPath, modelPath) => new InferenceSession(modelPath), TestGraphicsCards.Card));
+
+            reporter.Of(MessageType.Warning).Should().Equal("The graphics card (Test Card) stopped working, so the AI model goes on with the processor, which takes longer. The error is in the details.",
+                $"Photos that can't be measured: 2 in {PhotosPath}");
         }
 
         // It gets no level anyway, so the model doesn't spend its seconds on it

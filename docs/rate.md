@@ -255,9 +255,16 @@ So the model does best on birds. It knows deer and hares less, and it hasn't bee
 
 > **Goal:** where it isn't known where the camera focused, the model looks for the eye in the whole picture. That's for the JPGs in a folder without RAWs (step 1), and for photos from cameras whose focus record Rate can't read yet. Where it finds an eye, the photo can get a level.
 
-The first lines of the run's messages say which version of the model is used, or that it's turned off, not installed, or why it can't be used.
+The first lines of the run's messages say which version of the model is used and what it runs on, or that it's turned off, not installed, or why it can't be used.
 
-The model looks at each photo three times, each time closer: for the animal, for the head and for the eye. With the model a photo takes about 5 seconds, most of it for these three looks.
+The model looks at each photo three times, each time closer: for the animal, for the head and for the eye. Most of the time of a photo goes for these three looks:
+
+| The model runs on | A photo takes |
+|---|---|
+| The computer's processor | about 4 seconds |
+| The computer's separate graphics card, if it has one | about 1.5 seconds |
+
+These are the times on a notebook with an Intel Core i7-10850H processor and an NVIDIA Quadro T2000 graphics card. The measurements are the same on both: 16 photos were measured both ways, and every value was the same. When the graphics card is used, and when it isn't, is in [The AI model](model.md#the-graphics-card).
 
 > **Goal:** with several animals in the picture, the model looks for the others too, when the head of the one the camera focused on isn't clear or isn't sharp. It looks closer at each head it finds, for its eye, so such a photo takes longer. More about it under [Several animals in the picture](#several-animals-in-the-picture).
 
@@ -451,11 +458,10 @@ These aren't decided yet.
 
 1. **A limit for the eye's score.** With a limit, Rate could tell that the eye can't be seen, e.g. on a head turned away.
 2. **The second spot.** Where both eyes can be seen, the sharper one could count. First the feathers taken for an eye have to be told apart.
-3. **A graphics card** could make the model faster. Today the model runs on the computer's processor only.
-4. **The reflection in the water** could decide between photos of the same pose: whole and calm is better than broken by the waves.
-5. **A smaller first look**, 672 × 448 pixels instead of 1008 × 672, would take a third of the time. But then a patch covers 1.5 times as many pixels of the photo in both directions, so a small animal is only a few patches wide. It has to be tried on more photos with small animals first.
-6. **The animal's real size.** The distance the camera focused at and the focal length could tell a small bird from up close from a large one far away. The R5 and the R5 Mark II record the distance, but only in steps of about 15%. The pose changes the size too: an egret is almost twice as tall with its neck stretched. And birds of the same species aren't all the same size. So it could only tell very different sizes apart, e.g. a kingfisher from an egret.
-7. **The size of the eye** could count in the level instead of the head's and the animal's. The sharpness is measured at the eye, so what matters is how large the blur is compared to the eye. Open wings and the proportions of the species wouldn't matter then. But the eye is small, and often it's partly covered or can't be seen. So:
+3. **The reflection in the water** could decide between photos of the same pose: whole and calm is better than broken by the waves.
+4. **A smaller first look**, 672 × 448 pixels instead of 1008 × 672, would take a third of the time. But then a patch covers 1.5 times as many pixels of the photo in both directions, so a small animal is only a few patches wide. It has to be tried on more photos with small animals first.
+5. **The animal's real size.** The distance the camera focused at and the focal length could tell a small bird from up close from a large one far away. The R5 and the R5 Mark II record the distance, but only in steps of about 15%. The pose changes the size too: an egret is almost twice as tall with its neck stretched. And birds of the same species aren't all the same size. So it could only tell very different sizes apart, e.g. a kingfisher from an egret.
+6. **The size of the eye** could count in the level instead of the head's and the animal's. The sharpness is measured at the eye, so what matters is how large the blur is compared to the eye. Open wings and the proportions of the species wouldn't matter then. But the eye is small, and often it's partly covered or can't be seen. So:
    - The model would have to learn the edge of the eye.
    - The size found would be checked against the head's. If it can't be right, or the eye can't be measured, it would be estimated from the head's size.
    - In a series taken from the same distance, the middle one of the sizes would count for all its photos.

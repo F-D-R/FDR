@@ -21,7 +21,8 @@ namespace FDR.Tools.Library.Test
         // E.g. "x64", "ARM64", as the status names this computer's processor
         private static readonly string Processor = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "ARM64" : RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
 
-        private void WriteModelFolder(Platform platform, Action<JObject>? change = null, string? runtime = null) => TestModelFolders.Write(platform, ModelFolder, change, runtime);
+        private void WriteModelFolder(Platform platform, Action<JObject>? change = null, string? runtime = null, bool forGraphicsCards = false) =>
+            TestModelFolders.Write(platform, ModelFolder, change, runtime, null, forGraphicsCards);
 
         private string NativeLibraryOfThisComputer(string name) => TestModelFolders.NativeLibraryOn(TestPlatform, name);
 
@@ -33,7 +34,7 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings().AiModel;
             var defaultPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model");
 
-            (settings.Use, settings.Folder).Should().Be((true, ""));
+            (settings.Use, settings.UseGraphicsCard, settings.Folder).Should().Be((true, true, ""));
             AiModel.FolderOf(TestPlatform, "").Should().Be(defaultPlace);
             AiModel.FolderOf(TestPlatform, null).Should().Be(defaultPlace);
             AiModel.FolderOf(TestPlatform, ModelFolder).Should().Be(ModelFolder);
@@ -129,6 +130,37 @@ namespace FDR.Tools.Library.Test
 
             model.Should().Be(new AiModelState(AiModelStateType.Installed, ModelFolder, 1, $"{(windows ? "win" : "linux")}-{Processor.ToLowerInvariant()}", null));
             model.Status.Should().Be($"Installed: version 1, for {system} {Processor}.");
+        }
+
+        // ONNX Runtime's add-on and, on Windows, a library of Microsoft's it needs; a package without them, or with one only, is
+        // installed all the same, for the processor
+        [TestCase(true, null, true)]
+        [TestCase(true, "onnxruntime_providers_webgpu.dll", false)]
+        [TestCase(true, "dxcompiler.dll", false)]
+        [TestCase(false, null, true)]
+        [TestCase(false, "libonnxruntime_providers_webgpu.so", false)]
+        public void TheFilesForGraphicsCardsMayBeLeftOut(bool windows, string? leftOut, bool forGraphicsCards)
+        {
+            var platform = TestPlatformOn(windows);
+            WriteModelFolder(platform, description => { if (leftOut != null) ((JObject)description["Files"]!).Remove(leftOut).Should().BeTrue(); }, null, true);
+
+            var model = AiModel.Check(platform, ModelFolder);
+
+            (model.Type, model.ForGraphicsCards).Should().Be((AiModelStateType.Installed, forGraphicsCards));
+        }
+
+        // As they're loaded into the program
+        [Test]
+        public void TheFilesForGraphicsCardsAreCheckedAsTheOthers()
+        {
+            var name = AiModel.GraphicsCardFileNamesOn(TestPlatform)[0];
+            WriteModelFolder(TestPlatform, null, null, true);
+            File.AppendAllText(Path.Combine(ModelFolder, name), "changed");
+
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: {name} isn't the file model.json names.");
+
+            File.Delete(Path.Combine(ModelFolder, name));
+            AiModel.Check(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: {name} is missing.");
         }
 
         [TestCase("no version", "model.json doesn't say the package's version")]
@@ -293,7 +325,7 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings();
             change(settings.AiModel);
             var reporter = new RecordingReporter();
-            new Rate(reporter, platform ?? TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folder), false, CancellationToken.None);
+            new Rate(reporter, platform ?? TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = TestGraphicsCards.None }.RateFolder(new DirectoryInfo(folder), false, CancellationToken.None);
             return reporter;
         }
 
@@ -360,7 +392,7 @@ namespace FDR.Tools.Library.Test
 
             var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
 
-            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}");
+            reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}, running on the processor, as this computer has no separate graphics card");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
     }

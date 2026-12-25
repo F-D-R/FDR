@@ -13,12 +13,17 @@ using Newtonsoft.Json;
 
 namespace FDR.Tools.Library
 {
-    // The AI model's settings in Rate's: whether it's used, and the folder it was unzipped into, both this computer's own
+    // The AI model's settings in Rate's: whether it's used, whether on the graphics card, and the folder it was unzipped into, all
+    // this computer's own
     public sealed class AiModelSettings
     {
-        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 5 s a photo. Off, or without the model, Rate measures it at the camera's AF place.")]
+        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 4 s a photo, or 1.5 s on a separate graphics card. Off, or without the model, Rate measures it at the camera's AF place.")]
         [Sync(SyncType.ThisComputersOwn, Reason)]
         public bool Use { get; set; } = true;
+
+        [Display(Name = "Use the graphics card", Description = "Runs the AI model on the computer's separate graphics card, which takes about a third of the time. Off, or without such a card, it runs on the processor. The graphics built into a processor isn't used, as it's slower.")]
+        [Sync(SyncType.ThisComputersOwn, "the graphics card differs from computer to computer")]
+        public bool UseGraphicsCard { get; set; } = true;
 
         [Display(Name = "Model folder", Description = "The folder the AI model was unzipped into. Empty: the default place, shown below it.")]
         [Sync(SyncType.ThisComputersOwn, Reason)]
@@ -42,8 +47,8 @@ namespace FDR.Tools.Library
     }
 
     // What the model folder holds, as checked: the package's version and system while it's installed, else why it can't be used.
-    // The folder is null where the system has no place for it.
-    public sealed record AiModelState(AiModelStateType Type, string? Folder, int? Version, string? System, string? Reason)
+    // The folder is null where the system has no place for it. ForGraphicsCards tells whether it has the files a graphics card needs.
+    public sealed record AiModelState(AiModelStateType Type, string? Folder, int? Version, string? System, string? Reason, bool ForGraphicsCards = false)
     {
         // As the Rate tab shows it
         public string Status => Type switch
@@ -116,6 +121,10 @@ namespace FDR.Tools.Library
         internal static string RuntimeFileNameOn(Platform platform) => platform.IsWindows ? "onnxruntime.dll" : "libonnxruntime.so";
 
         internal static string RuntimePathOf(Platform platform, string folder) => Path.Combine(folder, RuntimeFileNameOn(platform));
+
+        // ONNX Runtime's add-on for graphics cards first, then what it needs beside it; a package may be without them
+        internal static IReadOnlyList<string> GraphicsCardFileNamesOn(Platform platform) =>
+            platform.IsWindows ? ["onnxruntime_providers_webgpu.dll", "dxcompiler.dll"] : ["libonnxruntime_providers_webgpu.so"];
 
         // ONNX Runtime's .NET part asks for its native library by this name
         private const string RuntimeLibraryName = "onnxruntime";
@@ -207,7 +216,7 @@ namespace FDR.Tools.Library
                     return CantBeUsed(modelFolder, $"{name} can't be read: {ex.Message}");
                 }
             }
-            return new(AiModelStateType.Installed, modelFolder, description.Version, description.System, null);
+            return new(AiModelStateType.Installed, modelFolder, description.Version, description.System, null, GraphicsCardFileNamesOn(platform).All(files.ContainsKey));
         }
 
         // Before a run uses it: its files, then its native library loaded and asked its version
@@ -250,7 +259,7 @@ namespace FDR.Tools.Library
 
         private static AiModelState CantBeUsed(string? folder, string reason) => new(AiModelStateType.CantBeUsed, folder, null, null, reason);
 
-        // Reused while a file's size and date stay the same, as about 125 MB take a while, and the Rate tab asks while a folder is typed
+        // Reused while a file's size and date stay the same, as about 160 MB take a while, and the Rate tab asks while a folder is typed
         private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Fingerprint)> fingerprints = new();
 
         private static string FingerprintOf(string path)

@@ -9,9 +9,10 @@ using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tools.Library
 {
-    // The AI model for a run (see docs/analysis.md, the model, M3): DINOv2 on the processor with the learned files, opened at the
-    // run's start and disposed at its end, as it holds the model in memory, the program taking up to about 570 MB while looking.
-    // One look at a time, each spread over all the processor's cores by ONNX Runtime itself; the others wait, until the run is stopped.
+    // The AI model for a run (see docs/analysis.md, the model, M3): DINOv2 with the learned files, opened at the run's start and
+    // disposed at its end, as it holds the model in memory, the program taking up to about 570 MB while looking. It runs on the
+    // computer's separate graphics card, or on the processor if there's none or it fails. One look at a time, on the processor each
+    // spread over all its cores by ONNX Runtime itself; the others wait, until the run is stopped.
     public sealed class AiModelSession : IDisposable
     {
         // The head's square, 48 x 48 patches
@@ -35,7 +36,10 @@ namespace FDR.Tools.Library
         private static readonly int FramePlaces = AiModel.PlacesOf(FrameLongSide, FrameShortSide);
         private static readonly int ClosePlaces = AiModel.PlacesOf(CloseSize, CloseSize);
 
-        private readonly InferenceSession session;
+        private readonly string modelPath;
+        private readonly IReporter? reporter;
+        private InferenceSession session;
+        private GraphicsCard? card;
         private readonly RunOptions runOptions = new();
         private readonly Lock looking = new();
         private readonly CancellationToken token;
@@ -48,10 +52,11 @@ namespace FDR.Tools.Library
         private readonly float[] outline;
         private bool disposed;
 
-        private AiModelSession(AiModelState model, CancellationToken token)
+        private AiModelSession(Platform platform, AiModelState model, GraphicsCards? graphicsCards, IReporter? reporter, CancellationToken token)
         {
             float[] NumbersOf(string name, int start, int count) => AiModel.ReadNumbers(Path.Combine(model.Folder!, name), start, count);
             Version = model.Version!.Value;
+            this.reporter = reporter;
             this.token = token;
             head = NumbersOf("head.bin", 0, AiModel.Finder);
             headPlaces = NumbersOf("head.bin", AiModel.Finder, Places * AiModel.NumbersOfAPatch);
@@ -60,21 +65,68 @@ namespace FDR.Tools.Library
             landscapePlaces = NumbersOf("frame.bin", 0, FramePlaces * AiModel.NumbersOfAPatch);
             portraitPlaces = NumbersOf("frame.bin", FramePlaces * AiModel.NumbersOfAPatch, FramePlaces * AiModel.NumbersOfAPatch);
             outline = NumbersOf("outline.bin", 0, AiModel.Finder);
-            using var options = new SessionOptions { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
-            session = new InferenceSession(Path.Combine(model.Folder!, AiModel.ModelFileName), options);
+            modelPath = Path.Combine(model.Folder!, AiModel.ModelFileName);
+            session = OpenOnTheGraphicsCard(platform, model, graphicsCards) ?? OpenOnTheProcessor();
+        }
+
+        internal static SessionOptions Options() => new() { LogSeverityLevel = OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR };
+
+        private InferenceSession OpenOnTheProcessor()
+        {
+            using var options = Options();
+            return new InferenceSession(modelPath, options);
+        }
+
+        // Null where the processor is to do it, with why in RunsOn
+        private InferenceSession? OpenOnTheGraphicsCard(Platform platform, AiModelState model, GraphicsCards? graphicsCards)
+        {
+            RunsOn = "the processor, as the graphics card is turned off in the settings";
+            if (graphicsCards == null) return null;
+            GraphicsCard? found = null;
+            try
+            {
+                found = GraphicsCard.BestOf(graphicsCards.Find());
+                RunsOn = found == null ? "the processor, as this computer has no separate graphics card" : $"the processor, as the model folder has no files for {found}";
+                if (found == null || !model.ForGraphicsCards) return null;
+                var opened = graphicsCards.Open(found, Path.Combine(model.Folder!, AiModel.GraphicsCardFileNamesOn(platform)[0]), modelPath);
+                (card, RunsOn) = (found, found.ToString());
+                return opened;
+            }
+            catch (Exception exception) when (exception is OnnxRuntimeException or NotSupportedException)
+            {
+                RunsOn = "the processor";
+                TellItCantBeUsed(found, "can't be used, so the AI model runs on the processor", exception.Message);
+                return null;
+            }
+        }
+
+        // The error itself in the details only, as it's ONNX Runtime's or the driver's, of several lines
+        private void TellItCantBeUsed(GraphicsCard? failed, string what, string error)
+        {
+            var name = failed?.ToString() ?? "the graphics card";
+            reporter?.Warning($"{char.ToUpperInvariant(name[0])}{name[1..]} {what}, which takes longer. The error is in the details.");
+            reporter?.Verbose($"Error of {name}: {string.Join(' ', error.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}");
         }
 
         // The model package's, kept with what it measured
         public int Version { get; }
 
-        // From a folder the check found installed. Once the token is cancelled, a look throws instead of waiting for its turn.
-        public static AiModelSession Open(Platform platform, AiModelState model, CancellationToken token = default)
+        // As the run's first lines say it: the graphics card with its name, or the processor and why
+        public string RunsOn { get; private set; } = "the processor";
+
+        // On the processor, from a folder the check found installed. Once the token is cancelled, a look throws instead of waiting
+        // for its turn.
+        public static AiModelSession Open(Platform platform, AiModelState model, CancellationToken token = default) => Open(platform, model, null, null, token);
+
+        // On the computer's separate graphics card where there's one. If it fails, now or at a later look, the reporter is told and
+        // the processor goes on.
+        internal static AiModelSession Open(Platform platform, AiModelState model, GraphicsCards? graphicsCards, IReporter? reporter, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(platform);
             ArgumentNullException.ThrowIfNull(model);
             if (model.Type != AiModelStateType.Installed) throw new ArgumentException($"The AI model can't be opened: {model.Status}", nameof(model));
             AiModel.LoadRuntime(AiModel.RuntimePathOf(platform, model.Folder!));
-            return new AiModelSession(model, token);
+            return new AiModelSession(platform, model, graphicsCards, reporter, token);
         }
 
         // The RAW's largest JPEG, the camera's own picture, turned upright as the camera recorded it
@@ -185,8 +237,40 @@ namespace FDR.Tools.Library
             lock (looking)
             {
                 token.ThrowIfCancellationRequested();
-                return session.Run(runOptions, [session.InputNames[0]], [value], [session.OutputNames[0]]);
+                return (card == null ? null : RunOnTheGraphicsCard(card, value)) ?? RunOnce(value);
             }
+        }
+
+        private IDisposableReadOnlyCollection<OrtValue> RunOnce(OrtValue value) => session.Run(runOptions, [session.InputNames[0]], [value], [session.OutputNames[0]]);
+
+        // Null once the card failed, with the model opened on the processor for this look and the later ones. Numbers that aren't
+        // any are a failure too, else the photos would be measured without an eye and kept so.
+        private IDisposableReadOnlyCollection<OrtValue>? RunOnTheGraphicsCard(GraphicsCard failing, OrtValue value)
+        {
+            string error;
+            try
+            {
+                var outputs = RunOnce(value);
+                if (AllNumbers(outputs[0].GetTensorDataAsSpan<float>())) return outputs;
+                outputs.Dispose();
+                error = "it gave results that aren't numbers";
+            }
+            catch (OnnxRuntimeException exception)
+            {
+                error = exception.Message;
+            }
+            (card, RunsOn) = (null, "the processor");
+            TellItCantBeUsed(failing, "stopped working, so the AI model goes on with the processor", error);
+            session.Dispose();
+            session = OpenOnTheProcessor();
+            return null;
+        }
+
+        private static bool AllNumbers(ReadOnlySpan<float> numbers)
+        {
+            foreach (var number in numbers)
+                if (!float.IsFinite(number)) return false;
+            return true;
         }
 
         // The square at the size given, bicubic, what lies beyond the picture's edges in the model's average colour

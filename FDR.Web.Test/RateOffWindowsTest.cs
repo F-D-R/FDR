@@ -35,6 +35,7 @@ namespace FDR.Web.Test
                 var page = await OpenPage("/Settings?tab=rate");
 
                 CanBeChanged(page, "AiModel.Use").Should().BeTrue();
+                CanBeChanged(page, "AiModel.UseGraphicsCard").Should().BeTrue();
                 CanBeChanged(page, "AiModel.Folder").Should().BeTrue();
                 page.GetElementById("Rate_AiModel_FolderPlace").Should().NotBeNull();
                 page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
