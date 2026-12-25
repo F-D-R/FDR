@@ -279,6 +279,13 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ALimitsHelpSaysItsInThousandths(
+            [Values("Eye", "TrackedFaceOrHead", "AutofocusPointsInFocus")] string place, [Values("TrashBelow", "SharpFrom", "VerySharpFrom")] string limit)
+        {
+            RateSettingFields.DescriptionOf($"SharpnessLimits.{place}.{limit}").Should().EndWith(". In thousandths.");
+        }
+
+        [Test]
         public void AGroupHasItsNameAndHelpToo()
         {
             RateSettingFields.NameOf("SharpnessLimits.Eye").Should().Be("Eye");

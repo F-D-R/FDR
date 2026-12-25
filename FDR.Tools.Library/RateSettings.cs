@@ -340,17 +340,17 @@ namespace FDR.Tools.Library
             VerySharpFrom = verySharpFrom;
         }
 
-        [Display(Name = "Trash below", Description = "A photo less sharp than this is Trash; empty, never. In thousandths of the sharpness: 230 ‰ is 23% in the CSV list.")]
+        [Display(Name = "Trash below", Description = "A photo less sharp than this is Trash; empty, never. In thousandths.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int? TrashBelow { get; set; }
 
-        [Display(Name = "Sharp from", Description = "A photo at least this sharp is Sharp, a less sharp one Soft. In thousandths of the sharpness: 300 ‰ is 30% in the CSV list.")]
+        [Display(Name = "Sharp from", Description = "A photo at least this sharp is Sharp, a less sharp one Soft. In thousandths.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int SharpFrom { get; set; }
 
-        [Display(Name = "Very sharp from", Description = "The sharpest photo of a pose is Best if it's at least this sharp; otherwise it stays Sharp or Soft. In thousandths of the sharpness: 340 ‰ is 34% in the CSV list.")]
+        [Display(Name = "Very sharp from", Description = "The sharpest photo of a pose is Best if it's at least this sharp; otherwise it stays Sharp or Soft. In thousandths.")]
         [Unit("‰")]
         [Range(0, 1000)]
         public int VerySharpFrom { get; set; }
