@@ -40,7 +40,12 @@ namespace FDR.Tools.Library
     // nor the AF area alone where the camera focused, so they get none; they still belong to their pose.
     internal static class Levels
     {
-        internal const string TheEyeFound = "the eye the AI model found";
+        // The eye the photo is judged at, as every message and list says it, or null if it isn't at one the AI model found
+        internal static string? EyeFoundOf(PhotoMeasures measures)
+        {
+            ArgumentNullException.ThrowIfNull(measures);
+            return measures.JudgedAnimal is not { } animal ? null : animal.OnAnotherAnimal == true ? "the eye the AI model found on another animal" : "the eye the AI model found";
+        }
 
         internal static PhotoLevel Of(PhotoMeasures measures, RateSettings settings)
         {
@@ -53,10 +58,10 @@ namespace FDR.Tools.Library
 
             SharpnessLimits limits;
             string where;
-            if (measures.JudgedAtTheEyeFound)
+            if (EyeFoundOf(measures) is { } eyeFound)
             {
                 limits = settings.SharpnessLimits.Eye;
-                where = $"at {TheEyeFound}";
+                where = $"at {eyeFound}";
             }
             else if (place is { TracksAPart: true, TrackedBox: not null })
             {

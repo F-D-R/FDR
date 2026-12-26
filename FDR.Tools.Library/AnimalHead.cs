@@ -13,8 +13,9 @@ namespace FDR.Tools.Library
     // The head of the animal the camera focused on and its eye (see docs/analysis.md, the model, M5), found as Python found them: the
     // outline's square scored for the head, then the pixels around the head looked at closely for the eye. The places are in the
     // upright picture's pixels; the sizes are the square roots of the areas, a body size of 0 unknown. The second eye is the next
-    // best spot apart from the first, if it scores nearly as well: the other eye, or another part of a large one.
-    internal sealed record AnimalHead(int X, int Y, double Score, int Size, int BodySize, EyeSpot Eye, EyeSpot? SecondEye)
+    // best spot apart from the first, if it scores nearly as well: the other eye, or another part of a large one. Other animals are
+    // seen as other pieces of the first look, or by another clear head in the square, where two animals touch.
+    internal sealed record AnimalHead(int X, int Y, double Score, int Size, int BodySize, EyeSpot Eye, EyeSpot? SecondEye, bool OthersSeen)
     {
         // The score a head has to have to count, Python's, until the tuning tool's rounds set it
         internal const double ClearScore = 2.5;
@@ -33,16 +34,23 @@ namespace FDR.Tools.Library
         private const int PatchesAcross = AiModelSession.SquareSize / AiModel.PatchSize;
         private const int ClosePatchesAcross = AiModelSession.CloseSize / AiModel.PatchSize;
 
-        // Null without an AF place. The eye is looked for around an unclear head too, so its measures are there when the limit
-        // changes.
-        internal static AnimalHead? Find(AiModelSession model, Image<Rgb24> upright, AutofocusPlace? place, RotateMode turn)
+        // The eye is looked for around an unclear head too, so its measures are there when the limit changes
+        internal static AnimalHead Of(AiModelSession model, Image<Rgb24> upright, AnimalOutline outline)
         {
-            var outline = AnimalOutline.Find(model, upright, place, turn);
-            if (outline == null) return null;
-            var (x, y, score, size) = HeadOf(model.HeadScoresOf(outline.SquarePatches), outline.Cells, outline.Square, upright.Width, upright.Height);
-            var (eye, secondEye) = EyesOf(model.EyeScoresOf(model.LookClosely(upright, x, y)), x, y);
-            return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye);
+            ArgumentNullException.ThrowIfNull(model);
+            ArgumentNullException.ThrowIfNull(upright);
+            ArgumentNullException.ThrowIfNull(outline);
+            var scores = model.HeadScoresOf(outline.SquarePatches);
+            var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, upright.Width, upright.Height);
+            var (eye, secondEye) = EyesAt(model, upright, x, y);
+            var othersSeen = outline.OthersSeen || AnimalSearch.HeadsOf(scores, model.OutlineScoresOf(outline.SquarePatches), outline.Square, upright.Width, upright.Height)
+                .Any(head => !AnimalSearch.TheSame(head, x, y, size, upright.Width, upright.Height));
+            return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen);
         }
+
+        // Of a head at the place, in the upright picture looked at closely there
+        internal static (EyeSpot Eye, EyeSpot? Second) EyesAt(AiModelSession model, Image<Rgb24> upright, int headX, int headY) =>
+            EyesOf(model.EyeScoresOf(model.LookClosely(upright, headX, headY)), headX, headY);
 
         // The best patch on the outline or right beside it; if none there is clear, of the whole square within the photo, as the
         // outline may have missed the head. Its size is that of the patches joined to it that score a part of its score.
@@ -55,15 +63,21 @@ namespace FDR.Tools.Library
                 allowed = AnimalOutline.InsideOf(square, width, height, AiModel.PatchSize);
                 best = BestOf(scores, allowed);
             }
+            var patch = (double)square.Width / PatchesAcross;
+            return ((int)Math.Round(square.X + (best % PatchesAcross + 0.5) * patch), (int)Math.Round(square.Y + (best / PatchesAcross + 0.5) * patch), scores[best],
+                (int)Math.Round(Math.Sqrt(PatchesOfTheHead(scores, best, at => allowed[at]).Count) * patch));
+        }
+
+        // The best patch and those joined to it, across or down, that score a part of its score
+        internal static HashSet<int> PatchesOfTheHead(double[] scores, int best, Func<int, bool> allowed)
+        {
             var least = Math.Max(HeadPart * scores[best], HeadLeast);
             var head = new HashSet<int> { best };
             var waiting = new Stack<int>([best]);
             while (waiting.Count > 0)
                 foreach (var next in NeighboursOf(waiting.Pop()))
-                    if (allowed[next] && scores[next] > least && head.Add(next)) waiting.Push(next);
-            var patch = (double)square.Width / PatchesAcross;
-            return ((int)Math.Round(square.X + (best % PatchesAcross + 0.5) * patch), (int)Math.Round(square.Y + (best / PatchesAcross + 0.5) * patch), scores[best],
-                (int)Math.Round(Math.Sqrt(head.Count) * patch));
+                    if (allowed(next) && scores[next] > least && head.Add(next)) waiting.Push(next);
+            return head;
         }
 
         // The best patch of the close look near its middle, its place refined by its neighbours scoring nearly as well, and the

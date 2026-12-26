@@ -33,9 +33,9 @@ namespace FDR.Tools.Library
     internal static class MeasurementsFile
     {
         internal const string FileName = ".ratings.json.gz";
-        // 2 since the outputs' notes and 3 since the animal the AI model found, which an older version would drop, as it writes the
-        // file without what it doesn't know
-        internal const int CurrentFormat = 3;
+        // 2 since the outputs' notes, 3 since the animal the AI model found and 4 since the other heads in the picture, which an older
+        // version would drop, as it writes the file without what it doesn't know
+        internal const int CurrentFormat = 4;
 
         private sealed record Content(int Format, string? Program, List<MeasuredPhoto>? Photos);
 

@@ -63,6 +63,8 @@ namespace FDR.Tools.Library
             OlderWay,
             [Display(Name = "measured again with the AI model")]
             WithTheModel,
+            [Display(Name = "measured again to look for other heads")]
+            ForOtherHeads,
             [Display(Name = "measured again as asked")]
             Asked,
             [Display(Name = "from the earlier measurements")]
@@ -312,7 +314,7 @@ namespace FDR.Tools.Library
                         var file = MeasuredFileOf(photo);
                         try
                         {
-                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model);
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom);
                             var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, model?.Version.ToString(CultureInfo.InvariantCulture), null, measures, item.Earlier?.Outputs);
                             outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
                         }
@@ -339,13 +341,16 @@ namespace FDR.Tools.Library
         }
 
         // How a photo of the file gets its measures: again when asked, when its file changed since, when it was measured an older
-        // way or without the model when that's used, else from the file
-        private static MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, bool withTheModel, MeasurementType unchanged)
+        // way or without the model when that's used, or when the model has to look for other heads by today's limits, else from the
+        // file
+        private MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, bool withTheModel, MeasurementType unchanged)
         {
             if (reanalyze) return MeasurementType.Asked;
             if (entry.Size != file.Length || entry.LastChange != file.LastWriteTimeUtc) return MeasurementType.Changed;
             if (entry.MeasuringVersion != Measuring.Version) return MeasurementType.OlderWay;
-            return withTheModel && entry.Model == null ? MeasurementType.WithTheModel : unchanged;
+            if (!withTheModel) return unchanged;
+            if (entry.Model == null) return MeasurementType.WithTheModel;
+            return entry.Measures.Animal?.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) == true ? MeasurementType.ForOtherHeads : unchanged;
         }
 
         // What a run judges the photo by: with the model turned off its AF place, also when the eye was found in an earlier run
@@ -404,6 +409,12 @@ namespace FDR.Tools.Library
             {
                 var found = measures.Count(measure => measure?.JudgedAtTheEyeFound == true);
                 reporter.Info($"Eyes the AI model found in {folder}: {found}" + (found < animals ? $"; no clear head in {animals - found}, judged at the camera's AF place" : ""));
+                var searched = measures.Count(measure => measure?.Animal?.Others != null);
+                if (searched > 0)
+                {
+                    var onAnother = measures.Count(measure => measure?.JudgedAnimal?.OnAnotherAnimal == true);
+                    reporter.Info($"Photos searched for other heads in {folder}: {searched}" + (onAnother > 0 ? $"; judged at another animal than the camera focused on: {onAnother}" : ""));
+                }
             }
             var fewEdges = measures.Count(measure => measure?.Place?.Box != null && measure.JudgedSteepness == null);
             if (fewEdges > 0) reporter.Info($"Photos with too few clear edges for a sharpness value: {fewEdges} in {folder}");
@@ -804,7 +815,7 @@ namespace FDR.Tools.Library
         // Where the sharpness was measured, as the levels take it, in the words of the AF places' counts
         internal static string? MeasuredAtOf(PhotoMeasures measures) =>
             measures.Place is not { } place || measures.JudgedSharpness == null ? null
-            : measures.JudgedAtTheEyeFound ? Levels.TheEyeFound
+            : Levels.EyeFoundOf(measures) is { } eyeFound ? eyeFound
             : place is { TracksAPart: true, TrackedBox: not null } ? place.Tracked.GetDisplayName()
             : measures.Points != null ? "the AF points in focus" : "the AF area";
 
@@ -820,7 +831,7 @@ namespace FDR.Tools.Library
             var parts = new List<string>();
             if (measures.Place is { } place && measures.JudgedSharpness is { } sharpness)
             {
-                var where = measures.JudgedAtTheEyeFound ? $"in the {Measuring.SquareSize}-pixel square at {Levels.TheEyeFound}"
+                var where = Levels.EyeFoundOf(measures) is { } eyeFound ? $"in the {Measuring.SquareSize}-pixel square at {eyeFound}"
                     : place is { TracksAPart: true, TrackedBox: not null }
                     ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
                     : measures.Points is { } points ? $"at the AF points in focus ({SquaresDescribed(points)})" : "at the AF area's centre";
@@ -829,9 +840,11 @@ namespace FDR.Tools.Library
                 parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
             }
             if (measures.JudgedLight is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
-            if (measures.Animal is { } animal)
+            if ((measures.JudgedAnimal ?? measures.Animal) is { } animal)
                 parts.Add(string.Create(CultureInfo.InvariantCulture, $"the AI model's {(measures.JudgedAtTheEyeFound ? "head" : "best guess of a head, not clear enough,")} at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores {animal.HeadScore:0.00}, the eye {animal.Eye.Score:0.00}")
                     + (animal.BodySize > 0 ? $"; the whole animal about {animal.BodySize} pixels large" : ""));
+            if (measures.Animal?.Others is { } others)
+                parts.Add($"the photo searched for other heads: {(others.Length == 0 ? "none" : others.Length.ToString(CultureInfo.InvariantCulture))} found");
             var exposure = new List<string>();
             if (measures.Exposure.ExposureTime is { } time) exposure.Add(time >= 1 ? $"{time:0.#} s" : $"1/{Math.Round(1 / time):0} s");
             if (measures.Exposure.FNumber is { } fNumber) exposure.Add($"f/{fNumber:0.#}");

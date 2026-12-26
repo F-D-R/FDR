@@ -207,7 +207,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture(true, true);
 
-            var head = AnimalHead.Find(model, picture, TestAnimals.FocusedInTheMiddle(TestAnimals.Width, TestAnimals.Height), RotateMode.None)!;
+            var head = HeadOnThe(picture, model);
 
             TestAnimals.Head.Contains(head.X, head.Y).Should().BeTrue();
             head.Score.Should().BeApproximately(3.78, 0.02);
@@ -221,6 +221,25 @@ namespace FDR.Tools.Library.Test
             head.SecondEye!.Value.X.Should().BeApproximately(secondX, 14);
             head.SecondEye!.Value.Y.Should().BeApproximately(secondY, 14);
             head.SecondEye!.Value.Score.Should().BeInRange(1.93, 2.92);
+            head.OthersSeen.Should().BeFalse();
+        }
+
+        private static AnimalHead HeadOnThe(Image<Rgb24> picture, AiModelSession model) =>
+            AnimalHead.Of(model, picture, AnimalOutline.Find(model, picture, TestAnimals.FocusedInTheMiddle(TestAnimals.Width, TestAnimals.Height), RotateMode.None)!);
+
+        // Another animal apart from it in the first look, or another head on it, as where two animals touch; the head stays the one
+        // on the animal focused on
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OtherAnimalsAreSeen(bool apart)
+        {
+            using var model = Model();
+            using var picture = TestAnimals.Picture(true, false, apart ? TestAnimals.Another : TestAnimals.AnotherHeadOnTheBody);
+
+            var head = HeadOnThe(picture, model);
+
+            head.OthersSeen.Should().BeTrue();
+            TestAnimals.Head.Contains(head.X, head.Y).Should().BeTrue();
         }
 
         [Test]
@@ -229,8 +248,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture();
 
-            AnimalHead.Find(model, picture, null, RotateMode.None).Should().BeNull();
-            Measuring.AnimalOf(model, picture, null, RotateMode.None).Should().BeNull();
+            Measuring.AnimalOf(model, picture, null, RotateMode.None, 1000).Should().BeNull();
         }
 
         // The camera's picture lies as the sensor does, however the camera was held; the model looks at it upright, and the places
@@ -247,7 +265,7 @@ namespace FDR.Tools.Library.Test
             picture[eyeX, eyeY].Should().Be(new Rgb24(255, 255, 255));
             picture[secondX, secondY].Should().Be(new Rgb24(255, 255, 150));
 
-            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn)!;
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, 0)!;
 
             picture[animal.HeadX, animal.HeadY].Should().BeOneOf(new Rgb24(0, 0, 255), new Rgb24(255, 255, 255));
             (animal.HeadScore, animal.Eye.Score).Should().Be((3.8, 2.93));
@@ -275,7 +293,7 @@ namespace FDR.Tools.Library.Test
             using (var animalsPart = TestAnimals.Picture()) picture.Mutate(context => context.DrawImage(animalsPart, new Point(0, 7000), 1f));
             var place = new AutofocusPlace(TestAnimals.Width, 8000, new AutofocusBox(700, 7500, 100, 100), null, FocusMode.NotRecorded, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null);
 
-            var animal = Measuring.AnimalOf(model, picture, place, RotateMode.None)!;
+            var animal = Measuring.AnimalOf(model, picture, place, RotateMode.None, 0)!;
 
             var (eyeX, eyeY) = MiddleOf(TestAnimals.Eye);
             ShouldBeMeasuredAt(picture, animal.Eye, (int)eyeX, 7000 + (int)eyeY, 12);
@@ -288,7 +306,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model(0.3f);
             using var picture = TestAnimals.Picture();
 
-            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None)!;
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0)!;
 
             animal.HeadScore.Should().BeInRange(2, 2.49);
             animal.Eye.Score.Should().Be(2.93);

@@ -234,6 +234,36 @@ namespace FDR.Tools.Library.Test
             PlacesOf(piece).Should().Equal(34);
         }
 
+        // Another piece of at least 3 patches above the limit, joined to each other, slanting too; not the animal's own, though it's
+        // larger, nor two smaller ones
+        [TestCase(true, new[] { 6, 16, 27 })]
+        [TestCase(false, new[] { 6, 16 })]
+        [TestCase(false, new[] { 6, 16, 8, 18 })]
+        [TestCase(false, new int[0])]
+        public void AnotherPieceOfThreePatchesIsAnotherAnimal(bool others, int[] places)
+        {
+            var piece = Enumerable.Range(0, 60).Select(at => at is 1 or 11 or 21 or 31).ToArray();
+            var scores = Enumerable.Range(0, 60).Select(at => piece[at] || places.Contains(at) ? 0.11 : 0.1).ToArray();
+
+            AnimalOutline.OthersIn(scores, piece, 10, 6).Should().Be(others);
+        }
+
+        // On a patch of it or one touching it, slanting too: the animal has the patches 32 to 39 across of 72 and 21 to 26 down of 48
+        [TestCase(0.5, 0.5, true)]
+        [TestCase(0.431, 0.417, true)]
+        [TestCase(0.569, 0.583, true)]
+        [TestCase(0.430, 0.5, false)]
+        [TestCase(0.570, 0.5, false)]
+        [TestCase(0.5, 0.416, false)]
+        [TestCase(0.5, 0.584, false)]
+        public void APlaceIsOnTheAnimalOrRightBesideIt(double x, double y, bool onIt)
+        {
+            using var model = RedAnimalModel();
+            using var picture = Field(3024, 2016, new Rectangle(32 * 42, 21 * 42, 8 * 42, 6 * 42));
+
+            AnimalOutline.Find(model, picture, PlaceOf(3024, 2016, BoxAround(1512, 1008)), RotateMode.None)!.HasOnIt(x, y).Should().Be(onIt);
+        }
+
         // The closer square, of a photo of 3000 x 2000 in 60 x 40 patches of 50 pixels
         [TestCase(20, 15, 39, 24, 825, 325, 1350)]
         [TestCase(30, 20, 30, 20, 1075, 575, 900)]

@@ -24,7 +24,7 @@ namespace FDR.Tools.Library
         internal const int CellsAcross = AiModelSession.SquareSize / CellSize;
 
         // Python's numbers, which the tuning tool's outline rounds may change
-        private const double Limit = 0.1;
+        internal const double Limit = 0.1;
         private const double SquareAroundPiece = 1.35;
         private const int SmallestSquare = 900;
         private const int ScoreSpread = 7;
@@ -35,12 +35,16 @@ namespace FDR.Tools.Library
         private const double ScoreWeight = 3;
         private const int FewestCells = 8;
 
-        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, int frameColumns, int frameRows, bool[] cells)
+        // A smaller piece of the first look is hardly an animal: none of them had a head in the photos tried
+        private const int FewestPatchesOfAnother = 3;
+
+        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, bool othersSeen, int frameColumns, int frameRows, bool[] cells)
         {
             Square = square;
             SquarePatches = squarePatches;
             Seeds = seeds;
             FramePiece = framePiece;
+            OthersSeen = othersSeen;
             FrameColumns = frameColumns;
             FrameRows = frameRows;
             Cells = cells;
@@ -57,6 +61,9 @@ namespace FDR.Tools.Library
 
         // The first look's piece, row after row of the frame's patches
         public bool[] FramePiece { get; }
+
+        // Whether the first look has pieces of other animals too
+        internal bool OthersSeen { get; }
 
         public int FrameColumns { get; }
 
@@ -89,13 +96,31 @@ namespace FDR.Tools.Library
             var portrait = upright.Height > upright.Width;
             int columns = (portrait ? AiModelSession.FrameShortSide : AiModelSession.FrameLongSide) / AiModel.PatchSize;
             int rows = (portrait ? AiModelSession.FrameLongSide : AiModelSession.FrameShortSide) / AiModel.PatchSize;
-            var piece = PieceOf(model.OutlineScoresOf(model.LookAtFrame(upright)), SeedPatchesOf(seeds, columns, rows), columns, rows);
+            var frameScores = model.OutlineScoresOf(model.LookAtFrame(upright));
+            var piece = PieceOf(frameScores, SeedPatchesOf(seeds, columns, rows), columns, rows);
             var square = SquareAround(piece, columns, rows, upright.Width, upright.Height);
             var patches = model.Look(upright, square);
             double[] colours;
             using (var pixels = AiModelSession.SquareOf(upright, square)) colours = ColoursOf(pixels);
             var cells = Filled(Cut(colours, SpreadOf(model.OutlineScoresOf(patches)), AheadOf(piece, columns, rows, square, upright.Width, upright.Height), InsideOf(square, upright.Width, upright.Height)));
-            return new AnimalOutline(square, patches, seeds, piece, columns, rows, cells);
+            return new AnimalOutline(square, patches, seeds, piece, OthersIn(frameScores, piece, columns, rows), columns, rows, cells);
+        }
+
+        // Whether the first look has a piece that may be another animal than the one chosen
+        internal static bool OthersIn(double[] scores, bool[] piece, int columns, int rows)
+        {
+            var (labels, _) = PiecesOf(scores.Select((score, at) => score > Limit && !piece[at]).ToArray(), columns, rows);
+            return labels.Where(label => label > 0).GroupBy(label => label).Any(patches => patches.Count() >= FewestPatchesOfAnother);
+        }
+
+        // Whether a place, in parts of the picture's width and height, is on the first look's piece or on a patch touching it
+        internal bool HasOnIt(double x, double y)
+        {
+            int column = (int)Math.Clamp(x * FrameColumns, 0, FrameColumns - 1), row = (int)Math.Clamp(y * FrameRows, 0, FrameRows - 1);
+            for (var nearRow = Math.Max(row - 1, 0); nearRow <= Math.Min(row + 1, FrameRows - 1); nearRow++)
+                for (var nearColumn = Math.Max(column - 1, 0); nearColumn <= Math.Min(column + 1, FrameColumns - 1); nearColumn++)
+                    if (FramePiece[nearRow * FrameColumns + nearColumn]) return true;
+            return false;
         }
 
         // The box of what the camera tracked, as the AF place takes it; else the points in focus; else the AF area. Turned as

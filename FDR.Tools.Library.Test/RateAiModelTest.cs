@@ -6,7 +6,11 @@ using System.Threading;
 using AwesomeAssertions;
 using Microsoft.ML.OnnxRuntime;
 using NUnit.Framework;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
+using SixLabors.ImageSharp.Processing;
 using static FDR.Tools.Library.Test.TestCanonAutofocus;
+using Point = FDR.Tools.Library.Test.TestCanonAutofocus.Point;
 
 namespace FDR.Tools.Library.Test
 {
@@ -24,14 +28,8 @@ namespace FDR.Tools.Library.Test
         // large as its AF info says, unless it's to be a small preview's
         private void WritePhotos(ushort imageWidth = Width, ushort imageHeight = Height)
         {
-            Directory.CreateDirectory(Path.Combine(PhotosPath, "RAW"));
-            var inTheMiddle = MakerNote(Servo, AutofocusInfo(imageWidth, imageHeight, FlexibleZoneThree, 1053, 1, new Point(0, 0, 100, 100, true, true)));
-            foreach (var (name, withHead) in new[] { ("eye", true), ("nohead", false) })
-            {
-                using var picture = TestAnimals.Picture(withHead);
-                File.WriteAllBytes(Path.Combine(PhotosPath, name + ".jpg"), TestRaws.Jpeg(16, 12));
-                File.WriteAllBytes(Path.Combine(PhotosPath, "RAW", name + ".cr3"), Cr3(TestPictures.Jpeg(picture), inTheMiddle, TimedMetadata(Animal, Nothing, 0, 0, 0, 0)));
-            }
+            WritePhoto("eye", TestAnimals.Picture(), imageWidth, imageHeight);
+            WritePhoto("nohead", TestAnimals.Picture(false), imageWidth, imageHeight);
         }
 
         private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null)
@@ -51,6 +49,16 @@ namespace FDR.Tools.Library.Test
         private string BestAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)";
         private string ModelLine(string runsOn) => $"AI model: version 1, in {ModelFolder}, running on {runsOn}";
         private string NoneSharp => $"Levels of the 2 photos in {PhotosPath}: 2 without a level (2 too few clear edges)";
+
+        // The camera focused in the middle
+        private void WritePhoto(string name, Image<Rgb24> picture, ushort imageWidth = Width, ushort imageHeight = Height)
+        {
+            Directory.CreateDirectory(Path.Combine(PhotosPath, "RAW"));
+            var inTheMiddle = MakerNote(Servo, AutofocusInfo(imageWidth, imageHeight, FlexibleZoneThree, 1053, 1, new Point(0, 0, 100, 100, true, true)));
+            File.WriteAllBytes(Path.Combine(PhotosPath, name + ".jpg"), TestRaws.Jpeg(16, 12));
+            File.WriteAllBytes(Path.Combine(PhotosPath, "RAW", name + ".cr3"), Cr3(TestPictures.Jpeg(picture), inTheMiddle, TimedMetadata(Animal, Nothing, 0, 0, 0, 0)));
+            picture.Dispose();
+        }
 
         private string DetailsOf(string name, string how) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Measures of {Path.Combine(PhotosPath, name + ".jpg")}, {how}: ", StringComparison.Ordinal));
 
@@ -80,9 +88,75 @@ namespace FDR.Tools.Library.Test
             var eye = animal.Eye.Sharpness;
             DetailsOf("eye", "measured").Should().Contain($": sharpness {measuredValue}, corrected to {corrected} for the animal's size, in the 128-pixel square at the eye the AI model found, centred at {eye.CentreX}, {eye.CentreY}; brightness {animal.Eye.Light.Median:0} of 255 there; "
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.80, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
-            DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ");
+            DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ").And.Contain("; the photo searched for other heads: none found; ");
             reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the animal's size, very sharp from 340"));
             File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
+        }
+
+        // Where the head of the animal focused on isn't clear, or its eye is blurred, the other animal's eye decides; where the first
+        // one's eye is sharp the photo isn't searched
+        [Test]
+        public void AnotherAnimalsSharpEyeDecides()
+        {
+            WritePhoto("blurred", BlurredBesideAnother());
+            WritePhoto("hidden", TestAnimals.Picture(false, false, TestAnimals.Another));
+            WritePhoto("sharp", TestAnimals.Picture(true, false, TestAnimals.Another));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+
+            Run(true, null, settings => settings.CsvList.Write = true);
+
+            reporter.Of(MessageType.Info).Should().ContainInOrder($"Eyes the AI model found in {PhotosPath}: 3", $"Photos searched for other heads in {PhotosPath}: 2; judged at another animal than the camera focused on: 2");
+            foreach (var name in new[] { "blurred", "hidden" })
+            {
+                var other = Measured()[name].Measures.Animal!.Others!.Single(other => other.OnAnotherAnimal == true);
+                DetailsOf(name, "measured").Should().Contain($" in the 128-pixel square at the eye the AI model found on another animal, centred at {other.Eye.Sharpness.CentreX}, {other.Eye.Sharpness.CentreY}; ")
+                    .And.Contain($"; the AI model's head at {other.HeadX}, {other.HeadY}, about {other.HeadSize} pixels large, scores ").And.Contain("; the photo searched for other heads: 1 found; ");
+            }
+            DetailsOf("sharp", "measured").Should().Contain("at the eye the AI model found, centred").And.NotContain("searched");
+            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Select(line => line.Split(';')[1])
+                .Should().Equal("the eye the AI model found on another animal", "the eye the AI model found on another animal", "the eye the AI model found");
+        }
+
+        private static Image<Rgb24> BlurredBesideAnother()
+        {
+            var picture = TestAnimals.Picture(true, false, TestAnimals.Another);
+            picture.Mutate(context => context.GaussianBlur(new Rectangle(700, 200, 390, 400), 8));
+            return picture;
+        }
+
+        // With "Sharp from" raised over its sharpness, only the photo that needs it is measured again, and then not once more; with the
+        // model turned off none is
+        [Test]
+        public void ARaisedLimitHasOnlyThePhotosUnderItSearched()
+        {
+            WritePhoto("alone", TestAnimals.Picture());
+            WritePhoto("two", TestAnimals.Picture(true, false, TestAnimals.Another));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run().Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.NotContain(line => line.Contains("searched"));
+            void Raised(RateSettings settings) => (settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (900, 950);
+
+            Run(false, null, Raised).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+            Run(true, null, Raised).Of(MessageType.Info).Should().Contain(Counts("1 measured again to look for other heads, 1 from the earlier measurements")).And.Contain($"Photos searched for other heads in {PhotosPath}: 1");
+            Measured().Should().OnlyContain(photo => (photo.Value.Measures.Animal!.Others != null) == (photo.Key == "two"));
+
+            Run(true, null, Raised).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+        }
+
+        // Measured before other animals were kept: those with a sharp eye are taken as they are, the others measured once more
+        [Test]
+        public void EarlierMeasurementsAreSearchedWhereItsNeeded()
+        {
+            WritePhoto("sharp", TestAnimals.Picture());
+            WritePhoto("hidden", TestAnimals.Picture(false));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            var folder = new DirectoryInfo(PhotosPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo with { Measures = photo.Measures with { Animal = photo.Measures.Animal! with { OthersSeen = null, Others = null } } }));
+
+            Run().Of(MessageType.Info).Should().Contain(Counts("1 measured again to look for other heads, 1 from the earlier measurements"));
+
+            Measured()["sharp"].Measures.Animal!.OthersSeen.Should().BeNull();
+            Measured()["hidden"].Measures.Animal!.Others.Should().BeEmpty();
         }
 
         // Turned off, the photos are judged at their AF places, those measured with the model too, whose file stays as it was; on
@@ -280,13 +354,14 @@ namespace FDR.Tools.Library.Test
         {
             var folder = new DirectoryInfo(tempFolderPath);
             var eye = new EyeMeasure(2.93, new SharpnessMeasure(900, 364, 0.3456, 78), new LightMeasure(91.5, 180, 0.01, 0.02), 345.6);
-            var animal = new AnimalMeasure(890, 370, 3.78, 140, 540, eye, eye with { Score = 2.1 });
+            var other = new AnimalMeasure(1240, 760, 3.5, 40, 240, eye, null, null, null, true);
+            var animal = new AnimalMeasure(890, 370, 3.78, 140, 540, eye, eye with { Score = 2.1 }, true, [other]);
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[1]], [[2]], null, animal);
 
             MeasurementsFile.Write(folder, [new MeasuredPhoto("a.cr3", 1, DateTime.UtcNow, null, DateTime.UtcNow, Measuring.Version, "1", null, measures.ToJudge(true), null)]);
 
             var read = MeasurementsFile.Read(folder)!.Single().Measures;
-            read.Animal.Should().Be(animal);
+            read.Animal.Should().BeEquivalentTo(animal);
             read.JudgedAtTheEyeFound.Should().BeFalse();
         }
 

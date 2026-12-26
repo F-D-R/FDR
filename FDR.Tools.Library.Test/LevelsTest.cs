@@ -54,7 +54,19 @@ namespace FDR.Tools.Library.Test
         private static PhotoMeasures AtTheEyeFound(double? steepness, int headSize, int bodySize, int width = 8192, int height = 5464)
         {
             var eye = new EyeMeasure(3, new SharpnessMeasure(4000, 3000, steepness, 50), new LightMeasure(100, 200, 0, 0), 100);
-            return Measured(Tracked(TrackedPart.Body), 0.2, null, width, height) with { Animal = new AnimalMeasure(4000, 3000, 3, headSize, bodySize, eye, null), JudgedAtTheEyeFound = true };
+            var animal = new AnimalMeasure(4000, 3000, 3, headSize, bodySize, eye, null);
+            return Measured(Tracked(TrackedPart.Body), 0.2, null, width, height) with { Animal = animal, JudgedAnimal = animal };
+        }
+
+        // Another animal's eye has the same limits, and the reason tells it
+        [Test]
+        public void TheReasonTellsAnotherAnimalsEye()
+        {
+            var measures = AtTheEyeFound(0.2850, 700, 2800);
+
+            Levels.Of(measures with { JudgedAnimal = measures.Animal! with { OnAnotherAnimal = true } }, new RateSettings()).Reason
+                .Should().Be("sharpness 300 at the eye the AI model found on another animal, 285 before the correction for the animal's size, Sharp from 300");
+            Levels.Of(measures with { JudgedAnimal = measures.Animal! with { OnAnotherAnimal = false } }, new RateSettings()).Reason.Should().StartWith("sharpness 300 at the eye the AI model found, ");
         }
 
         // There the animal's size counts first, 15 more for one twice as large and 15 less for one half as large, both numbers in the

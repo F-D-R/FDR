@@ -19,6 +19,13 @@ namespace FDR.Tools.Library.Test
         public static readonly Rectangle Eye = new(880, 344, 40, 40);
         public static readonly Rectangle SecondSpot = new(880, 460, 40, 40);
 
+        // Another animal, smaller, in the picture's lower right corner, and another head on the body, as of two animals touching. Their
+        // heads are the eye alone, as white scores 3.5 as a head too: a larger one of one colour would be found at several places of it.
+        public static readonly Rectangle AnotherEye = new(1245, 755, 40, 40);
+        public static readonly Rectangle EyeOnTheBody = new(455, 655, 40, 40);
+        public static readonly (Rectangle Place, Rgb24 Colour)[] Another = [(new(1120, 700, 240, 240), new Rgb24(255, 0, 0)), (AnotherEye, new Rgb24(255, 255, 255))];
+        public static readonly (Rectangle Place, Rgb24 Colour)[] AnotherHeadOnTheBody = [(EyeOnTheBody, new Rgb24(255, 255, 255))];
+
         // The parts a model folder's learned files find: red against green for the outline, blue for the head, white for the eye. A
         // patch all blue scores 3.78 as a head by default, one at the eye's corner 3.80, and one all white 2.93 as an eye.
         public static void WriteModelFolder(Platform platform, string folder, float headWeight = 0.5f, byte[]? model = null, bool forGraphicsCards = false)
@@ -36,11 +43,12 @@ namespace FDR.Tools.Library.Test
         private static byte[] Finder(float red, float green, float blue) =>
             MemoryMarshal.AsBytes(Enumerable.Range(0, AiModel.Finder).Select(number => number == AiModel.NumbersOfAPatch ? 0f : (number % 3) switch { 0 => red, 1 => green, _ => blue }).ToArray().AsSpan()).ToArray();
 
-        public static Image<Rgb24> Picture(bool withHead = true, bool withSecondSpot = false)
+        public static Image<Rgb24> Picture(bool withHead = true, bool withSecondSpot = false, params (Rectangle Place, Rgb24 Colour)[] more)
         {
             var parts = new List<(Rectangle Place, Rgb24 Colour)> { (Body, new Rgb24(255, 0, 0)) };
             if (withHead) parts.AddRange([(Head, new Rgb24(0, 0, 255)), (Eye, new Rgb24(255, 255, 255))]);
             if (withSecondSpot) parts.Add((SecondSpot, new Rgb24(255, 255, 150)));
+            parts.AddRange(more);
             var picture = new Image<Rgb24>(Width, Height, new Rgb24(0, 255, 0));
             picture.ProcessPixelRows(rows =>
             {

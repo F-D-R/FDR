@@ -224,7 +224,7 @@ namespace FDR.Tools.Library.Test
             {
                 var measures = Measures(shot);
                 var eye = new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100);
-                return measures with { Sharpness = measures.Sharpness! with { Steepness = 0.6 - shot.Steepness }, Light = new LightMeasure(100, 120, 0, 0), Animal = new AnimalMeasure(400, 240, 3, 50, 200, eye, null), JudgedAtTheEyeFound = true };
+                return measures with { Sharpness = measures.Sharpness! with { Steepness = 0.6 - shot.Steepness }, Light = new LightMeasure(100, 120, 0, 0), JudgedAnimal = new AnimalMeasure(400, 240, 3, 50, 200, eye, null) };
             }
             static PosesFound FoundAtTheEyes(params Shot[] shots) =>
                 Poses.Find(shots.Select(shot => (PhotoMeasures?)AtTheEyeFound(shot)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), new RateSettings(), CancellationToken.None);
@@ -241,7 +241,7 @@ namespace FDR.Tools.Library.Test
             static PhotoMeasures OfSize(Shot shot, int bodySize)
             {
                 var measures = Measures(shot);
-                return measures with { Animal = new AnimalMeasure(400, 240, 3, 700, bodySize, new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100), null), JudgedAtTheEyeFound = true };
+                return measures with { JudgedAnimal = new AnimalMeasure(400, 240, 3, 700, bodySize, new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100), null) };
             }
             static PosesFound FoundOfSizes(params (Shot Shot, int BodySize)[] shots) =>
                 Poses.Find(shots.Select(shot => (PhotoMeasures?)OfSize(shot.Shot, shot.BodySize)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), new RateSettings(), CancellationToken.None);

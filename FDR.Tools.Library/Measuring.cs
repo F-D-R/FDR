@@ -40,8 +40,26 @@ namespace FDR.Tools.Library
     internal sealed record EyeMeasure(double Score, SharpnessMeasure Sharpness, LightMeasure Light, double Detail);
 
     // The animal the AI model found (see AnimalHead): its head's middle and how much that looks like one, the head's and the body's
-    // size, and the measures at its eye and at the second spot if there's one
-    internal sealed record AnimalMeasure(int HeadX, int HeadY, double HeadScore, int HeadSize, int BodySize, EyeMeasure Eye, EyeMeasure? SecondEye);
+    // size, and the measures at its eye and at the second spot if there's one. Of the one the camera focused on also whether other
+    // animals were seen (null if measured before that was kept), and the heads the search of the whole picture found, the clear ones
+    // (see AnimalSearch), null if it wasn't searched; and of those, whether one is on another animal than the camera focused on.
+    internal sealed record AnimalMeasure(int HeadX, int HeadY, double HeadScore, int HeadSize, int BodySize, EyeMeasure Eye, EyeMeasure? SecondEye,
+        bool? OthersSeen = null, AnimalMeasure[]? Others = null, bool? OnAnotherAnimal = null)
+    {
+        // The steepness at its eye, corrected by the animal's size
+        public double? CorrectedSteepness(int pictureHeight) =>
+            Eye.Sharpness.Steepness is { } steepness ? Math.Max(0, Math.Round(steepness + AnimalSize.CorrectionOf(this, pictureHeight) / 1000.0, 4)) : null;
+
+        // Another animal's head may tell more where this one's isn't clear, or is under the limit and others were seen beside it. Not
+        // searched twice; what wasn't kept whether others were seen may have some.
+        public bool NeedsTheSearch(int pictureHeight, int sharpFrom) =>
+            Others == null && (HeadScore < AnimalHead.ClearScore || OthersSeen != false && (CorrectedSteepness(pictureHeight) is not { } steepness || Levels.ThousandthsOf(steepness) < sharpFrom));
+
+        // The head that decides, the sharpest of the clear ones, or null if there's none; of the others only one with a clear eye
+        public AnimalMeasure? Deciding(int pictureHeight) =>
+            new[] { this }.Concat((Others ?? []).Where(other => other.Eye.Score >= AnimalSearch.ClearEye)).Where(animal => animal.HeadScore >= AnimalHead.ClearScore)
+                .MaxBy(animal => animal.CorrectedSteepness(pictureHeight) ?? -1);
+    }
 
     // What's measured of a photo: the size of the picture measured, the shooting time to the hundredth, the exposure, the AF
     // place (or why there's none, and whether that's because it can't be read), the sharpness, the light and the detail
@@ -51,28 +69,31 @@ namespace FDR.Tools.Library
     internal sealed record PhotoMeasures(int Width, int Height, DateTime? Taken, Exposure Exposure, AutofocusPlace? Place, string? WhyNoPlace, bool PlaceUnreadable,
         SharpnessMeasure? Sharpness, LightMeasure? Light, double? Detail, int[][] ColumnAverages, int[][] RowAverages, PointsMeasure? Points = null, AnimalMeasure? Animal = null)
     {
-        // Whether the photo is judged at the eye the AI model found, not at the AF place: chosen in every run from what's kept of
-        // both, so neither the model turned off nor another limit takes measuring again
+        // The animal whose eye, found by the AI model, the photo is judged at, or null if at the AF place: chosen in every run from
+        // what's kept of both, so neither the model turned off nor another limit takes measuring again
         [JsonIgnore]
-        public bool JudgedAtTheEyeFound { get; init; }
+        public AnimalMeasure? JudgedAnimal { get; init; }
 
         [JsonIgnore]
-        public SharpnessMeasure? JudgedSharpness => JudgedAtTheEyeFound ? Animal!.Eye.Sharpness : Sharpness;
+        public bool JudgedAtTheEyeFound => JudgedAnimal != null;
+
+        [JsonIgnore]
+        public SharpnessMeasure? JudgedSharpness => JudgedAnimal != null ? JudgedAnimal.Eye.Sharpness : Sharpness;
 
         // In whole thousandths, so the sharpness measured and the one judged by, as shown, differ by it exactly
         [JsonIgnore]
-        public int SizeCorrection => JudgedAtTheEyeFound ? AnimalSize.CorrectionOf(Animal!, Height) : 0;
+        public int SizeCorrection => JudgedAnimal != null ? AnimalSize.CorrectionOf(JudgedAnimal, Height) : 0;
 
         // What the photo is judged by and compared with the others: the steepness, at the eye found corrected by the animal's size
         [JsonIgnore]
-        public double? JudgedSteepness => JudgedSharpness?.Steepness is { } steepness ? Math.Max(0, Math.Round(steepness + SizeCorrection / 1000.0, 4)) : null;
+        public double? JudgedSteepness => JudgedAnimal != null ? JudgedAnimal.CorrectedSteepness(Height) : Sharpness?.Steepness;
 
         [JsonIgnore]
-        public LightMeasure? JudgedLight => JudgedAtTheEyeFound ? Animal!.Eye.Light : Light;
+        public LightMeasure? JudgedLight => JudgedAnimal != null ? JudgedAnimal.Eye.Light : Light;
 
-        // At the eye found if the model is used and the head is clear; with the model turned off, as if it had found nothing
+        // At an eye found if the model is used and there's a clear head; with the model turned off, as if it had found nothing
         public PhotoMeasures ToJudge(bool withTheModel) =>
-            withTheModel ? this with { JudgedAtTheEyeFound = Animal is { HeadScore: >= AnimalHead.ClearScore } } : this with { Animal = null, JudgedAtTheEyeFound = false };
+            withTheModel ? this with { JudgedAnimal = Animal?.Deciding(Height) } : this with { Animal = null, JudgedAnimal = null };
 
         // A picture smaller than the camera's by more than a tenth, across or down, is a small preview, not the camera's own
         // picture, which the sharpness is calibrated on, as it's a measure of the pixels
@@ -118,8 +139,9 @@ namespace FDR.Tools.Library
         // A photo with a RAW is measured on the RAW's largest JPEG image, the camera's own picture, as its JPG may be edited or
         // cropped; one without on its JPG. A file that can't be read is an IOException, an InvalidDataException, an
         // UnauthorizedAccessException or MetadataExtractor's ImageProcessingException; a picture that can't be decoded an
-        // ImageFormatException.
-        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg, AiModelSession? model = null)
+        // ImageFormatException. The limit, in thousandths, is that under which an eye isn't sharp, so the model looks for other
+        // animals.
+        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg, AiModelSession? model = null, int sharpFrom = 0)
         {
             ArgumentNullException.ThrowIfNull(jpg);
             if (raw == null)
@@ -136,21 +158,17 @@ namespace FDR.Tools.Library
             var jpeg = content.ReadLargestJpeg(file, out _, out _, out _);
             using var picture = Image.Load<Rgb24>(jpeg);
             var measures = MeasurePicture(picture, taken, exposure, place, whyNoPlace, placeUnreadable);
-            return model == null || measures.OfASmallPreview ? measures : measures with { Animal = AnimalOf(model, picture, place, AiModelSession.TurnOf(content.Metadata)) };
+            return model == null || measures.OfASmallPreview ? measures : measures with { Animal = AnimalOf(model, picture, place, AiModelSession.TurnOf(content.Metadata), sharpFrom) };
         }
 
         // The model looks at the picture upright; the places are kept in the picture's own pixels, as the others are
-        internal static AnimalMeasure? AnimalOf(AiModelSession model, Image<Rgb24> picture, AutofocusPlace? place, RotateMode turn)
+        internal static AnimalMeasure? AnimalOf(AiModelSession model, Image<Rgb24> picture, AutofocusPlace? place, RotateMode turn, int sharpFrom)
         {
-            AnimalHead? head;
-            if (turn == RotateMode.None)
-                head = AnimalHead.Find(model, picture, place, turn);
-            else
-            {
-                using var upright = picture.Clone(context => context.Rotate(turn));
-                head = AnimalHead.Find(model, upright, place, turn);
-            }
-            if (head == null) return null;
+            using var turned = turn == RotateMode.None ? null : picture.Clone(context => context.Rotate(turn));
+            var upright = turned ?? picture;
+            var outline = AnimalOutline.Find(model, upright, place, turn);
+            if (outline == null) return null;
+            var head = AnimalHead.Of(model, upright, outline);
             var view = new View(picture);
             (double X, double Y) InPicture(double x, double y) => turn switch
             {
@@ -166,8 +184,22 @@ namespace FDR.Tools.Library
                 var (light, detail) = Around(view, sharpness);
                 return new EyeMeasure(Math.Round(eye.Score, 2), view.InPicture(sharpness), light, detail);
             }
-            var (headX, headY) = InPicture(head.X, head.Y);
-            return new AnimalMeasure((int)headX, (int)headY, Math.Round(head.Score, 2), head.Size, head.BodySize, MeasuredAt(head.Eye), head.SecondEye is { } second ? MeasuredAt(second) : null);
+            AnimalMeasure MeasuredHead(int x, int y, double score, int size, int bodySize, EyeSpot eye, EyeSpot? second)
+            {
+                var (headX, headY) = InPicture(x, y);
+                return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null);
+            }
+            var animal = MeasuredHead(head.X, head.Y, head.Score, head.Size, head.BodySize, head.Eye, head.SecondEye) with { OthersSeen = head.OthersSeen };
+            if (!animal.NeedsTheSearch(picture.Height, sharpFrom)) return animal;
+            return animal with
+            {
+                Others = AnimalSearch.Find(model, upright, outline, animal.HeadScore >= AnimalHead.ClearScore ? head : null).Select(found =>
+                {
+                    int x = (int)Math.Round(found.X), y = (int)Math.Round(found.Y);
+                    var (eye, second) = AnimalHead.EyesAt(model, upright, x, y);
+                    return MeasuredHead(x, y, found.Score, found.Size, found.BodySize, eye, second) with { OnAnotherAnimal = found.OnAnotherAnimal };
+                }).ToArray(),
+            };
         }
 
         // The shooting time alone, to find a renamed photo, read as Measure reads it
