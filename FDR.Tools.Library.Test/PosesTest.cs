@@ -455,5 +455,108 @@ namespace FDR.Tools.Library.Test
             found.Photos[0]!.Best.Should().Be(BestType.SharpestOfThePose);
             found.Photos[1]!.Best.Should().BeNull();
         }
+
+        private static PosesFound FoundWithHeads(Shot[] shots, Func<int, int, bool> headsDiffer, RateSettings? settings = null) =>
+            Poses.Find(shots.Select(shot => (PhotoMeasures?)Measures(shot)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), settings ?? new RateSettings(), CancellationToken.None, null, headsDiffer);
+
+        // The shots alike whose head is different from the founder's found another pose, the sharpest of them first, or join another
+        // one they're alike; the pairs that would be of one pose without the heads are told
+        [Test]
+        public void AShotWithAnotherHeadIsOfAnotherPose()
+        {
+            Shot[] shots = [new(0) { Steepness = 0.40 }, new(1) { Steepness = 0.35 }, new(2) { Steepness = 0.38 }, new(3) { Steepness = 0.36 }];
+
+            var found = FoundWithHeads(shots, (first, other) => first % 2 != other % 2);
+
+            PosesOf(found).Should().Equal(1, 2, 1, 2);
+            found.Photos.Select(photo => photo!.Best).Should().Equal(BestType.SharpestOfThePose, null, null, BestType.SharpestOfThePose);
+            found.OtherHeads.Select(pair => (pair.First, pair.Other)).Should().Equal((0, 1), (0, 3), (1, 2), (2, 3));
+            Found(shots).OtherHeads.Should().BeEmpty();
+        }
+
+        // The heads only split: shots of other frames stay apart whatever their heads, and aren't asked about. Two shots that both
+        // join the founder are of its pose, though their heads differ from each other's a little more.
+        [Test]
+        public void TheHeadsNeverJoinShotsNorSplitThoseThatJoinTheFounder()
+        {
+            var asked = new List<(int, int)>();
+            Shot[] shots = [new(0) { Steepness = 0.40 }, new(1), new(2), new(3) { BumpAt = 70 }];
+
+            var found = FoundWithHeads(shots, (first, other) =>
+            {
+                lock (asked) asked.Add((first, other));
+                return (first, other) == (1, 2);
+            });
+
+            PosesOf(found).Should().Equal(1, 1, 1, 2);
+            found.OtherHeads.Should().BeEmpty();
+            asked.Should().BeEquivalentTo([(0, 1), (0, 2), (1, 2)]);
+        }
+
+        // A movement and its Best are found by the frame alone, whatever the heads of its shots
+        [Test]
+        public void TheHeadsDontSplitAMovementsPoses()
+        {
+            // Each two shots after each other of one pose
+            var shots = Run(0, 24, 2, at => AnotherPose(at / 2)).ToArray();
+
+            var found = FoundWithHeads(shots, (_, _) => true);
+
+            found.Should().BeEquivalentTo(Found(shots));
+            found.Movements.Should().ContainSingle().Which.Photos.Should().HaveCount(24);
+        }
+
+        // Two shots of a movement of different poses are both its Best, also when a split outside it brings them into one pose
+        [Test]
+        public void AMovementsBestAreOfOtherPosesByTheFrame()
+        {
+            static Shot At(double seconds, double steepness, int across, int down) => new(seconds) { Steepness = steepness, MovedAcross = across, MovedDown = down, X = 400 + 8 * across, Y = 240 + 8 * down };
+            // The second is alike the first and the two of the movement, which are alike neither the first nor each other
+            Shot[] shots = [At(0, 0.45, 0, 0), At(1, 0.44, 8, 0), .. Run(60, 24, 2, AnotherPose), At(60.5, 0.43, 16, -4), At(61.5, 0.42, 16, 4)];
+
+            var found = FoundWithHeads(shots, (first, other) => (first, other) == (0, 1));
+
+            found.OtherHeads.Should().ContainSingle();
+            (found.Photos[26]!.Pose, found.Photos[27]!.Pose).Should().Be((found.Photos[1]!.Pose, found.Photos[1]!.Pose));
+            found.Photos[26]!.Movement.Should().Be(1);
+            found.Photos[26]!.Best.Should().Be(BestType.OneOfTheSharpestOfTheMovement);
+            found.Photos[27]!.Best.Should().Be(BestType.OneOfTheSharpestOfTheMovement);
+        }
+
+        // The pairs whose heads are compared: from 80% alike on, so a likeness set above that needs no new ones, or from the setting
+        // if it's lower, but none with a shot of a movement
+        [TestCase(90, 0.4, 3)]
+        [TestCase(80, 0.4, 3)]
+        [TestCase(100, 0.4, 3)]
+        public void TheHeadsOfTheShotsAlikeFrom80PercentAreCompared(int likenessPercent, double steepness, int pairs)
+        {
+            var settings = new RateSettings();
+            settings.Poses.LikenessPercent = likenessPercent;
+            // The second is 85.85% alike to the first two
+            Shot[] shots = [new(0) { Steepness = steepness }, new(1), new(2) { Seed = 5 }, new(3) { BumpAt = 70 }, .. Run(60, 24, 2, at => AnotherPose(at / 2))];
+            var measures = shots.Select(shot => (PhotoMeasures?)Measures(shot)).ToList();
+            var levels = shots.Select(_ => (PhotoLevel?)Sharp()).ToList();
+
+            var alike = Poses.AlikePairs(measures, levels, settings, CancellationToken.None);
+            var compared = Poses.PairsToCompare(measures, levels, settings, alike);
+
+            compared.Where(pair => pair.First < 4).Select(pair => (pair.First, pair.Other)).Should().Equal((0, 1), (0, 2), (1, 2));
+            compared.Should().HaveCount(pairs);
+            alike.Count.Should().BeGreaterThan(pairs + 8);
+        }
+
+        // A setting under 80% has the shots less alike compared too
+        [Test]
+        public void ALowerLikenessHasMoreHeadsCompared()
+        {
+            var measures = new[] { new Shot(0), new Shot(1) { BumpAt = 70 } }.Select(shot => (PhotoMeasures?)Measures(shot)).ToList();
+            List<PhotoLevel?> levels = [Sharp(), Sharp()];
+            var settings = new RateSettings();
+            Poses.AlikePairs(measures, levels, settings, CancellationToken.None).Should().BeEmpty();
+
+            settings.Poses.LikenessPercent = 10;
+
+            Poses.AlikePairs(measures, levels, settings, CancellationToken.None).Should().ContainSingle().Which.Likeness.Should().BeApproximately(0.1378, 0.0001);
+        }
     }
 }

@@ -22,10 +22,11 @@ namespace FDR.Tools.Library
 
     // A photo's measurements as the file keeps them: its measured file (the RAW, or the JPG of a photo without one) by its name,
     // size and last change, its hash from its hash file if it had one, when it was measured, in which way (Measuring.Version)
-    // and with which version of the AI model (null without it), and when it was found gone, if it is; and the notes of the outputs
-    // that marked it, by their names, kept as they are, so a version keeps those of an output it doesn't know
+    // and with which version of the AI model (null without it), and when it was found gone, if it is; the notes of the outputs
+    // that marked it, by their names, kept as they are, so a version keeps those of an output it doesn't know; and the number by which
+    // the heads' comparisons name these measures, so they stay when the photo is renamed and are dropped when it's measured again
     internal sealed record MeasuredPhoto(string File, long Size, DateTime LastChange, string? Hash, DateTime Measured, int MeasuringVersion, string? Model, DateTime? Gone,
-        PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null);
+        PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null, int? Number = null);
 
     // The measurements of a folder of photos, a hidden file in it, beside ratings.csv. Rate takes a photo's from it while its file
     // hasn't changed, finds a renamed one in it, and keeps those of the photos gone (deleted while culling), as what was deleted
@@ -33,11 +34,14 @@ namespace FDR.Tools.Library
     internal static class MeasurementsFile
     {
         internal const string FileName = ".ratings.json.gz";
-        // 2 since the outputs' notes, 3 since the animal the AI model found and 4 since the other heads in the picture, which an older
-        // version would drop, as it writes the file without what it doesn't know
-        internal const int CurrentFormat = 4;
+        // 2 since the outputs' notes, 3 since the animal the AI model found, 4 since the other heads in the picture and 5 since the
+        // heads' comparisons, which an older version would drop, as it writes the file without what it doesn't know
+        internal const int CurrentFormat = 5;
 
-        private sealed record Content(int Format, string? Program, List<MeasuredPhoto>? Photos);
+        private sealed record Content(int Format, string? Program, List<MeasuredPhoto>? Photos, HeadsCompared? Heads = null);
+
+        // The heads' comparisons and the way they were compared (HeadComparison.Version)
+        private sealed record HeadsCompared(int ComparingVersion, List<HeadLikeness>? Pairs);
 
         private static readonly JsonSerializer serializer = JsonSerializer.Create(new JsonSerializerSettings()
         {
@@ -58,8 +62,12 @@ namespace FDR.Tools.Library
 
         // The photos' measurements, or null if the folder has none yet. A file of a newer format is a
         // NewerMeasurementsFileException, one that can't be read as measurements an InvalidDataException.
-        internal static List<MeasuredPhoto>? Read(DirectoryInfo folder)
+        internal static List<MeasuredPhoto>? Read(DirectoryInfo folder) => Read(folder, out _);
+
+        // With the heads' comparisons, none of those compared another way
+        internal static List<MeasuredPhoto>? Read(DirectoryInfo folder, out List<HeadLikeness> heads)
         {
+            heads = [];
             var path = PathIn(folder);
             if (!File.Exists(path)) return null;
             try
@@ -74,6 +82,7 @@ namespace FDR.Tools.Library
                 if (format < 1 || content?.Photos == null) throw new InvalidDataException("It isn't a file of measurements.");
                 if (content.Photos.Any(photo => photo?.File == null || photo.Measures?.Exposure == null || photo.Measures.ColumnAverages == null || photo.Measures.RowAverages == null))
                     throw new InvalidDataException("A photo has no file or no measurements.");
+                if (content.Heads is { ComparingVersion: HeadComparison.Version, Pairs: { } pairs }) heads = pairs.Where(pair => pair != null).ToList();
                 return content.Photos;
             }
             catch (Exception exception) when (exception is JsonException or FormatException or InvalidCastException or ArgumentException)
@@ -84,14 +93,15 @@ namespace FDR.Tools.Library
 
         // Whole into a temporary file first, which then takes the old one's place, so a run stopped while writing never leaves a
         // broken file
-        internal static void Write(DirectoryInfo folder, IEnumerable<MeasuredPhoto> photos)
+        internal static void Write(DirectoryInfo folder, IEnumerable<MeasuredPhoto> photos, IEnumerable<HeadLikeness>? heads = null)
         {
             ArgumentNullException.ThrowIfNull(photos);
             var path = PathIn(folder);
             var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
             try
             {
-                var content = new Content(CurrentFormat, ProgramVersion, photos.OrderBy(photo => photo.File, StringComparer.OrdinalIgnoreCase).ToList());
+                var pairs = (heads ?? []).OrderBy(pair => pair.First).ThenBy(pair => pair.Other).ToList();
+                var content = new Content(CurrentFormat, ProgramVersion, photos.OrderBy(photo => photo.File, StringComparer.OrdinalIgnoreCase).ToList(), pairs.Count > 0 ? new HeadsCompared(HeadComparison.Version, pairs) : null);
                 using (var writer = new StreamWriter(new GZipStream(new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None), CompressionLevel.Optimal), new UTF8Encoding(false)))
                     serializer.Serialize(writer, content);
                 File.SetAttributes(temporaryPath, File.GetAttributes(temporaryPath) | FileAttributes.Hidden);

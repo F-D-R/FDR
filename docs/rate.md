@@ -330,7 +330,7 @@ What follows from the new place:
 3. **More photos get a level**: also the ones where the camera tracked only the body, or recorded only the AF area.
 4. **Without a clear head**, in the search of step 10 either, the photo is judged where the camera focused, as in part 1.
 5. **If there are fewer than 12 edges in the square at the eye found**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
-6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model. Comparing them with the model is a goal, see [The poses](#the-poses).
+6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model, and then by the heads (step 11).
 7. **Both places are measured and kept**, the eye found and the place where the camera focused. So after the "Use AI model" setting is turned off, nothing is measured again: the next run judges the photos where the camera focused. After it's turned on, the next run measures the photos again that were measured without the model.
 
 Points 1 to 4 in a table:
@@ -438,6 +438,39 @@ What follows:
 - **In a flock of more than eight the sharpest one can be missed**, as the eight are chosen by the score, not by the sharpness.
 - **A photo is searched only once**, as what was found is kept. If you raise the "Sharp from" limit, the next run measures the photos again that fall under it now and weren't searched yet.
 
+## Step 11. Comparing the heads
+
+Two photos are of the same pose if their pictures are alike. Rate finds that by their colours, added up across and down the picture, with the model and without it. But if a bird only turns its head or opens its beak, these colours hardly change. So with the model the heads are compared too, and two photos whose heads are different aren't of the same pose.
+
+The heads of two photos are compared if all of these are true:
+
+- The photos can be of the same pose: they were taken within the "Time window" setting of each other (120 seconds by default), and the camera focused on the same spot.
+- Their colours are at least 80% alike, or at least as alike as the "Likeness" setting says, if that's less than 80%.
+- At least one of the two heads found in step 6 is clear.
+- Neither photo belongs to a movement, like a bird flying. There the surroundings change too, and can be as important as the head.
+
+How they're compared:
+
+1. The two photos are laid on each other. Each patch of the animals in the closer square (step 5) is matched with the patch most like it in the other photo. Most of the matches agree on how far the animal moved, and how much larger or smaller it is. The rest is left out.
+2. Every patch of the head is compared with the patch at the same place in the other photo, from the first photo to the second and back. The patches of the head are the ones nearer to its middle than 0.9 times its size. The patches of two photos never cover exactly the same part of the head. So the patches next to that place are tried too, and the whole head moved by half a patch in each direction, and the most alike counts.
+3. Two numbers come out of it: how alike the patches of the head are **on average**, and how alike its **least alike tenth** is, which is the value that only a tenth of the patches is under.
+4. The heads are different if the average is under 87%, or the least alike tenth is under 80%. The second limit is for what changes only a small part of the head, like opening the beak.
+
+What follows:
+
+- **The heads only take a pose apart.** Two photos whose colours aren't alike enough aren't of the same pose, even if the heads are the same.
+- **Only the head of step 6 is compared**, the head of the animal the camera focused on. If only its body moved, or only another animal, the colours alone decide.
+- **If only one of the two heads is clear**, its place is compared in the other photo too. So if the head is turned away or hidden in one of them, the heads usually come out different.
+- **If neither head is clear, or the photos can't be laid on each other**, the colours alone decide.
+- **A photo is compared with the sharpest one of the pose**, as with the colours. Two others of the same pose can differ from each other a little more.
+- **The same head can look different** if the closer square is much larger in one of the two photos, as the model sees the head at another scale then. In the trials that took one pose apart wrongly, of 38 pairs of photos.
+- **The two numbers of every pair compared are kept.** The patches aren't: they stay in the computer's memory until the photos of the folder are done. So if a folder was measured before Rate compared heads, or gets new photos later, the model looks again at the photos that have to be compared. That's done once, and takes two of the three looks. If you change the "Likeness" setting to a value from 80 to 100%, nothing has to be looked at again.
+- **If the "Use AI model" setting is off**, the heads don't count, not even the ones compared in an earlier run.
+
+The run's messages say how many pairs of photos aren't of the same pose because of their heads. The details name them, with the two numbers.
+
+> **Goal:** the 87% and the 80% set again on more photos.
+
 ## What the model is still meant for
 
 This is agreed, but the program doesn't do it yet. The numbers come from trials on whole folders of bird photos.
@@ -465,27 +498,14 @@ This is agreed, but the program doesn't do it yet. The numbers come from trials 
 > - Photos without any animal, like a flower or a landscape, have no head either, but they aren't Trash. They're to be judged at the camera's place, as today. How Rate tells them from a hidden head is still open. If other photos of the same series show a head, the missing one is hidden or cut.
 > - A head in the water, as with a fishing bird, or one tucked into the feathers isn't a fault. How Rate tells these is open too.
 
-### The poses
+### The best of a pose
 
-Without the model two photos are compared by their colours only, added up across and down the picture. That can't tell whether the bird turned its head.
+Today the Best of a pose is its sharpest photo that has the usual light of the pose.
 
-> **Goal:** with the model, two photos are laid on each other and compared place by place:
+> **Goal:** how close the animal is counts too: the same pose from closer is the same pose, but the better photo.
 >
-> 1. Only photos taken within 20 minutes of each other and in about the same light are compared.
-> 2. The patches of the animals in the two photos are matched, each with the one most like it in the other. That tells how much the animal moved, and how much larger or smaller it is.
-> 3. With that known, every patch is compared with the one at the same place in the other photo: the head on its own, the body, and the head of every other animal in the picture.
-> 4. The two photos are as alike as their *least* alike part. So if only the head turned, or only the second duck moved, it's another pose.
-> 5. Photos that are alike enough on average are one pose, but never with one among them that's clearly different.
->
-> The Best of a pose is then chosen by more than the sharpness:
->
-> - The sharpness at the sharpest clear head.
-> - How close the animal is: the same pose from closer is the same pose, but the better photo.
-> - The light on the head: one much darker than usual in the pose, or burnt out, counts less.
->
-> Checked on 2,344 pairs of a kept and a deleted photo of the same pose: the sharpness alone chose the kept one in 76%, all of these together in 79%.
->
-> - The 384 numbers of every patch have to be kept for this, about 1.8 MB a photo, or the model has to look at the photo again. Which of the two is still open.
+> - How much larger the animal is in one of two photos comes out when they're laid on each other (step 11).
+> - Checked on 2,344 pairs of a kept and a deleted photo of the same pose: the sharpness alone chose the kept one in 76%, the sharpness, the light and how close the animal is together in 79%.
 
 ### A newer model
 
@@ -508,3 +528,5 @@ These aren't decided yet.
 8. **Several sharp animals in one photo** could rate it higher: the model finds the heads and measures each one's sharpness already (step 10). For two birds it can matter a lot whether both are sharp. With three it's still possible, but with more it's very rare that all are. So there could be a limit: only up to two or three sharp animals count, and in a flock the others aren't missed. What it needs:
    - Today the other heads are looked for only if the first one isn't clear or its eye isn't sharp. So photos with one sharp animal and others beside it would have to be searched too, and they'd take longer.
    - It has to be decided what "higher" is: a higher level, or only being preferred as the Best of a pose.
+9. **A setting for comparing the heads** (step 11), so it can be turned off without turning off the model.
+10. **The same square for both photos** when their heads are compared (step 11), where the closer square is much larger in one of them. The model would have to look at one of them once more. In a trial that put right the pair that was taken apart wrongly, but only just.

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
@@ -93,6 +94,9 @@ namespace FDR.Tools.Library
         // A photo's measures in a run, how it got them, the file's entry they replace and the name it had before if it was renamed,
         // or why it couldn't be measured (its entry null then)
         private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
+
+        // A folder's measurements as they're written: the photos', those gone too, and the heads' comparisons
+        private sealed record KeptMeasurements(List<MeasuredPhoto> Photos, List<HeadLikeness> Heads);
 
         public void RateFolder(DirectoryInfo folder, bool reanalyze, CancellationToken token)
         {
@@ -250,10 +254,11 @@ namespace FDR.Tools.Library
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
+            List<HeadLikeness> heads = [];
             bool setAside = false;
             try
             {
-                earlier = MeasurementsFile.Read(folder) ?? [];
+                earlier = MeasurementsFile.Read(folder, out heads) ?? [];
             }
             catch (NewerMeasurementsFileException exception)
             {
@@ -298,6 +303,8 @@ namespace FDR.Tools.Library
             }
 
             int done = 0;
+            long held = 0;
+            var seen = new ConcurrentDictionary<int, AnimalPatches>();
             CsvListOutcome? list = null;
             SidecarCounts? sidecars = null;
             MarkCounts? marks = null;
@@ -314,8 +321,13 @@ namespace FDR.Tools.Library
                         var file = MeasuredFileOf(photo);
                         try
                         {
-                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom);
-                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, model?.Version.ToString(CultureInfo.InvariantCulture), null, measures, item.Earlier?.Outputs);
+                            // What the model saw is held to compare the heads by, as far as the memory allows; the rest is looked at again
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom, patches =>
+                            {
+                                if (Interlocked.Add(ref held, patches.Bytes) <= Common.MemoryForFilesAtATime) seen[item.Index] = patches;
+                            });
+                            var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, model?.Version.ToString(CultureInfo.InvariantCulture), null, measures, item.Earlier?.Outputs,
+                                item.How == MeasurementType.ForOtherHeads ? item.Earlier?.Number : null);
                             outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
                         }
                         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException or OnnxRuntimeException)
@@ -327,11 +339,11 @@ namespace FDR.Tools.Library
             }
             finally
             {
-                var kept = WriteMeasurements(folder, earlier, outcomes, present, setAside, out var newlyGone);
+                var kept = WriteMeasurements(folder, earlier, heads, outcomes, present, setAside, out var newlyGone);
                 if (!token.IsCancellationRequested)
                 {
                     ReportMeasurements(folderToRate, outcomes, newlyGone);
-                    var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, token);
+                    var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, model, seen, kept, token);
                     if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
                     if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
                     if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToRate, outcomes, levels, kept);
@@ -358,8 +370,9 @@ namespace FDR.Tools.Library
 
         // The measured photos, those taken from the file and the rest of the file's, the ones whose file is gone marked with the
         // time they were found so; a photo that came back loses its mark. Only written when something changed, so an unchanged
-        // folder's file keeps its date. The photos as written, or as they would have been.
-        private static List<MeasuredPhoto> WriteMeasurements(DirectoryInfo folder, List<MeasuredPhoto> earlier, PhotoOutcome?[] outcomes, HashSet<string> present, bool setAside, out int newlyGone)
+        // folder's file keeps its date. The photos as written, or as they would have been, with the comparisons of the heads both of
+        // whose photos are still among them.
+        private static KeptMeasurements WriteMeasurements(DirectoryInfo folder, List<MeasuredPhoto> earlier, List<HeadLikeness> heads, PhotoOutcome?[] outcomes, HashSet<string> present, bool setAside, out int newlyGone)
         {
             var now = DateTime.UtcNow;
             var superseded = outcomes.Where(outcome => outcome?.Entry != null && outcome.Earlier != null).Select(outcome => outcome!.Earlier!).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -383,8 +396,10 @@ namespace FDR.Tools.Library
             newlyGone = gone;
             bool changed = setAside || gone > 0 || cameBack > 0 || outcomes.Any(outcome => outcome?.Entry != null
                 && (outcome.How != MeasurementType.FromTheEarlier || outcome.Earlier!.Gone != null || outcome.Earlier.File != outcome.Entry.File));
-            if (changed && (kept.Count > 0 || earlier.Count > 0)) MeasurementsFile.Write(folder, kept);
-            return kept;
+            var numbers = kept.Select(photo => photo.Number).OfType<int>().ToHashSet();
+            var keptHeads = heads.Where(pair => numbers.Contains(pair.First) && numbers.Contains(pair.Other)).ToList();
+            if (changed && (kept.Count > 0 || earlier.Count > 0)) MeasurementsFile.Write(folder, kept, keptHeads);
+            return new KeptMeasurements(kept, keptHeads);
         }
 
         private void ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone)
@@ -444,18 +459,22 @@ namespace FDR.Tools.Library
 
         // Each folder's poses and movements, and its levels, how many of each and of the photos without one why, each photo's in
         // the details; worked out from the measurements in every run, so a changed setting counts at once
-        private (PosesFound Found, List<PhotoLevel?> Levels) ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, CancellationToken token)
+        private (PosesFound Found, List<PhotoLevel?> Levels) ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, AiModelSession? model, ConcurrentDictionary<int, AnimalPatches> seen,
+            KeptMeasurements kept, CancellationToken token)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
             var measures = outcomes.Select(MeasuresToJudge).ToList();
             var levels = measures.Select(measure => measure != null ? Levels.Of(measure, settings) : null).ToList();
             PosesFound found;
+            Dictionary<(int First, int Other), HeadLikeness> heads = [];
             try
             {
-                found = Poses.Find(measures, levels, settings, token);
+                var alike = Poses.AlikePairs(measures, levels, settings, token);
+                if (settings.AiModel.Use) heads = CompareHeads(folderToRate, outcomes, Poses.PairsToCompare(measures, levels, settings, alike), model, seen, kept, token);
+                found = Poses.Find(measures, levels, settings, token, alike, (first, other) => heads.TryGetValue((first, other), out var likeness) && likeness.Different);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException exception) when (exception is not HeadsCancelledException)
             {
                 throw new OperationCanceledException($"Rate cancelled while finding the poses in {folder}; its measurements are kept.");
             }
@@ -474,6 +493,12 @@ namespace FDR.Tools.Library
                     : single == 0 ? $"{found.PoseCount} poses, the largest of {largest} photos"
                     : $"{found.PoseCount} poses, {single} of them of a single photo, the largest of {largest}";
                 reporter.Info($"Poses of the {measured} {(measured == 1 ? "photo" : "photos")} measured in {folder}: {posesText}; {movementsText}");
+            }
+            if (found.OtherHeads.Count > 0) reporter.Info($"Pairs of photos alike but for the animal's head in {folder}, so of two poses: {found.OtherHeads.Count}");
+            foreach (var pair in found.OtherHeads)
+            {
+                var likeness = heads[(pair.First, pair.Other)];
+                reporter.Verbose($"Different heads in {folder}: {photos[pair.First].Jpg.Name} and {photos[pair.Other].Jpg.Name}, {Percent(likeness.Average)} alike on average, {Percent(likeness.LeastAlikeTenth)} in the least alike tenth");
             }
             for (int number = 0; number < found.Movements.Count; number++)
             {
@@ -501,6 +526,100 @@ namespace FDR.Tools.Library
                     reporter.Verbose($"No level for {photos[index].Jpg.FullName}, {where}: {photoLevel.Reason}");
             }
             return (found, levels);
+        }
+
+        // Cancelled while the photos were looked at again, with its own message
+        private sealed class HeadsCancelledException(string message) : OperationCanceledException(message);
+
+        private static string Percent(double? share) => $"{Math.Round((share ?? 0) * 100).ToString(CultureInfo.InvariantCulture)}%";
+
+        // How alike the heads of each pair are, by the photos' places in the list: from the earlier comparisons, or compared now and
+        // kept. What the model saw of a photo measured in an earlier run isn't kept, so it looks at those again. Without a clear head
+        // in either photo there's nothing to compare, and without the model only the earlier ones are used.
+        private Dictionary<(int First, int Other), HeadLikeness> CompareHeads(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<AlikePair> pairs, AiModelSession? model,
+            ConcurrentDictionary<int, AnimalPatches> seen, KeptMeasurements kept, CancellationToken token)
+        {
+            var folder = folderToRate.Folder;
+            var photos = folderToRate.Photos;
+            var earlier = kept.Heads.GroupBy(likeness => (likeness.First, likeness.Other)).ToDictionary(group => group.Key, group => group.First());
+            var heads = new Dictionary<(int First, int Other), HeadLikeness>();
+            var toCompare = new List<AlikePair>();
+            foreach (var pair in pairs)
+            {
+                if (outcomes[pair.First]?.Entry is not { Measures.Animal: { } animal } first || outcomes[pair.Other]?.Entry is not { Measures.Animal: { } otherAnimal } other) continue;
+                if (animal.HeadScore < AnimalHead.ClearScore && otherAnimal.HeadScore < AnimalHead.ClearScore) continue;
+                if (first.Number is { } number && other.Number is { } otherNumber && earlier.TryGetValue((Math.Min(number, otherNumber), Math.Max(number, otherNumber)), out var likeness)) heads[(pair.First, pair.Other)] = likeness;
+                else toCompare.Add(pair);
+            }
+            if (toCompare.Count == 0 || model == null) return heads;
+
+            var needed = toCompare.SelectMany(pair => new[] { pair.First, pair.Other }).ToHashSet();
+            foreach (var index in seen.Keys.Where(index => !needed.Contains(index))) seen.TryRemove(index, out _);
+            var toLookAt = needed.Where(index => !seen.ContainsKey(index)).Order().ToList();
+            int done = 0;
+            var failures = new ConcurrentDictionary<int, string>();
+            try
+            {
+                if (toLookAt.Count > 0)
+                {
+                    reporter.Info($"Photos the AI model looks at again in {folder.FullName}, to compare their heads: {toLookAt.Count}");
+                    reporter.Progress(0, toLookAt.Count);
+                }
+                Common.ParallelForEachWithinMemory(toLookAt, index => MeasuredFileOf(photos[index]).Length * 8, token, _ => "", index =>
+                {
+                    try
+                    {
+                        if (AnimalPatches.Of(model, photos[index].Raw!.FileInfo) is { } patches) seen[index] = patches;
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException or OnnxRuntimeException)
+                    {
+                        failures[index] = exception.Message;
+                    }
+                    reporter.Progress(Interlocked.Increment(ref done), toLookAt.Count);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                throw new HeadsCancelledException($"Rate cancelled after looking again at {done} of {toLookAt.Count} photos in {folder.FullName}; its measurements are kept.");
+            }
+            finally
+            {
+                // Those seen before a cancel are compared too, which takes seconds, so the next run needn't look at them again
+                var compared = new (double Average, double LeastAlikeTenth)?[toCompare.Count];
+                var ready = Enumerable.Range(0, toCompare.Count).Where(at => seen.ContainsKey(toCompare[at].First) && seen.ContainsKey(toCompare[at].Other)).ToList();
+                Parallel.ForEach(ready, at => compared[at] = HeadComparison.Compared(seen[toCompare[at].First], seen[toCompare[at].Other]));
+                seen.Clear();
+                KeepHeads(folder, outcomes, ready.Select(at => (toCompare[at], compared[at])).ToList(), heads, kept);
+            }
+            if (!failures.IsEmpty) reporter.Warning($"Photos the AI model can't look at again, so their heads aren't compared: {failures.Count} in {folder.FullName}");
+            foreach (var (index, failure) in failures.OrderBy(failure => failure.Key)) reporter.Verbose($"Can't look again at {MeasuredFileOf(photos[index]).FullName}: {failure}");
+            return heads;
+        }
+
+        // Puts the new comparisons into the folder's measurements and writes them, the photos by numbers of their own, given here to
+        // those without one
+        private static void KeepHeads(DirectoryInfo folder, PhotoOutcome?[] outcomes, List<(AlikePair Pair, (double Average, double LeastAlikeTenth)? Likeness)> compared,
+            Dictionary<(int First, int Other), HeadLikeness> heads, KeptMeasurements kept)
+        {
+            if (compared.Count == 0) return;
+            var next = (kept.Photos.Max(photo => photo.Number) ?? 0) + 1;
+            var numbered = new MeasuredPhoto?[outcomes.Length];
+            int NumberOf(int index)
+            {
+                var entry = numbered[index] ?? outcomes[index]!.Entry!;
+                if (entry.Number is { } number) return number;
+                numbered[index] = entry with { Number = next };
+                return next++;
+            }
+            foreach (var (pair, likeness) in compared)
+            {
+                int number = NumberOf(pair.First), otherNumber = NumberOf(pair.Other);
+                var head = new HeadLikeness(Math.Min(number, otherNumber), Math.Max(number, otherNumber), likeness?.Average, likeness?.LeastAlikeTenth);
+                heads[(pair.First, pair.Other)] = head;
+                kept.Heads.Add(head);
+            }
+            ReplaceEntries(outcomes, numbered, kept);
+            MeasurementsFile.Write(folder, kept.Photos, kept.Heads);
         }
 
         // Once the poses are found, so a run cancelled before leaves the old list; one that can't be written is an error, as the
@@ -538,7 +657,7 @@ namespace FDR.Tools.Library
         // time, as the NAS answers many small requests at once better than one after another; what each got is noted with the
         // measurements, also when the run is cancelled meanwhile, so the next run knows Rate's own. A photo that can't be measured
         // is left alone.
-        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels, List<MeasuredPhoto> kept, CancellationToken token)
+        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels, KeptMeasurements kept, CancellationToken token)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
@@ -650,26 +769,31 @@ namespace FDR.Tools.Library
         }
 
         // Puts the photos' new notes into the folder's measurements and writes them, so the next output and the next run have them
-        private static void KeepNotes(DirectoryInfo folder, PhotoOutcome?[] outcomes, MeasuredPhoto?[] noted, List<MeasuredPhoto> kept)
+        private static void KeepNotes(DirectoryInfo folder, PhotoOutcome?[] outcomes, MeasuredPhoto?[] noted, KeptMeasurements kept)
+        {
+            if (ReplaceEntries(outcomes, noted, kept)) MeasurementsFile.Write(folder, kept.Photos, kept.Heads);
+        }
+
+        // False if there's none
+        private static bool ReplaceEntries(PhotoOutcome?[] outcomes, MeasuredPhoto?[] changed, KeptMeasurements kept)
         {
             var replaced = new Dictionary<MeasuredPhoto, MeasuredPhoto>(ReferenceEqualityComparer.Instance);
             for (int index = 0; index < outcomes.Length; index++)
             {
-                if (noted[index] is not { } photo) continue;
+                if (changed[index] is not { } photo) continue;
                 replaced[outcomes[index]!.Entry!] = photo;
                 outcomes[index] = outcomes[index]! with { Entry = photo };
             }
-            if (replaced.Count == 0) return;
-            for (int index = 0; index < kept.Count; index++)
-                if (replaced.TryGetValue(kept[index], out var photo)) kept[index] = photo;
-            MeasurementsFile.Write(folder, kept);
+            for (int index = 0; index < kept.Photos.Count; index++)
+                if (replaced.TryGetValue(kept.Photos[index], out var photo)) kept.Photos[index] = photo;
+            return replaced.Count > 0;
         }
 
         // Once the levels are known, each photo's files chosen get their level's mark in FastStone's database, all of the folder's
         // at once, so a folder gets all its marks or none; what each got is noted with the measurements after, so a note never tells
         // of a mark that wasn't set. The files not chosen are looked at too, to put back Rate's earlier marks there. A photo that
         // can't be measured has neither a level nor a note, so it's left alone.
-        private MarkCounts? WriteFastStoneMarks(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, List<MeasuredPhoto> kept)
+        private MarkCounts? WriteFastStoneMarks(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, KeptMeasurements kept)
         {
             var markSettings = settings.FastStoneMarks;
             var photos = folderToRate.Photos;

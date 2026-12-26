@@ -26,8 +26,12 @@ namespace FDR.Tools.Library
     // A movement: its photos in their order of time and how long it took
     internal sealed record Movement(int[] Photos, double Seconds);
 
-    // The poses and the movements of a folder's photos, each photo's place among them, null for a photo not measured
-    internal sealed record PosesFound(PhotoInPoses?[] Photos, int PoseCount, List<Movement> Movements);
+    // Two photos by their places in the list, the first one's before the other's, and how alike they are by their colour averages
+    internal sealed record AlikePair(int First, int Other, double Likeness);
+
+    // The poses and the movements of a folder's photos, each photo's place among them, null for a photo not measured; and the pairs
+    // that would be of one pose by their colour averages but aren't, as their heads are different
+    internal sealed record PosesFound(PhotoInPoses?[] Photos, int PoseCount, List<Movement> Movements, IReadOnlyList<AlikePair> OtherHeads);
 
     // The poses without the model, by each colour's averages across and down the picture, as tried on 260802 (see docs/analysis.md),
     // the movements, and the best of each
@@ -52,7 +56,13 @@ namespace FDR.Tools.Library
         // The averages are of every 8 columns and rows (see Measuring.Averages)
         private const int AveragedPixels = 8;
 
-        internal static PosesFound Find(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, RateSettings settings, CancellationToken token)
+        // Two shots at least this alike have their heads compared, or as alike as the setting asks if that's less, so a changed
+        // setting above it finds the results there
+        private const double HeadsComparedFrom = 0.8;
+
+        // The shots alike by the colour averages that can be of one pose, each pair once, and how alike they are: of the same size
+        // and taken within the settings' time, with the AF place on the same spot
+        internal static List<AlikePair> AlikePairs(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, RateSettings settings, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(measures);
             ArgumentNullException.ThrowIfNull(levels);
@@ -63,47 +73,57 @@ namespace FDR.Tools.Library
             {
                 if (measures[index] is { } measure) profiles[index] = new Profile(measure, settings.Poses.FrameShiftPercent);
             });
-
-            var poseOf = new int?[count];
-            var poses = new List<List<int>>();
             var window = TimeSpan.FromSeconds(settings.Poses.TimeWindowSeconds);
-            double alikeFrom = settings.Poses.LikenessPercent / 100.0;
-            foreach (int founder in FoundersInOrder(measures, levels))
+            double alikeFrom = Math.Min(HeadsComparedFrom, settings.Poses.LikenessPercent / 100.0);
+            var alike = new List<AlikePair>[count];
+            Parallel.For(0, count, new ParallelOptions { CancellationToken = token }, first =>
             {
-                if (poseOf[founder] != null) continue;
-                var founderMeasures = measures[founder]!;
-                var pose = new List<int> { founder };
-                poseOf[founder] = -1;
-                var candidates = Enumerable.Range(0, count).Where(other => poseOf[other] == null && measures[other] is { } otherMeasures
-                    && founderMeasures.Taken is { } founderTaken && otherMeasures.Taken is { } otherTaken && (otherTaken - founderTaken).Duration() <= window
-                    && otherMeasures.Width == founderMeasures.Width && otherMeasures.Height == founderMeasures.Height).ToArray();
-                var joins = new bool[candidates.Length];
-                Parallel.For(0, candidates.Length, new ParallelOptions { CancellationToken = token }, at =>
+                alike[first] = [];
+                if (measures[first] is not { Taken: { } firstTaken } firstMeasures) return;
+                for (int other = first + 1; other < count; other++)
                 {
-                    int other = candidates[at];
-                    var (likeness, shiftAcross, shiftDown) = profiles[founder]!.MatchedWith(profiles[other]!);
-                    // A shot without a level joins by the frame alone; a founder without one has only such shots left
-                    joins[at] = likeness >= alikeFrom && (levels[other]?.Level == null
-                        || OnTheSameSpot(founderMeasures, measures[other]!, shiftAcross * AveragedPixels, shiftDown * AveragedPixels));
-                });
-                for (int at = 0; at < candidates.Length; at++)
-                    if (joins[at])
-                    {
-                        pose.Add(candidates[at]);
-                        poseOf[candidates[at]] = -1;
-                    }
-                poses.Add(pose);
+                    if (measures[other] is not { Taken: { } otherTaken } otherMeasures || (otherTaken - firstTaken).Duration() > window
+                        || otherMeasures.Width != firstMeasures.Width || otherMeasures.Height != firstMeasures.Height) continue;
+                    var (likeness, shiftAcross, shiftDown) = profiles[first]!.MatchedWith(profiles[other]!);
+                    // One without a level is alike by the frame alone
+                    if (likeness >= alikeFrom && (levels[first]?.Level == null || levels[other]?.Level == null
+                        || OnTheSameSpot(firstMeasures, otherMeasures, shiftAcross * AveragedPixels, shiftDown * AveragedPixels))) alike[first].Add(new AlikePair(first, other, likeness));
+                }
+            });
+            return alike.SelectMany(pairs => pairs).ToList();
+        }
+
+        // The pairs whose heads tell whether they're of one pose: not those with a shot of a movement, whose poses are by the colour
+        // averages alone, as its surroundings change too and can be as important as the animal (the user)
+        internal static List<AlikePair> PairsToCompare(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, RateSettings settings, IReadOnlyList<AlikePair> alike)
+        {
+            ArgumentNullException.ThrowIfNull(measures);
+            ArgumentNullException.ThrowIfNull(levels);
+            ArgumentNullException.ThrowIfNull(settings);
+            ArgumentNullException.ThrowIfNull(alike);
+            var joining = alike.Where(pair => pair.Likeness >= settings.Poses.LikenessPercent / 100.0).ToList();
+            var (_, movementOf) = MovementsIn(measures, NumbersOf(Gathered(measures, levels, joining), measures), settings);
+            return alike.Where(pair => movementOf[pair.First] == null && movementOf[pair.Other] == null).ToList();
+        }
+
+        // With the pairs of AlikePairs if they're known already, and, with the AI model, whether two shots' heads are different: then
+        // they aren't of one pose, unless one is in a movement
+        internal static PosesFound Find(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, RateSettings settings, CancellationToken token,
+            IReadOnlyList<AlikePair>? alike = null, Func<int, int, bool>? headsDiffer = null)
+        {
+            alike ??= AlikePairs(measures, levels, settings, token);
+            int count = measures.Count;
+            var joining = alike.Where(pair => pair.Likeness >= settings.Poses.LikenessPercent / 100.0).ToList();
+            var poses = Gathered(measures, levels, joining);
+            var poseOf = NumbersOf(poses, measures);
+            var (movements, movementOf) = MovementsIn(measures, poseOf, settings);
+            var poseByTheFrame = poseOf;
+            var apart = headsDiffer == null ? [] : joining.Where(pair => movementOf[pair.First] == null && movementOf[pair.Other] == null && headsDiffer(pair.First, pair.Other)).ToHashSet();
+            if (apart.Count > 0)
+            {
+                poses = Gathered(measures, levels, joining.Where(pair => !apart.Contains(pair)).ToList());
+                poseOf = NumbersOf(poses, measures);
             }
-
-            // Numbered in the order of their first shot
-            poses = poses.OrderBy(pose => pose.Min(photo => measures[photo]!.Taken ?? DateTime.MaxValue)).ThenBy(pose => pose.Min()).ToList();
-            for (int number = 0; number < poses.Count; number++)
-                foreach (int photo in poses[number]) poseOf[photo] = number + 1;
-
-            var movements = MovementsOf(measures, poseOf, settings.Movements.ShortestSeconds);
-            var movementOf = new int?[count];
-            for (int number = 0; number < movements.Count; number++)
-                foreach (int photo in movements[number].Photos) movementOf[photo] = number + 1;
 
             var best = new BestType?[count];
             foreach (var movement in movements)
@@ -112,7 +132,7 @@ namespace FDR.Tools.Library
                 foreach (int photo in BySharpness(movement.Photos.Where(photo => levels[photo]?.VerySharp == true), measures))
                 {
                     if (chosenPoses.Count == settings.Movements.BestPerMovement) break;
-                    if (!chosenPoses.Add(poseOf[photo]!.Value)) continue;
+                    if (!chosenPoses.Add(poseByTheFrame[photo]!.Value)) continue;
                     best[photo] = BestType.OneOfTheSharpestOfTheMovement;
                 }
             }
@@ -129,15 +149,50 @@ namespace FDR.Tools.Library
             }
 
             var photos = Enumerable.Range(0, count).Select(photo => poseOf[photo] is { } pose ? new PhotoInPoses(pose, movementOf[photo], best[photo]) : null).ToArray();
-            return new PosesFound(photos, poses.Count, movements);
+            return new PosesFound(photos, poses.Count, movements, [.. apart.Where(pair => poseByTheFrame[pair.First] == poseByTheFrame[pair.Other] && poseOf[pair.First] != poseOf[pair.Other]).OrderBy(pair => pair.First).ThenBy(pair => pair.Other)]);
+        }
+
+        // The sharpest shot founds a pose, which every shot alike it joins that isn't in one yet, then the sharpest one left the
+        // next; numbered in the order of their first shot
+        private static List<List<int>> Gathered(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, IReadOnlyList<AlikePair> joining)
+        {
+            var alikeOf = joining.Concat(joining.Select(pair => new AlikePair(pair.Other, pair.First, pair.Likeness))).ToLookup(pair => pair.First, pair => pair.Other);
+            var placed = new bool[measures.Count];
+            var poses = new List<List<int>>();
+            foreach (int founder in FoundersInOrder(measures, levels))
+            {
+                if (placed[founder]) continue;
+                var pose = alikeOf[founder].Where(other => !placed[other]).Order().Prepend(founder).ToList();
+                foreach (int photo in pose) placed[photo] = true;
+                poses.Add(pose);
+            }
+            return poses.OrderBy(pose => pose.Min(photo => measures[photo]!.Taken ?? DateTime.MaxValue)).ThenBy(pose => pose.Min()).ToList();
+        }
+
+        // Each shot's pose by its number
+        private static int?[] NumbersOf(List<List<int>> poses, IReadOnlyList<PhotoMeasures?> measures)
+        {
+            var poseOf = new int?[measures.Count];
+            for (int number = 0; number < poses.Count; number++)
+                foreach (int photo in poses[number]) poseOf[photo] = number + 1;
+            return poseOf;
+        }
+
+        private static (List<Movement> Movements, int?[] MovementOf) MovementsIn(IReadOnlyList<PhotoMeasures?> measures, int?[] poseOf, RateSettings settings)
+        {
+            var movements = MovementsOf(measures, poseOf, settings.Movements.ShortestSeconds);
+            var movementOf = new int?[measures.Count];
+            for (int number = 0; number < movements.Count; number++)
+                foreach (int photo in movements[number].Photos) movementOf[photo] = number + 1;
+            return (movements, movementOf);
         }
 
         // How alike two shots are by their colour averages, and how far the other's frame is moved against the first's, in averages
         internal static (double Likeness, int ShiftAcross, int ShiftDown) Compared(PhotoMeasures first, PhotoMeasures other, int shiftPercent) =>
             new Profile(first, shiftPercent).MatchedWith(new Profile(other, shiftPercent));
 
-        // The sharpest shot founds a pose first, the photos with a level before those without one, and those without a sharpness
-        // value last, each in its order
+        // The order the shots found the poses in: the sharpest first, the photos with a level before those without one, and those
+        // without a sharpness value last, each in its order
         private static IEnumerable<int> FoundersInOrder(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels) =>
             Enumerable.Range(0, measures.Count).Where(photo => measures[photo] != null)
                 .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);

@@ -140,8 +140,8 @@ namespace FDR.Tools.Library
         // cropped; one without on its JPG. A file that can't be read is an IOException, an InvalidDataException, an
         // UnauthorizedAccessException or MetadataExtractor's ImageProcessingException; a picture that can't be decoded an
         // ImageFormatException. The limit, in thousandths, is that under which an eye isn't sharp, so the model looks for other
-        // animals.
-        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg, AiModelSession? model = null, int sharpFrom = 0)
+        // animals. What the model saw of the animal is given to seen, to compare photos by it.
+        internal static PhotoMeasures Measure(FileInfo? raw, FileInfo jpg, AiModelSession? model = null, int sharpFrom = 0, Action<AnimalPatches>? seen = null)
         {
             ArgumentNullException.ThrowIfNull(jpg);
             if (raw == null)
@@ -158,17 +158,18 @@ namespace FDR.Tools.Library
             var jpeg = content.ReadLargestJpeg(file, out _, out _, out _);
             using var picture = Image.Load<Rgb24>(jpeg);
             var measures = MeasurePicture(picture, taken, exposure, place, whyNoPlace, placeUnreadable);
-            return model == null || measures.OfASmallPreview ? measures : measures with { Animal = AnimalOf(model, picture, place, AiModelSession.TurnOf(content.Metadata), sharpFrom) };
+            return model == null || measures.OfASmallPreview ? measures : measures with { Animal = AnimalOf(model, picture, place, AiModelSession.TurnOf(content.Metadata), sharpFrom, seen) };
         }
 
         // The model looks at the picture upright; the places are kept in the picture's own pixels, as the others are
-        internal static AnimalMeasure? AnimalOf(AiModelSession model, Image<Rgb24> picture, AutofocusPlace? place, RotateMode turn, int sharpFrom)
+        internal static AnimalMeasure? AnimalOf(AiModelSession model, Image<Rgb24> picture, AutofocusPlace? place, RotateMode turn, int sharpFrom, Action<AnimalPatches>? seen = null)
         {
             using var turned = turn == RotateMode.None ? null : picture.Clone(context => context.Rotate(turn));
             var upright = turned ?? picture;
             var outline = AnimalOutline.Find(model, upright, place, turn);
             if (outline == null) return null;
             var head = AnimalHead.Of(model, upright, outline);
+            seen?.Invoke(AnimalPatches.Of(model, outline, head.X, head.Y, head.Score, head.Size));
             var view = new View(picture);
             (double X, double Y) InPicture(double x, double y) => turn switch
             {

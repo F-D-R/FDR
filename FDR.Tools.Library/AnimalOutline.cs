@@ -38,7 +38,7 @@ namespace FDR.Tools.Library
         // A smaller piece of the first look is hardly an animal: none of them had a head in the photos tried
         private const int FewestPatchesOfAnother = 3;
 
-        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, bool othersSeen, int frameColumns, int frameRows, bool[] cells)
+        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, bool othersSeen, int frameColumns, int frameRows, bool[] cells, Size picture)
         {
             Square = square;
             SquarePatches = squarePatches;
@@ -48,6 +48,7 @@ namespace FDR.Tools.Library
             FrameColumns = frameColumns;
             FrameRows = frameRows;
             Cells = cells;
+            Picture = picture;
             BodySize = (int)Math.Round(Math.Sqrt((double)cells.Count(cell => cell) / cells.Length) * square.Width);
         }
 
@@ -71,6 +72,9 @@ namespace FDR.Tools.Library
 
         // The outline in the square, row after row of its cells
         public bool[] Cells { get; }
+
+        // The upright picture's size
+        internal Size Picture { get; }
 
         // The square root of the outline's area in the photo's pixels
         public int BodySize { get; }
@@ -103,7 +107,7 @@ namespace FDR.Tools.Library
             double[] colours;
             using (var pixels = AiModelSession.SquareOf(upright, square)) colours = ColoursOf(pixels);
             var cells = Filled(Cut(colours, SpreadOf(model.OutlineScoresOf(patches)), AheadOf(piece, columns, rows, square, upright.Width, upright.Height), InsideOf(square, upright.Width, upright.Height)));
-            return new AnimalOutline(square, patches, seeds, piece, OthersIn(frameScores, piece, columns, rows), columns, rows, cells);
+            return new AnimalOutline(square, patches, seeds, piece, OthersIn(frameScores, piece, columns, rows), columns, rows, cells, upright.Size);
         }
 
         // Whether the first look has a piece that may be another animal than the one chosen

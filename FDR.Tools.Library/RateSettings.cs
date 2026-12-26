@@ -105,7 +105,7 @@ namespace FDR.Tools.Library
     public sealed class PoseSettings
     {
         // Splitting a pose is the smaller harm than merging two
-        [Display(Name = "Likeness", Description = "Two photos at least this alike are of the same pose. A higher value splits poses more often, a lower one merges different poses.")]
+        [Display(Name = "Likeness", Description = "Two photos at least this alike are of the same pose, with the AI model only if the animal's head is alike too. A higher value splits poses more often, a lower one merges different poses.")]
         [Unit("%")]
         [Range(0, 100)]
         public int LikenessPercent { get; set; } = 90;

@@ -41,11 +41,19 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(upright);
             ArgumentNullException.ThrowIfNull(outline);
             var scores = model.HeadScoresOf(outline.SquarePatches);
-            var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, upright.Width, upright.Height);
+            var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, outline.Picture.Width, outline.Picture.Height);
             var (eye, secondEye) = EyesAt(model, upright, x, y);
             var othersSeen = outline.OthersSeen || AnimalSearch.HeadsOf(scores, model.OutlineScoresOf(outline.SquarePatches), outline.Square, upright.Width, upright.Height)
                 .Any(head => !AnimalSearch.TheSame(head, x, y, size, upright.Width, upright.Height));
             return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen);
+        }
+
+        // The head alone, without looking for its eye
+        internal static (int X, int Y, double Score, int Size) HeadOf(AiModelSession model, AnimalOutline outline)
+        {
+            ArgumentNullException.ThrowIfNull(model);
+            ArgumentNullException.ThrowIfNull(outline);
+            return HeadOf(model.HeadScoresOf(outline.SquarePatches), outline.Cells, outline.Square, outline.Picture.Width, outline.Picture.Height);
         }
 
         // Of a head at the place, in the upright picture looked at closely there

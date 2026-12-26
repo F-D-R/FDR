@@ -408,7 +408,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(4);
+            json.Value<int>("format").Should().Be(5);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");
@@ -1351,10 +1351,10 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheKeywordsNumbersHaveTheFoldersDigits()
         {
-            var found = new PosesFound([new PhotoInPoses(3, 2, null), null, new PhotoInPoses(112, null, BestType.SharpestOfThePose)], 120, Enumerable.Repeat(new Movement([0], 1), 10).ToList());
+            var found = new PosesFound([new PhotoInPoses(3, 2, null), null, new PhotoInPoses(112, null, BestType.SharpestOfThePose)], 120, Enumerable.Repeat(new Movement([0], 1), 10).ToList(), []);
 
             Rate.KeywordsOf(found).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 003", "Rate|Movement 02"], null, ["Rate|Pose 112"] }, options => options.WithStrictOrdering());
-            Rate.KeywordsOf(new PosesFound([new PhotoInPoses(9, 1, null)], 9, [new Movement([0], 1)])).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 9", "Rate|Movement 1"] });
+            Rate.KeywordsOf(new PosesFound([new PhotoInPoses(9, 1, null)], 9, [new Movement([0], 1)], [])).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 9", "Rate|Movement 1"] });
         }
 
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.

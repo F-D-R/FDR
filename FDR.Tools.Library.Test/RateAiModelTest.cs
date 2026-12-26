@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading;
 using AwesomeAssertions;
@@ -32,13 +33,14 @@ namespace FDR.Tools.Library.Test
             WritePhoto("nohead", TestAnimals.Picture(false), imageWidth, imageHeight);
         }
 
-        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null)
+        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null, Action<RecordingReporter>? prepare = null, CancellationToken token = default)
         {
             var settings = new RateSettings();
             (settings.AiModel.Use, settings.AiModel.Folder) = (use, modelFolder ?? ModelFolder);
             change?.Invoke(settings);
             reporter = new RecordingReporter();
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), false, CancellationToken.None);
+            prepare?.Invoke(reporter);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), false, token);
             return reporter;
         }
 
@@ -193,6 +195,246 @@ namespace FDR.Tools.Library.Test
             Run().Of(MessageType.Info).Should().Contain(Counts("2 measured again with the AI model")).And.Contain(BestAtTheEye);
 
             Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(BestAtTheEye);
+        }
+
+        // The animal with a pattern on its body, as the patches of one colour are all alike, and with another head if it's to be
+        private static Image<Rgb24> Patterned(bool anotherHead = false, params (Rectangle Place, Rgb24 Colour)[] more)
+        {
+            var random = new Random(7);
+            const int Tile = 20;
+            var body = TestAnimals.Body;
+            var tiles = Enumerable.Range(0, body.Width / Tile * (body.Height / Tile))
+                .Select(at => (new Rectangle(body.X + at % (body.Width / Tile) * Tile, body.Y + at / (body.Width / Tile) * Tile, Tile, Tile), new Rgb24(255, (byte)random.Next(110), (byte)random.Next(110))))
+                .Where(tile => !TestAnimals.Head.Contains(tile.Item1)).ToList();
+            if (anotherHead) tiles.Add((new Rectangle(TestAnimals.Head.X, TestAnimals.Head.Y + 90, 140, 50), new Rgb24(255, 0, 255)));
+            return TestAnimals.Picture(true, false, [.. tiles, .. more]);
+        }
+
+        private void WriteThreePatterned()
+        {
+            WritePhoto("a", Patterned());
+            WritePhoto("b", Patterned(true));
+            WritePhoto("c", Patterned());
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+        }
+
+        private string PosesLine(string poses) => $"Poses of the 3 photos measured in {PhotosPath}: {poses}; no movement";
+        private string LookedAgain(int photos) => $"Photos the AI model looks at again in {PhotosPath}, to compare their heads: {photos}";
+        private const string TwoPoses = "2 poses, 1 of them of a single photo, the largest of 2";
+
+        private List<HeadLikeness> Heads()
+        {
+            MeasurementsFile.Read(new DirectoryInfo(PhotosPath), out var heads);
+            return heads;
+        }
+
+        // Three photos alike by the whole picture, one with another head: it's of another pose with the model, which is told. The
+        // comparisons are kept, so the next run needs no look, and without the model they're all of one pose.
+        [Test]
+        public void APhotoWithAnotherHeadIsOfAnotherPose()
+        {
+            WriteThreePatterned();
+
+            Run().Of(MessageType.Info).Should().Contain([PosesLine(TwoPoses), $"Pairs of photos alike but for the animal's head in {PhotosPath}, so of two poses: 2"]).And.NotContain(LookedAgain(3));
+            reporter.Of(MessageType.Verbose).Where(line => line.StartsWith("Different heads", StringComparison.Ordinal)).Should().HaveCount(2)
+                .And.Contain(line => line.StartsWith($"Different heads in {PhotosPath}: a.jpg and b.jpg, ", StringComparison.Ordinal) && line.EndsWith("% in the least alike tenth", StringComparison.Ordinal));
+            var heads = Heads();
+            heads.Select(pair => pair.Different).Should().BeEquivalentTo([true, true, false]);
+            Measured().Values.Select(photo => photo.Number).Should().BeEquivalentTo(new int?[] { 1, 2, 3 });
+            var written = File.GetLastWriteTimeUtc(MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath)));
+
+            Run().Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses));
+            reporter.ReportedProgress.Should().BeEmpty();
+            Run(false).Of(MessageType.Info).Should().Contain(PosesLine("1 pose of 3 photos")).And.NotContain(line => line.StartsWith("Pairs", StringComparison.Ordinal));
+            // With the model gone the kept ones are still used
+            Run(true, Path.Combine(tempFolderPath, "NoModel")).Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses));
+            Heads().Should().Equal(heads);
+            File.GetLastWriteTimeUtc(MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath))).Should().Be(written);
+        }
+
+        // Photos measured before the heads were compared are looked at once more, giving the same as when they were measured
+        [Test]
+        public void PhotosMeasuredBeforeAreLookedAtAgainOnce()
+        {
+            WriteThreePatterned();
+            Run();
+            var heads = Heads();
+            var folder = new DirectoryInfo(PhotosPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo with { Number = null }));
+
+            Run(true, Path.Combine(tempFolderPath, "NoModel")).Of(MessageType.Info).Should().Contain(PosesLine("1 pose of 3 photos"));
+            Run().Of(MessageType.Info).Should().ContainInOrder(Counts("3 from the earlier measurements").Replace("2 photos", "3 photos"), LookedAgain(3), PosesLine(TwoPoses));
+            reporter.ReportedProgress.Should().HaveCount(4).And.EndWith((3, 3));
+
+            Heads().Should().Equal(heads);
+            Run().Of(MessageType.Info).Should().NotContain(LookedAgain(3));
+        }
+
+        // A renamed photo keeps its comparisons, those of a deleted one stay for when it comes back, and those of a photo changed since
+        // are made again, the older photos looked at again for it
+        [Test]
+        public void TheComparisonsFollowTheirPhotos()
+        {
+            WriteThreePatterned();
+            Run();
+            var heads = Heads();
+            void Move(string from, string to)
+            {
+                File.Move(Path.Combine(PhotosPath, from + ".jpg"), Path.Combine(PhotosPath, to + ".jpg"));
+                File.Move(Path.Combine(PhotosPath, "RAW", from + ".cr3"), Path.Combine(PhotosPath, "RAW", to + ".cr3"));
+            }
+
+            Move("b", "z");
+            Run().Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses)).And.NotContain(line => line.StartsWith("Photos the AI model looks", StringComparison.Ordinal));
+            File.Move(Path.Combine(PhotosPath, "RAW", "z.cr3"), Path.Combine(tempFolderPath, "z.cr3"));
+            Run();
+            Heads().Should().Equal(heads);
+            File.Move(Path.Combine(tempFolderPath, "z.cr3"), Path.Combine(PhotosPath, "RAW", "z.cr3"));
+            Run().Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses)).And.NotContain(line => line.StartsWith("Photos the AI model looks", StringComparison.Ordinal));
+
+            WritePhoto("z", Patterned());
+            File.SetLastWriteTimeUtc(Path.Combine(PhotosPath, "RAW", "z.cr3"), DateTime.UtcNow.AddHours(1));
+            Run().Of(MessageType.Info).Should().Contain([LookedAgain(2), PosesLine("1 pose of 3 photos")]);
+            Heads().Should().HaveCount(3).And.OnlyContain(pair => !pair.Different);
+            Measured()["z"].Number.Should().Be(Heads().Max(pair => pair.Other));
+        }
+
+        // Runs with memory for one photo at a time only
+        private static void WithLittleMemory(System.Action run)
+        {
+            var memory = Common.MemoryForFilesAtATime;
+            Common.MemoryForFilesAtATime = 1;
+            try
+            {
+                run();
+            }
+            finally
+            {
+                Common.MemoryForFilesAtATime = memory;
+            }
+        }
+
+        // What there's no memory to hold while measuring is looked at again in the same run
+        [Test]
+        public void WithLittleMemoryThePhotosAreLookedAtAgain()
+        {
+            WriteThreePatterned();
+
+            WithLittleMemory(() => Run().Of(MessageType.Info).Should().ContainInOrder(LookedAgain(3), PosesLine(TwoPoses)));
+
+            Heads().Should().HaveCount(3);
+        }
+
+        // Cancelled while the photos are looked at again: those seen so far are compared and kept, so the next run looks at the rest only
+        [Test]
+        public void ACancelledRunKeepsTheHeadsComparedSoFar()
+        {
+            WriteThreePatterned();
+            Run();
+            var folder = new DirectoryInfo(PhotosPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo with { Number = null }));
+            using var source = new CancellationTokenSource();
+
+            WithLittleMemory(() => FluentActions.Invoking(() => Run(true, null, null, null, reporter => reporter.CancelAtProgress(source, 2), source.Token)).Should().Throw<OperationCanceledException>()
+                .WithMessage($"Rate cancelled after looking again at 2 of 3 photos in {PhotosPath}; its measurements are kept."));
+
+            Heads().Should().ContainSingle();
+            Run().Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses));
+            Heads().Should().HaveCount(3);
+        }
+
+        // A photo that can't be read when it's looked at again: its heads aren't compared, which the run tells, and the next one tries again
+        [Test]
+        public void APhotoThatCantBeLookedAtAgainIsTold()
+        {
+            WriteThreePatterned();
+            Run();
+            var folder = new DirectoryInfo(PhotosPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo with { Number = null }));
+            var raw = Path.Combine(PhotosPath, "RAW", "b.cr3");
+
+            using (new FileStream(raw, FileMode.Open, FileAccess.Read, FileShare.None))
+                Run().Of(MessageType.Info).Should().Contain(PosesLine("1 pose of 3 photos"));
+
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos the AI model can't look at again, so their heads aren't compared: 1 in {PhotosPath}");
+            reporter.Of(MessageType.Verbose).Should().Contain(line => line.StartsWith($"Can't look again at {raw}: ", StringComparison.Ordinal));
+            Heads().Should().ContainSingle();
+            Run().Of(MessageType.Info).Should().Contain([LookedAgain(3), PosesLine(TwoPoses)]);
+        }
+
+        // Searched for other heads by a raised limit, the photo's own head is the same, so its comparisons stay, and the photo it was
+        // compared with, which has no other animals, isn't looked at again
+        [Test]
+        public void TheComparisonsStayWhenAPhotoIsSearchedForOtherHeads()
+        {
+            WritePhoto("a", Patterned(false, TestAnimals.Another));
+            WritePhoto("b", Patterned(true));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            var heads = Heads();
+            heads.Should().ContainSingle().Which.Different.Should().BeTrue();
+
+            Run(true, null, settings => (settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (900, 950)).Of(MessageType.Info)
+                .Should().Contain(Counts("1 measured again to look for other heads, 1 from the earlier measurements")).And.NotContain(line => line.StartsWith("Photos the AI model looks", StringComparison.Ordinal));
+
+            Heads().Should().Equal(heads);
+        }
+
+        // With a clear head in one of them only, its place is compared in the other too
+        [Test]
+        public void AClearHeadInOnePhotoIsComparedWithItsPlaceInTheOther()
+        {
+            WritePhoto("a", Patterned());
+            WritePhoto("b", Patterned(false, (TestAnimals.Head, new Rgb24(255, 60, 60))));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+
+            Run().Of(MessageType.Info).Should().Contain($"Poses of the 2 photos measured in {PhotosPath}: 2 poses, each of a single photo; no movement");
+
+            Heads().Should().ContainSingle().Which.Different.Should().BeTrue();
+        }
+
+        // The outputs' notes are written into the same file after the comparisons, which stay in it
+        [Test]
+        public void TheComparisonsStayWithTheOutputsNotes()
+        {
+            WriteThreePatterned();
+
+            Run(true, null, settings => settings.XmpSidecars.Write = true);
+
+            Measured().Values.Should().Contain(photo => photo.Outputs != null);
+            Heads().Should().HaveCount(3);
+        }
+
+        // Compared another way, by another version of the program, they're made again
+        [Test]
+        public void ComparisonsMadeAnotherWayAreMadeAgain()
+        {
+            WriteThreePatterned();
+            Run();
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath));
+            string json;
+            using (var reader = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress))) json = reader.ReadToEnd();
+            json.Should().Contain($"\"comparingVersion\":{HeadComparison.Version},");
+            File.SetAttributes(path, FileAttributes.Normal);
+            using (var writer = new StreamWriter(new GZipStream(File.Create(path), CompressionLevel.Fastest))) writer.Write(json.Replace($"\"comparingVersion\":{HeadComparison.Version},", "\"comparingVersion\":0,"));
+
+            Run().Of(MessageType.Info).Should().Contain([LookedAgain(3), PosesLine(TwoPoses)]);
+
+            Heads().Should().HaveCount(3);
+        }
+
+        // Without a clear head in either photo there's nothing to compare
+        [Test]
+        public void PhotosWithoutAClearHeadArentCompared()
+        {
+            WritePhoto("a", TestAnimals.Picture(false));
+            WritePhoto("b", TestAnimals.Picture(false));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+
+            Run().Of(MessageType.Info).Should().Contain($"Poses of the 2 photos measured in {PhotosPath}: 1 pose of 2 photos; no movement");
+
+            Heads().Should().BeEmpty();
+            Measured().Values.Should().OnlyContain(photo => photo.Number == null);
         }
 
         // The computer's separate card, opened with the add-on and the model of the folder, gives the same as the processor
