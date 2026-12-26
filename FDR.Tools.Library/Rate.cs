@@ -17,6 +17,10 @@ namespace FDR.Tools.Library
     // Rate's plan is in docs/analysis.md, built step by step
     public sealed class Rate
     {
+        // The Rate page's name of -force, for the messages that tell of it
+        public const string MeasureAgainName = "Measure again";
+        private static readonly string measureAgainOption = $"\"{MeasureAgainName}\" ({CommandLine.NameOf(CommandLineOption.Force)})";
+
         private readonly IReporter reporter;
         private readonly Platform platform;
         private readonly JpgAndRawFolders folders;
@@ -66,8 +70,8 @@ namespace FDR.Tools.Library
             WithTheModel,
             [Display(Name = "measured again to look for other heads")]
             ForOtherHeads,
-            [Display(Name = "measured again as asked")]
-            Asked,
+            [Display(Name = "measured again with the newer AI model")]
+            OfAnOlderModel,
             [Display(Name = "from the earlier measurements")]
             FromTheEarlier,
             [Display(Name = "found renamed")]
@@ -95,10 +99,16 @@ namespace FDR.Tools.Library
         // or why it couldn't be measured (its entry null then)
         private sealed record PhotoOutcome(MeasurementType How, MeasuredPhoto? Entry, MeasuredPhoto? Earlier, string? RenamedFrom, string? Failure);
 
+        // How many of a folder's photos have an older AI model's measurements, how many a newer one's, and how many were measured again
+        // for being an older one's
+        private sealed record OtherModelCounts(int Older, int Newer, int MeasuredAgain);
+
         // A folder's measurements as they're written: the photos', those gone too, and the heads' comparisons
         private sealed record KeptMeasurements(List<MeasuredPhoto> Photos, List<HeadLikeness> Heads);
 
-        public void RateFolder(DirectoryInfo folder, bool reanalyze, CancellationToken token)
+        // The photos an older AI model measured are measured again only when asked, as that can take hours; all the others would get
+        // the measures they have
+        public void RateFolder(DirectoryInfo folder, bool measureAgain, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(folder);
             // Given a JPG or RAW folder itself, its folder of photos is rated, as if given, with the other folder's files, but
@@ -134,14 +144,17 @@ namespace FDR.Tools.Library
             var lists = new List<CsvListOutcome?>();
             var sidecars = new List<SidecarCounts>();
             var marks = new List<MarkCounts>();
+            var otherModels = new List<OtherModelCounts>();
             foreach (var folderToRate in toRate)
             {
-                var (list, folderSidecars, folderMarks) = MeasureFolder(folderToRate, model, reanalyze, token);
+                var (list, folderSidecars, folderMarks, folderOtherModels) = MeasureFolder(folderToRate, model, measureAgain, token);
                 lists.Add(list);
+                otherModels.Add(folderOtherModels);
                 if (folderSidecars != null) sidecars.Add(folderSidecars);
                 if (folderMarks != null) marks.Add(folderMarks);
             }
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
+            ReportOtherModels(model, otherModels, measureAgain);
             if (settings.CsvList.Write && toRate.Count > 1)
                 reporter.Status($"CSV lists: {string.Join(", ", Enum.GetValues<CsvListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
                     .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.Type.GetDisplayName()}"))}");
@@ -156,6 +169,22 @@ namespace FDR.Tools.Library
                 var totals = new MarkCounts(Enum.GetValues<FastStone.Outcome>().Select((_, index) => marks.Sum(counts => counts.ByOutcome[index])).ToArray());
                 reporter.Status($"FastStone's marks: {Described(totals) ?? "none set, as no photo has a mark to set"}");
             }
+        }
+
+        // Told at the end over all folders, where it isn't missed
+        private void ReportOtherModels(AiModelSession? model, List<OtherModelCounts> folders, bool measureAgain)
+        {
+            string Counted(Func<OtherModelCounts, int> count)
+            {
+                var with = folders.Count(folder => count(folder) > 0);
+                return $"{folders.Sum(count)}{(folders.Count > 1 ? $" in {with} {(with == 1 ? "folder" : "folders")}" : "")}";
+            }
+            if (measureAgain && folders.All(folder => folder.MeasuredAgain == 0))
+                reporter.Status($"{measureAgainOption} changed nothing, as {(model == null ? "this run doesn't use the AI model" : "no photo here was measured with an older AI model")}");
+            if (folders.Any(folder => folder.Older > 0))
+                reporter.Warning($"Photos measured with an older AI model: {Counted(folder => folder.Older)}. To measure them with the installed one, version {model!.Version}, run Rate again with {measureAgainOption}.");
+            if (folders.Any(folder => folder.Newer > 0))
+                reporter.Warning($"Photos measured with a newer AI model than the installed one, version {model!.Version}: {Counted(folder => folder.Newer)}. They're taken as they are; install the newer model on this computer too: {AiModel.InstallPage}");
         }
 
         // The model for the run, or null while it's turned off or can't be used, and says which
@@ -250,7 +279,7 @@ namespace FDR.Tools.Library
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
         // writes the outputs turned on
-        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool reanalyze, CancellationToken token)
+        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks, OtherModelCounts OtherModels) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool measureAgain, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -263,7 +292,7 @@ namespace FDR.Tools.Library
             catch (NewerMeasurementsFileException exception)
             {
                 reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
-                return (CsvListOutcome.NotWritten, null, null);
+                return (CsvListOutcome.NotWritten, null, null, new(0, 0, 0));
             }
             catch (InvalidDataException exception)
             {
@@ -284,7 +313,7 @@ namespace FDR.Tools.Library
                 var file = MeasuredFileOf(photos[index]);
                 if (byName.TryGetValue(file.Name, out var entry))
                 {
-                    var how = HowFor(entry, file, reanalyze, model != null, MeasurementType.FromTheEarlier);
+                    var how = HowFor(entry, file, measureAgain, model, MeasurementType.FromTheEarlier);
                     if (how == MeasurementType.FromTheEarlier) outcomes[index] = new PhotoOutcome(how, entry with { File = file.Name, Gone = null }, entry, null, null);
                     else toMeasure.Add((index, how, entry, null));
                     continue;
@@ -297,7 +326,7 @@ namespace FDR.Tools.Library
                     continue;
                 }
                 away.Remove(renamed);
-                var howRenamed = HowFor(renamed, file, reanalyze, model != null, MeasurementType.Renamed);
+                var howRenamed = HowFor(renamed, file, measureAgain, model, MeasurementType.Renamed);
                 if (howRenamed == MeasurementType.Renamed) outcomes[index] = new PhotoOutcome(howRenamed, renamed with { File = file.Name, Hash = hash ?? renamed.Hash, Gone = null }, renamed, renamed.File, null);
                 else toMeasure.Add((index, howRenamed, renamed, hash));
             }
@@ -308,6 +337,7 @@ namespace FDR.Tools.Library
             CsvListOutcome? list = null;
             SidecarCounts? sidecars = null;
             MarkCounts? marks = null;
+            var otherModels = new OtherModelCounts(0, 0, 0);
             try
             {
                 if (toMeasure.Count > 0) reporter.Progress(0, toMeasure.Count);
@@ -327,7 +357,7 @@ namespace FDR.Tools.Library
                                 if (Interlocked.Add(ref held, patches.Bytes) <= Common.MemoryForFilesAtATime) seen[item.Index] = patches;
                             });
                             var measuredPhoto = new MeasuredPhoto(file.Name, file.Length, file.LastWriteTimeUtc, item.Hash ?? HashOf(file), DateTime.UtcNow, Measuring.Version, model?.Version.ToString(CultureInfo.InvariantCulture), null, measures, item.Earlier?.Outputs,
-                                item.How == MeasurementType.ForOtherHeads ? item.Earlier?.Number : null);
+                                item.How == MeasurementType.ForOtherHeads && AgeOfModel(item.Earlier!, model) == 0 ? item.Earlier!.Number : null);
                             outcomes[item.Index] = new PhotoOutcome(item.How, measuredPhoto, item.Earlier, null, null);
                         }
                         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or ImageFormatException or MetadataExtractor.ImageProcessingException or OnnxRuntimeException)
@@ -342,27 +372,33 @@ namespace FDR.Tools.Library
                 var kept = WriteMeasurements(folder, earlier, heads, outcomes, present, setAside, out var newlyGone);
                 if (!token.IsCancellationRequested)
                 {
-                    ReportMeasurements(folderToRate, outcomes, newlyGone);
+                    otherModels = ReportMeasurements(folderToRate, outcomes, newlyGone, model);
                     var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, model, seen, kept, token);
                     if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
                     if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
                     if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToRate, outcomes, levels, kept);
                 }
             }
-            return (list, sidecars, marks);
+            return (list, sidecars, marks, otherModels);
         }
 
-        // How a photo of the file gets its measures: again when asked, when its file changed since, when it was measured an older
-        // way or without the model when that's used, or when the model has to look for other heads by today's limits, else from the
-        // file
-        private MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool reanalyze, bool withTheModel, MeasurementType unchanged)
+        // Whether the AI model that measured the photo is older than the run's (-1), newer (1) or the same (0), which it is
+        // too where either has none, or where it didn't look at the photo, as with a JPG without its RAW
+        private static int AgeOfModel(MeasuredPhoto entry, AiModelSession? model) =>
+            model != null && entry.Measures.Animal != null && int.TryParse(entry.Model, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? Math.Sign(version - model.Version) : 0;
+
+        // How a photo of the file gets its measures: again when its file changed since, when it was measured an older way or without
+        // the model when that's used, when an older model measured it and that's asked, or when the model has to look for other heads
+        // by today's limits, but not one older than what measured it, else from the file
+        private MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool measureAgain, AiModelSession? model, MeasurementType unchanged)
         {
-            if (reanalyze) return MeasurementType.Asked;
             if (entry.Size != file.Length || entry.LastChange != file.LastWriteTimeUtc) return MeasurementType.Changed;
             if (entry.MeasuringVersion != Measuring.Version) return MeasurementType.OlderWay;
-            if (!withTheModel) return unchanged;
+            if (model == null) return unchanged;
             if (entry.Model == null) return MeasurementType.WithTheModel;
-            return entry.Measures.Animal?.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) == true ? MeasurementType.ForOtherHeads : unchanged;
+            var age = AgeOfModel(entry, model);
+            if (age < 0 && measureAgain) return MeasurementType.OfAnOlderModel;
+            return age <= 0 && entry.Measures.Animal?.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) == true ? MeasurementType.ForOtherHeads : unchanged;
         }
 
         // What a run judges the photo by: with the model turned off its AF place, also when the eye was found in an earlier run
@@ -402,13 +438,18 @@ namespace FDR.Tools.Library
             return new KeptMeasurements(kept, keptHeads);
         }
 
-        private void ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone)
+        private OtherModelCounts ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone, AiModelSession? model)
         {
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
             var counts = Enum.GetValues<MeasurementType>().Select(how => (How: how, Count: outcomes.Count(outcome => outcome?.Entry != null && outcome.How == how)))
                 .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.How.GetDisplayName()}").ToList();
             if (counts.Count > 0) reporter.Info($"Measurements of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts)}");
+
+            List<int> VersionsOf(int age) => outcomes.Select(outcome => outcome?.Entry).OfType<MeasuredPhoto>().Where(entry => AgeOfModel(entry, model) == age).Select(entry => int.Parse(entry.Model!, CultureInfo.InvariantCulture)).ToList();
+            var (older, newer) = (VersionsOf(-1), VersionsOf(1));
+            foreach (var (versions, which) in new[] { (older, "an older"), (newer, "a newer") })
+                if (versions.Count > 0) reporter.Info($"Photos measured with {which} AI model in {folder}: {versions.Count}, with {(versions.Distinct().Count() == 1 ? "version" : "versions")} {string.Join(" and ", versions.Distinct().Order())}");
 
             var measures = outcomes.Select(MeasuresToJudge).ToList();
             var places = new List<string>();
@@ -452,9 +493,11 @@ namespace FDR.Tools.Library
                     reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box, measure.Points)}");
                 else
                     reporter.Verbose($"No AF place for {photo.Jpg.FullName}: {measure.WhyNoPlace}");
-                var how = outcome!.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "");
+                var how = outcome!.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "")
+                    + (AgeOfModel(outcome.Entry!, model) != 0 ? $", with version {outcome.Entry!.Model} of the AI model" : "");
                 reporter.Verbose($"Measures of {photo.Jpg.FullName}, {how}: {Described(measure)}");
             }
+            return new(older.Count, newer.Count, outcomes.Count(outcome => outcome?.How == MeasurementType.OfAnOlderModel));
         }
 
         // Each folder's poses and movements, and its levels, how many of each and of the photos without one why, each photo's in

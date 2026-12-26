@@ -26,7 +26,7 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        [DisplayName("Measure again")]
+        [DisplayName(Rate.MeasureAgainName)]
         [BindProperty]
         public bool Force { get; set; } = false;
 
@@ -99,7 +99,7 @@ namespace FDR.Web.Pages
 
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
-            Console.WriteLine($"Measure again: {Force}");
+            Console.WriteLine($"{Rate.MeasureAgainName}: {Force}");
             Console.WriteLine($"Options: {Options}");
 
             var folders = JpgAndRawFolders.Of(configurations);

@@ -208,7 +208,7 @@ namespace FDR.Web.Test
             var page = await OpenPage(Address);
 
             page.QuerySelector("label[for='Force']")!.TextContent.Trim().Should().Be("Measure again");
-            page.GetElementById("Force")!.GetAttribute("data-bs-title").Should().Be("Measure every photo again, though the folder has its measurements already: as slow as the first run");
+            page.GetElementById("Force")!.GetAttribute("data-bs-title").Should().Be("Measure again the photos measured with an older AI model than the installed one; the others would get the same measurements, so they're left alone");
         }
 
         // The CSV list, off in the file, turned on and named on the page: written under the page's name, and the file unchanged
@@ -231,7 +231,7 @@ namespace FDR.Web.Test
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
-        // The measurements kept from the run before, unless measured again as asked
+        // It's for the photos an older AI model measured; the test has no model, so the run says that it changed nothing
         [Test]
         public async Task MeasureAgainReachesTheRun()
         {
@@ -248,7 +248,8 @@ namespace FDR.Web.Test
 
             LinesOf(first).Should().Contain(MeasurementsLine(Rate.MeasurementType.New));
             LinesOf(second).Should().Contain(MeasurementsLine(Rate.MeasurementType.FromTheEarlier));
-            LinesOf(third).Should().Contain(MeasurementsLine(Rate.MeasurementType.Asked));
+            LinesOf(third).Should().Contain(MeasurementsLine(Rate.MeasurementType.FromTheEarlier)).And.Contain(line => line.StartsWith("\"Measure again\" (-force) changed nothing", StringComparison.Ordinal));
+            LinesOf(second).Should().NotContain(line => line.StartsWith("\"Measure again\"", StringComparison.Ordinal));
         }
 
         // Its error at the top, as the tab names it; the options open, with the page's values kept

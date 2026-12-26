@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.ML.OnnxRuntime;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -33,14 +34,14 @@ namespace FDR.Tools.Library.Test
             WritePhoto("nohead", TestAnimals.Picture(false), imageWidth, imageHeight);
         }
 
-        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null, Action<RecordingReporter>? prepare = null, CancellationToken token = default)
+        private RecordingReporter Run(bool use = true, string? modelFolder = null, Action<RateSettings>? change = null, GraphicsCards? graphicsCards = null, Action<RecordingReporter>? prepare = null, CancellationToken token = default, bool measureAgain = false)
         {
             var settings = new RateSettings();
             (settings.AiModel.Use, settings.AiModel.Folder) = (use, modelFolder ?? ModelFolder);
             change?.Invoke(settings);
             reporter = new RecordingReporter();
             prepare?.Invoke(reporter);
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), false, token);
+            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), measureAgain, token);
             return reporter;
         }
 
@@ -195,6 +196,151 @@ namespace FDR.Tools.Library.Test
             Run().Of(MessageType.Info).Should().Contain(Counts("2 measured again with the AI model")).And.Contain(BestAtTheEye);
 
             Run(true, none).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(BestAtTheEye);
+        }
+
+        // The model folder's package of another version, the same but for its number
+        private void InstallVersion(int version)
+        {
+            var path = Path.Combine(ModelFolder, AiModel.DescriptionFileName);
+            var description = JObject.Parse(File.ReadAllText(path));
+            description["Version"] = version;
+            File.WriteAllText(path, description.ToString());
+        }
+
+        private void MovePhoto(string name, string folder, string newName)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "RAW"));
+            File.Move(Path.Combine(PhotosPath, name + ".jpg"), Path.Combine(folder, newName + ".jpg"));
+            File.Move(Path.Combine(PhotosPath, "RAW", name + ".cr3"), Path.Combine(folder, "RAW", newName + ".cr3"));
+        }
+
+        private Dictionary<string, string?> Versions() => Measured().ToDictionary(photo => photo.Key, photo => photo.Value.Model);
+        private const string ChangedNothing = "\"Measure again\" (-force) changed nothing, as ";
+        private const string ToMeasureAgain = "run Rate again with \"Measure again\" (-force).";
+
+        // Measured again in a run without the model, turned off or not installed, the photos keep the eyes found, as there's nothing
+        // to measure anew
+        [TestCase(true)]
+        [TestCase(false)]
+        public void MeasuringAgainWithoutTheModelKeepsWhatItFound(bool use)
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            var path = MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath));
+            var written = File.ReadAllBytes(path);
+
+            Run(use, Path.Combine(tempFolderPath, "NoModel"), null, null, null, default, true).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+
+            Versions().Values.Should().OnlyContain(version => version == "1");
+            Measured()["eye"].Measures.Animal.Should().NotBeNull();
+            File.ReadAllBytes(path).Should().Equal(written);
+            reporter.Of(MessageType.Status).Should().Contain(ChangedNothing + "this run doesn't use the AI model");
+        }
+
+        // An older model's photos are taken as they are, which is told, a new one measured with the installed model beside them; measured
+        // again, only the older ones are, a renamed one too
+        [Test]
+        public void AnOlderModelsPhotosAreToldAndMeasuredAgainOnlyWhenAsked()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run().Of(MessageType.Warning).Should().BeEmpty();
+            InstallVersion(2);
+
+            Run().Of(MessageType.Info).Should().Contain([Counts("2 from the earlier measurements"), $"Photos measured with an older AI model in {PhotosPath}: 2, with version 1", BestAtTheEye]);
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos measured with an older AI model: 2. To measure them with the installed one, version 2, {ToMeasureAgain}");
+            DetailsOf("eye", "from the earlier measurements, with version 1 of the AI model").Should().Contain("at the eye the AI model found");
+            reporter.Of(MessageType.Status).Should().NotContain(line => line.StartsWith(ChangedNothing, StringComparison.Ordinal));
+            reporter.ReportedProgress.Should().BeEmpty();
+
+            WritePhoto("new", TestAnimals.Picture());
+            Run().Of(MessageType.Info).Should().Contain($"Photos measured with an older AI model in {PhotosPath}: 2, with version 1");
+            Versions().Should().BeEquivalentTo(new Dictionary<string, string?> { ["eye"] = "1", ["nohead"] = "1", ["new"] = "2" });
+            MovePhoto("nohead", PhotosPath, "renamed");
+
+            Run(true, null, null, null, null, default, true).Of(MessageType.Info).Should().Contain(Counts("2 measured again with the newer AI model, 1 from the earlier measurements").Replace("2 photos", "3 photos"))
+                .And.NotContain(line => line.StartsWith("Photos measured with", StringComparison.Ordinal));
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+            reporter.Of(MessageType.Status).Should().NotContain(line => line.StartsWith(ChangedNothing, StringComparison.Ordinal));
+            Versions().Values.Should().OnlyContain(version => version == "2");
+
+            Run(true, null, null, null, null, default, true).Of(MessageType.Info).Should().Contain(Counts("3 from the earlier measurements").Replace("2 photos", "3 photos"));
+            reporter.Of(MessageType.Status).Should().Contain(ChangedNothing + "no photo here was measured with an older AI model");
+            reporter.ReportedProgress.Should().BeEmpty();
+        }
+
+        // Stopped, measuring again goes on with the photos left, instead of from the start
+        [Test]
+        public void MeasuringAgainGoesOnWhereItWasStopped()
+        {
+            WriteThreePatterned();
+            Run();
+            InstallVersion(2);
+            using var source = new CancellationTokenSource();
+            WithLittleMemory(() => FluentActions.Invoking(() => Run(true, null, null, null, reporter => reporter.CancelAtProgress(source, 1), source.Token, true)).Should().Throw<OperationCanceledException>());
+            Versions().Values.Should().BeEquivalentTo("2", "1", "1");
+
+            Run(true, null, null, null, null, default, true).Of(MessageType.Info).Should().Contain(Counts("2 measured again with the newer AI model, 1 from the earlier measurements").Replace("2 photos", "3 photos")).And.Contain(PosesLine(TwoPoses));
+
+            Versions().Values.Should().OnlyContain(version => version == "2");
+        }
+
+        // A newer model's photos, measured on another computer, are never measured with this one's older model, neither when asked nor
+        // for a raised limit
+        [Test]
+        public void ANewerModelsPhotosAreToldAndKept()
+        {
+            WritePhoto("a", TestAnimals.Picture());
+            WritePhoto("b", TestAnimals.Picture(true, false, TestAnimals.Another));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            InstallVersion(3);
+            Run();
+            InstallVersion(2);
+
+            Run(true, null, settings => (settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (900, 950), null, null, default, true).Of(MessageType.Info)
+                .Should().Contain([Counts("2 from the earlier measurements"), $"Photos measured with a newer AI model in {PhotosPath}: 2, with version 3"]);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos measured with a newer AI model than the installed one, version 2: 2. They're taken as they are; install the newer model on this computer too: {AiModel.InstallPage}");
+            reporter.Of(MessageType.Status).Should().Contain(ChangedNothing + "no photo here was measured with an older AI model");
+            Versions().Values.Should().OnlyContain(version => version == "3");
+        }
+
+        // Photos no model looked at, here for their small previews, would be the same with another one
+        [Test]
+        public void PhotosNoModelLookedAtArentOfAnOlderModel()
+        {
+            WritePhotos(Width * 2, Height * 2);
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            InstallVersion(2);
+
+            Run(true, null, null, null, null, default, true).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.NotContain(line => line.StartsWith("Photos measured with", StringComparison.Ordinal));
+
+            reporter.Of(MessageType.Warning).Should().BeEmpty();
+        }
+
+        // Over several folders the total is told, each folder's versions with it; the third folder has a new photo only
+        [Test]
+        public void TheOlderModelsPhotosAreCountedOverTheFolders()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            InstallVersion(2);
+            WritePhoto("a", TestAnimals.Picture());
+            WritePhoto("new", TestAnimals.Picture());
+            var (other, third) = (Path.Combine(PhotosPath, "Other"), Path.Combine(PhotosPath, "Third"));
+            MovePhoto("nohead", other, "nohead");
+            File.Move(Path.Combine(PhotosPath, "new.jpg"), Path.Combine(tempFolderPath, "new.jpg"));
+            Run();
+            InstallVersion(3);
+            File.Move(Path.Combine(tempFolderPath, "new.jpg"), Path.Combine(PhotosPath, "new.jpg"));
+            MovePhoto("new", third, "new");
+
+            Run().Of(MessageType.Info).Should().Contain([$"Photos measured with an older AI model in {PhotosPath}: 2, with versions 1 and 2", $"Photos measured with an older AI model in {other}: 1, with version 2"]);
+
+            reporter.Of(MessageType.Warning).Should().Equal($"Photos measured with an older AI model: 3 in 2 folders. To measure them with the installed one, version 3, {ToMeasureAgain}");
         }
 
         // The animal with a pattern on its body, as the patches of one colour are all alike, and with another head if it's to be
@@ -378,6 +524,22 @@ namespace FDR.Tools.Library.Test
                 .Should().Contain(Counts("1 measured again to look for other heads, 1 from the earlier measurements")).And.NotContain(line => line.StartsWith("Photos the AI model looks", StringComparison.Ordinal));
 
             Heads().Should().Equal(heads);
+        }
+
+        // Searched with a newer model than the one that measured it, its head may be found elsewhere, so it's compared again
+        [Test]
+        public void TheComparisonsAreMadeAgainWhenANewerModelSearches()
+        {
+            WritePhoto("a", Patterned(false, TestAnimals.Another));
+            WritePhoto("b", Patterned(true));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            InstallVersion(2);
+
+            Run(true, null, settings => (settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (900, 950)).Of(MessageType.Info)
+                .Should().Contain([Counts("1 measured again to look for other heads, 1 from the earlier measurements"), LookedAgain(1), $"Photos measured with an older AI model in {PhotosPath}: 1, with version 1"]);
+
+            Heads().Should().ContainSingle().Which.Different.Should().BeTrue();
         }
 
         // With a clear head in one of them only, its place is compared in the other too

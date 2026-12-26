@@ -33,10 +33,10 @@ namespace FDR.Tools.Library
         [Display(Description = "Import the files without running the configuration's actions")]
         NoActions,
 
-        [Display(Description = "Import also into the days that already have a folder, overwrite the resized files that already exist, or measure the photos again")]
+        [Display(Description = "Import also into the days that already have a folder, overwrite the resized files that already exist, or measure again the photos measured with an older AI model")]
         [DescriptionForCommands("Import also into the days that already have a folder; the files already imported are skipped", Operation.Import)]
         [DescriptionForCommands("Overwrite the resized files that already exist", Operation.Resize)]
-        [DescriptionForCommands("Measure every photo again, though the folder has its measurements already: as slow as the first run", Operation.Rate)]
+        [DescriptionForCommands("Measure again the photos measured with an older AI model than the installed one; the others would get the same measurements, so they're left alone", Operation.Rate)]
         Force,
 
         [Display(Description = "Show what the command would do, and change nothing")]

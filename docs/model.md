@@ -40,7 +40,9 @@ On Windows, one of Microsoft's files writes a line of its own on the command lin
 
 ## Updating and removing it
 
-To update it, stop the web, delete the files in the model folder and unzip the new package there. To remove it, delete the files: Rate then measures at the camera's AF place again.
+To update it, stop the web, delete the files in the model folder and unzip the new package there. The photos measured with the older model keep their measurements, and Rate says how many there are. "Measure again" on the Rate page, or `-force` on the command line, measures them with the new one, and can be stopped and gone on with later.
+
+To remove it, delete the files: Rate then measures at the camera's AF place again.
 
 ## When it can't be used
 

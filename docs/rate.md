@@ -357,7 +357,18 @@ What the model adds, *kept* and *shown* as in part 1:
 | The eye's score | Kept and shown, but not used. |
 | The fine detail at the eye | Kept, but not used. |
 | The second spot's place and score, and the sharpness, the light and the fine detail there | Kept, but not used. |
-| The model's version | It tells whether the photo was measured with the model. Kept. |
+| The model's version | It tells whether the photo was measured with the model, and whether with an older one. Kept, and shown if it isn't the installed version. |
+
+### After installing a newer model
+
+Each photo's measurements say which version of the model measured it. Installing a newer model doesn't start measuring the older photos again, as that can take hours:
+
+- **Photos measured with an older model** keep their measurements. The run's messages say how many there are in each folder and which versions measured them, and a warning at the end gives their number in all folders.
+- **"Measure again"** on the Rate page, or `-force` on the command line, measures these photos with the installed model, and only these. The others would get the same numbers again. If you stop the run, the next one with "Measure again" goes on with the photos that are left.
+- **New photos** are measured with the installed model. So until you use "Measure again", a folder can have photos measured with two versions, and they're compared with each other.
+- **Without asking**, a photo is measured again with the installed model if it was measured without the model, if its file has changed, if the program measures in a new way since then, or if you raised the "Sharp from" limit and the whole picture has to be searched for that (step 10).
+- **Photos measured with a newer model** than the installed one, e.g. on another computer, are taken as they are, and the run warns about them. "Measure again" and a raised limit leave them alone, so an older model doesn't replace what a newer one found.
+- **If the model is turned off or can't be used**, "Measure again" measures nothing, and what the model found in earlier runs is kept.
 
 ### How well it works
 
@@ -506,10 +517,6 @@ Today the Best of a pose is its sharpest photo that has the usual light of the p
 >
 > - How much larger the animal is in one of two photos comes out when they're laid on each other (step 11).
 > - Checked on 2,344 pairs of a kept and a deleted photo of the same pose: the sharpness alone chose the kept one in 76%, the sharpness, the light and how close the animal is together in 79%.
-
-### A newer model
-
-> **Goal:** Rate says when a folder's photos were measured with an older model than the one installed, so you can measure them again ("Measure again" on the Rate page, `-force` on the command line). Today Rate doesn't notice it, and photos measured with two versions of the model can be compared with each other.
 
 ## Ideas for part 2
 

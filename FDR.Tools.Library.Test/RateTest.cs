@@ -351,10 +351,10 @@ namespace FDR.Tools.Library.Test
         private const string EyeMeasures = "sharpness 333 in the 128-pixel square at the eye, centred at 620, 388; brightness 50 of 255 there; 1/250 s, f/4, ISO 400, 600 mm";
 
         // Runs Rate with a new reporter, so its messages are the run's own
-        private void RunAgain(string jpgFolder, string rawFolder, string folderPath, bool reanalyze = false)
+        private void RunAgain(string jpgFolder, string rawFolder, string folderPath, bool measureAgain = false)
         {
             reporter = new RecordingReporter();
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), reanalyze, token);
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), measureAgain, token);
         }
 
         // The file's measurements of a photo changed, so a test can tell whether a run took them from the file or measured again
@@ -1144,10 +1144,11 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 found renamed").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
             SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
 
+            File.SetLastWriteTimeUtc(Path.Combine(rawPath, "c.cr3"), File.GetLastWriteTimeUtc(Path.Combine(rawPath, "c.cr3")).AddMinutes(1));
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), true, token);
+            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 measured again as asked").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
+            reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 measured again as changed since").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
             SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
 
             File.WriteAllText(Path.Combine(rawPath, "c.cr3"), "This is no RAW at all.");
@@ -1405,19 +1406,19 @@ namespace FDR.Tools.Library.Test
             (measured.Size, measured.LastChange).Should().Be((new FileInfo(raw).Length, File.GetLastWriteTimeUtc(raw)));
         }
 
-        // Re-analyze measures every photo again
+        // Measuring again is for the photos an older AI model measured, so without a model nothing is
         [Test]
-        public void ReanalyzeMeasuresEveryPhotoAgain()
+        public void MeasuringAgainLeavesThePhotosMeasuredWithoutAModel()
         {
-            var (folderPath, jpgPath, _) = TwoPhotos("", "RAW");
+            var (folderPath, _, _) = TwoPhotos("", "RAW");
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", Sharpness50);
 
             RunAgain("", "RAW", folderPath, true);
 
-            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured again as asked");
-            reporter.Of(MessageType.Verbose).Should().Contain($"Measures of {Path.Combine(jpgPath, "a.jpg")}, measured again as asked: {EyeMeasures}");
-            MeasuredIn(folderPath)[0].Measures.Sharpness!.Steepness.Should().Be(0.3333);
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 from the earlier measurements");
+            reporter.Of(MessageType.Status).Should().EndWith("\"Measure again\" (-force) changed nothing, as this run doesn't use the AI model");
+            MeasuredIn(folderPath)[0].Measures.Sharpness!.Steepness.Should().Be(0.5);
         }
 
         // Measured an older way, a photo is measured again, as a pose's shots are compared by their measures
@@ -1502,18 +1503,18 @@ namespace FDR.Tools.Library.Test
             MeasuredIn(folderPath).Select(photo => (photo.File, photo.Measures.Detail)).Should().Equal(("PXL_2.jpg", 1.0));
         }
 
-        // A renamed photo measured again as asked takes the renamed one's place in the file, which isn't marked gone
+        // A renamed photo measured again, here as measured an older way, takes the renamed one's place in the file, which isn't marked gone
         [Test]
         public void ARenamedPhotoMeasuredAgainTakesItsPlace()
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
-            Tamper(folderPath, "a.cr3", Sharpness50);
+            Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { MeasuringVersion = Measuring.Version - 1 });
             RenamePhoto(jpgPath, rawPath, "a", "c");
 
-            RunAgain("", "RAW", folderPath, true);
+            RunAgain("", "RAW", folderPath);
 
-            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured again as asked");
+            reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 1 measured again as measured an older way, 1 from the earlier measurements");
             reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Photos gone"));
             MeasuredIn(folderPath).Select(photo => (photo.File, photo.Gone, photo.Measures.Sharpness!.Steepness)).Should().Equal(("b.cr3", null, 0.3333), ("c.cr3", null, 0.3333));
         }
@@ -1764,13 +1765,14 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Info).Should().BeEmpty();
         }
 
-        // Cancelled while measuring again as asked, the photos not measured yet keep their earlier measurements, not marked gone
+        // Cancelled while measuring again those measured an older way, the photos not measured yet keep their earlier measurements, not marked gone
         [Test]
         public void CancelledWhileMeasuringAgainThePhotosNotMeasuredYetKeepTheirMeasurements()
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
             WritePhoto(jpgPath, rawPath, "c", "58");
             RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            foreach (var photo in MeasuredIn(folderPath)) Tamper(folderPath, photo.File, measured => measured with { MeasuringVersion = Measuring.Version - 1 });
             var before = MeasuredIn(folderPath);
             using var tokenSource = new CancellationTokenSource();
             reporter = new RecordingReporter();
@@ -1779,7 +1781,7 @@ namespace FDR.Tools.Library.Test
             Common.MemoryForFilesAtATime = 1;
             try
             {
-                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), true, tokenSource.Token))
+                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
                     .Should().Throw<OperationCanceledException>();
             }
             finally
