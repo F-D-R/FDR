@@ -1480,7 +1480,7 @@ Rate in the program (the plan, started 2026-12-19): the user's requirements, gon
           - A photo measured an older way by the program (`Measuring.Version`) or changed since is measured with the installed model even if a newer one measured it, as its measures can't be used.
         - Checked by hand: 10 copied photos on the command line with the model folder and a copy of it called version 2: told, left alone without the model, measured again when asked (22 seconds), nothing more to do then, and with version 1 again the newer ones told and kept. Measured twice by the same model, all 10 had the same measures to the last digit.
         - Tested: an older and a newer model's photos, without the model, a stopped run, a renamed photo, photos no model looked at, several folders and the heads' comparisons (`RateAiModelTest`), the option on the page (`RatePageTest`). 16 ways of breaking the new code, all caught. The library's 2,401 tests (1 skipped), the web's 585, FDR's 72 and FDR.Tuning.Test's 309 passed. Version 10.0.1.51. In docs/rate.md it's "After installing a newer model".
-      - [ ] T1. The project, its section and settings page, the sample folders with variables, the earlier rounds taken over; in three parts, T1a the app, T1b the categories, T1c the head and the eye.
+      - [ ] T1. The project, its section and settings page, the sample folders with variables, the earlier rounds taken over; in three parts, T1a the app, T1b the categories, T1c the head and the eye. T1c waits for step 2 of the photo library (the user, 2026-12-26; see The photo library with keywords).
         - To settle first, the example set (the user's idea, 2026-12-22, at M5): carefully selected examples, the learning and the limits optimized primarily on the acceptable photos, as small and dark heads may be distant trash anyway. Claude's proposal: the user chooses by looking, from candidates the tool prepares, in three groups: good photos, on which the head and the eye have to be found; photos without a usable eye (hidden, turned away, cut off, no animal), as the model can't learn "no head" from good photos only; clear trash, left out. The limits protect the good ones first; variety over number, a few of a burst; some outings kept for checking only. The subjects (the user, 2026-12-22, after M5): animals are the most important, as the user rarely shoots people or anything else and has no thousands of alike pictures of them; the other uses (people, buildings, the general name of the outline's class) are looked at when fine-tuning.
         - Settled point by point with the user (2026-12-22): (1) What T1 builds, in two parts, each reviewed and committed on its own: T1a, the app itself, open only on its own computer, its settings page and a page listing the earlier rounds taken over (451 answers about the eyes, 54 outlines marked by eye); T1b, choosing the examples, before the eye rounds, so T2 can ask about them. No questions, limits or learning yet; Rate and the learned files stay as they are. T1b changed by the user: the photos are put into categories first, by what they show (animal, landscape, people, cityscape or buildings, cars and so on), an animal then into bird, mammal or something else (reptiles, insects); then subsets for the purposes: the outline, the head, the eye and its sharpness. The tool offers random photos of different folders, the user picks from the choices. The exact choices come with point 4. (2) What it takes over from the web: Razor Pages as the web (the user), the common parts moved from FDR.Web into a shared project (the user's idea). Tried in a throwaway project, a Razor class library whose files keep their addresses: the folder selector, the style, the script and the icon font came from it, published and run from the build folder alike; linking the web's files into the second app instead left the style, the script and the font out. What moves: the page's frame (each app with its own menu), the style, the script and the icon font, and the folder selector; FDR.Web keeps its pages, the Rate settings' fields and the file name pattern editor, and a part FDR.Tuning needs later moves then. A commit of its own before T1a, the web looking and working as before; `FDR.Web.Shared` proposed as its name. For point 3 (the user): certain folders can be named for certain categories, e.g. a trip's folder that mostly has landscapes and buildings. (3) The settings, on FDR.Tuning's own settings page, in the `Tuning` section of the configurations file: the sample folders, a list, each with a folder (variables allowed) and, if wanted, the categories it mostly shows; everything below a folder counts, a folder under two lines by the more exact one, so no photo is offered twice. The marks only say where to look for a category; as any folder has exceptions, the user chooses each photo's category when the samples are shown. And the work folder, without a default, so it's chosen on purpose, best on the NAS beside the photos, not among them, as the answers can't be made again. Not settings: the address, always `http://localhost:5100`, only this computer's (the web's `Kestrel` section in the same file isn't read); Rate's limits, the AI model's folder and the variables, read from the same file. A model folder of its own later. (4) The examples, settled, to be seen in practice. The user's: not one round with every question, but a wizard for each purpose, as each needs another part of the photo (the whole frame for the category, the eye at 200% for its sharpness), each working on the samples categorized and selected before; the photos in batches of 10 to 20 on a page that scrolls, as one by one would be slow; the last few years are hardly culled, so they have trash too, except perhaps the travel ones, chosen by composition, which Rate doesn't judge. The wizards: category (T1b; the whole photo, 20 on a page: animal, landscape, people, buildings, vehicles, plants, something else, by the main subject; an animal as bird, mammal or other), head and eye (T1c, new; the part around the AF place of the animals, 10 on a page, a click showing the whole photo: a click on the eye, or "head only" with a click on the head, or "no head", so the place is known too, to measure how often the model finds it and to learn from), sharpness (T2, the eye at 200% of the photos with a visible eye), outline (T3). The sets for the purposes come from the answers: with an eye or only a head the head has to be found, without one not; the eye only where it was clicked. Trash comes from the sharpness wizard, as blur can only be judged at 200%; the model learns from the photos that aren't trash first, the trash ones serve the sharpness limits. A page: from one folder or mixed; a button answers every photo on it still without an answer; one photo highlighted, a number key answering it and going on, or clicks; each answer saved at once and changeable; the next page prepared meanwhile. The tool picks a random folder, then a random photo in it, never two of the same minute, animals only from the cameras whose AF place is read, and about one shoot in four is kept for checking only. A folder of more than 200 to 300 photos most probably isn't culled, or not fully (the user), so the folders' photo counts tell where trash can be found. To start about 200 animals with an eye and 50 of each other answer, a guess. (5) What's kept of an example, as culling deletes photos (of the eye rounds' 426 photos 256 are still on the NAS), settled: of an animal this small copy, made when it's answered; of anything else a small picture, as nothing measures it yet; the answers in plain text files, one for each wizard, with their date and the photo's name and folder then; a photo known by its content, so a renamed folder's aren't offered again; an example can be taken out, its copy deleted with it, the original never touched. Tried on 7 CR3s (4 test samples, 3 of 2023), read only: the RAW with only its raw image data blanked, zipped, takes 2.5 to 4.0 MB instead of 48 to 61, and measured with the model gives exactly the same measurements as the RAW. The first part of the file alone wouldn't do, as the R5 Mark II's AF tracking record is at its end. So the copy stays a RAW with all its EXIF, the maker note and the tracking record, which Convert's JPGs don't have (the maker note is left out there, as its offsets would point into nothing). The user's: a photo can be skipped, by what the page is after (good ones, problem ones), and trash and exceptions needn't be kept. For the sharpness limits' trash side 49 photos of the earlier rounds answered trash are still on the NAS (of 79). So a page has an aim: good ones (trash and exceptions skipped) or problem ones (the head hidden, turned away, cut off or too dark, about 50 of each kept, so the limit for "no head" can be set); a skipped photo leaves only a note, so it isn't offered for the same aim again, but can be for the other; a button skips all the rest of a page. Obvious trash is skipped; what turns out blurred at 200% stays, as it lies near the limit. How they're stored (the user asked for a database, then for JSON, easy to extend): one file for all the samples and every wizard's answers, not one for each wizard, each line a JSON object of its own, a photo or an answer, only ever added at the end, so a lost connection costs the last line at most and a changed answer keeps the earlier one; a new property doesn't disturb what's there. Read into memory at the start, as it's a few thousand lines. No SQLite, as its file isn't safe on a network drive and the work folder is on the NAS, and no single JSON document, which every answer would write whole. (6) Taking over the earlier rounds, settled. Still on the NAS on 2026-12-22: 256 of the eye rounds' 426 photos, 53 of the 54 outlines marked by eye, and 965 of the 1,000 shots the head and the eye were learned from; 1,264 of 1,469 photos in all. Those get their small copy; the eye answers' 170 photos gone keep the answer, the sharpness measured then and the picture of the eye judged, from the rounds' pages; the shots learned from are needed for the learning in C# (T5), their eye places marked as the camera's, not the user's answers. All come in as animals, and the user goes through them in the wizards as through fresh samples, the earlier answers kept beside the new ones and not shown. A one-time program outside the repository, as it holds the photos' names, reading the photos only and adding nothing twice; T1a's page lists the totals. The days learned from can't be among the shoots kept for checking, as today's learned files know them. (7) The tests, settled: `FDR.Tuning.Test`, less thorough than the web's, as the tool is only the user's and never released, for what could do damage or quietly give wrong results: nothing written, renamed or deleted in the sample folders; each answer saved at once, a changed one counting over the earlier, a cut-off last line not stopping the tool, properties it doesn't know kept; the small copy measuring the same as the RAW, taking out an example deleting only its copy; the picking (never two of the same minute, none already answered or skipped for the aim, a shoot kept for checking staying one); the settings' save changing only the tool's own section. Made-up photos, never the real configurations file; tests of the pages after the user's review of them. A change in the shared project raises the version, as it's part of the published web, one in FDR.Tuning alone doesn't, and its coverage is counted on its own. The order, each part reviewed and committed on its own: the shared project, T1a, T1b, T1c.
         - [x] The shared project, before T1a. Built so (2026-12-22): `FDR.Web.Shared`, a Razor class library with the pages' frame (`_Layout` and its style), `site.css`, `site.js`, the icon font and the favicon, and the folder selector (its page, its popups, `SelectedFolder`), moved from FDR.Web; its files keep their addresses (`StaticWebAssetBasePath` `/`). An app gives the frame its menu's items (`_Menu`) and what its titles start with (`AppTitle`, set in its `_ViewStart`); the name beside the menu and the style file go by the application's name, the footer's version is the shared project's, the same for the whole solution. FDR.Web keeps its pages, the validation script and the scripts only its pages use.
@@ -1572,8 +1572,8 @@ Settled so far:
 4. FDR makes the picture sizes, as the old tool did; which sizes comes with the site's upgrade.
 
 Open:
-- Which side holds the titles, albums and categories. Proposed: the site's database, edited from FDR through the interface, with a copy saved to the NAS regularly, so the backup covers it. FDR talks only to the interface, as the direct connection to the provider's MySQL is hard to make and fragile (the user).
-- Entering the texts while seeing the photo, as the old tool's form did: a page of FDR.Web (proposed).
+- Which side holds the titles, albums and categories. Since 2026-12-26 the photo library has fields for the titles, descriptions, locations and keywords (see The photo library with keywords), so they're typed there and copied to the site; the albums and categories are still open. Proposed before that: the site's database, edited from FDR through the interface, with a copy saved to the NAS regularly, so the backup covers it. FDR talks only to the interface, as the direct connection to the provider's MySQL is hard to make and fragile (the user).
+- Entering the texts while seeing the photo, as the old tool's form did: a page of FDR.Web, step 5 of the photo library.
 - How the site's categories meet the program's own keywords (see The photo library with keywords).
 - The signature's method. Proposed: ECDSA P-256 with SHA-256, built into .NET (`ECDsa`) and into PHP's openssl (`openssl_verify`), so the site needs no extra extension; sodium's Ed25519, the first idea, isn't built into .NET.
 - `FTP.cs` and `PublishConfigs`: likely not needed with the HTTPS interface.
@@ -1597,31 +1597,162 @@ Open here, as they touch FDR (the site's own open items are in its notes):
 
 ### The photo library with keywords (planned, 2026-12-25)
 
-The user's idea, from the tuning tool's Library and Categories pages: the list of all photos, its statistics and the categories are too useful to be only in a tool for the model's development. They're needed for publishing too, as the site's database has similar categories. The need is settled; the database's structure is designed in detail later (the user).
+The user's idea, from the tuning tool's Library and Categories pages: the list of all photos, its statistics and the categories are too useful to be only in a tool for the model's development. They're needed for publishing too, as the site's database has similar categories. The need was settled on 2026-12-25, the structure point by point on 2026-12-26 and 27. Nothing is built yet. It comes before T1c of the model's plan (the user), as the tuning tool will use it.
 
-Settled with the user:
+The need, settled with the user:
 1. The library is a part of the program: the list of the photos with their EXIF info, the statistics (asked for by another user too, for a trip) and the categories. The tuning tool stays a program of its own and uses the same library.
-2. Keywords for the photos, a category being only a broader one. No sentences describing a picture.
-3. A database holds the keywords, and the list of the photos moves into it too. As a text file the list is still read in a second (211,269 photos), but a photo has several keywords, they change one by one, and they're searched together with the camera, the lens and the date.
-4. Each file is a picture of its own there, with its own path, hash and keywords: the RAW and every JPG. An edited JPG is a new picture that mustn't be mixed with the original, as the edited one is published, not the original.
+2. Keywords for the photos, a category being only a broader one. No sentences made up by a model; the title, the description and the location are the user's own, as the site has them.
+3. A database holds the keywords, and the list of the photos moves into it too. As a text file the list is still read in a second (211,269 photos), but the keywords change one by one, and they're searched together with the camera, the lens and the date.
+4. Each file has a row of its own there, with its own path and hash: the RAW and every JPG. An edited JPG mustn't be mixed with the original, as the edited one is published, not the original.
 5. A picture moved or renamed outside the program is found again by its hash, where FastStone's database, which knows a picture by its full path, loses it. Hash writes it beside each photo, so a hashed photo needn't be read for it.
-6. What came from the same source is tied by the base name: the name without what's after the number, `240517_001` for `240517_001.cr3`, `240517_001.jpg` and `240517_001c.jpg`. It's the photo's ID, but not a unique one, as the photo can have several versions. Nothing else about the tie is stored. The rule is Cleanup's (`Raw.IsJpgOf`), which the tuning tool's list uses too, but there a RAW and its JPGs are one entry.
+6. What came from the same source is tied by the base name: the name without what's after the number, `240517_001` for `240517_001.cr3`, `240517_001.jpg` and `240517_001c.jpg`. It's the picture's ID, which its versions and copies share. Nothing else about the tie is stored. The rule is Cleanup's (`Raw.IsJpgOf`), which the tuning tool's list uses too, but there a RAW and its JPGs are one entry.
 7. The base name is looked up in the whole library, whatever the folder, so a copy in a folder of selected photos is shown together with the original, and the program can tell where else an image has copies.
-8. The database is an SQLite file, which the program can use already, for FastStone's marks. On Linux it needs SQLite's own library, as the one used now comes with Windows. It's in `%LOCALAPPDATA%` (on Linux the folder the AI model is in too), as SQLite's makers warn against using it over a network share, and not in `%APPDATA%` beside the configurations: a roaming profile would copy the whole file at every sign-in and sign-out after a change, and of the changes made on two computers one would be lost. The NAS gets a copy after changes as the backup, with a few older ones kept, in case a mistake is noticed later. The backup drive's backup has to include them (the user), as the keywords can't be made again from the photos. The copies' folder is a setting of its own (the user), not the central configurations file's folder, as that setting names a file and says nothing of other files put beside it. While the folder isn't set, the program warns that the database has no backup, once it has keywords; before that nothing can be lost, as the list can be read from the photos again. Several computers use the web of the one that has the database.
+8. The database is an SQLite file, which the program can use already, for FastStone's marks. On Linux it needs SQLite's own library, as the one used now comes with Windows. It's in `%LOCALAPPDATA%` (on Linux the folder the AI model is in too), as SQLite's makers warn against using it over a network share, and not in `%APPDATA%` beside the configurations: a roaming profile would copy the whole file at every sign-in and sign-out after a change, and of the changes made on two computers one would be lost. The NAS gets a copy as the backup (see below). The backup drive's backup has to include it (the user), as the texts can't be made again from the photos. The copy's folder is a setting of its own (the user), not the central configurations file's folder, as that setting names a file and says nothing of other files put beside it. While the folder isn't set, the program warns that the database has no backup, once it has texts; before that nothing can be lost, as the list can be read from the photos again. Several computers use the web of the one that has the database.
 
-Checked on the list of the user's library (2026-12-25), which has one entry for a RAW and its JPGs: about 207,000 of the 211,269 photos are named by date and number. 680 of these names are in more than one folder: 451 copies and selections, 271 of them with a picture without a shooting time to compare, 218 panoramas with their photos, and 11, all of one day with two folders both numbered from 1, that belong to two different photos. The other 4,315 photos (2%) have the camera's or another own name, and 271 of these names come up again for photos of other times, as a camera's numbers start again.
+The structure, settled with the user:
+
+**What's in it.** Every RAW, JPG and HEIC below the folders chosen in the settings, also scans, JPGs without a RAW and other people's pictures. Folders mounted into them are in as well; hidden and system folders and symbolic links aren't. A phone's HEICs are listed with their shooting data but without a thumbnail, as ImageSharp can't read them. Videos stay out.
+
+**Where a file is,** in three parts (the user's idea): the root, the folder below it and the file name.
+- Several roots, so folders on other drives and another person's photos can be added without mounting everything into one folder. No root is inside another one, or a file would have two places.
+- A root is written with a variable, e.g. `<library>/Photos`, so every computer sees the same one and only the variable's value is its own. A list of alternative paths isn't needed; a drive letter and its share are taken as the same without a setting.
+- FastStone's marks are only set on Windows, where the variable's value is the path as FastStone sees it. It needs no variable of its own, as Rate finds a share's path in FastStone's database by its drive letter too.
+- Turned down: named libraries above the roots, and generated IDs. The user names other people's photos differently and treats every base name as unique. A file is unique only with its path, so the same file name in a folder of selected photos is right, never listed as a problem and never to be renamed.
+
+**The tables,** with the names and types settled on 2026-12-27; the texts are shown in English, and each further language has the same four fields with its own code:
+
+```sql
+create table root (
+    id integer primary key,
+    path text not null unique                 -- with a variable: <library>/Photos
+);
+
+create table picture (
+    id text primary key collate nocase,       -- the base name: 240517_001
+    captured text,                            -- 2024-05-17T10:11:12.34, the camera's clock
+    time_zone text,                           -- +02:00
+    camera text,                              -- as in the EXIF, with the maker if the model doesn't have it
+    lens text,                                -- as in the EXIF
+    iso integer,
+    aperture real,                            -- 5.6
+    shutter_speed real,                       -- seconds: 0.0005 is 1/2000
+    focal_length real,                        -- mm
+    exposure_compensation real,               -- -0.67
+    focus_distance real,                      -- metres
+    latitude real,                            -- degrees, south negative
+    longitude real,                           -- degrees, west negative
+    altitude real,                            -- metres
+    width integer,                            -- the original size, upright
+    height integer,
+    title_en text,
+    description_en text,
+    location_en text,
+    keywords_en text                          -- a list of words
+);
+
+create table file (
+    id integer primary key,
+    picture_id text not null collate nocase references picture (id),
+    root_id integer not null references root (id),
+    folder text not null,                     -- below the root, with "/": 2024/240517_Place/RAW
+    name text not null,                       -- 240517_001.cr3
+    size integer,                             -- bytes
+    modified text,                            -- the modify date, in UTC
+    hash text,                                -- of the content, from the hash file
+    width integer,                            -- upright
+    height integer,
+    orientation integer,                      -- as in the EXIF, 1 to 8
+    captured text,                            -- only if it isn't the picture's
+    error text,
+    missing_since text,
+    title_en text,                            -- the texts only where they replace the picture's
+    description_en text,
+    location_en text,
+    keywords_en text,
+    unique (root_id, folder, name)
+);
+
+create index file_picture on file (picture_id);
+create index file_hash on file (hash);
+
+create table info (
+    name text primary key,
+    value text
+);
+```
+
+- `picture` has a row for each base name, `file` one for each RAW, JPG and HEIC. The names are singular and without a prefix, as the database has only the library's tables.
+- The base name itself is the picture's `id`, as on the site, so a row of `file` shows its picture without a join. Letter case doesn't matter in it (`IMG_0001.CR2` and `img_0001.jpg`), in a file's place it does.
+- The folder is a text in `file`, not a table of its own, so a file's whole place is in one row and can be filtered.
+- `captured` is the site's name for the shooting time.
+- The shooting info is the picture's (the user), as all its files are of the same shot, and a JPG made for publishing has no EXIF. It's from any file that has it, a JPG as good as a RAW; with several, the one named as the base name comes before an edited one.
+- The camera and the lens are plain text as in the EXIF (the user), not lists of their own. The maker is put before a model that doesn't have it (`DJI FC3582`), and an older camera's lens is from Canon's own part of the EXIF, both as in the tuning tool's list. The other values are numbers, so they can be filtered with "below" and "above".
+- The original size is from the RAW, or without one from the file named as the base name, else it's empty. Compared with the file's, it tells a smaller picture from a crop. Both are stored as the photo is shown, turned upright, or a turned JPG would look like a crop of its RAW.
+- What isn't known is null, never 0 or an empty text.
+- The program makes a picture's row with its first file, and deletes it when it has no file left and nothing was typed for it.
+- `info` holds what the program has to remember, e.g. when the texts were last changed, for the backup. The version of the structure is SQLite's own number for that (`user_version`).
+- Later (the user): what's different in a file, its purpose, and its status, e.g. published. A status for each publication may need a table of its own.
+
+**The texts.**
+- A field for each text and language, in the table it belongs to, named with the language's code as on the site: `title_en`, `keywords_en`. Later the albums and categories get theirs the same way.
+- The languages are a setting. A new one adds its fields; one taken out is only hidden. A new installation has only English, which can be changed. A text that's empty in the selected language is shown in the next one of the settings' list that has it.
+- The keywords are one string, a list of words. A file's own list replaces the picture's whole list, and an empty one means the picture's; "empty on purpose" isn't needed.
+- Turned down: a table for the translations, one row for each language or for each field and language. Everything of a picture in one row can be filtered with any condition and edited in place, as in the old tool's grid, without joins or a second query (the user: kept simple on purpose).
+
+**Renamed and moved files.**
+- A file gone from its place and a new one elsewhere with the same content hash are the same file: its row gets the new place and keeps its texts. The hash is the one in its hash file, which leaves out DPP's recipe.
+- Without a hash file of its name, e.g. after a rename by hand: by the size, the modify date and the shooting time together, only if exactly one file fits. A rename changes none of them.
+- If the old file is still there, the new one is a copy with a row of its own.
+- A new base name whose picture isn't known yet takes over the old picture's texts, and the old picture's row goes when it has no file left. So the RAWs can be renamed first and the JPGs later.
+- A file gone without a match stays with its texts, marked as missing, until the user removes it on the list of the missing ones.
+
+**Keeping it up to date.**
+- An update is started by the user, on a page or on the command line, for the whole library or for a folder; never by itself. Every folder is listed, and only the new files and those with another size or modify date are read.
+- A root that can't be reached is left out with a warning, and nothing in it is marked as missing. If only a folder of a root is gone, e.g. as its mount is missing, its files are marked as missing, and are back with the next update that finds them.
+- Each folder is saved when it's done, so a stopped update goes on from there.
+- Import, Rename, Convert and Cleanup update the folders they changed, as a later step.
+
+**The backup copy.** One copy at first (the user), as long as it's sure to be a working one. Older copies can be added later; until then a mistake in the texts that's noticed after the next backup is in the copy too.
+- It's made only when texts were changed since the last one, or missing files were removed by the user: before quitting the program (the user), at a Save when the copy is older than a day, and at the next start if one was missed. An update alone needs none, as it only adds what can be read again (the user). Turned down: after 10 minutes without a Save, and when the last page is closed, as each backup takes time, network and processor (the user).
+- SQLite's own backup copies the state of one moment into a file on the computer, whatever is saved meanwhile. That file is checked: its integrity, and that it has as many rows and texts as the library. Then it's copied to the backup folder under another name, read back past the system's cache and compared by its hash, and only then does it replace the old copy. An empty or damaged library never replaces it.
+- A circuit breaker as for the central configurations file (the user): before any work there's a look at the backup folder, given up on after 1 second, and after a failed one no look for 5 minutes, remembered beside the database. A backup that was missed or broke off leaves the old copy, and the next of the moments above makes it.
+- The Library page shows when the last backup was made, and warns when there are changes without one because the folder couldn't be reached.
+- If the database is missing or damaged, the program says so and offers the copy. It doesn't start an empty one by itself while there's a copy.
+
+**A newer program.** The database holds the version of its structure. A newer program renews the backup copy first, then changes the structure by itself; an older one doesn't open a newer database, and says so.
+
+**Problems it lists,** for the user to resolve; the program changes nothing by itself:
+1. A base name with different shots: the files that have a shooting time of their own.
+2. Another day in the name than the day of the shooting, without the hours after midnight.
+3. Numbers against the order of time in a folder, e.g. of two cameras or two days mixed.
+4. The same shot under two base names, by the camera and the shooting time.
+
+A wrong name is resolved by renaming. A camera's wrong clock isn't, as the name may be right and the EXIF wrong: that's for a correction of the time of a camera's photos in a folder, a feature of its own. The picture can then have the right time and the file keep the one in its EXIF.
+
+Steps, each with its own review and commit:
+- [ ] 1. The database and its update, as library code and a command.
+- [ ] 2. The tuning tool uses it instead of its text file. A sample whose photo was renamed since gets its new name and folder, found by the camera and the shooting time if exactly one photo fits. Its answer isn't in danger, as a sample is known by its picture. T1c can start after this step.
+- [ ] 3. The Library page in the web: the update, the statistics, the lists of the problems and of the missing files.
+- [ ] 4. The backup copy.
+- [ ] 5. The page for typing the texts, after the backup, as they can't be made again: a grid as in the old tool, with any filter, the thumbnail or a larger picture in the first column, editing in place and one Save. It's for the pictures: only they are edited by hand so far, while the files' rows are made by the program 99% of the time (the user, 2026-12-27).
+- [ ] 6. Import, Rename, Convert and Cleanup update the library themselves.
+
+Checked on the list of the user's library:
+- The names (2026-12-25; the list has one entry for a RAW and its JPGs): about 207,000 of the 211,269 photos are named by date and number. 680 of these names are in more than one folder: 451 copies and selections, 271 of them with a picture without a shooting time to compare, 218 panoramas with their photos, and 11 that belonged to two different photos, of two folders of one day, both numbered from 1, which the user has renamed since. Of the other 4,315 photos, 2,560 were in temporary folders, which the user has moved out; one name of the rest belongs to two different shots.
+- The structure (2026-12-26), tried in scratch databases with made-up texts: about 400,000 files of 208,000 pictures. One table and two were both fast enough (every query under 0.7 seconds), and so were keywords as strings, so the speed didn't decide. A database with 1.2 million keywords has 164 MB. The tables as written above were tried in memory (2026-12-27): the same place twice, a file without a picture and deleting a picture that has files are refused, and a second language's fields can be added later.
+- The additional shooting info (2026-12-27), from up to 40 JPGs each of the 11 cameras with the most photos: the exposure compensation is there from all, the time zone from the R5, the R5 II and the iPhone, the GPS place from the drone and once from the R5 II, the focus distance from none in EXIF's usual field; it's only known from the RAWs of the R5 and the R5 II.
+- The times on the NAS (2026-12-26): 2,000 to 2,800 files a second listed, 5 to 7 minutes for the whole library with its hash files; 621 hash files a second read with 24 at once, about 11 minutes the first time; the start of 69 JPGs a second, about 45 minutes the first time. The RAWs' data can be taken over from the tuning tool's list.
+- The backup (2026-12-26), with a made-up database of 96 MB: 8 seconds in all, 3.6 of them for the check of its integrity. A change that wasn't saved yet wasn't in the copy; one changed bit in the copy on the NAS was noticed, and the old copy was still there. Five backups made while texts were saved about 150 times a second were all intact, without a half-saved change, and no Save took longer than 0.01 seconds.
 
 Proposed, not settled:
-- The backup copies are made with SQLite's own backup, as a file copied while the database is written can be damaged; checked before an older copy is dropped; made later when the NAS is away. If the database is missing or damaged, the program says so and offers the newest good copy, and doesn't start an empty one by itself, whose copies would push out the good ones.
-- The shooting time compared too, where both pictures have one, so different photos with the same base name aren't tied; a warning at import and rename when a base name already belongs to another photo; the camera's own names tied only within their folder.
-- A panorama, named by its first and last photo (`240517_001-005p`), shown with all the photos it was made of.
-- Keywords confirmed once for all the pictures tied together, then changed on each if needed; a later edit starts with a copy of them. In the statistics the pictures tied together count as one shot, and photos without a RAW count too, which the tuning tool leaves out.
-- A picture that isn't found is only marked as missing, and its keywords stay until the user cleans up, as the NAS may only be off.
+- A warning at import and rename when a base name already belongs to another photo.
+- A panorama, named by its first and last photo (`240517_001-005p`), has its whole name as its base name, and is shown with all the photos it was made of.
+- In the statistics a picture counts once, however many files it has, and pictures without a RAW count too, which the tuning tool leaves out.
 - Cleanup keeps looking only at the photo folder and its RAW folder, but warns before deleting a RAW that has a picture elsewhere.
 - The tuning tool's samples stay in their text file.
+- A text of a file's own in one language replaces the picture's in every language, or a vaguer location typed only in English would leave the exact one in the other language on the site.
+- A list of the keywords beside the strings, each word in every language and with its broader word: it offers words while typing, fills in the other languages, and lets a search for "bird" find "kingfisher". The strings stay as typed.
 
 Open:
-- The database's structure.
-- The keywords' list and its languages.
 - What suggests the keywords. Not DINOv2 as it is, which learned from pictures alone, without words. Proposed: a model that learned pictures together with texts, such as CLIP, which says how well each word of a list fits a photo, so a new word needs no learning. Not tried yet; its size, speed and licence, and how well it knows the species, are to be checked, first on the samples that have a category already.
 - Whether the keywords are written into the pictures or their XMP sidecars too, for other programs. Rate writes the poses into the RAWs' sidecars as keywords already.
