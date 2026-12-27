@@ -134,7 +134,7 @@ namespace FDR.Tools.Library
                 var asBefore = moves.Where(move => IsAsBefore(move.Key, move.Value)).Select(move => move.Value).ToHashSet();
                 database.InTransaction(() =>
                 {
-                    new LibraryMoves(database, content, IsGone).Save(moves, now);
+                    new LibraryMoves(database, content, IsGone, changed).Save(moves, now);
                     foreach (var row in back) Mark(row, null);
                     foreach (var row in missing) Mark(row, now);
                 });
@@ -225,7 +225,7 @@ namespace FDR.Tools.Library
                     InParallel(hashed, ReadHash, _ => "Stopped while looking for the renamed photos. Nothing was saved yet.");
                     step.Dispose();
                 }
-                var moves = new LibraryMoves(database, content, IsGone).Find(others, ReadInfo);
+                var moves = new LibraryMoves(database, content, IsGone, changed).Find(others, ReadInfo);
                 // What's now at the place of one that moved is another photo
                 foreach (var file in others.Where(file => file.Row != null && moves.ContainsKey(file.Row))) file.Row = null;
                 return moves;
@@ -302,7 +302,7 @@ namespace FDR.Tools.Library
 
             private void Save(IReadOnlyList<ListedFile> files)
             {
-                foreach (var ofPicture in files.GroupBy(file => file.PictureID, LibraryContent.IDComparer.Instance))
+                foreach (var ofPicture in files.GroupBy(file => file.Row?.PictureID ?? file.PictureID, LibraryContent.IDComparer.Instance))
                 {
                     var picture = content.Picture(ofPicture.Key) ?? content.AddPicture(ofPicture.Key);
                     foreach (var file in ofPicture) SaveInto(picture, file);

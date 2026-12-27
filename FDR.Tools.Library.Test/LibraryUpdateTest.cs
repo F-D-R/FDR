@@ -98,6 +98,10 @@ namespace FDR.Tools.Library.Test
 
         private void Title(string pictureID, string title) => Execute($"update picture set title_en = '{title}' where id = '{pictureID}'");
 
+        // As the user corrects a base name by hand
+        private void Correct(string name, string pictureID) =>
+            Execute($"update file set picture_id = '{pictureID}' where name = '{name}'; delete from picture where id not in (select picture_id from file)");
+
         // Every file as "folder/name of its picture", with what's special about it
         private string[] Files()
         {
@@ -456,6 +460,290 @@ namespace FDR.Tools.Library.Test
             // Its own time tells that it isn't the picture the texts are of
             Files().Should().Equal("240517_002.jpg of 240517_002, 10:11:12");
             Pictures().Select(picture => picture.Split(' ')[2]).Should().Equal("Heron", "Stork");
+        }
+
+        [Test]
+        public void AnEditedPhotoKeepsItsCorrectedPicture()
+        {
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            Title("240517_001", "Heron");
+
+            Write("Web/Lake.jpg", "10:11:12 edited");
+            Update();
+
+            Files().Should().Equal("RAW/240517_001.CR3 of 240517_001", "Web/Lake.jpg of 240517_001");
+            Pictures().Should().Equal("240517_001 10:11:12 Heron");
+            Counts.Should().Be("1 changed");
+        }
+
+        [TestCase("Lake.jpg", "Best/Lake.jpg")]
+        [TestCase("Lake.jpg", "Web/Lake at dawn.jpg")]
+        [TestCase("Lake.jpg", "Web/LAKE.jpg")]
+        [TestCase("240517_009.jpg", "Best/240517_009.jpg")]
+        [TestCase("240517_009.jpg", "Web/240517_009c.jpg")]
+        public void AMovedOrRenamedPhotoKeepsItsCorrectedPicture(string name, string to)
+        {
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write($"Web/{name}", "10:11:12");
+            Update(Photos);
+            Correct(name, "240517_001");
+            Title("240517_001", "Heron");
+
+            Move($"Web/{name}", to);
+            Update();
+
+            Files().Should().BeEquivalentTo("RAW/240517_001.CR3 of 240517_001", $"{to} of 240517_001");
+            Pictures().Should().Equal("240517_001 10:11:12 Heron");
+            Counts.Should().Be("1 renamed or moved");
+        }
+
+        [TestCase("Lake.jpg", "240518_005.jpg", "240518_005")]
+        [TestCase("240517_009.jpg", "240517_010.jpg", "240517_010")]
+        [TestCase("Lake.jpg", "240517_001c.jpg", "240517_001")]
+        public void ACorrectedPhotoRenamedToADateAndANumberGoesByItsName(string name, string to, string pictureID)
+        {
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write(name, "10:11:12");
+            Update(Photos);
+            Correct(name, "240517_001");
+
+            Move(name, to);
+            Update();
+            Files().Should().BeEquivalentTo("RAW/240517_001.CR3 of 240517_001", $"{to} of {pictureID}");
+
+            Move("RAW/240517_001.CR3", "RAW/240517_002.CR3");
+            Update();
+            Files().Should().BeEquivalentTo("RAW/240517_002.CR3 of 240517_002", $"{to} of {pictureID}");
+        }
+
+        [TestCase("Web/Lake.jpg")]
+        [TestCase("Best/Lake at dawn.jpg")]
+        public void ACorrectedPhotoGoesWithItsOriginal(string to)
+        {
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            Title("240517_001", "Heron");
+
+            Move("RAW/240517_001.CR3", "RAW/240517_005.CR3");
+            if (to != "Web/Lake.jpg") Move("Web/Lake.jpg", to);
+            Update();
+
+            Files().Should().BeEquivalentTo("RAW/240517_005.CR3 of 240517_005", $"{to} of 240517_005");
+            Pictures().Should().Equal("240517_005 10:11:12 Heron");
+        }
+
+        [Test]
+        public void ACorrectedPhotoWaitsForTheLastOfItsOriginals()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("RAW/240517_001.CR3", "RAW/240517_005.CR3");
+            Update();
+            Files().Should().Contain("Web/Lake.jpg of 240517_001");
+
+            Move("240517_001.jpg", "240517_005.jpg");
+            Update();
+            Files().Should().Equal("240517_005.jpg of 240517_005", "RAW/240517_005.CR3 of 240517_005", "Web/Lake.jpg of 240517_005");
+            Pictures().Should().Equal("240517_005 10:11:12 -");
+        }
+
+        [Test]
+        public void ACorrectedPhotoStaysWithAnOriginalMovedUnderItsName()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("RAW/240517_001.CR3", "Other/240517_001.CR3");
+            Move("240517_001.jpg", "240517_005.jpg");
+            Update();
+
+            Files().Should().Contain("Web/Lake.jpg of 240517_001");
+        }
+
+        [Test]
+        public void ACorrectedPhotoStaysWithAnOriginalThatWasEdited()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Write("RAW/240517_001.CR3", "10:11:12 raw edited");
+            Move("240517_001.jpg", "240517_005.jpg");
+            Update();
+
+            Files().Should().Contain("Web/Lake.jpg of 240517_001");
+        }
+
+        [Test]
+        public void ACorrectedPhotoDoesntStayWithAnOriginalReplacedByAnother()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("240517_002.jpg", "10:11:13");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("RAW/240517_001.CR3", "RAW/240517_005.CR3");
+            Move("240517_002.jpg", "240517_001.jpg");
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001", "RAW/240517_005.CR3 of 240517_005", "Web/Lake.jpg of 240517_005");
+        }
+
+        [Test]
+        public void ACorrectedPhotoDoesntGoWithAnotherCorrectedOne()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Write("Web/Shore.jpg", "10:11:12 smaller");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            Correct("Shore.jpg", "240517_001");
+
+            File.Delete(PathOf("240517_001.jpg"));
+            Move("Web/Shore.jpg", "Web/240517_005.jpg");
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001, missing", "Web/240517_005.jpg of 240517_005", "Web/Lake.jpg of 240517_001");
+        }
+
+        [Test]
+        public void ACorrectedPhotoDoesntGoWithItsOriginalIfItsNamedByDateAndNumberNow()
+        {
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Lake.jpg", "10:11:12");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("Lake.jpg", "240517_001c.jpg");
+            Move("RAW/240517_001.CR3", "RAW/240517_002.CR3");
+            Update();
+
+            Files().Should().Equal("240517_001c.jpg of 240517_001", "RAW/240517_002.CR3 of 240517_002");
+        }
+
+        [Test]
+        public void ACorrectedPhotoGoesWithTheRawOfOriginalsRenamedApart()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("240517_001.jpg", "240517_004.jpg");
+            Move("RAW/240517_001.CR3", "RAW/240517_005.CR3");
+            Update();
+
+            Files().Should().Contain("Web/Lake.jpg of 240517_005");
+        }
+
+        [Test]
+        public void CorrectedPhotosGoWithTheirRenumberedOriginals()
+        {
+            foreach (var number in new[] { 1, 2 })
+            {
+                Write($"240517_00{number}.jpg", $"10:11:1{number}");
+                Write($"Web/Lake {number}.jpg", $"10:11:1{number} small");
+            }
+            Update(Photos);
+            foreach (var number in new[] { 1, 2 })
+            {
+                Correct($"Lake {number}.jpg", $"240517_00{number}");
+                Title($"240517_00{number}", $"title {number}");
+            }
+
+            Move("240517_002.jpg", "240517_003.jpg");
+            Move("240517_001.jpg", "240517_002.jpg");
+            Write("240517_001.jpg", "09:00:00 new");
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001", "240517_002.jpg of 240517_002", "240517_003.jpg of 240517_003", "Web/Lake 1.jpg of 240517_002", "Web/Lake 2.jpg of 240517_003");
+            Pictures().Should().Equal("240517_001 09:00:00 -", "240517_002 10:11:11 title 1", "240517_003 10:11:12 title 2");
+        }
+
+        [Test]
+        public void ACorrectedPhotoStaysWithThePictureOfADeletedOriginal()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            Title("240517_001", "Heron");
+
+            File.Delete(PathOf("240517_001.jpg"));
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001, missing", "Web/Lake.jpg of 240517_001");
+            Pictures().Should().Equal("240517_001 10:11:12 Heron");
+        }
+
+        [Test]
+        public void AMissingCorrectedPhotoGoesWithItsOriginalToo()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            Move("Web/Lake.jpg", "../Lake.jpg");
+            Update();
+
+            Move("240517_001.jpg", "240517_005.jpg");
+            Update();
+            Files().Should().Equal("240517_005.jpg of 240517_005", "Web/Lake.jpg of 240517_005, missing");
+
+            Move("../Lake.jpg", "Best/Lake.jpg");
+            Update();
+            Files().Should().Equal("240517_005.jpg of 240517_005", "Best/Lake.jpg of 240517_005");
+        }
+
+        [Test]
+        public void ACorrectedPhotoReplacedByAnotherDoesntComeBack()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("240517_002.jpg", "10:11:13");
+            Write("Web/Lake.jpg", "10:11:12 small");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+
+            Move("240517_001.jpg", "240517_005.jpg");
+            Move("240517_002.jpg", "Web/Lake.jpg");
+            Update();
+
+            Files().Should().Equal("240517_005.jpg of 240517_005", "Web/Lake.jpg of Lake");
+            Pictures().Should().Equal("240517_005 10:11:12 -", "Lake 10:11:13 -");
+        }
+
+        [Test]
+        public void OfTwoCopiesACorrectedPhotoIsTheOneWithItsName()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("Web/Lake.jpg", "10:11:12");
+            Update(Photos);
+            Correct("Lake.jpg", "240517_001");
+            var id = IDs()["Web/Lake.jpg"];
+
+            Write("Copy/240517_001d.jpg", "10:11:12");
+            Move("Web/Lake.jpg", "Best/Lake.jpg");
+            Update();
+
+            IDs()["Best/Lake.jpg"].Should().Be(id);
+            Files().Should().Equal("240517_001.jpg of 240517_001", "Best/Lake.jpg of 240517_001", "Copy/240517_001d.jpg of 240517_001");
         }
 
         [Test]

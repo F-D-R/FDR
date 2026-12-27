@@ -64,6 +64,9 @@ namespace FDR.Tools.Library
         // Whether the file is named as the picture, not an edited version of it
         public static bool IsNamedAsItsPicture(LibraryFile file) => IDComparer.Instance.Equals(System.IO.Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(file.Name)), file.PictureID);
 
+        // Whether the user gave the file another picture than the one its name tells, e.g. as it was published under another name
+        public static bool IsCorrected(LibraryFile file) => !IDComparer.Instance.Equals(BaseName.Of(file.Name), file.PictureID);
+
         // A RAW has the fraction of the second, a JPG saved by another program may not, and a drone writes neither, but its JPG's
         // time often a second later than its RAW's
         public static bool AreOfTheSameShot(DateTime one, DateTime other) => one == other
@@ -87,7 +90,7 @@ namespace FDR.Tools.Library
         }
 
         // A file named as the picture tells more of it than an edited one, and a RAW more than a JPG
-        private static int RankOf(LibraryFile file) => (IsNamedAsItsPicture(file) ? 2 : 0) + (RawContent.CanRead(file.Name) ? 1 : 0);
+        public static int RankOf(LibraryFile file) => (IsNamedAsItsPicture(file) ? 2 : 0) + (RawContent.CanRead(file.Name) ? 1 : 0);
 
         // The picture gets the info of its files read now, given with them. What it had is from its other files, which aren't
         // read again, so it has the place of the best of them. Returns the files to save beside the picture.
