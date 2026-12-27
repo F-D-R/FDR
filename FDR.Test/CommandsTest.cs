@@ -167,7 +167,7 @@ namespace FDR.Test
         {
             // A program of its own, as the library stays beside its configurations
             var copy = Path.Combine(tempFolderPath, "fdr-with-a-library");
-            CopyFdr(copy, $$"""{ "FormatVersion": 1, "RateSettings": {{TestRateSettings}} }""");
+            CopyFdr(copy, $$"""{ "FormatVersion": 1, {{LibrarySettingOf(copy)}}, "RateSettings": {{TestRateSettings}} }""");
             CreateJpg(Path.Combine(workFolderPath, "240517_001.jpg"), 60, 40);
             CreateJpg(Path.Combine(workFolderPath, "240517_001c.jpg"), 30, 20);
 

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -13,7 +14,7 @@ namespace FDR.Web.Pages
 
     // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted, then
     // Rate's settings. The changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
-    // appsettings.json's setting, the central configurations file and the web address are the configurations file's.
+    // appsettings.json's setting, the others are the configurations file's.
     public class SettingsModel : PageModel
     {
         private readonly ConfigService ConfigService;
@@ -114,6 +115,15 @@ namespace FDR.Web.Pages
 
         public bool CentralFileCanBeChanged { get; private set; }
 
+        // The configurations file's own, as written, empty for the library in the system's place
+        [BindProperty]
+        public string? LibraryDatabaseFile { get; set; }
+
+        [BindProperty]
+        public string? LoadedLibraryDatabaseFile { get; set; }
+
+        public bool LibraryDatabaseFileCanBeChanged { get; private set; }
+
         // The configurations file's own, RAW for the RAW folder while the file hasn't the setting, so it's never emptied by
         // accident, which would put the RAWs beside the JPGs. An empty field stays empty, so a field that wasn't sent changes
         // nothing.
@@ -166,7 +176,7 @@ namespace FDR.Web.Pages
         // The settings as they are in the files now; their errors are shown with the configurations'
         private void LoadGeneral()
         {
-            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress), nameof(JpgFolder), nameof(LoadedJpgFolder), nameof(RawFolder), nameof(LoadedRawFolder) }) ModelState.Remove(field);
+            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress), nameof(LibraryDatabaseFile), nameof(LoadedLibraryDatabaseFile), nameof(JpgFolder), nameof(LoadedJpgFolder), nameof(RawFolder), nameof(LoadedRawFolder) }) ModelState.Remove(field);
             FilePath = null;
             FileSettingCanBeChanged = false;
             try
@@ -188,12 +198,14 @@ namespace FDR.Web.Pages
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException)
             {
             }
-            WebAddressCanBeChanged = CentralFileCanBeChanged = FolderSettingsCanBeChanged = false;
-            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = JpgFolder = LoadedJpgFolder = RawFolder = LoadedRawFolder = "";
+            WebAddressCanBeChanged = CentralFileCanBeChanged = LibraryDatabaseFileCanBeChanged = FolderSettingsCanBeChanged = false;
+            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = LibraryDatabaseFile = LoadedLibraryDatabaseFile = JpgFolder = LoadedJpgFolder = RawFolder = LoadedRawFolder = "";
             if (AppConfig == null) return;
             JpgFolder = LoadedJpgFolder = AppConfig.JpgFolder;
             RawFolder = LoadedRawFolder = AppConfig.RawFolder;
             FolderSettingsCanBeChanged = true;
+            LibraryDatabaseFile = LoadedLibraryDatabaseFile = Normalized(AppConfig.LibraryDatabaseFile);
+            LibraryDatabaseFileCanBeChanged = true;
             try
             {
                 WebAddress = LoadedWebAddress = ConfigService.WebAddress ?? "";
@@ -235,6 +247,27 @@ namespace FDR.Web.Pages
             catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is NotSupportedException)
             {
                 return new JsonResult(new { Type = nameof(CentralPlaceType.Error), Text = (string?)ex.Message });
+            }
+        }
+
+        // What Save does with the library, compared with the one the page was shown with, when there's a library already, its date
+        public JsonResult OnGetLibraryPlace(string? setting, string? loadedSetting)
+        {
+            try
+            {
+                var path = ConfigService.LibraryPathOf(setting);
+                return new JsonResult(new
+                {
+                    Path = (string?)path,
+                    Change = ConfigService.LibraryPlaceChangeTo(setting, loadedSetting).ToString(),
+                    Changed = System.IO.File.GetLastWriteTime(path).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    IsOnTheNetwork = Common.IsOnNetworkDrive(path),
+                    Error = (string?)null
+                });
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException || ex is System.Security.SecurityException)
+            {
+                return new JsonResult(new { Path = (string?)null, Change = "", Changed = "", IsOnTheNetwork = false, Error = (string?)ex.Message });
             }
         }
 
@@ -455,6 +488,8 @@ namespace FDR.Web.Pages
             var webAddressChanged = webAddress != Normalized(LoadedWebAddress);
             var centralFile = Normalized(CentralFile);
             var centralFileChanged = centralFile != Normalized(LoadedCentralFile);
+            var libraryDatabaseFile = Normalized(LibraryDatabaseFile);
+            var libraryDatabaseFileChanged = libraryDatabaseFile != Normalized(LoadedLibraryDatabaseFile);
             var folderSettings = FolderSettingChanges();
             var changes = ReadChanges();
 
@@ -462,7 +497,7 @@ namespace FDR.Web.Pages
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || centralFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0 || changes?.RateSettings.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || libraryDatabaseFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0 || changes?.RateSettings.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -531,6 +566,7 @@ namespace FDR.Web.Pages
             }
             if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
             if (centralFileChanged && centralFile.Length > 0 && ConfigSync.SettingErrorOf(centralFile, ConfigService.ConfigPath) is string centralFileError) return NotSaved($"Nothing was saved. {centralFileError}");
+            if (libraryDatabaseFileChanged && LibraryDatabaseFileError(libraryDatabaseFile) is string libraryError) return NotSaved($"Nothing was saved. {libraryError}");
             foreach (var folderSetting in folderSettings)
                 if (FDR.Tools.Library.AppConfig.FolderNameErrorOf(folderSetting.Setting, folderSetting.Value) is string folderError) return NotSaved($"Nothing was saved. {folderError}");
             if (fileSettingChanged)
@@ -555,21 +591,22 @@ namespace FDR.Web.Pages
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             var orders = changes.Orders.Select(order => new ConfigOrderChange(order.Section!, order.Names!.Select(name => name!).ToList(), order.LoadedNames!.Select(name => name!).ToList())).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && rateSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && rateSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !libraryDatabaseFileChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || rateSettings.Count > 0 || webAddressChanged || centralFileChanged)
+            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || rateSettings.Count > 0 || webAddressChanged || centralFileChanged || libraryDatabaseFileChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
                     outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
-                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings, rateSettings);
+                        centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings, rateSettings,
+                        libraryDatabaseFileChanged ? new LibraryDatabaseFileChange(NullIfEmpty(libraryDatabaseFile), NullIfEmpty(LoadedLibraryDatabaseFile)) : null);
                 }
                 catch (InvalidOperationException ex)
                 {
                     return NotSaved($"Nothing was saved. {ex.Message}");
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidDataException || ex is ArgumentException)
+                catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
                 {
                     return NotSaved($"The changes couldn't be saved: {ex.Message}");
                 }
@@ -581,16 +618,40 @@ namespace FDR.Web.Pages
                 changedMeanwhile.AddRange(outcome.OrdersChangedMeanwhile.Select(order => order.Section == nameof(AppConfig.Variables) ? "changed the order of the variables" : $"changed the order of the {TabOf(order.Section)!.TypeName} configurations"));
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
+                if (outcome.LibraryDatabaseFileChangedMeanwhile) changedMeanwhile.Add("changed the library database's place");
                 changedMeanwhile.AddRange(outcome.FolderSettingsChangedMeanwhile.Select(change => $"changed the {FDR.Tools.Library.AppConfig.DisplayNameOf(change.Setting)}"));
                 changedMeanwhile.AddRange(outcome.RateSettingsChangedMeanwhile.Select(change => $"changed the Rate setting \"{RateSettingFields.FullNameOf(change.Setting)}\""));
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
                 if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");
+                if (outcome.LibraryPlaceChange != null)
+                {
+                    var libraryPath = ConfigService.LibraryPathOf(libraryDatabaseFile);
+                    SavedNotes.Add(outcome.LibraryPlaceChange switch
+                    {
+                        LibraryPlaceChangeType.CopiesTheLibrary => $"The library was copied to {libraryPath}, the library database now. The old file stays as it was.",
+                        LibraryPlaceChangeType.UsesTheLibraryThere => $"The library database is {libraryPath} now, with the pictures and texts it had.",
+                        _ => $"The library database is {libraryPath} now.",
+                    });
+                }
             }
             if (fileSettingChanged) return SaveFileSetting(fileSetting);
 
             Saved = true;
             return ShowAsSaved();
+        }
+
+        private string? LibraryDatabaseFileError(string setting)
+        {
+            try
+            {
+                ConfigService.LibraryPathOf(setting);
+                return null;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException)
+            {
+                return ex.Message;
+            }
         }
 
         // Checked before anything is saved: the setting another program changed meanwhile, as the page's other changes

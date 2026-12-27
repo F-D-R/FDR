@@ -240,12 +240,11 @@ namespace FDR.Test
             var initialFile = JObject.Parse(File.ReadAllText(initial));
             ((int?)initialFile["FormatVersion"]).Should().Be(1, "the lowest format that has what it holds, so older versions read it too");
             // The web at ASP.NET Core's default address until one is set on the Settings page
-            initialFile.Properties().Select(property => property.Name).Should().NotContain(new[] { "Kestrel", "AllowedHosts" });
+            initialFile.Properties().Select(property => property.Name).Should().NotContain(new[] { "Kestrel", "AllowedHosts", "LibraryDatabaseFile" });
 
             var settings = JObject.Parse(File.ReadAllText(Path.Combine(BuildFolderPath, "appsettings.json")));
             settings.Properties().Select(property => property.Name).Should().NotContain(new[] { "RenameConfigs", "ResizeConfigs", "ConvertConfigs", "ImportConfigs", "PublishConfigs", "Kestrel" });
             ((string?)settings["ConfigurationsFile"]).Should().Be("");
-            ((string?)settings["LibraryFile"]).Should().Be("");
             ((string?)settings["AllowedHosts"]).Should().Be("localhost");
         }
     }

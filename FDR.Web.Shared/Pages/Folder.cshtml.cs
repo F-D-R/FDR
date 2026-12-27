@@ -76,7 +76,8 @@ namespace FDR.Web.Shared.Pages
             try
             {
                 var subfolders = di.GetDirectories().Where(d => (d.Attributes & operatingSystemOwn) != operatingSystemOwn && !Common.IsSystemFolder(d.Name) && (forFileSelector || !Common.IsHiddenByName(d.Name))).ToList();
-                if (!IsOnNetworkDrive(di))
+                // Tried also where the drive can't be told, which is right on a local one, only slower on a network one
+                if (!Common.IsOnNetworkDrive(di.FullName))
                     subfolders = subfolders.AsParallel().AsOrdered().WithDegreeOfParallelism(8).Where(d => CanBeListed(d)).ToList();
                 return Partial("/Pages/Shared/Folder/_Subfolders.cshtml", new SubfolderList(di.Parent?.FullName, subfolders));
             }
@@ -90,16 +91,16 @@ namespace FDR.Web.Shared.Pages
             }
         }
 
-        // The JSON files of a folder for the file selector, which picks configurations files: without the hidden ones, unlike the
-        // folders, as a configurations file needn't be one, so on Linux and a Mac without the dot-files, which .NET marks hidden
-        // there; .json in any letter case, also on Linux
-        public IActionResult OnGetFiles(string? folder)
+        // The files of a folder for the file selector, JSON for configurations files or db for the library: without the hidden ones,
+        // unlike the folders, as neither needs to be one, so on Linux and a Mac without the dot-files, which .NET marks hidden there;
+        // the extension in any letter case, also on Linux
+        public IActionResult OnGetFiles(string? folder, string? extension)
         {
             Console.WriteLine($"FolderModel.OnGetFiles... {folder}");
 
             try
             {
-                var files = new DirectoryInfo(folder ?? DEFAULT_FOLDER).GetFiles("*.json", new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })
+                var files = new DirectoryInfo(folder ?? DEFAULT_FOLDER).GetFiles(extension == "db" ? "*.db" : "*.json", new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })
                     .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
                 return Partial("/Pages/Shared/Folder/_Files.cshtml", files);
             }
@@ -123,28 +124,6 @@ namespace FDR.Web.Shared.Pages
                 return false;
             }
         }
-
-        // Whether a folder is on a network drive: a share's path (\\server\share\...), or a folder on the drive whose root is the
-        // longest start of its path, with the type Network, e.g. a NAS mapped to a letter. On Linux the drives are the mount points,
-        // and an NFS or Samba mount is a network one.
-        private static bool IsOnNetworkDrive(DirectoryInfo folder)
-        {
-            if (folder.FullName.StartsWith(@"\\", StringComparison.Ordinal)) return true;
-            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            var path = WithSeparator(folder.FullName);
-            try
-            {
-                var drive = DriveInfo.GetDrives().Where(d => path.StartsWith(WithSeparator(d.RootDirectory.FullName), comparison)).MaxBy(d => d.RootDirectory.FullName.Length);
-                return drive?.DriveType == DriveType.Network;
-            }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            {
-                return false;   // tried then, which is right on a local drive, only slower on a network one
-            }
-
-            static string WithSeparator(string path) => path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
-        }
-
     }
 
     // What the folder selector lists: the folder above (null for a drive's root) and the subfolders

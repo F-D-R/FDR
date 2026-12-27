@@ -65,6 +65,7 @@ namespace FDR.Test
             return $$"""
             {
               "FormatVersion": 1,
+              {{LibrarySettingOf(fdrFolderPath)}},
               "RateSettings": {{TestRateSettings}},
               "RenameConfigs": {
                 "x": { "FilenamePattern": "{name}_x" },
@@ -100,12 +101,15 @@ namespace FDR.Test
 
         protected static string LibraryOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "library.db");
 
-        // An appsettings.json without a configurations file and a library would mean the user's real ones
+        // For the configurations of each test that runs -library, as without it they'd mean the user's real library
+        protected static string LibrarySettingOf(string folderPath) => $"\"{nameof(AppConfig.LibraryDatabaseFile)}\": {JsonConvert.ToString(LibraryOf(folderPath))}";
+
+        // An appsettings.json without a configurations file would mean the user's real one
         protected static void CopyFdr(string folderPath, string? configurations)
         {
             CopyFdrBuild(folderPath);
             var configurationsFile = ConfigurationsFileOf(folderPath);
-            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}}, "{{ConfigService.LibrarySetting}}": {{JsonConvert.ToString(LibraryOf(folderPath))}} }""");
+            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}} }""");
             if (configurations != null)
             {
                 Directory.CreateDirectory(PlaceOf(folderPath));
@@ -125,6 +129,7 @@ namespace FDR.Test
 
         protected RunResult RunFdr(string folderPath, params string[] arguments)
         {
+            if (arguments.Contains("-library") && !File.ReadAllText(ConfigurationsFileOf(folderPath)).Contains(LibrarySettingOf(folderPath))) throw new InvalidOperationException("Without its setting it's the user's real library.");
             return RunProgram(Path.Combine(folderPath, "FDR.exe"), arguments);
         }
 

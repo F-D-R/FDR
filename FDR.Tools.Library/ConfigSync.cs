@@ -197,25 +197,9 @@ namespace FDR.Tools.Library
             }
         }
 
-        // As written, without the spaces around it; null without one
-        internal static string? SettingOf(JObject file)
-        {
-            return (file.GetValue(CentralFileSetting, StringComparison.OrdinalIgnoreCase) as JValue)?.Value is string setting && !string.IsNullOrWhiteSpace(setting) ? setting.Trim() : null;
-        }
+        internal static string? SettingOf(JObject file) => AppConfig.PathSettingOf(file, CentralFileSetting);
 
-        // In any letter case, as it's read; a new one after the format version
-        internal static void SetInto(JObject file, string? setting)
-        {
-            var property = file.Properties().FirstOrDefault(found => string.Equals(found.Name, CentralFileSetting, StringComparison.OrdinalIgnoreCase));
-            if (setting == null)
-                property?.Remove();
-            else if (property != null)
-                property.Value = setting;
-            else if (file.Property("FormatVersion") is JProperty formatVersion)
-                formatVersion.AddAfterSelf(new JProperty(CentralFileSetting, setting));
-            else
-                file.AddFirst(new JProperty(CentralFileSetting, setting));
-        }
+        internal static void SetInto(JObject file, string? setting) => AppConfig.SetPathSettingInto(file, CentralFileSetting, setting);
 
         // Without a look at it, so it never waits for the NAS
         public static string? SettingErrorOf(string setting, string localPath)

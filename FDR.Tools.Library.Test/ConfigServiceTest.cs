@@ -1274,32 +1274,55 @@ namespace FDR.Tools.Library.Test
             new ConfigService(TestPlatform, AppFolderPath, null).FileSettingValue.Should().BeNull();
         }
 
-        [Test]
-        public void TheLibrarysPlaceIsAsSetOrTheComputersOwn()
+        private ConfigService ServiceWithTheLibrary(string? setting)
         {
-            string PathWith(string settings)
-            {
-                WriteAppSettings(settings);
-                return new ConfigService(TestPlatform, AppFolderPath, null).LibraryPath;
-            }
+            SetConfigurationsFile(PlaceFilePath);
+            Directory.CreateDirectory(PlacePath);
+            File.WriteAllText(PlaceFilePath, setting == null ? "{ }" : $$"""{ "librarydatabasefile": {{setting}} }""");
+            return new ConfigService(TestPlatform, AppFolderPath, null);
+        }
 
-            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "library.db");
-            foreach (var settings in new[] { "{ }", """{ "LibraryFile": "" }""", """{ "LibraryFile": " " }""", """{ "LibraryFile": null }""" }) PathWith(settings).Should().Be(ownPlace, settings);
-            PathWith("""{ "libraryfile": "data/mine.db" }""").Should().Be(Path.Combine(AppFolderPath, "data", "mine.db"));
-            PathWith($$"""{ "LibraryFile": {{JsonConvert.ToString(Path.Combine(PlacePath, "mine.db"))}} }""").Should().Be(Path.Combine(PlacePath, "mine.db"));
-            FluentActions.Invoking(() => PathWith("""{ "LibraryFile": 5 }""")).Should().Throw<InvalidDataException>().WithMessage($"The settings file {AppSettingsPath} has an error: LibraryFile has to be a path in quotes.");
-            FluentActions.Invoking(() => PathWith("""{ "LibraryFile": "." }""")).Should().Throw<InvalidDataException>()
-                .WithMessage($"The settings file {AppSettingsPath} has an error in LibraryFile: {AppFolderPath} is a folder, but it has to be the photo library's file itself, e.g. {Path.Combine(AppFolderPath, "library.db")}.");
+        [TestCase(null)]
+        [TestCase("null")]
+        [TestCase("\"\"")]
+        [TestCase("\" \"")]
+        public void TheLibraryIsInTheComputersOwnPlaceUnlessSet(string? setting)
+        {
+            ServiceWithTheLibrary(setting).LibraryPath.Should().Be(Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "library.db"));
         }
 
         [Test]
-        public void WithoutAPlaceForItTheLibrarysFileHasToBeSet()
+        public void TheLibrarysPlaceIsTheConfigurationsFiles()
         {
-            WriteAppSettings("{ }");
+            var path = Path.Combine(PlacePath, "mine.db");
+            var service = ServiceWithTheLibrary(JsonConvert.ToString($" {path} "));
+            service.LibraryPath.Should().Be(path);
+
+            // Changed by another program while the web runs
+            File.WriteAllText(PlaceFilePath, $$"""{ "LibraryDatabaseFile": {{JsonConvert.ToString(path + "2")}} }""");
+            service.LibraryPath.Should().Be(path + "2");
+        }
+
+        [Test]
+        public void ALibrarysPlaceThatCantBeOneIsAnErrorOfTheConfigurationsFile()
+        {
+            string ErrorWith(string setting) => FluentActions.Invoking(() => ServiceWithTheLibrary(JsonConvert.ToString(setting)).LibraryPath).Should().Throw<InvalidDataException>().Which.Message;
+
+            var start = $"The configurations file {PlaceFilePath} has an error in LibraryDatabaseFile: ";
+            ErrorWith("data/mine.db").Should().Be(start + "The library database \"data/mine.db\" isn't a full path: write it with its drive.");
+            foreach (var folder in new[] { PlacePath, PlacePath + Path.DirectorySeparatorChar })
+                ErrorWith(folder).Should().Be(start + $"{PlacePath} is a folder, but it has to be the library database itself, e.g. {Path.Combine(PlacePath, "library.db")}.");
+        }
+
+        [Test]
+        public void WithoutAPlaceForItTheLibraryHasToBeSet()
+        {
+            SetConfigurationsFile(PlaceFilePath);
+            WriteConfigurations(PlaceFilePath, "first");
             var withoutThePlace = new Platform(TestPlatform.IsWindows, TestPlatform.ApplicationDataFolderPath, "");
 
             FluentActions.Invoking(() => new ConfigService(withoutThePlace, AppFolderPath, null).LibraryPath).Should().Throw<DirectoryNotFoundException>()
-                .WithMessage($"This system has no place for the photo library, so LibraryFile has to name its file in {AppSettingsPath}.");
+                .WithMessage("This system has no place for the library database: choose one on the Settings page's General tab.");
         }
 
         [Test]

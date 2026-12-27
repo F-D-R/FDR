@@ -128,6 +128,28 @@ namespace FDR.Tools.Library
             return false;
         }
 
+        // Whether a folder or file is on a network drive: a share's path (\\server\share\...), or one on the drive whose root is the
+        // longest start of its path, with the type Network, e.g. a NAS mapped to a letter. On Linux the drives are the mount points,
+        // and an NFS or Samba mount is a network one.
+        public static bool IsOnNetworkDrive(string fullPath)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+            if (fullPath.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var path = WithSeparator(fullPath);
+            try
+            {
+                var drive = DriveInfo.GetDrives().Where(d => path.StartsWith(WithSeparator(d.RootDirectory.FullName), comparison)).MaxBy(d => d.RootDirectory.FullName.Length);
+                return drive?.DriveType == DriveType.Network;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                return false;
+            }
+
+            static string WithSeparator(string path) => path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
+        }
+
         // Whole into a hidden temporary file first, which then takes its place, so a run stopped while writing never leaves half a
         // file
         internal static void WriteThroughAHiddenFile(string path, byte[] content)

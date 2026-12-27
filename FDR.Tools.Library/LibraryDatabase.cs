@@ -213,9 +213,12 @@ namespace FDR.Tools.Library
             if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The photo library works only on Windows so far.");
         }
 
+        private static SqliteConnection ConnectionTo(string path, SqliteOpenMode mode) =>
+            new(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString());
+
         private static LibraryDatabase Open(string path, SqliteOpenMode mode, Action<LibraryDatabase> check)
         {
-            var database = new LibraryDatabase(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString()));
+            var database = new LibraryDatabase(ConnectionTo(path, mode));
             try
             {
                 database.connection.Open();
@@ -232,6 +235,18 @@ namespace FDR.Tools.Library
                 database.Dispose();
                 throw;
             }
+        }
+
+        // As it is at one moment. What's wrong with the copy, and so with the library, or null.
+        public string? CopyTo(string path)
+        {
+            using var copy = ConnectionTo(path, SqliteOpenMode.ReadWriteCreate);
+            copy.Open();
+            connection.BackupDatabase(copy);
+            using var check = copy.CreateCommand();
+            check.CommandText = "pragma integrity_check(1)";
+            var found = (string)check.ExecuteScalar()!;
+            return found == "ok" ? null : found;
         }
 
         private long StructureVersion => (long)Command("pragma user_version").ExecuteScalar()!;

@@ -6,6 +6,8 @@ namespace FDR.Tools.Library
     // at its start
     internal static class LibraryLock
     {
+        public const string IsBeingUpdated = "The library is being updated. Try it again when that's done.";
+
         private static string PathOf(string libraryPath) => libraryPath + ".lock";
 
         public static FileStream Take(string libraryPath, string messageIfTaken)

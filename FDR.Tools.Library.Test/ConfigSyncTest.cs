@@ -273,6 +273,28 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheLibrarysPlaceStaysHere()
+        {
+            WriteLocal(Raw);
+            var local = Read(LocalPath);
+            local["LibraryDatabaseFile"] = Path.Combine(folder, "library.db");
+            File.WriteAllText(LocalPath, local.ToString());
+
+            Sync().Type.Should().Be(ConfigSyncType.Created);
+            File.ReadAllText(CentralPath).Should().NotContain("LibraryDatabaseFile");
+
+            // Another computer's in the central file, e.g. written into it by hand
+            var central = Read(CentralPath);
+            central["LibraryDatabaseFile"] = Path.Combine(folder, "other.db");
+            central["JpgFolder"] = "JPG";
+            File.WriteAllText(CentralPath, central.ToString());
+
+            Sync().Type.Should().Be(ConfigSyncType.Synced);
+            ((string?)Read(LocalPath)["JpgFolder"]).Should().Be("JPG");
+            ((string?)Read(LocalPath)["LibraryDatabaseFile"]).Should().Be(Path.Combine(folder, "library.db"));
+        }
+
+        [Test]
         public void AVariableAddedHereReachesTheCentralFile()
         {
             Joined(Raw);

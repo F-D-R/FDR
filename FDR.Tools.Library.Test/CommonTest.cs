@@ -15,6 +15,14 @@ namespace FDR.Tools.Library.Test
     public class CommonTest : TempFolderTestBase
     {
         [Test]
+        public void ANetworkPlaceIsToldFromThisComputersOwn()
+        {
+            Common.IsOnNetworkDrive(@"\\server\share\library.db").Should().BeTrue();
+            Common.IsOnNetworkDrive(Path.Combine(tempFolderPath, "library.db")).Should().BeFalse();
+            Common.IsOnNetworkDrive(Path.Combine(tempFolderPath, "none", "library.db")).Should().BeFalse("it needn't be there");
+        }
+
+        [Test]
         public void IsFolderValidTests()
         {
             string folder = Path.GetTempPath();

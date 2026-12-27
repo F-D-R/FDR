@@ -31,7 +31,8 @@ namespace FDR.Tools.Library.Test
 
             marks.Should().Equal((nameof(AppConfig.RenameConfigs), SyncType.ByName), (nameof(AppConfig.ResizeConfigs), SyncType.ByName), (nameof(AppConfig.ConvertConfigs), SyncType.ByName),
                 (nameof(AppConfig.ImportConfigs), SyncType.ByName), (nameof(AppConfig.Variables), SyncType.ByName), (nameof(AppConfig.JpgFolder), SyncType.EachSettingOnItsOwn),
-                (nameof(AppConfig.RawFolder), SyncType.EachSettingOnItsOwn), (nameof(AppConfig.RateSettings), SyncType.EachSettingOnItsOwn));
+                (nameof(AppConfig.RawFolder), SyncType.EachSettingOnItsOwn), (nameof(AppConfig.RateSettings), SyncType.EachSettingOnItsOwn),
+                (nameof(AppConfig.LibraryDatabaseFile), SyncType.ThisComputersOwn));
             marks.Where(mark => mark.Type == SyncType.ByName).Select(mark => mark.Name).Should().BeEquivalentTo(AppConfig.Sections.Append(nameof(AppConfig.Variables)));
             typeof(AppConfig).GetCustomAttribute<EveryPropertyMarkedForSyncAttribute>().Should().NotBeNull();
         }

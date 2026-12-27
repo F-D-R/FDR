@@ -87,9 +87,11 @@
         <div id="@SettingsModel.GeneralTab" class="tab-pane @(active == SettingsModel.GeneralTab ? "active" : "")" role="tabpanel">
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"FileSetting"' />
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"CentralFile"' />
+            <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"LibraryDatabaseFile"' view-data='new ViewDataDictionary(ViewData) { ["Extension"] = "db" }' />
             <input type="hidden" asp-for="LoadedFileSetting">
             <input type="hidden" asp-for="LoadedCentralFile">
             <input type="hidden" asp-for="LoadedWebAddress">
+            <input type="hidden" asp-for="LoadedLibraryDatabaseFile">
             <input type="hidden" asp-for="LoadedJpgFolder">
             <input type="hidden" asp-for="LoadedRawFolder">
             @if (Model.FileHasError)
@@ -172,6 +174,21 @@
                     {
                         <div class="form-text">The web runs at @string.Join(", ", Model.RunningWebAddresses) now.</div>
                     }
+                </div>
+            </div>
+            <hr>
+            <div class="row mb-3">
+                <label asp-for="LibraryDatabaseFile" class="col-sm-3 col-form-label">Library database</label>
+                <div class="col-sm-9">
+                    <div class="input-group has-validation">
+                        <input asp-for="LibraryDatabaseFile" class="form-control" autocomplete="off" disabled="@(!Model.LibraryDatabaseFileCanBeChanged)">
+                        <button id="LibraryDatabaseFileSelect" type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#LibraryDatabaseFileFilePopup" disabled="@(!Model.LibraryDatabaseFileCanBeChanged)"><span class="fa fa-ellipsis"></span></button>
+                        <div id="LibraryDatabaseFileError" class="invalid-feedback"></div>
+                    </div>
+                    <div id="LibraryDatabaseFilePlace" class="form-text text-break"></div>
+                    <div class="form-text">@(Model.LibraryDatabaseFileCanBeChanged ? "The file that holds the photo library: what was read from your photos, and the texts you gave them. It's this computer's own, not shared through the central configurations file." : "It can't be changed while the configurations can't be loaded.")</div>
+                    <div id="LibraryDatabaseFileOnTheNetwork" class="form-text text-warning-emphasis d-none"><span class="fa fa-triangle-exclamation"></span> This place is on the network, where a database is slow and can get damaged. Choose one on a drive of this computer.</div>
+                    <div id="LibraryDatabaseFileNote" class="form-text"></div>
                 </div>
             </div>
             <hr>
@@ -399,8 +416,9 @@
             const fileField = form.elements['FileSetting'];
             const centralField = form.elements['CentralFile'];
             const addressField = form.elements['WebAddress'];
+            const libraryField = form.elements['LibraryDatabaseFile'];
             const folderFields = ['JpgFolder', 'RawFolder'].map(name => form.elements[name]);
-            const errors = { file: false, central: false, address: false, JpgFolder: false, RawFolder: false };
+            const errors = { file: false, central: false, address: false, library: false, JpgFolder: false, RawFolder: false };
             const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
@@ -518,9 +536,10 @@
                     || fileField.value.trim() !== form.elements['LoadedFileSetting'].value.trim()
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim()
+                    || libraryField.value.trim() !== form.elements['LoadedLibraryDatabaseFile'].value.trim()
                     || folderFields.some(field => field.value.trim() !== form.elements[`Loaded${field.name}`].value.trim())
                     || rateFields.some(isChangedRateSetting);
-                save.disabled = !changed || errors.file || errors.central || errors.address || errors.JpgFolder || errors.RawFolder || variableError || rateError;
+                save.disabled = !changed || errors.file || errors.central || errors.address || errors.library || errors.JpgFolder || errors.RawFolder || variableError || rateError;
                 buttons.classList.toggle('invisible', !changed);
                 copyFromFile.classList.toggle('invisible', changed);
             }
@@ -597,9 +616,27 @@
                 };
             }
 
+            async function checkLibrary(text) {
+                const loaded = form.elements['LoadedLibraryDatabaseFile'].value.trim();
+                const place = await (await fetch(`?handler=LibraryPlace&setting=${encodeURIComponent(text)}&loadedSetting=${encodeURIComponent(loaded)}`)).json();
+                return () => {
+                    errors.library = !!place.error;
+                    showError(libraryField, place.error);
+                    if (place.path) libraryField.dataset.path = place.path;
+                    // Without a full stop, so the path is copied without one
+                    document.getElementById('LibraryDatabaseFilePlace').textContent = place.path && !text.trim() ? `Default path: ${place.path}` : '';
+                    document.getElementById('LibraryDatabaseFileOnTheNetwork').classList.toggle('d-none', !place.isOnTheNetwork);
+                    document.getElementById('LibraryDatabaseFileNote').textContent = text.trim() === loaded ? ''
+                        : place.change === '@LibraryPlaceChangeType.CopiesTheLibrary' ? 'Save copies the library there. The old file stays as it is.'
+                        : place.change === '@LibraryPlaceChangeType.UsesTheLibraryThere' ? `There's a file there already, last changed on ${place.changed}: Save makes the program use it as it is, instead of the library you have now.` : '';
+                    refresh();
+                };
+            }
+
             checkWhileTyping(fileField, checkFile);
             checkWhileTyping(centralField, checkCentral);
             checkWhileTyping(addressField, checkAddress);
+            checkWhileTyping(libraryField, checkLibrary);
             for (const field of folderFields) {
                 checkWhileTyping(field, async text => {
                     const answer = await (await fetch(`?handler=FolderName&setting=${field.name}&name=${encodeURIComponent(text)}`)).json();
@@ -678,6 +715,7 @@
             }
 
             document.getElementById('FileSettingSelect').addEventListener('click', () => FileSettingSelectFileClick(fileField.dataset.path || fileField.value, '@ConfigService.FileName'));
+            document.getElementById('LibraryDatabaseFileSelect').addEventListener('click', () => LibraryDatabaseFileSelectFileClick(libraryField.dataset.path || libraryField.value, '@FDR.Tools.Library.ConfigService.LibraryFileName'));
             document.getElementById('CentralFileSelect').addEventListener('click', () => CentralFileSelectFileClick(centralField.value.trim(), '@ConfigService.FileName'));
 
             // As the Import page names a copy: the dropdown and the import wizard show the Name
@@ -1083,6 +1121,7 @@
             history.replaceState(null, '', `?tab=${form.elements['Tab'].value}`);
             refresh();
             if (!fileField.disabled) checkFile(fileField.value).then(answer => answer());
+            if (!libraryField.disabled) checkLibrary(libraryField.value).then(answer => answer());
             if (!addressField.disabled) checkAddress(addressField.value).then(answer => answer());
         })();
     </script>

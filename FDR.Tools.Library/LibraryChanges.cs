@@ -127,7 +127,7 @@ namespace FDR.Tools.Library
             lock (sync)
             {
                 if (!File.Exists(libraryPath)) throw new InvalidDataException(ChangedSince);
-                using var changing = LibraryLock.Take(libraryPath, "The library is being updated. Try it again when that's done.");
+                using var changing = LibraryLock.Take(libraryPath, LibraryLock.IsBeingUpdated);
                 using var database = LibraryDatabase.Open(libraryPath);
                 T result = default!;
                 try

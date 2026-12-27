@@ -2,10 +2,11 @@
 
 @using System.Runtime.InteropServices;
 
-@* A file selector as the folder selector (see _FolderPopup), with the folder's JSON files and the file's name, which can be a new
-   one; when ViewData's FileToRead says it's a file to read, it's one of the folder's files, chosen in their list, without the name *@
+@* A file selector as the folder selector (see _FolderPopup), with the folder's JSON files, or those of ViewData's Extension, and
+   the file's name, which can be a new one; when ViewData's FileToRead says it's a file to read, it's one of the folder's files, chosen in their list, without the name *@
 @{
     var fileToRead = ViewData["FileToRead"] is true;
+    var extension = ViewData["Extension"] as string ?? "json";
 }
 <script>
 
@@ -58,7 +59,7 @@
                 @Html.Raw(Model)ShowLoading(false, true);
                 // A file to read is selected in the list, when the folder has the file asked for
                 $.ajax({
-                    url: `/Folder/Files?folder=${encodeURIComponent(folder)}`, type: 'GET',
+                    url: `/Folder/Files?folder=${encodeURIComponent(folder)}&extension=@extension`, type: 'GET',
                     success: function (html) {
                         if (request !== @Html.Raw(Model)LastRequest) return;
                         $('#@Html.Raw(Model)Files').html(html);

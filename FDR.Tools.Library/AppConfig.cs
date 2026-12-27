@@ -154,6 +154,30 @@ namespace FDR.Tools.Library
         [Sync(SyncType.EachSettingOnItsOwn)]
         public RateSettings RateSettings { get; } = new();
 
+        // Empty for the one in the system's place (see ConfigService.LibraryPath)
+        [Sync(SyncType.ThisComputersOwn)]
+        public string? LibraryDatabaseFile { get; set; }
+
+        // As written, without the spaces around it; null without one
+        internal static string? PathSettingOf(JObject file, string setting)
+        {
+            return (file.GetValue(setting, StringComparison.OrdinalIgnoreCase) as JValue)?.Value is string path && !string.IsNullOrWhiteSpace(path) ? path.Trim() : null;
+        }
+
+        // In any letter case, as it's read; a new one after the format version
+        internal static void SetPathSettingInto(JObject file, string setting, string? path)
+        {
+            var property = file.Properties().FirstOrDefault(found => string.Equals(found.Name, setting, StringComparison.OrdinalIgnoreCase));
+            if (path == null)
+                property?.Remove();
+            else if (property != null)
+                property.Value = path;
+            else if (file.Property("FormatVersion") is JProperty formatVersion)
+                formatVersion.AddAfterSelf(new JProperty(setting, path));
+            else
+                file.AddFirst(new JProperty(setting, path));
+        }
+
         public const string FolderSettingsDescription = "Where the JPGs and the RAWs are within each folder of photos: the name of a folder inside it, e.g. RAW, or empty for the folder itself. Cleanup deletes the RAWs whose JPG was deleted from the JPG folder. " + RawFolderEmptyDescription + " Shared with your other computers through the central configurations file; any other than the JPGs in the folder itself and the RAWs in RAW needs this version or a newer one on each of them.";
 
         // What Cleanup deletes then, for its help and the Settings page
