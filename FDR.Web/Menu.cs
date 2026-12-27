@@ -22,6 +22,7 @@ namespace FDR.Web
             ],
             [
                 new("/Library", "Library", "fa-images", false),
+                new("/Library/Problems", "Problems", "fa-triangle-exclamation", false),
                 new("/Library/Statistics", "Statistics", "fa-chart-column", false)
             ],
             [

@@ -1,0 +1,149 @@
+@page
+@model FDR.Web.Pages.Library.ProblemsModel
+@{
+    ViewData["Title"] = "Problems";
+
+    string AboutOf(LibraryProblemType type) => type switch
+    {
+        LibraryProblemType.SameName => "Different shots with the same base name, which is the file's name up to its number, like 240517_001 of 240517_001c.jpg. The library takes files with the same base name for one picture, so rename the files of one of the shots.",
+        LibraryProblemType.SameShot => "One shot with two or more base names, found by the same content, or by the same camera and shooting time to the hundredth of a second. The library takes them for different pictures. If you don't need an exact copy, you can delete it.",
+        LibraryProblemType.AnotherDay => $"Photos with another day in their name than the day they were taken on. Photos taken before {LibraryProblems.NightEndsAt}:00 may have the day before in their name. If the name is wrong, rename them. If the camera's clock was wrong, the name may be right.",
+        _ => "Files that weren't at their places when their folder was updated. The library keeps what it knows of them. An update finds them again when they're back, or in the folder of the library you moved them to. If a whole folder is missing, check whether its drive can be reached."
+    };
+
+    void MoreThanListed(int count, string name)
+    {
+        if (count > ProblemsModel.MostListed)
+        {
+            <p class="form-text">Only the first @Model.NumberOf(ProblemsModel.MostListed) of the @Model.CountOf(count, name) are listed.</p>
+        }
+    }
+
+    void FilesOf(ProblemShot shot)
+    {
+        foreach (var file in shot.Files)
+        {
+            <div class="small text-secondary text-break">@(file.Folder.Path.Length == 0 && Model.Problems!.Roots.Count == 1 ? file.Name : $"{Model.TextOf(file.Folder)}/{file.Name}")</div>
+        }
+    }
+}
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Problems is not { } problems)
+{
+    <p>The library has no photos yet. Add a folder with photos on the page <a asp-page="/Library">Library</a>.</p>
+}
+else
+{
+    <p class="form-text mt-0">What the library can't resolve by itself. The program changes none of your photos here. If you renamed, moved or deleted files since the last update, update their folder on the page <a asp-page="/Library">Library</a>, so they show here as they are now.</p>
+    <ul class="nav nav-tabs" role="tablist">
+        @foreach (var type in Enum.GetValues<LibraryProblemType>())
+        {
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(type == Model.ActiveTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@type" data-tab="@type">
+                    @type.GetDisplayName()
+                    @if (problems.CountOf(type) > 0)
+                    {
+                        <span class="badge text-bg-warning">@Model.NumberOf(problems.CountOf(type))</span>
+                    }
+                </button>
+            </li>
+        }
+    </ul>
+    <div class="tab-content border border-top-0 rounded-bottom p-3">
+        @foreach (var type in Enum.GetValues<LibraryProblemType>())
+        {
+            <div id="@type" class="tab-pane @(type == Model.ActiveTab ? "active" : "")" role="tabpanel">
+                <p class="form-text mt-0">@AboutOf(type)</p>
+                @if (problems.CountOf(type) == 0)
+                {
+                    <p class="mb-0">None found.</p>
+                }
+                @if (type == LibraryProblemType.SameName)
+                {
+                    foreach (var one in problems.SameName.Take(ProblemsModel.MostListed))
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="text-break">@one.BaseName</div>
+                            <div class="row g-2">
+                                @foreach (var shot in one.Shots)
+                                {
+                                    <div class="col-md-6 col-xl-4">
+                                        <div>@(shot.Captured is { } captured ? Model.TextOf(captured) : "")</div>
+                                        @{ FilesOf(shot); }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                else if (type == LibraryProblemType.SameShot)
+                {
+                    foreach (var one in problems.SameShot.Take(ProblemsModel.MostListed))
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div>@(one.AreExactCopies ? "Exact copies" : "The same camera and time")@(one.Names.Select(name => name.Captured).FirstOrDefault(time => time != null) is { } captured ? $", {Model.TextOf(captured)}" : "")</div>
+                            <div class="row g-2">
+                                @foreach (var name in one.Names)
+                                {
+                                    <div class="col-md-6 col-xl-4">
+                                        <div class="text-break">@name.BaseName</div>
+                                        @{ FilesOf(name); }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                else if (type == LibraryProblemType.AnotherDay)
+                {
+                    foreach (var one in problems.AnotherDay.Take(ProblemsModel.MostListed))
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="text-break">@Model.TextOf(one.Folder)</div>
+                            <div class="small text-secondary">@Model.CountOf(one.Pictures.Count, "photo") named @Model.DaysOf(one.FirstNamed, one.LastNamed), taken on @Model.DaysOf(DateOnly.FromDateTime(one.FirstCaptured), DateOnly.FromDateTime(one.LastCaptured))</div>
+                            <details class="small" open="@(one.Pictures.Count <= ProblemsModel.MostOpen)">
+                                <summary>@one.Pictures[0].BaseName@(one.Pictures.Count > 1 ? $" – {one.Pictures[^1].BaseName}" : "")</summary>
+                                @foreach (var picture in one.Pictures.Take(ProblemsModel.MostListed))
+                                {
+                                    <div class="text-secondary text-break">@picture.BaseName, @Model.TextOf(picture.Captured!.Value)</div>
+                                }
+                                @{ MoreThanListed(one.Pictures.Count, "photo"); }
+                            </details>
+                        </div>
+                    }
+                }
+                else
+                {
+                    foreach (var one in problems.MissingFiles.Take(ProblemsModel.MostListed))
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="text-break">@Model.TextOf(one.Folder)</div>
+                            <details class="small" open="@(one.Files.Count <= ProblemsModel.MostOpen)">
+                                <summary>@Model.CountOf(one.Files.Count, "file"), missing since @Model.DaysOf(Model.DayOf(one.First), Model.DayOf(one.Last))</summary>
+                                @foreach (var file in one.Files.Take(ProblemsModel.MostListed))
+                                {
+                                    <div class="text-secondary text-break">@file.Name</div>
+                                }
+                                @{ MoreThanListed(one.Files.Count, "file"); }
+                            </details>
+                        </div>
+                    }
+                }
+                @{ MoreThanListed(problems.CountOf(type), "case"); }
+            </div>
+        }
+    </div>
+}
+
+@section Scripts{
+    <script>
+        document.querySelectorAll('[data-bs-toggle="tab"]').forEach(button => button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `?tab=${button.dataset.tab}`)));
+    </script>
+}

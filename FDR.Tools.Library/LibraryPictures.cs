@@ -59,21 +59,37 @@ namespace FDR.Tools.Library
         // Where SQLite counts the changes in its file
         private const int ChangesAt = 24;
 
-        private readonly object sync = new();
-        private (string Path, DateTime Modified, uint Changes)? readFrom;
-        private LibraryPictures? pictures;
+        private readonly Kept<LibraryPictures> pictures = new();
+        private readonly Kept<LibraryProblems> problems = new();
 
-        public LibraryPictures? Load(string libraryPath)
+        public LibraryPictures? Load(string libraryPath) => pictures.Load(libraryPath, "", () => LibraryPictures.Read(libraryPath));
+
+        public LibraryProblems? LoadProblems(string libraryPath, JpgAndRawFolders folders)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(libraryPath);
-            lock (sync)
+            ArgumentNullException.ThrowIfNull(folders);
+            return problems.Load(libraryPath, $"{folders.JpgFolder}/{folders.RawFolder}", () => LibraryProblems.Read(libraryPath, folders));
+        }
+
+        // What was read from the library's file, with the settings it was read with
+        private sealed class Kept<T> where T : class
+        {
+            private readonly object sync = new();
+            private (string Path, DateTime Modified, uint Changes)? readFrom;
+            private string? readWith;
+            private T? kept;
+
+            public T? Load(string libraryPath, string settings, Func<T?> read)
             {
-                // Looked at before the reading, so a change during it is read the next time
-                var state = StateOf(libraryPath);
-                if (state != null && state == readFrom) return pictures;
-                pictures = LibraryPictures.Read(libraryPath);
-                readFrom = state;
-                return pictures;
+                ArgumentException.ThrowIfNullOrWhiteSpace(libraryPath);
+                lock (sync)
+                {
+                    // Looked at before the reading, so a change during it is read the next time
+                    var state = StateOf(libraryPath);
+                    if (state != null && state == readFrom && settings == readWith) return kept;
+                    kept = read();
+                    (readFrom, readWith) = (state, settings);
+                    return kept;
+                }
             }
         }
 

@@ -92,7 +92,7 @@ namespace FDR.Tools.Library
             var rareSizes = all.Select(picture => SizeOf(picture.Width, picture.Height)).OfType<(int Longer, int Shorter)>().CountBy(size => size).Where(size => size.Value < FewestOfASize).Select(size => size.Key).ToHashSet();
             (double Order, string Text) GroupOf(LibraryProperty property, CountedPicture picture) =>
                 property != LibraryProperty.PictureSize || SizeOf(picture.Width, picture.Height) is not { } size ? ValueOf(property, picture)
-                : size.Longer > (long)LongestOfNoPanorama * size.Shorter ? (1, Panoramas)
+                : IsPanorama(picture.Width, picture.Height) ? (1, Panoramas)
                 : rareSizes.Contains(size) ? (2, OtherSizes)
                 : ValueOf(property, picture);
             var counted = all.Where(picture => (from == null || picture.Day >= from) && (to == null || picture.Day <= to) && (root == null && folder == null || picture.Folders.Any(one => one.Fits(root, folder))) && chosen.All(value => GroupOf(value.Key, picture).Text == value.Value)).ToList();
@@ -117,6 +117,8 @@ namespace FDR.Tools.Library
 
         public static IReadOnlyList<LibraryCount> CountsOf(IEnumerable<string> values) =>
             values.CountBy(value => value).Select(value => new LibraryCount(value.Key, value.Value, 0, null, null)).OrderByDescending(count => count.Pictures).ThenBy(count => count.Value, StringComparer.Ordinal).ToList();
+
+        public static bool IsPanorama(int? width, int? height) => SizeOf(width, height) is { } size && size.Longer > (long)LongestOfNoPanorama * size.Shorter;
 
         // Of an upright size
         public static string OrientationOf(int? width, int? height) => width == null || height == null ? NotGiven : width == height ? "Square" : height > width ? Portrait : Landscape;

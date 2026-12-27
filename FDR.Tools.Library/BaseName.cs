@@ -23,6 +23,9 @@ namespace FDR.Tools.Library
         public static DateOnly? DayOf(string baseName) =>
             DateOnly.TryParseExact(DateAndNumber().Match(baseName).Groups["date"].Value, ["yyMMdd", "yyyyMMdd", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
 
+        // A panorama's, see IsMoreNumbers
+        public static bool IsOfMorePhotos(string baseName) => IsMoreNumbers().IsMatch(DateAndNumber().Match(baseName).Groups["after"].Value);
+
         [GeneratedRegex(@"^(?<base>.*?(?<!\d)(?<date>\d{8}|\d{6}|\d{4}-\d\d-\d\d)_\d+)(?<after>\D.*)?$", RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
         private static partial Regex DateAndNumber();
 

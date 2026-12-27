@@ -158,6 +158,10 @@ namespace FDR.Tools.Library
                 reporter.Status($"Photo files: {(described.Length > 0 ? described : "nothing changed")}");
                 var (missingInAll, unreadable) = (content.Files.Count(row => row.MissingSince != null), content.Files.Count(row => row.MissingSince == null && row.Error != null));
                 reporter.Status($"The library has {content.Files.Count} photo files of {content.Pictures.Count} pictures" + (missingInAll > 0 ? $", {missingInAll} of the files missing" : "") + (unreadable > 0 ? $", {unreadable} that can't be read" : ""));
+                // The missing files are in the line above
+                var problems = LibraryProblems.In(content, roots.Values.Select(root => root.Root), JpgAndRawFolders.Of(update.configurations));
+                var toResolve = new[] { LibraryProblemType.SameName, LibraryProblemType.SameShot, LibraryProblemType.AnotherDay }.Where(type => problems.CountOf(type) > 0).Select(type => $"{problems.CountOf(type)} {type.GetDisplayName().ToLowerInvariant()}").ToList();
+                if (toResolve.Count > 0) reporter.Status($"Problems: {string.Join(", ", toResolve)}");
             }
 
             private void Mark(LibraryFile row, DateTime? missingSince)

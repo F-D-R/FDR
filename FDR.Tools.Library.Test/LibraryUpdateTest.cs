@@ -135,6 +135,9 @@ namespace FDR.Tools.Library.Test
 
         private string Total => reporter.Of(MessageType.Status).Single(message => message.StartsWith("The library has "));
 
+        // Null without any
+        private string? ToResolve => reporter.Of(MessageType.Status).SingleOrDefault(message => message.StartsWith("Problems: "));
+
         [Test]
         public void AFolderIsAddedWithEveryPhotoInIt()
         {
@@ -1395,6 +1398,42 @@ namespace FDR.Tools.Library.Test
             var picture = database.Pictures().Should().ContainSingle().Subject;
             (picture.Info.Iso, picture.Info.ShutterSpeed).Should().Be((400, 1 / 250.0));
             database.Files().Select(file => file.Name).Should().BeEquivalentTo("240517_001.jpg", "240517_001.CR2");
+        }
+
+        [Test]
+        public void TheEndOfAnUpdateTellsTheProblemsOfTheWholeLibrary()
+        {
+            Write("a/240517_001.jpg", "10:11:12.34 One");
+            Write("b/240517_002.jpg", "10:11:13.34 One");
+            Update(Photos);
+
+            ToResolve.Should().BeNull();
+
+            Write("a/240517_002.jpg", "10:11:14.34 One other");
+            Write("b/Lake.jpg", "10:11:12.34 One again");
+            Write("b/Pond.jpg", "10:11:13.34 One again");
+            Write("c/240520_001.jpg", "10:11:15.34 One");
+            Update();
+
+            ToResolve.Should().Be("Problems: 1 same name, 2 same shot, 1 another day");
+
+            File.Delete(PathOf("b/Lake.jpg"));
+            File.Delete(PathOf("a/240517_002.jpg"));
+            Update(PathOf("a"));
+
+            ToResolve.Should().Be("Problems: 2 same shot, 1 another day");
+        }
+
+        // The folder is the one of the settings
+        [Test]
+        public void TheRawFolderIsAPartOfItsFolderInTheProblems()
+        {
+            configurations.RawFolder = "Originals";
+            Write("a/Originals/240520_001.CR3", "10:11:15.34 One");
+            Write("a/240520_002.jpg", "10:11:16.34 One");
+            Update(Photos);
+
+            ToResolve.Should().Be("Problems: 1 another day");
         }
     }
 }
