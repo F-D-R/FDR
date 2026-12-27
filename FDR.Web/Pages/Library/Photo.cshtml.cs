@@ -33,7 +33,7 @@ namespace FDR.Web.Pages.Library
             {
                 return Problem(StatusCodes.Status404NotFound, ex.Message);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or PlatformNotSupportedException)
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 return Problem(StatusCodes.Status500InternalServerError, $"It can't be shown: {ex.Message}");
             }

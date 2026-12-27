@@ -61,7 +61,7 @@ namespace FDR.Web.Pages.Library
                 if (Root != null && !Roots.Contains(Root)) Root = null;
                 if (pictures.Pictures.Count + WithoutInfo > 0) Statistics = LibraryStatistics.Of(pictures.Pictures, Chosen, From, To, Root, Folder);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or PlatformNotSupportedException)
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 Error = ex.Message;
             }

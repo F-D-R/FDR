@@ -74,22 +74,39 @@ namespace FDR.Tools.Library
         public const string FileName = "library.db";
 
         // The structure's version, SQLite's user_version. One higher with each change of the tables.
-        internal const int Version = 1;
+        internal const int Version = 2;
 
         // A date and time, to the fraction it has: 2024-05-17T10:11:12.34
         private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF";
 
         private static readonly string[] Texts = ["title", "description", "location", "keywords"];
 
-        private const string Structure = """
+        private const string LanguageStructure = """
+            create table language (
+                code text primary key,                    -- en
+                name text not null,                       -- in the language itself: English
+                position integer not null,                -- the order in which an empty text is looked for in them
+                is_deleted integer not null default 0     -- 1 if it isn't used anymore; its texts are kept
+            );
+            """;
+
+        // What changes the tables of each earlier version into the next one's, the first's first
+        private static readonly string[] Conversions =
+        [
+            $"""
+            alter table language rename to language_before;
+            {LanguageStructure}
+            insert into language (code, name, position) select code, case code when 'en' then 'English' else code end, position from language_before;
+            drop table language_before;
+            """
+        ];
+
+        private const string Structure = $"""
             create table root (
                 id integer primary key,
                 path text not null unique                 -- with a variable: <library>/Photos
             );
-            create table language (
-                code text primary key,                    -- en
-                position integer not null                 -- the order in which an empty text is looked for in them
-            );
+            {LanguageStructure}
             create table picture (
                 id text primary key collate nocase,       -- the base name: 240517_001
                 captured text,                            -- 2024-05-17T10:11:12.34, the camera's clock
@@ -139,7 +156,7 @@ namespace FDR.Tools.Library
                 name text primary key,
                 value text
             );
-            insert into language (code, position) values ('en', 1);
+            insert into language (code, name, position) values ('en', 'English', 1);
             """;
 
         private readonly SqliteConnection connection;
@@ -163,21 +180,28 @@ namespace FDR.Tools.Library
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             return Open(path, SqliteOpenMode.ReadWriteCreate, database => database.InTransaction(() =>
             {
-                if (database.HasItsTables(path)) return;
-                database.Command(Structure).ExecuteNonQuery();
-                database.Command($"pragma user_version = {Version}").ExecuteNonQuery();
+                if (database.HasItsTables(path)) database.Convert();
+                else
+                {
+                    database.Command(Structure).ExecuteNonQuery();
+                    database.Command($"pragma user_version = {Version}").ExecuteNonQuery();
+                }
             }));
         }
 
-        // Null if there's none yet, as nothing is made or changed. It isn't opened as read-only, or one whose update was cut off
-        // couldn't be read until the next update.
+        // Null if there's none yet, as none is made. It isn't opened as read-only, or one whose update was cut off couldn't be read
+        // until the next update, nor one of an earlier version.
         public static LibraryDatabase? OpenToRead(string path)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             CheckSystem();
             if (!File.Exists(path)) return null;
             var isMade = false;
-            var database = Open(path, SqliteOpenMode.ReadWrite, database => isMade = database.HasItsTables(path));
+            var database = Open(path, SqliteOpenMode.ReadWrite, database =>
+            {
+                isMade = database.HasItsTables(path);
+                if (isMade && database.StructureVersion < Version) database.InTransaction(database.Convert);
+            });
             if (isMade) return database;
             database.Dispose();
             return null;
@@ -210,12 +234,24 @@ namespace FDR.Tools.Library
             }
         }
 
-        // False if it's empty
+        private long StructureVersion => (long)Command("pragma user_version").ExecuteScalar()!;
+
+        // Another program may have done it meanwhile
+        private void Convert()
+        {
+            for (var version = StructureVersion; version < Version; version++)
+            {
+                Command(Conversions[version - 1]).ExecuteNonQuery();
+                Command($"pragma user_version = {version + 1}").ExecuteNonQuery();
+            }
+        }
+
+        // Those of an earlier version too. False if it's empty.
         private bool HasItsTables(string path)
         {
-            var version = (long)Command("pragma user_version").ExecuteScalar()!;
+            var version = StructureVersion;
             if (version > Version) throw new InvalidDataException($"The library {path} was made by a newer version of the program, which this one can't open. It's left as it is.");
-            if (version == Version) return true;
+            if (version > 0) return true;
             if ((long)Command("select count(*) from sqlite_master").ExecuteScalar()! > 0) throw new InvalidDataException($"{path} isn't a photo library. It's left as it is.");
             return false;
         }
@@ -405,7 +441,28 @@ namespace FDR.Tools.Library
 
         public void Delete(LibraryPicture picture) => Command("delete from picture where id = $id", ("id", picture.ID)).ExecuteNonQuery();
 
-        // The fields of the texts in every language, the hidden ones too
+        // In their order, the deleted ones too
+        public List<LibraryLanguage> Languages() => Rows("select code, name, is_deleted from language order by position")
+            .Select(row => new LibraryLanguage(row.GetString(0), row.GetString(1), row.GetBoolean(2))).ToList();
+
+        // In this order, with all that are there already. A new one gets its texts' fields.
+        public void Save(IReadOnlyList<LibraryLanguage> languages)
+        {
+            var known = Languages().Select(language => language.Code).ToHashSet();
+            foreach (var (n, language) in languages.Index())
+            {
+                Command("""
+                    insert into language (code, name, position, is_deleted) values ($code, $name, $position, $is_deleted)
+                    on conflict (code) do update set name = excluded.name, position = excluded.position, is_deleted = excluded.is_deleted
+                    """, ("code", language.Code), ("name", language.Name), ("position", n + 1), ("is_deleted", language.IsDeleted)).ExecuteNonQuery();
+                if (known.Contains(language.Code)) continue;
+                foreach (var table in new[] { "picture", "file" })
+                    foreach (var text in Texts) Command($"alter table {table} add column {text}_{language.Code} text").ExecuteNonQuery();
+            }
+            textFields = null;
+        }
+
+        // The fields of the texts in every language, the deleted ones too
         private List<string> TextFields => textFields ??= Rows("select code from language order by position").Select(row => row.GetString(0)).ToList().SelectMany(code => Texts.Select(text => $"\"{text}_{code}\"")).ToList();
 
         public bool HasTexts(LibraryPicture picture) => HasTexts("picture", picture.ID);

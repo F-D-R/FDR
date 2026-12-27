@@ -54,7 +54,7 @@ namespace FDR.Web.Pages.Library
                 IsBeingUpdated = LibraryChanges.IsBeingUpdated(libraryPath);
                 if (library.LoadProblems(libraryPath, JpgAndRawFolders.Of(configService.Current)) is { HasPhotos: true } problems) Problems = problems;
             }
-            catch (Exception ex) when (IsOfTheLibraryOrTheSettings(ex))
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 Error = ex.Message;
             }
@@ -83,13 +83,11 @@ namespace FDR.Web.Pages.Library
             {
                 return new JsonResult(change());
             }
-            catch (Exception ex) when (IsOfTheLibraryOrTheSettings(ex))
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 return new JsonResult(new { error = ex.Message });
             }
         }
-
-        private static bool IsOfTheLibraryOrTheSettings(Exception exception) => exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or PlatformNotSupportedException;
 
         private string NamesOf(IReadOnlyList<string> names)
         {

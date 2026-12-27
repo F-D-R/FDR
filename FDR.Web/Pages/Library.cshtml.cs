@@ -52,7 +52,7 @@ namespace FDR.Web.Pages
                 });
             }
             // The page shows these when it's opened or sent
-            catch (Exception ex) when (IsOfTheLibraryOrTheSettings(ex))
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 return new JsonResult("");
             }
@@ -81,12 +81,10 @@ namespace FDR.Web.Pages
             {
                 Folders = LibraryFolders.Read(configService.LibraryPath);
             }
-            catch (Exception ex) when (IsOfTheLibraryOrTheSettings(ex))
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 Error = ex.Message;
             }
         }
-
-        private static bool IsOfTheLibraryOrTheSettings(Exception exception) => exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or PlatformNotSupportedException;
     }
 }

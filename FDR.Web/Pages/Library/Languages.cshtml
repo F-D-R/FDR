@@ -1,0 +1,195 @@
+@page
+@model FDR.Web.Pages.Library.LanguagesModel
+@{
+    ViewData["Title"] = "Languages";
+
+    // Of a language of the library, or of the template of the new ones
+    void RowOf(LibraryLanguage? language)
+    {
+        <tr class="@(language is { IsDeleted: true } ? "row-deleted" : null)" data-code="@language?.Code">
+            <td><span class="fa fa-grip-vertical row-grip row-tool" tabindex="0" title="Drag it up or down, or use the arrow keys" aria-label="Drag it up or down, or use the arrow keys"></span></td>
+            <td><span class="language-text">@(language == null ? null : $"{language.EnglishName} ({language.Code})")</span> <span class="badge language-badge d-none"></span></td>
+            <td><input class="form-control form-control-sm language-name" value="@language?.Name" autocomplete="off" aria-label="Name on the website"></td>
+            <td class="text-end text-nowrap">
+                @* The tooltip is on the wrapper, as a disabled button gets no mouse events *@
+                <span class="d-inline-block language-delete row-tool"><button type="button" class="btn btn-sm btn-outline-danger" aria-label="Delete"><span class="fa fa-trash-can"></span></button></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary language-restore d-none"><span class="fa fa-trash-can-arrow-up"></span> Restore</button>
+            </td>
+        </tr>
+    }
+}
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Languages is not { } languages)
+{
+    <p>The library has no photos yet. Add a folder with photos on the page <a asp-page="/Library">Library</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">The languages of your photos' titles, descriptions, locations and keywords. If a photo has no text in one language, it's shown in the first of the others that has it, in the order of this list.</p>
+        <p class="mb-1">The name on the website is in the language itself, so visitors can find their own.</p>
+        <p class="mb-1">A deleted language isn't used anymore, but its texts are kept, and Restore brings them back.</p>
+    </div>
+    if (Model.IsBeingUpdated)
+    {
+        <p class="text-warning-emphasis">The library is being updated, so nothing can be saved here until that's done.</p>
+    }
+    @Html.AntiForgeryToken()
+    <div id="Saved" class="alert alert-success d-none" role="alert">Saved the changes.</div>
+    <div id="SaveError" class="text-danger text-break mb-2" role="alert"></div>
+    <table id="LanguagesTable" class="table table-sm align-middle settings-variables movable-rows">
+        <thead>
+            <tr>
+                <th></th>
+                <th>Language</th>
+                <th>Name on the website</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var language in languages)
+            {
+                RowOf(language);
+            }
+        </tbody>
+    </table>
+    <div class="d-flex flex-wrap gap-2">
+        <select id="NewLanguage" class="form-select w-auto" aria-label="Another language">
+            <option value="">Another language</option>
+            @foreach (var language in LibraryLanguage.All)
+            {
+                <option value="@language.Code" data-name="@language.Name">@language.EnglishName (@language.Code)</option>
+            }
+        </select>
+        <button id="AddLanguage" type="button" class="btn btn-outline-secondary" disabled><span class="fa fa-plus"></span> Add</button>
+        <div id="SaveButtons" class="ms-auto same-width-buttons invisible">
+            <button id="CancelChanges" type="button" class="btn btn-outline-secondary"><span class="fa fa-rotate-left"></span> Cancel</button>
+            <button id="SaveChanges" type="button" class="btn btn-primary"><span class="fa fa-floppy-disk"></span> Save</button>
+        </div>
+    </div>
+    <template id="LanguageTemplate">
+        @{ RowOf(null); }
+    </template>
+}
+
+@section Scripts{
+    @if (Model.Languages != null)
+    {
+        <script>
+            (() => {
+                const table = document.getElementById('LanguagesTable');
+                const body = table.tBodies[0];
+                const choice = document.getElementById('NewLanguage');
+                const add = document.getElementById('AddLanguage');
+                const save = document.getElementById('SaveChanges');
+                const saved = document.getElementById('Saved');
+                const saveError = document.getElementById('SaveError');
+                let loaded = @Json.Serialize(Model.Languages);
+                let leaving = false;
+
+                const isDeleted = row => row.classList.contains('row-deleted');
+                const nameOf = row => row.querySelector('.language-name');
+                const languages = () => [...body.rows].map(row => ({ code: row.dataset.code, name: nameOf(row).value.trim(), isDeleted: isDeleted(row) }));
+                const textOf = list => JSON.stringify(list.map(language => [language.code, language.name, language.isDeleted]));
+                const isChanged = () => textOf(languages()) !== textOf(loaded);
+
+                function refresh() {
+                    const left = [...body.rows].filter(row => !isDeleted(row)).length;
+                    for (const row of body.rows) {
+                        const before = loaded.find(language => language.code === row.dataset.code);
+                        const badge = row.querySelector('.language-badge');
+                        const isNameChanged = before && before.name !== nameOf(row).value.trim();
+                        badge.textContent = before ? 'changed' : 'new';
+                        badge.classList.toggle('text-bg-success', !before);
+                        badge.classList.toggle('text-bg-warning', !!before);
+                        badge.classList.toggle('d-none', !!before && !isNameChanged);
+                        nameOf(row).disabled = isDeleted(row);
+                        nameOf(row).classList.toggle('is-invalid', !nameOf(row).value.trim());
+                        const wrapper = row.querySelector('.language-delete');
+                        wrapper.classList.toggle('d-none', isDeleted(row));
+                        wrapper.title = left > 1 ? 'Delete' : 'At least one language is needed';
+                        wrapper.firstElementChild.disabled = left < 2;
+                        row.querySelector('.language-restore').classList.toggle('d-none', !isDeleted(row));
+                    }
+                    for (const option of choice.options) option.hidden = option.disabled = [...body.rows].some(row => row.dataset.code === option.value);
+                    if (choice.selectedOptions[0]?.disabled) choice.value = '';
+                    add.disabled = !choice.value;
+                    const changed = isChanged();
+                    if (changed) saved.classList.add('d-none');
+                    save.disabled = !changed || [...body.rows].some(row => !nameOf(row).value.trim());
+                    document.getElementById('SaveButtons').classList.toggle('invisible', !changed);
+                }
+
+                body.addEventListener('input', refresh);
+                body.addEventListener('click', event => {
+                    const row = event.target.closest('tr');
+                    if (event.target.closest('.language-delete button')) {
+                        const before = loaded.find(language => language.code === row.dataset.code);
+                        // A new one has no texts to keep
+                        if (!before) row.remove();
+                        else {
+                            row.classList.add('row-deleted');
+                            nameOf(row).value = before.name;
+                        }
+                    }
+                    else if (event.target.closest('.language-restore')) row.classList.remove('row-deleted');
+                    else return;
+                    refresh();
+                });
+                MakeRowsMovable(table, () => [...body.rows], refresh);
+
+                choice.addEventListener('change', refresh);
+                add.addEventListener('click', () => {
+                    const option = choice.selectedOptions[0];
+                    const row = document.getElementById('LanguageTemplate').content.querySelector('tr').cloneNode(true);
+                    row.dataset.code = option.value;
+                    row.querySelector('.language-text').textContent = option.textContent;
+                    nameOf(row).value = option.dataset.name;
+                    body.append(row);
+                    refresh();
+                    nameOf(row).focus();
+                });
+
+                save.addEventListener('click', async () => {
+                    saveError.textContent = '';
+                    save.disabled = true;
+                    let answer;
+                    try {
+                        const response = await fetch('?handler=Save', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('[name="__RequestVerificationToken"]').value },
+                            body: JSON.stringify({ loaded, languages: languages() })
+                        });
+                        answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+                    } catch {
+                        answer = { error: 'The program isn\'t running' };
+                    }
+                    if (answer.error) saveError.textContent = `Nothing was saved. ${answer.error}`;
+                    else {
+                        loaded = answer.languages;
+                        saved.classList.remove('d-none');
+                    }
+                    refresh();
+                });
+                document.getElementById('CancelChanges').addEventListener('click', () => {
+                    leaving = true;
+                    location.reload();
+                });
+                window.addEventListener('beforeunload', event => {
+                    if (!leaving && isChanged()) event.preventDefault();
+                });
+
+                // The browser may have kept what was typed before a reload
+                for (const [n, language] of loaded.entries()) nameOf(body.rows[n]).value = language.name;
+                refresh();
+            })();
+        </script>
+    }
+}

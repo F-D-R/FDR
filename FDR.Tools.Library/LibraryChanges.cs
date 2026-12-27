@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace FDR.Tools.Library
 {
-    // The changes the user makes in the photo library to resolve its problems. No photo is touched.
+    // The changes the user makes in the photo library: to resolve its problems, and of its data. No photo is touched.
     public sealed class LibraryChanges
     {
         private const string ChangedSince = "The library was changed since this page was opened. Reload the page.";
@@ -100,6 +100,25 @@ namespace FDR.Tools.Library
             foreach (var file in files) database.Delete(file);
             foreach (var picture in emptied) database.Delete(picture);
             return lost;
+        }
+
+        // In this order. The loaded ones are as they were when the user began, so another's changes aren't overwritten; each of them
+        // has to be among the saved ones, as one that isn't used anymore is only marked as deleted.
+        public void SaveLanguages(string libraryPath, IReadOnlyList<LibraryLanguage> loaded, IReadOnlyList<LibraryLanguage> languages)
+        {
+            ArgumentNullException.ThrowIfNull(loaded);
+            ArgumentNullException.ThrowIfNull(languages);
+            var codes = languages.Select(language => language.Code).ToHashSet();
+            if (codes.Count != languages.Count || !codes.IsSubsetOf(LibraryLanguage.All.Select(language => language.Code)) || !loaded.All(language => codes.Contains(language.Code)))
+                throw new ArgumentException("The languages can't be saved, as one is missing, is there twice, or isn't known.");
+            if (languages.FirstOrDefault(language => string.IsNullOrWhiteSpace(language.Name)) is { } unnamed) throw new InvalidDataException($"{unnamed.EnglishName} has no name.");
+            if (languages.All(language => language.IsDeleted)) throw new InvalidDataException("At least one language is needed.");
+            Change(libraryPath, database =>
+            {
+                if (!database.Languages().SequenceEqual(loaded)) throw new InvalidDataException(ChangedSince);
+                database.Save(languages.Select(language => language with { Name = language.Name.Trim() }).ToList());
+                return true;
+            });
         }
 
         // All of it is saved, or nothing

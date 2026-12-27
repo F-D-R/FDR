@@ -53,7 +53,7 @@ namespace FDR.Tools.Library.Test
             new FileInfo(LibraryPath).Length.Should().Be(0);
         }
 
-        [TestCase("pragma user_version = 2", "*newer version of the program*")]
+        [TestCase("pragma user_version = 1000", "*newer version of the program*")]
         [TestCase("create table other (id integer)", "*isn't a photo library*")]
         public void AnotherFileIsRefusedAndLeftAsItIs(string sql, string message)
         {

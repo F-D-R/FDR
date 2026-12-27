@@ -25,9 +25,9 @@ namespace FDR.Tools.Library.Test
         {
             using (var database = LibraryDatabase.Open(LibraryPath)) database.Roots().Should().BeEmpty();
 
-            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(1L);
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(2L);
             TestFastStone.Scalar(LibraryPath, "select group_concat(name, ' ') from (select name from sqlite_master where type = 'table' order by name)").Should().Be("file info language picture root");
-            TestFastStone.Scalar(LibraryPath, "select code || position from language").Should().Be("en1");
+            TestFastStone.Scalar(LibraryPath, "select code || name || position || is_deleted from language").Should().Be("enEnglish10");
         }
 
         [Test]
@@ -145,7 +145,7 @@ namespace FDR.Tools.Library.Test
         {
             using (LibraryDatabase.Open(LibraryPath)) { }
             TestFastStone.Execute(LibraryPath, """
-                insert into language values ('hu', 2);
+                insert into language values ('hu', 'magyar', 2, 1);
                 alter table picture add title_hu text; alter table picture add description_hu text; alter table picture add location_hu text; alter table picture add keywords_hu text;
                 alter table file add title_hu text; alter table file add description_hu text; alter table file add location_hu text; alter table file add keywords_hu text;
                 insert into picture (id, keywords_hu, title_en) values ('one', 'gem', null), ('two', null, 'Stork'), ('none', null, null);
@@ -178,11 +178,60 @@ namespace FDR.Tools.Library.Test
             database.Files().Select(file => (file.RootID, file.Folder)).Should().Equal((2, "2024"), (2, "2024/day/RAW"));
         }
 
+        private const string AllTables = "select group_concat(sql, ';') from (select sql from sqlite_master where sql is not null order by type, name)";
+
+        // A library as the version before the languages' names made it
+        private void MakeOneOfVersion1()
+        {
+            using (var database = LibraryDatabase.Open(LibraryPath))
+                database.InTransaction(() =>
+                {
+                    database.Save(new LibraryPicture("240517_001") { Info = WholeInfo });
+                    database.Save(NewFile("240517_001", database.AddRoot("a").ID, "", "240517_001.jpg"));
+                });
+            TestFastStone.Execute(LibraryPath, "drop table language; create table language (code text primary key, position integer not null); insert into language values ('en', 1); update picture set title_en = 'Heron'; pragma user_version = 1");
+        }
+
+        // Opened by an update, or by a page
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnEarlierVersionsIsConvertedWithWhatItHas(bool isOnlyRead)
+        {
+            using (LibraryDatabase.Open(LibraryPath)) { }
+            var tables = TestFastStone.Scalar(LibraryPath, AllTables);
+            File.Delete(LibraryPath);
+            MakeOneOfVersion1();
+
+            using var database = isOnlyRead ? LibraryDatabase.OpenToRead(LibraryPath)! : LibraryDatabase.Open(LibraryPath);
+
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(2L);
+            TestFastStone.Scalar(LibraryPath, AllTables).Should().Be(tables);
+            database.Languages().Should().Equal(new LibraryLanguage("en", "English"));
+            database.Pictures().Single().Info.Should().Be(WholeInfo);
+            database.Files().Single().Name.Should().Be("240517_001.jpg");
+            TestFastStone.Scalar(LibraryPath, "select title_en from picture").Should().Be("Heron");
+        }
+
+        [Test]
+        public void AConversionThatFailsChangesNothing()
+        {
+            MakeOneOfVersion1();
+            // Its first steps work
+            TestFastStone.Execute(LibraryPath, "alter table language rename column position to something");
+            var tables = TestFastStone.Scalar(LibraryPath, AllTables);
+
+            FluentActions.Invoking(() => LibraryDatabase.Open(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage("The library * can't be opened: *");
+            FluentActions.Invoking(() => LibraryDatabase.OpenToRead(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage("The library * can't be opened: *");
+
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(1L);
+            TestFastStone.Scalar(LibraryPath, AllTables).Should().Be(tables);
+        }
+
         [Test]
         public void ANewerVersionsIsLeftAsItIs()
         {
             using (LibraryDatabase.Open(LibraryPath)) { }
-            TestFastStone.Execute(LibraryPath, "pragma user_version = 2");
+            TestFastStone.Execute(LibraryPath, "pragma user_version = 1000");
             var before = File.ReadAllBytes(LibraryPath);
 
             FluentActions.Invoking(() => LibraryDatabase.Open(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage("The library * was made by a newer version of the program, which this one can't open. It's left as it is.");

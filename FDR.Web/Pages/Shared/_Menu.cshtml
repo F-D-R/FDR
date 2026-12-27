@@ -1,3 +1,11 @@
+@{
+    async Task LinkOf(MenuItem item)
+    {
+        <a class="dropdown-item" asp-area="" asp-page="@item.Page">
+            <span class="fa fa-fw @item.Icon"></span> @item.Name
+        </a>
+    }
+}
 <ul class="navbar-nav flex-grow-1 d-none d-lg-flex">
     @foreach (var item in Menu.Sections.SelectMany(section => section).Where(item => item.IsInBar))
     {
@@ -9,7 +17,7 @@
     }
 </ul>
 <div class="dropdown">
-    <button class="navbar-toggler d-block" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="All pages">
+    <button class="navbar-toggler d-block" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="All pages">
         <span class="navbar-toggler-icon"></span>
     </button>
     <ul class="dropdown-menu dropdown-menu-end overflow-auto" style="max-height: calc(100vh - 5rem)">
@@ -22,11 +30,41 @@
             @foreach (var item in section)
             {
                 <li>
-                    <a class="dropdown-item" asp-area="" asp-page="@item.Page">
-                        <span class="fa fa-fw @item.Icon"></span> @item.Name
-                    </a>
+                    @if (item.Items.Count == 0)
+                    {
+                        await LinkOf(item);
+                    }
+                    else
+                    {
+                        <button type="button" class="dropdown-item sub-menu-toggle" aria-expanded="false">
+                            <span class="fa fa-fw @item.Icon"></span> @item.Name <span class="fa fa-caret-down small"></span>
+                        </button>
+                        <ul class="sub-menu">
+                            @foreach (var page in item.Items)
+                            {
+                                <li>@{ await LinkOf(page); }</li>
+                            }
+                        </ul>
+                    }
                 </li>
             }
         }
     </ul>
 </div>
+<script>
+    document.querySelectorAll('.sub-menu-toggle').forEach(toggle => {
+        const menu = toggle.nextElementSibling;
+        // Beside its item, but inside the window, if it's to the left of the list (see site.css)
+        function place() {
+            menu.style.top = `${Math.min(toggle.getBoundingClientRect().top, innerHeight - menu.offsetHeight)}px`;
+        }
+        function open(isOpen) {
+            toggle.setAttribute('aria-expanded', isOpen);
+            place();
+        }
+        toggle.addEventListener('click', () => open(toggle.getAttribute('aria-expanded') !== 'true'));
+        toggle.closest('.dropdown').addEventListener('hidden.bs.dropdown', () => open(false));
+        document.addEventListener('scroll', place, { capture: true, passive: true });
+        window.addEventListener('resize', place);
+    });
+</script>
