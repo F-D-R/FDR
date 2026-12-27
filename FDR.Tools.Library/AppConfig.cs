@@ -158,6 +158,10 @@ namespace FDR.Tools.Library
         [Sync(SyncType.ThisComputersOwn)]
         public string? LibraryDatabaseFile { get; set; }
 
+        // Empty for no backup of the library's file
+        [Sync(SyncType.ThisComputersOwn)]
+        public string? LibraryBackupFolder { get; set; }
+
         // As written, without the spaces around it; null without one
         internal static string? PathSettingOf(JObject file, string setting)
         {

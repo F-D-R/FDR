@@ -88,10 +88,12 @@
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"FileSetting"' />
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"CentralFile"' />
             <partial name="/Pages/Shared/Folder/_FilePopup.cshtml" model='"LibraryDatabaseFile"' view-data='new ViewDataDictionary(ViewData) { ["Extension"] = "db" }' />
+            <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"LibraryBackupFolder"' />
             <input type="hidden" asp-for="LoadedFileSetting">
             <input type="hidden" asp-for="LoadedCentralFile">
             <input type="hidden" asp-for="LoadedWebAddress">
             <input type="hidden" asp-for="LoadedLibraryDatabaseFile">
+            <input type="hidden" asp-for="LoadedLibraryBackupFolder">
             <input type="hidden" asp-for="LoadedJpgFolder">
             <input type="hidden" asp-for="LoadedRawFolder">
             @if (Model.FileHasError)
@@ -189,6 +191,19 @@
                     <div class="form-text">@(Model.LibraryDatabaseFileCanBeChanged ? "The file that holds the photo library: what was read from your photos, and the texts you gave them. It's this computer's own, not shared through the central configurations file." : "It can't be changed while the configurations can't be loaded.")</div>
                     <div id="LibraryDatabaseFileOnTheNetwork" class="form-text text-warning-emphasis d-none"><span class="fa fa-triangle-exclamation"></span> This place is on the network, where a database is slow and can get damaged. Choose one on a drive of this computer.</div>
                     <div id="LibraryDatabaseFileNote" class="form-text"></div>
+                </div>
+            </div>
+            <div class="row mb-3">
+                <label asp-for="LibraryBackupFolder" class="col-sm-3 col-form-label">Database backup folder</label>
+                <div class="col-sm-9">
+                    <div class="input-group has-validation">
+                        <input asp-for="LibraryBackupFolder" class="form-control" autocomplete="off" disabled="@(!Model.LibraryDatabaseFileCanBeChanged)">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#LibraryBackupFolderFolderPopup" onclick="LibraryBackupFolderSelectFolderClick();" disabled="@(!Model.LibraryDatabaseFileCanBeChanged)"><span class="fa fa-ellipsis"></span></button>
+                        <div id="LibraryBackupFolderError" class="invalid-feedback"></div>
+                    </div>
+                    <div class="form-text">A folder on another drive, on the NAS for example, for a copy of the library database. The copy is renewed by itself when you've changed something in the library. Empty: no backup.</div>
+                    <div id="LibraryBackupFolderOnTheSameDrive" class="form-text text-warning-emphasis d-none"><span class="fa fa-triangle-exclamation"></span> This folder is on the same drive as the library database, so they'd be lost together. Choose one on another drive.</div>
+                    <div id="LibraryBackupFolderNote" class="form-text text-warning-emphasis text-break"></div>
                 </div>
             </div>
             <hr>
@@ -417,8 +432,9 @@
             const centralField = form.elements['CentralFile'];
             const addressField = form.elements['WebAddress'];
             const libraryField = form.elements['LibraryDatabaseFile'];
+            const backupField = form.elements['LibraryBackupFolder'];
             const folderFields = ['JpgFolder', 'RawFolder'].map(name => form.elements[name]);
-            const errors = { file: false, central: false, address: false, library: false, JpgFolder: false, RawFolder: false };
+            const errors = { file: false, central: false, address: false, library: false, backup: false, JpgFolder: false, RawFolder: false };
             const configurationsLoad = @(Model.AppConfig != null ? "true" : "false");
             let changed = false;
 
@@ -537,9 +553,10 @@
                     || centralField.value.trim() !== form.elements['LoadedCentralFile'].value.trim()
                     || addressField.value.trim() !== form.elements['LoadedWebAddress'].value.trim()
                     || libraryField.value.trim() !== form.elements['LoadedLibraryDatabaseFile'].value.trim()
+                    || backupField.value.trim() !== form.elements['LoadedLibraryBackupFolder'].value.trim()
                     || folderFields.some(field => field.value.trim() !== form.elements[`Loaded${field.name}`].value.trim())
                     || rateFields.some(isChangedRateSetting);
-                save.disabled = !changed || errors.file || errors.central || errors.address || errors.library || errors.JpgFolder || errors.RawFolder || variableError || rateError;
+                save.disabled = !changed || errors.file || errors.central || errors.address || errors.library || errors.backup || errors.JpgFolder || errors.RawFolder || variableError || rateError;
                 buttons.classList.toggle('invisible', !changed);
                 copyFromFile.classList.toggle('invisible', changed);
             }
@@ -633,10 +650,25 @@
                 };
             }
 
+            async function checkBackup(text) {
+                const place = await (await fetch(`?handler=LibraryBackupPlace&setting=${encodeURIComponent(text)}&libraryDatabaseFile=${encodeURIComponent(libraryField.value)}`)).json();
+                return () => {
+                    errors.backup = !!place.error;
+                    showError(backupField, place.error);
+                    document.getElementById('LibraryBackupFolderOnTheSameDrive').classList.toggle('d-none', !place.isOnTheLibrarysDrive);
+                    document.getElementById('LibraryBackupFolderNote').textContent = place.problem ? `It can't be reached now: ${place.problem}.` : '';
+                    refresh();
+                };
+            }
+
             checkWhileTyping(fileField, checkFile);
             checkWhileTyping(centralField, checkCentral);
             checkWhileTyping(addressField, checkAddress);
             checkWhileTyping(libraryField, checkLibrary);
+            checkWhileTyping(backupField, checkBackup);
+            // The folder selector fills its field without telling, and the library's drive counts too
+            document.getElementById('LibraryBackupFolderFolderPopup').addEventListener('hidden.bs.modal', () => checkBackup(backupField.value).then(answer => answer()));
+            libraryField.addEventListener('change', () => checkBackup(backupField.value).then(answer => answer()));
             for (const field of folderFields) {
                 checkWhileTyping(field, async text => {
                     const answer = await (await fetch(`?handler=FolderName&setting=${field.name}&name=${encodeURIComponent(text)}`)).json();
@@ -1122,6 +1154,7 @@
             refresh();
             if (!fileField.disabled) checkFile(fileField.value).then(answer => answer());
             if (!libraryField.disabled) checkLibrary(libraryField.value).then(answer => answer());
+            if (!backupField.disabled) checkBackup(backupField.value).then(answer => answer());
             if (!addressField.disabled) checkAddress(addressField.value).then(answer => answer());
         })();
     </script>

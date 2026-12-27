@@ -64,7 +64,7 @@ They are kept in `configurations.json` in the user's settings folder (`%APPDATA%
 
 You can change them on the web: Save and Save as on each command's page, and the Settings page for the rest. Several computers can share their configurations through a central file on the NAS, set on the Settings page; each computer keeps its own copy, so it works when the NAS can't be reached.
 
-The photo library of `-library` is a file of this computer, `library.db` in `%LOCALAPPDATA%\FDR`. The Settings page can put it somewhere else, best on the computer's own drive. The web's Library page updates it, all of it or a folder, and adds folders to it. The Problems page lists what you have to resolve: different shots with the same name, one shot under more names, photos with another day in their name, and missing files. The Statistics page counts the library's pictures by year, camera, lens, focal length, exposure, size and file types, all of them or those of a trip or a folder.
+The photo library of `-library` is a file of this computer, `library.db` in `%LOCALAPPDATA%\FDR`. The Settings page can put it somewhere else, best on the computer's own drive, and has a folder for its backup, best on another drive, as the texts you give your photos are only in the library. The web's Library page updates it, all of it or a folder, and adds folders to it. The Problems page lists what you have to resolve: different shots with the same name, one shot under more names, photos with another day in their name, and missing files. The Statistics page counts the library's pictures by year, camera, lens, focal length, exposure, size and file types, all of them or those of a trip or a folder.
 
 ## For developers
 

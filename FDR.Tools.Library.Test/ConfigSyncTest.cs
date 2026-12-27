@@ -278,10 +278,11 @@ namespace FDR.Tools.Library.Test
             WriteLocal(Raw);
             var local = Read(LocalPath);
             local["LibraryDatabaseFile"] = Path.Combine(folder, "library.db");
+            local["LibraryBackupFolder"] = folder;
             File.WriteAllText(LocalPath, local.ToString());
 
             Sync().Type.Should().Be(ConfigSyncType.Created);
-            File.ReadAllText(CentralPath).Should().NotContain("LibraryDatabaseFile");
+            File.ReadAllText(CentralPath).Should().NotContain("LibraryDatabaseFile").And.NotContain("LibraryBackupFolder");
 
             // Another computer's in the central file, e.g. written into it by hand
             var central = Read(CentralPath);

@@ -17,6 +17,9 @@ namespace FDR.Tools.Library
         // The rows of a change before it and after it
         private sealed record Undo(IReadOnlyList<string> PictureIDs, IReadOnlyList<long> FileIDs, IReadOnlyList<LibraryRow> Before, IReadOnlyList<LibraryRow> After);
 
+        // After something that a backup of the library should have was saved
+        public event System.Action? Changed;
+
         public static bool IsBeingUpdated(string libraryPath) => LibraryLock.IsTaken(libraryPath);
 
         // Makes the files of one shot, which have these base names, one picture with the chosen one of them. The files keep their
@@ -124,22 +127,30 @@ namespace FDR.Tools.Library
         // All of it is saved, or nothing
         private T Change<T>(string libraryPath, Func<LibraryDatabase, T> change)
         {
+            var hasChanged = false;
+            T result = default!;
             lock (sync)
             {
                 if (!File.Exists(libraryPath)) throw new InvalidDataException(ChangedSince);
                 using var changing = LibraryLock.Take(libraryPath, LibraryLock.IsBeingUpdated);
                 using var database = LibraryDatabase.Open(libraryPath);
-                T result = default!;
                 try
                 {
-                    database.InTransaction(() => result = change(database));
+                    database.InTransaction(() =>
+                    {
+                        var before = database.RowsChanged;
+                        result = change(database);
+                        hasChanged = database.RowsChanged != before;
+                        if (hasChanged) database.CountAChangeOfTheUser();
+                    });
                 }
                 catch (SqliteException exception)
                 {
                     throw new InvalidDataException($"The library {libraryPath} can't be changed: {exception.Message}", exception);
                 }
-                return result;
             }
+            if (hasChanged) Changed?.Invoke();
+            return result;
         }
     }
 }

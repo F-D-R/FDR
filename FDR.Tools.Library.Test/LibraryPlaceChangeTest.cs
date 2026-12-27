@@ -32,7 +32,7 @@ namespace FDR.Tools.Library.Test
             service = new ConfigService(TestPlatform, tempFolderPath, ConfigurationsPath);
         }
 
-        private ConfigSaveOutcome Save(string? path, string? loadedPath) => service.Save([], null, [], null, [], [], [], new LibraryDatabaseFileChange(path, loadedPath));
+        private ConfigSaveOutcome Save(string? path, string? loadedPath) => service.Save([], null, [], null, [], [], [], new LibraryDatabaseFileChange(path, loadedPath), null);
 
         private ConfigSaveOutcome Save(string? path) => Save(path, LibraryPath);
 
@@ -164,7 +164,7 @@ namespace FDR.Tools.Library.Test
         {
             var before = File.ReadAllText(ConfigurationsPath);
 
-            service.Save([new ConfigChange("ConvertConfigs", "small", new ConvertConfig(), null)], null, [], null, [], [], [], new LibraryDatabaseFileChange(NewPath, null)).LibraryDatabaseFileChangedMeanwhile.Should().BeTrue();
+            service.Save([new ConfigChange("ConvertConfigs", "small", new ConvertConfig(), null)], null, [], null, [], [], [], new LibraryDatabaseFileChange(NewPath, null), null).LibraryDatabaseFileChangedMeanwhile.Should().BeTrue();
 
             File.ReadAllText(ConfigurationsPath).Should().Be(before);
         }
@@ -172,7 +172,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ACopyIsTakenBackWhenAnotherChangeOfTheSaveIsRefused()
         {
-            var outcome = service.Save([new ConfigChange("ConvertConfigs", "jpg", new ConvertConfig(), "another")], null, [], null, [], [], [], new LibraryDatabaseFileChange(NewPath, LibraryPath));
+            var outcome = service.Save([new ConfigChange("ConvertConfigs", "jpg", new ConvertConfig(), "another")], null, [], null, [], [], [], new LibraryDatabaseFileChange(NewPath, LibraryPath), null);
 
             outcome.ChangedMeanwhile.Should().ContainSingle();
             outcome.LibraryDatabaseFileChangedMeanwhile.Should().BeFalse();

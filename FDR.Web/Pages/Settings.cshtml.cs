@@ -19,10 +19,12 @@ namespace FDR.Web.Pages
     {
         private readonly ConfigService ConfigService;
         private readonly IConfiguration Configuration;
+        private readonly LibraryBackups libraryBackups;
 
-        public SettingsModel(ConfigService configService, IConfiguration configuration, Platform platform)
+        public SettingsModel(ConfigService configService, IConfiguration configuration, Platform platform, LibraryBackups libraryBackups)
         {
             ConfigService = configService;
+            this.libraryBackups = libraryBackups;
             Configuration = configuration;
             Platform = platform;
         }
@@ -122,7 +124,15 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? LoadedLibraryDatabaseFile { get; set; }
 
+        // The backup folder too
         public bool LibraryDatabaseFileCanBeChanged { get; private set; }
+
+        // The configurations file's own, as written, empty for no backup of the library
+        [BindProperty]
+        public string? LibraryBackupFolder { get; set; }
+
+        [BindProperty]
+        public string? LoadedLibraryBackupFolder { get; set; }
 
         // The configurations file's own, RAW for the RAW folder while the file hasn't the setting, so it's never emptied by
         // accident, which would put the RAWs beside the JPGs. An empty field stays empty, so a field that wasn't sent changes
@@ -176,7 +186,7 @@ namespace FDR.Web.Pages
         // The settings as they are in the files now; their errors are shown with the configurations'
         private void LoadGeneral()
         {
-            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress), nameof(LibraryDatabaseFile), nameof(LoadedLibraryDatabaseFile), nameof(JpgFolder), nameof(LoadedJpgFolder), nameof(RawFolder), nameof(LoadedRawFolder) }) ModelState.Remove(field);
+            foreach (var field in new[] { nameof(FileSetting), nameof(LoadedFileSetting), nameof(CentralFile), nameof(LoadedCentralFile), nameof(WebAddress), nameof(LoadedWebAddress), nameof(LibraryDatabaseFile), nameof(LoadedLibraryDatabaseFile), nameof(LibraryBackupFolder), nameof(LoadedLibraryBackupFolder), nameof(JpgFolder), nameof(LoadedJpgFolder), nameof(RawFolder), nameof(LoadedRawFolder) }) ModelState.Remove(field);
             FilePath = null;
             FileSettingCanBeChanged = false;
             try
@@ -199,12 +209,13 @@ namespace FDR.Web.Pages
             {
             }
             WebAddressCanBeChanged = CentralFileCanBeChanged = LibraryDatabaseFileCanBeChanged = FolderSettingsCanBeChanged = false;
-            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = LibraryDatabaseFile = LoadedLibraryDatabaseFile = JpgFolder = LoadedJpgFolder = RawFolder = LoadedRawFolder = "";
+            WebAddress = LoadedWebAddress = CentralFile = LoadedCentralFile = LibraryDatabaseFile = LoadedLibraryDatabaseFile = LibraryBackupFolder = LoadedLibraryBackupFolder = JpgFolder = LoadedJpgFolder = RawFolder = LoadedRawFolder = "";
             if (AppConfig == null) return;
             JpgFolder = LoadedJpgFolder = AppConfig.JpgFolder;
             RawFolder = LoadedRawFolder = AppConfig.RawFolder;
             FolderSettingsCanBeChanged = true;
             LibraryDatabaseFile = LoadedLibraryDatabaseFile = Normalized(AppConfig.LibraryDatabaseFile);
+            LibraryBackupFolder = LoadedLibraryBackupFolder = Normalized(AppConfig.LibraryBackupFolder);
             LibraryDatabaseFileCanBeChanged = true;
             try
             {
@@ -270,6 +281,24 @@ namespace FDR.Web.Pages
                 return new JsonResult(new { Path = (string?)null, Change = "", Changed = "", IsOnTheNetwork = false, Error = (string?)ex.Message });
             }
         }
+
+        // The folder with the library's file as they're typed
+        public JsonResult OnGetLibraryBackupPlace(string? setting, string? libraryDatabaseFile)
+        {
+            try
+            {
+                if (ConfigService.LibraryBackupFolderOf(setting) is not { } folder) return new JsonResult(new { Problem = (string?)null, IsOnTheLibrarysDrive = false, Error = (string?)null });
+                var place = new LibraryBackup(LibraryPathOrTheDefault(libraryDatabaseFile), folder).Place();
+                return new JsonResult(new { place.Problem, place.IsOnTheLibrarysDrive, Error = (string?)null });
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return new JsonResult(new { Problem = (string?)null, IsOnTheLibrarysDrive = false, Error = (string?)ex.Message });
+            }
+        }
+
+        // The other field shows its error itself
+        private string LibraryPathOrTheDefault(string? setting) => ConfigService.LibraryPathOf(LibraryDatabaseFileError(Normalized(setting)) == null ? setting : null);
 
         public JsonResult OnGetWebAddress(string? address)
         {
@@ -490,6 +519,8 @@ namespace FDR.Web.Pages
             var centralFileChanged = centralFile != Normalized(LoadedCentralFile);
             var libraryDatabaseFile = Normalized(LibraryDatabaseFile);
             var libraryDatabaseFileChanged = libraryDatabaseFile != Normalized(LoadedLibraryDatabaseFile);
+            var libraryBackupFolder = Normalized(LibraryBackupFolder);
+            var libraryBackupFolderChanged = libraryBackupFolder != Normalized(LoadedLibraryBackupFolder);
             var folderSettings = FolderSettingChanges();
             var changes = ReadChanges();
 
@@ -497,7 +528,7 @@ namespace FDR.Web.Pages
             // changes were made while they loaded, and they're saved together or not at all.
             if (AppConfig == null)
             {
-                if (webAddressChanged || centralFileChanged || libraryDatabaseFileChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0 || changes?.RateSettings.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
+                if (webAddressChanged || centralFileChanged || libraryDatabaseFileChanged || libraryBackupFolderChanged || folderSettings.Count > 0 || changes?.Deletes.Count > 0 || changes?.Duplicates.Count > 0 || changes?.Copies.Count > 0 || changes?.Variables.Count > 0 || changes?.Orders.Count > 0 || changes?.RateSettings.Count > 0) return NotSaved("Nothing was saved, as the configurations can't be loaded any more.");
                 if (!fileSettingChanged) return ShowAsSaved();
                 var error = FileSettingError(fileSetting);
                 return error != null ? NotSaved(error) : SaveFileSetting(fileSetting);
@@ -567,6 +598,7 @@ namespace FDR.Web.Pages
             if (webAddressChanged && WebAddressSetting.ErrorOf(webAddress) is string addressError) return NotSaved($"Nothing was saved. {addressError}");
             if (centralFileChanged && centralFile.Length > 0 && ConfigSync.SettingErrorOf(centralFile, ConfigService.ConfigPath) is string centralFileError) return NotSaved($"Nothing was saved. {centralFileError}");
             if (libraryDatabaseFileChanged && LibraryDatabaseFileError(libraryDatabaseFile) is string libraryError) return NotSaved($"Nothing was saved. {libraryError}");
+            if (libraryBackupFolderChanged && LibraryBackupFolderError(libraryBackupFolder) is string backupError) return NotSaved($"Nothing was saved. {backupError}");
             foreach (var folderSetting in folderSettings)
                 if (FDR.Tools.Library.AppConfig.FolderNameErrorOf(folderSetting.Setting, folderSetting.Value) is string folderError) return NotSaved($"Nothing was saved. {folderError}");
             if (fileSettingChanged)
@@ -591,16 +623,17 @@ namespace FDR.Web.Pages
             var variables = changes.Variables.Select(variable => new VariableChange(variable.Name!, variable.Value, variable.LoadedValue)).ToList();
             var orders = changes.Orders.Select(order => new ConfigOrderChange(order.Section!, order.Names!.Select(name => name!).ToList(), order.LoadedNames!.Select(name => name!).ToList())).ToList();
             if (meanwhile.Count > 0) return NotSavedMeanwhile(meanwhile);
-            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && rateSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !libraryDatabaseFileChanged && !fileSettingChanged) return ShowAsSaved();
+            if (saving.Count == 0 && variables.Count == 0 && orders.Count == 0 && folderSettings.Count == 0 && rateSettings.Count == 0 && !webAddressChanged && !centralFileChanged && !libraryDatabaseFileChanged && !libraryBackupFolderChanged && !fileSettingChanged) return ShowAsSaved();
 
-            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || rateSettings.Count > 0 || webAddressChanged || centralFileChanged || libraryDatabaseFileChanged)
+            if (saving.Count > 0 || variables.Count > 0 || orders.Count > 0 || folderSettings.Count > 0 || rateSettings.Count > 0 || webAddressChanged || centralFileChanged || libraryDatabaseFileChanged || libraryBackupFolderChanged)
             {
                 ConfigSaveOutcome outcome;
                 try
                 {
                     outcome = ConfigService.Save(saving, webAddressChanged ? new WebAddressChange(webAddress, NullIfEmpty(LoadedWebAddress)) : null, variables,
                         centralFileChanged ? new CentralConfigurationsFileChange(NullIfEmpty(centralFile), NullIfEmpty(LoadedCentralFile)) : null, orders, folderSettings, rateSettings,
-                        libraryDatabaseFileChanged ? new LibraryDatabaseFileChange(NullIfEmpty(libraryDatabaseFile), NullIfEmpty(LoadedLibraryDatabaseFile)) : null);
+                        libraryDatabaseFileChanged ? new LibraryDatabaseFileChange(NullIfEmpty(libraryDatabaseFile), NullIfEmpty(LoadedLibraryDatabaseFile)) : null,
+                        libraryBackupFolderChanged ? new LibraryBackupFolderChange(NullIfEmpty(libraryBackupFolder), NullIfEmpty(LoadedLibraryBackupFolder)) : null);
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -619,6 +652,7 @@ namespace FDR.Web.Pages
                 if (outcome.WebAddressChangedMeanwhile) changedMeanwhile.Add("changed the web address");
                 if (outcome.CentralConfigurationsFileChangedMeanwhile) changedMeanwhile.Add("changed the central configurations file");
                 if (outcome.LibraryDatabaseFileChangedMeanwhile) changedMeanwhile.Add("changed the library database's place");
+                if (outcome.LibraryBackupFolderChangedMeanwhile) changedMeanwhile.Add("changed the database backup folder");
                 changedMeanwhile.AddRange(outcome.FolderSettingsChangedMeanwhile.Select(change => $"changed the {FDR.Tools.Library.AppConfig.DisplayNameOf(change.Setting)}"));
                 changedMeanwhile.AddRange(outcome.RateSettingsChangedMeanwhile.Select(change => $"changed the Rate setting \"{RateSettingFields.FullNameOf(change.Setting)}\""));
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
@@ -634,11 +668,28 @@ namespace FDR.Web.Pages
                         _ => $"The library database is {libraryPath} now.",
                     });
                 }
+                if (libraryBackupFolderChanged)
+                    SavedNotes.Add(libraryBackupFolder.Length > 0 ? "The backup of the library is kept there from now on. The page Library shows when the first one is made." : "The library has no backup folder anymore. The backup that's there stays, but it isn't renewed.");
+                // The library at a new place is one of its own
+                if (libraryBackupFolderChanged || libraryDatabaseFileChanged) libraryBackups.Make();
             }
             if (fileSettingChanged) return SaveFileSetting(fileSetting);
 
             Saved = true;
             return ShowAsSaved();
+        }
+
+        private static string? LibraryBackupFolderError(string setting)
+        {
+            try
+            {
+                ConfigService.LibraryBackupFolderOf(setting);
+                return null;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException)
+            {
+                return ex.Message;
+            }
         }
 
         private string? LibraryDatabaseFileError(string setting)

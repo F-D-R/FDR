@@ -1,0 +1,51 @@
+@model FDR.Web.Pages.LibraryModel
+@{
+    var backup = Model.Backup;
+}
+<div id="LibraryBackup" data-being-made="@(Model.IsBackupBeingMade ? "true" : "false")">
+    @if (!Model.HasBackupFolder)
+    {
+        <p class="mb-1">There's none. The texts you give your photos are only in the library, so choose a folder for its backup on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page.</p>
+    }
+    else if (Model.IsBackupBeingMade)
+    {
+        <p class="mb-1"><span class="spinner-border spinner-border-sm"></span> The backup is being made.</p>
+    }
+    else if (backup == null)
+    {
+        <p class="mb-1">It's made when the library has photos.</p>
+    }
+    else
+    {
+        if (backup.LastBackup is { } made)
+        {
+            <p class="mb-1 text-break">Last backup: @Model.TextOf(made), @backup.Path</p>
+        }
+        if (backup.IsOfAnother)
+        {
+            <div class="mb-1 text-warning-emphasis text-break">
+                <span class="fa fa-triangle-exclamation"></span>
+                @if (backup.OtherMade is { } otherMade)
+                {
+                    @:@backup.Path is the backup of another library, made on the computer @backup.OtherComputer at @Model.TextOf(otherMade), so it wasn't replaced.
+                }
+                else
+                {
+                    @:@backup.Path isn't a backup of this library, so it wasn't replaced.
+                }
+                Choose another folder on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page, or replace the file if you don't need it anymore.
+            </div>
+            <form method="post" asp-page="/Library" asp-page-handler="ReplaceBackup">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Replace it</button>
+            </form>
+        }
+        else if (backup.Error != null)
+        {
+            <p class="mb-1 text-warning-emphasis text-break"><span class="fa fa-triangle-exclamation"></span> @backup.Error It's tried again when you save a change of the library, and when the program quits or starts.</p>
+        }
+        else if (backup.IsNeeded)
+        {
+            <p class="mb-1">You've changed the library since then. The next backup is made when the program quits, or when you save a change and the last backup is more than a day old.</p>
+        }
+    }
+</div>

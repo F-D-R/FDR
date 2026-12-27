@@ -69,6 +69,9 @@ else
     </table>
 }
 
+<h2 class="h5 mt-4">Backup of the library</h2>
+<partial name="_LibraryBackup" model="Model" />
+
 @section Scripts{
     <partial name="_ValidationScriptsPartial" />
     <script>
@@ -90,6 +93,18 @@ else
             // The folder selector fills the field without telling
             document.getElementById('FolderFolderPopup').addEventListener('hidden.bs.modal', () => setTimeout(showPlace));
             showPlace();
+        })();
+
+        // Until the backup is made
+        (() => {
+            async function showBackup() {
+                const backup = document.getElementById('LibraryBackup');
+                if (backup.dataset.beingMade !== 'true') return;
+                const answer = await fetch('/Library?handler=Backup');
+                if (answer.ok) backup.outerHTML = await answer.text();
+                setTimeout(showBackup, 1000);
+            }
+            setTimeout(showBackup, 1000);
         })();
     </script>
 }

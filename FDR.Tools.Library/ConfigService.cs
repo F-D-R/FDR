@@ -29,6 +29,9 @@ namespace FDR.Tools.Library
     // The library's file to use, none for the one in the system's place, saved over the setting loaded
     public sealed record LibraryDatabaseFileChange(string? Path, string? LoadedPath);
 
+    // The folder for the library's backup, none for no backup, saved over the setting loaded
+    public sealed record LibraryBackupFolderChange(string? Path, string? LoadedPath);
+
     // A section's configurations, or the variables, in the order to save, saved over the order they were loaded in
     public sealed record ConfigOrderChange(string Section, IReadOnlyList<string> Names, IReadOnlyList<string> LoadedNames);
 
@@ -44,6 +47,8 @@ namespace FDR.Tools.Library
         public List<RateSettingChange> RateSettingsChangedMeanwhile { get; init; } = [];
 
         public bool LibraryDatabaseFileChangedMeanwhile { get; init; }
+
+        public bool LibraryBackupFolderChangedMeanwhile { get; init; }
 
         // What the change of the library's place did, null without one
         public LibraryPlaceChangeType? LibraryPlaceChange { get; init; }
@@ -168,19 +173,29 @@ namespace FDR.Tools.Library
 
         public const string LibraryFileName = LibraryDatabase.FileName;
 
-        public string LibraryPath
+        public string LibraryPath => PathOfSetting(nameof(AppConfig.LibraryDatabaseFile), () => LibraryPathOf(Current.LibraryDatabaseFile));
+
+        // Null without a backup folder
+        public LibraryBackup? LibraryBackup => PathOfSetting(nameof(AppConfig.LibraryBackupFolder), () => LibraryBackupFolderOf(Current.LibraryBackupFolder)) is { } folder ? new LibraryBackup(LibraryPath, folder) : null;
+
+        private T PathOfSetting<T>(string setting, Func<T> path)
         {
-            get
+            try
             {
-                try
-                {
-                    return LibraryPathOf(Current.LibraryDatabaseFile);
-                }
-                catch (ArgumentException exception)
-                {
-                    throw new InvalidDataException($"The configurations file {ConfigPath} has an error in {nameof(AppConfig.LibraryDatabaseFile)}: {exception.Message}", exception);
-                }
+                return path();
             }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidDataException($"The configurations file {ConfigPath} has an error in {setting}: {exception.Message}", exception);
+            }
+        }
+
+        // The folder the setting names, null for none. Without a look at it, so it never waits for the NAS.
+        public static string? LibraryBackupFolderOf(string? setting)
+        {
+            if (string.IsNullOrWhiteSpace(setting)) return null;
+            var path = setting.Trim();
+            return Path.IsPathFullyQualified(path) ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)) : throw new ArgumentException($"The database backup folder \"{path}\" isn't a full path: write it with its drive or share.");
         }
 
         // The library's file the setting names: empty for library.db in the system's place for this computer's own data
@@ -418,15 +433,16 @@ namespace FDR.Tools.Library
 
         public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings, IReadOnlyCollection<RateSettingChange> rateSettings)
         {
-            return Save(changes, webAddress, variables, centralFile, orders, folderSettings, rateSettings, null);
+            return Save(changes, webAddress, variables, centralFile, orders, folderSettings, rateSettings, null, null);
         }
 
         // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
-        // (a new name taken) are returned then, and so is a web address, a central configurations file, a library's file, a folder
-        // setting or a setting of Rate's changed meanwhile, and an order of the configurations both know. An entry or variable
-        // deleted meanwhile needs no delete, and one added meanwhile comes after the ones ordered. A configuration an import's
-        // actions name, or a variable it has, isn't deleted unless the import goes too, so the file never names one it hasn't got.
-        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings, IReadOnlyCollection<RateSettingChange> rateSettings, LibraryDatabaseFileChange? libraryDatabaseFile)
+        // (a new name taken) are returned then, and so is a web address, a central configurations file, a library's file or backup
+        // folder, a folder setting or a setting of Rate's changed meanwhile, and an order of the configurations both know. An entry
+        // or variable deleted meanwhile needs no delete, and one added meanwhile comes after the ones ordered. A configuration an
+        // import's actions name, or a variable it has, isn't deleted unless the import goes too, so the file never names one it
+        // hasn't got.
+        public ConfigSaveOutcome Save(IReadOnlyCollection<ConfigChange> changes, WebAddressChange? webAddress, IReadOnlyCollection<VariableChange> variables, CentralConfigurationsFileChange? centralFile, IReadOnlyCollection<ConfigOrderChange> orders, IReadOnlyCollection<FolderSettingChange> folderSettings, IReadOnlyCollection<RateSettingChange> rateSettings, LibraryDatabaseFileChange? libraryDatabaseFile, LibraryBackupFolderChange? libraryBackupFolder)
         {
             ArgumentNullException.ThrowIfNull(changes);
             ArgumentNullException.ThrowIfNull(rateSettings);
@@ -462,6 +478,7 @@ namespace FDR.Tools.Library
             var centralPath = string.IsNullOrWhiteSpace(centralFile?.Path) ? null : centralFile.Path.Trim();
             if (centralPath != null && ConfigSync.SettingErrorOf(centralPath, ConfigPath) is string centralError) throw new ArgumentException(centralError);
 
+            _ = LibraryBackupFolderOf(libraryBackupFolder?.Path);
             // Before the configurations file is locked, as copying a large library takes a while
             using var libraryPlaceChange = libraryDatabaseFile == null ? null : LibraryPlaceChange.Prepare(LibraryPathIfAny(libraryDatabaseFile.LoadedPath), LibraryPathOf(libraryDatabaseFile.Path));
 
@@ -549,19 +566,19 @@ namespace FDR.Tools.Library
                         centralFileChanged = anyChange = true;
                     }
                 }
-                var libraryDatabaseFileChangedMeanwhile = false;
-                if (libraryDatabaseFile != null)
+                // Whether another program changed it meanwhile
+                bool SetPath(string setting, string? path, string? loadedPath)
                 {
                     static string? Written(string? path) => string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-                    var savedLibraryPath = AppConfig.PathSettingOf(file, nameof(AppConfig.LibraryDatabaseFile));
-                    if (savedLibraryPath != Written(libraryDatabaseFile.LoadedPath))
-                        libraryDatabaseFileChangedMeanwhile = true;
-                    else if (savedLibraryPath != Written(libraryDatabaseFile.Path))
-                    {
-                        AppConfig.SetPathSettingInto(file, nameof(AppConfig.LibraryDatabaseFile), Written(libraryDatabaseFile.Path));
-                        anyChange = true;
-                    }
+                    var saved = AppConfig.PathSettingOf(file, setting);
+                    if (saved != Written(loadedPath)) return true;
+                    if (saved == Written(path)) return false;
+                    AppConfig.SetPathSettingInto(file, setting, Written(path));
+                    anyChange = true;
+                    return false;
                 }
+                var libraryDatabaseFileChangedMeanwhile = libraryDatabaseFile != null && SetPath(nameof(AppConfig.LibraryDatabaseFile), libraryDatabaseFile.Path, libraryDatabaseFile.LoadedPath);
+                var libraryBackupFolderChangedMeanwhile = libraryBackupFolder != null && SetPath(nameof(AppConfig.LibraryBackupFolder), libraryBackupFolder.Path, libraryBackupFolder.LoadedPath);
                 foreach (var order in orders)
                     if (file[order.Section] is JObject entries && Ordered(entries, order.Names, NameComparisonOf(order.Section))) anyChange = true;
                 // Written only when changed, so a file without the RAW folder's setting keeps having the RAWs in RAW
@@ -592,8 +609,8 @@ namespace FDR.Tools.Library
                         anyChange = true;
                     }
                 }
-                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || folderSettingsChangedMeanwhile.Count > 0 || rateSettingsChangedMeanwhile.Count > 0 || libraryDatabaseFileChangedMeanwhile || !anyChange)
-                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile, FolderSettingsChangedMeanwhile = folderSettingsChangedMeanwhile, RateSettingsChangedMeanwhile = rateSettingsChangedMeanwhile, LibraryDatabaseFileChangedMeanwhile = libraryDatabaseFileChangedMeanwhile };
+                if (changedMeanwhile.Count > 0 || variablesChangedMeanwhile.Count > 0 || webAddressChangedMeanwhile || centralFileChangedMeanwhile || ordersChangedMeanwhile.Count > 0 || folderSettingsChangedMeanwhile.Count > 0 || rateSettingsChangedMeanwhile.Count > 0 || libraryDatabaseFileChangedMeanwhile || libraryBackupFolderChangedMeanwhile || !anyChange)
+                    return new ConfigSaveOutcome(changedMeanwhile, webAddressChangedMeanwhile, variablesChangedMeanwhile, centralFileChangedMeanwhile) { OrdersChangedMeanwhile = ordersChangedMeanwhile, FolderSettingsChangedMeanwhile = folderSettingsChangedMeanwhile, RateSettingsChangedMeanwhile = rateSettingsChangedMeanwhile, LibraryDatabaseFileChangedMeanwhile = libraryDatabaseFileChangedMeanwhile, LibraryBackupFolderChangedMeanwhile = libraryBackupFolderChangedMeanwhile };
                 RefuseDeletingUsed(file, changes, variables, path);
 
                 AppConfig.RaiseFormatVersion(file);

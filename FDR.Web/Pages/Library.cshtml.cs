@@ -11,11 +11,13 @@ namespace FDR.Web.Pages
 
         private readonly Runs runs;
         private readonly ConfigService configService;
+        private readonly LibraryBackups backups;
 
-        public LibraryModel(Runs runs, ConfigService configService)
+        public LibraryModel(Runs runs, ConfigService configService, LibraryBackups backups)
         {
             this.runs = runs;
             this.configService = configService;
+            this.backups = backups;
         }
 
         // Empty for the whole library
@@ -28,12 +30,32 @@ namespace FDR.Web.Pages
         // Why the library can't be opened
         public string? Error { get; private set; }
 
+        public bool HasBackupFolder { get; private set; }
+
+        public bool IsBackupBeingMade { get; private set; }
+
+        // Null while the library has nothing to back up
+        public LibraryBackupState? Backup { get; private set; }
+
         // With the folder of a link, e.g. of the page Problems
         public void OnGet(string? folder)
         {
             Folder = folder;
             this.LoadSettings(configService, CantRun);
             ReadFolders();
+        }
+
+        // The backup's part of the page alone
+        public IActionResult OnGetBackup()
+        {
+            ReadFolders();
+            return Partial("_LibraryBackup", this);
+        }
+
+        public IActionResult OnPostReplaceBackup()
+        {
+            backups.ReplaceAnother();
+            return Redirect("/Library");
         }
 
         public JsonResult OnPostValidateFolder() => new(Directory.Exists(Folder));
@@ -80,6 +102,11 @@ namespace FDR.Web.Pages
             try
             {
                 Folders = LibraryFolders.Read(configService.LibraryPath);
+                // Asked first, so the state is of the one that's done
+                IsBackupBeingMade = backups.IsBeingMade;
+                var backup = configService.LibraryBackup;
+                HasBackupFolder = backup != null;
+                Backup = backup?.State();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {

@@ -68,6 +68,9 @@ namespace FDR.Tools.Library
         public override int GetHashCode() => HashCode.Combine(Table, Values.Count);
     }
 
+    // Which library a backup is of, on which computer it was made and when, in UTC; null for what it doesn't tell
+    internal sealed record LibraryStamp(string? LibraryID, string? Computer, DateTime? Made);
+
     // The photo library, an SQLite file on this computer (see docs/analysis.md, The photo library with keywords)
     internal sealed class LibraryDatabase : IDisposable
     {
@@ -237,17 +240,51 @@ namespace FDR.Tools.Library
             }
         }
 
-        // As it is at one moment. What's wrong with the copy, and so with the library, or null.
-        public string? CopyTo(string path)
+        // As it is at one moment, with what info says otherwise in the copy. What's wrong with the copy, and so with the library, or
+        // null.
+        public string? CopyTo(string path, IReadOnlyList<(string Name, string? Value)> info)
         {
-            using var copy = ConnectionTo(path, SqliteOpenMode.ReadWriteCreate);
-            copy.Open();
-            connection.BackupDatabase(copy);
-            using var check = copy.CreateCommand();
-            check.CommandText = "pragma integrity_check(1)";
-            var found = (string)check.ExecuteScalar()!;
-            return found == "ok" ? null : found;
+            using var copy = new LibraryDatabase(ConnectionTo(path, SqliteOpenMode.ReadWriteCreate));
+            copy.connection.Open();
+            List<long> counts = [];
+            InTransaction(() =>
+            {
+                counts = Counts();
+                connection.BackupDatabase(copy.connection);
+            }, true);
+            foreach (var (name, value) in info) copy.SaveInfo(name, value);
+            var found = (string)copy.Command("pragma integrity_check(1)").ExecuteScalar()!;
+            if (found != "ok") return found;
+            return copy.Counts().SequenceEqual(counts) ? null : "the copy doesn't have as many rows and texts";
         }
+
+        // The rows and the texts
+        private List<long> Counts() => new[] { "root", "language", "picture", "file" }
+            .SelectMany(table => Rows($"select {string.Join(", ", (table is "picture" or "file" ? TextFields : []).Prepend("*").Select(field => $"count({field})"))} from {table}").SelectMany(row => Enumerable.Range(0, row.FieldCount).Select(row.GetInt64)).ToList()).ToList();
+
+        // Null for a file that isn't a library. Only read, as an earlier version's backup stays as it is.
+        public static LibraryStamp? StampOf(string path)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
+            CheckSystem();
+            using var database = new LibraryDatabase(ConnectionTo(path, SqliteOpenMode.ReadOnly));
+            try
+            {
+                database.connection.Open();
+                return new LibraryStamp(database.InfoOf(LibraryID), database.InfoOf(BackupComputer), TimeOf(database.InfoOf(BackupTime)));
+            }
+            catch (SqliteException exception) when (exception.SqliteErrorCode is NoSuchTable or Damaged or NotADatabase)
+            {
+                return null;
+            }
+            catch (SqliteException exception)
+            {
+                throw new IOException($"{path} can't be read: {exception.Message}", exception);
+            }
+        }
+
+        // SQLite's error codes
+        private const int NoSuchTable = 1, Damaged = 11, NotADatabase = 26;
 
         private long StructureVersion => (long)Command("pragma user_version").ExecuteScalar()!;
 
@@ -271,10 +308,10 @@ namespace FDR.Tools.Library
             return false;
         }
 
-        // All of it is saved, or nothing
-        public void InTransaction(System.Action action)
+        // All of it is saved, or nothing. One that only reads doesn't keep others from reading.
+        public void InTransaction(System.Action action, bool isOnlyReading = false)
         {
-            using (transaction = connection.BeginTransaction())
+            using (transaction = connection.BeginTransaction(isOnlyReading))
                 try
                 {
                     action();
@@ -310,6 +347,38 @@ namespace FDR.Tools.Library
         // What info calls the time of a root's last full update, before the root's id
         private const string LastFullUpdateOf = "last_full_update_";
 
+        // What tells the library from its copies, and the one it was copied from
+        public const string LibraryID = "library_id", CameFrom = "came_from";
+
+        // Only in a backup
+        public const string BackupComputer = "backup_computer", BackupTime = "backup_time";
+
+        private const string UserChanges = "user_changes";
+
+        public string? InfoOf(string name) => Command("select value from info where name = $name", ("name", name)).ExecuteScalar() as string;
+
+        public void SaveInfo(string name, string? value) =>
+            Command("insert into info (name, value) values ($name, $value) on conflict (name) do update set value = excluded.value", ("name", name), ("value", value)).ExecuteNonQuery();
+
+        public static string NewID() => Guid.NewGuid().ToString("N");
+
+        // One without gets it now: it's needed only for a backup
+        public string GiveID()
+        {
+            Command("insert into info (name, value) values ($name, $value) on conflict (name) do nothing", ("name", LibraryID), ("value", NewID())).ExecuteNonQuery();
+            return InfoOf(LibraryID)!;
+        }
+
+        // How many times the user changed something that can't be read from the photos again
+        public long ChangesOfTheUser => long.Parse(InfoOf(UserChanges) ?? "0", CultureInfo.InvariantCulture);
+
+        public void CountAChangeOfTheUser() => SaveInfo(UserChanges, (ChangesOfTheUser + 1).ToString(CultureInfo.InvariantCulture));
+
+        // By this connection since it was opened
+        public long RowsChanged => (long)Command("select total_changes()").ExecuteScalar()!;
+
+        public bool HasPictures => Command("select 1 from picture limit 1").ExecuteScalar() != null;
+
         public List<LibraryRoot> Roots() => Rows("select id, path, value from root left join info on name = $name || id order by path", ("name", LastFullUpdateOf))
             .Select(row => new LibraryRoot(row.GetInt64(0), row.GetString(1)) { LastFullUpdate = TimeOf(row[2]) }).ToList();
 
@@ -321,8 +390,7 @@ namespace FDR.Tools.Library
             return (long)Command("select last_insert_rowid()").ExecuteScalar()!;
         }
 
-        public void SaveFullUpdate(LibraryRoot root, DateTime started) =>
-            Command("insert into info (name, value) values ($name || $id, $started) on conflict (name) do update set value = excluded.value", ("name", LastFullUpdateOf), ("id", root.ID), ("started", TextOf(started))).ExecuteNonQuery();
+        public void SaveFullUpdate(LibraryRoot root, DateTime started) => SaveInfo(LastFullUpdateOf + root.ID.ToString(CultureInfo.InvariantCulture), TextOf(started));
 
         // A root's files get into another one, above it: the folder is the root's in that one
         public void MoveRoot(LibraryRoot root, LibraryRoot into, string folder)
@@ -411,9 +479,9 @@ namespace FDR.Tools.Library
         // The same few on hundreds of thousands of pictures
         private static string? NameOf(object value) => value is string name ? string.Intern(name) : null;
 
-        private static DateTime? TimeOf(object value) => value is string text && DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
+        private static DateTime? TimeOf(object? value) => value is string text && DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
 
-        private static string? TextOf(DateTime? time) => time?.ToString(TimeFormat, CultureInfo.InvariantCulture);
+        public static string? TextOf(DateTime? time) => time?.ToString(TimeFormat, CultureInfo.InvariantCulture);
 
         // Its texts aren't touched
         public void Save(LibraryPicture picture)

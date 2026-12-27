@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -242,21 +241,11 @@ namespace FDR.Tools.Library
             return new(seen.FileExists ? CentralPlaceType.Existing : CentralPlaceType.Missing, null);
         }
 
-        // Null with the reason when it can't be reached. On a thread of its own, so busy pool threads don't count against the
-        // time limit.
+        // Null with the reason when it can't be reached
         private static (CentralLook? Seen, string? Reason) Look(string centralPath, TimeSpan timeLimit, Func<string, CentralLook> look)
         {
-            CentralLook seen;
-            try
-            {
-                var looking = Task.Factory.StartNew(() => look(centralPath), TaskCreationOptions.LongRunning);
-                if (!looking.Wait(timeLimit)) return (null, $"it didn't answer within {timeLimit.TotalSeconds:0.#} s");
-                seen = looking.Result;
-            }
-            catch (AggregateException error)
-            {
-                return (null, error.InnerException?.Message ?? error.Message);
-            }
+            var (seen, reason) = TimedLook.At(() => look(centralPath), timeLimit);
+            if (seen == null) return (null, reason);
             if (!seen.FolderExists && !seen.IsFolder) return (null, $"the folder {Path.GetDirectoryName(centralPath)} isn't there");
             return (seen, null);
         }
