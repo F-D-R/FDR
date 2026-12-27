@@ -122,25 +122,27 @@ namespace FDR.Tools.Library
         // The largest of the JPEG images, whole (to its end marker), with its size and the color space the RAW gives it itself.
         // Only a baseline, an extended or a progressive JPEG counts: the lossless JPEG of a CR2's or a DNG's sensor data is no
         // image to show. The largest one cut off or damaged is an InvalidDataException, rather than a smaller one taken in its place.
-        public byte[] ReadLargestJpeg(FileParts file, out int width, out int height, out ushort? colorSpace)
+        public byte[] ReadLargestJpeg(FileParts file, out int width, out int height, out ushort? colorSpace) => ReadJpegOfSide(file, int.MaxValue, out width, out height, out colorSpace);
+
+        // The smallest of them with a side at least so long, or else the largest: a small copy of a CR3 takes a third of the time
+        // so. It has to have the largest one's shape, as a thumbnail can have black bars.
+        public byte[] ReadJpegOfSide(FileParts file, int side, out int width, out int height, out ushort? colorSpace)
         {
             ArgumentNullException.ThrowIfNull(file);
-            (long Offset, long Length, int Width, int Height, ushort? ColorSpace)? largest = null;
+            var images = new List<(long Offset, long Length, int Width, int Height, ushort? ColorSpace)>();
             foreach (var (offset, length, areaColorSpace) in JpegAreas)
-            {
-                if (ReadFrame(file, offset, length) is not { } frame || frame.Marker is not (0xC0 or 0xC1 or 0xC2)) continue;
-                if (largest == null || (long)frame.Width * frame.Height > (long)largest.Value.Width * largest.Value.Height)
-                    largest = (offset, length, frame.Width, frame.Height, areaColorSpace);
-            }
-            if (largest == null) throw new InvalidDataException("It has no JPEG image.");
-            if (largest.Value.Length > int.MaxValue) throw new InvalidDataException("Its JPEG image is too long.");
+                if (ReadFrame(file, offset, length) is { Marker: 0xC0 or 0xC1 or 0xC2 } frame) images.Add((offset, length, frame.Width, frame.Height, areaColorSpace));
+            if (images.Count == 0) throw new InvalidDataException("It has no JPEG image.");
+            var largest = images.MaxBy(image => (long)image.Width * image.Height);
+            var shape = (double)largest.Width / largest.Height;
+            var chosen = images.Where(image => Math.Max(image.Width, image.Height) >= side && Math.Abs((double)image.Width / image.Height / shape - 1) < 0.02)
+                .OrderBy(image => (long)image.Width * image.Height).FirstOrDefault(largest);
+            if (chosen.Length > int.MaxValue) throw new InvalidDataException("Its JPEG image is too long.");
 
-            var bytes = file.Read(largest.Value.Offset, (int)largest.Value.Length).ToArray();
+            var bytes = file.Read(chosen.Offset, (int)chosen.Length).ToArray();
             var problem = FileStructure.FindJpegProblem(bytes, out int end);
             if (problem != null) throw new InvalidDataException($"Its JPEG image isn't whole: {problem}");
-            width = largest.Value.Width;
-            height = largest.Value.Height;
-            colorSpace = largest.Value.ColorSpace;
+            (width, height, colorSpace) = (chosen.Width, chosen.Height, chosen.ColorSpace);
             return end == bytes.Length ? bytes : bytes[..end];
         }
 

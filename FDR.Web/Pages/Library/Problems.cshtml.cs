@@ -10,6 +10,9 @@ namespace FDR.Web.Pages.Library
         // Of the cases on a tab, and of the photos in a case: many more would only make the page slow
         public const int MostListed = 500;
 
+        // Of a folder's photos on "Another day", from the first to the last
+        public const int MostPictures = 4;
+
         // A shorter list is open from the start
         public const int MostOpen = 5;
 
@@ -59,6 +62,11 @@ namespace FDR.Web.Pages.Library
 
         // One day, or the first and the last
         public string DaysOf(DateOnly first, DateOnly last) => first == last ? TextOf(first) : $"{TextOf(first)} – {TextOf(last)}";
+
+        public string? AddressOf(ProblemFile file, bool small) => Url.Page("/Library/Photo", new { id = file.ID, name = file.Name, small = small ? "true" : null, version = file.Version });
+
+        public IEnumerable<ProblemShot> PicturesOf(AnotherDayCase one) =>
+            one.Pictures.Count <= MostPictures ? one.Pictures : Enumerable.Range(0, MostPictures).Select(n => one.Pictures[n * (one.Pictures.Count - 1) / (MostPictures - 1)]);
 
         // On this computer's clock
         public DateOnly DayOf(DateTime utc) => DateOnly.FromDateTime(utc.ToLocalTime());

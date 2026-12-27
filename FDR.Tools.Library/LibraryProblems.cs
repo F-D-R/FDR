@@ -20,10 +20,18 @@ namespace FDR.Tools.Library
         MissingFiles
     }
 
-    public sealed record ProblemFile(long ID, PictureFolder Folder, string Name);
+    public sealed record ProblemFile(long ID, PictureFolder Folder, string Name, long? Size, DateTime? Modified)
+    {
+        // As it was at the last update (see LibraryPhoto)
+        public string? Version => Size is { } size && Modified is { } modified ? LibraryPhoto.VersionOf(size, modified) : null;
+    }
 
     // The files of one shot with the same base name
-    public sealed record ProblemShot(string BaseName, DateTime? Captured, IReadOnlyList<ProblemFile> Files);
+    public sealed record ProblemShot(string BaseName, DateTime? Captured, IReadOnlyList<ProblemFile> Files)
+    {
+        // The best of its files that has a picture to show, or null
+        public ProblemFile? Shown => Files.FirstOrDefault(file => LibraryPhoto.CanBeShown(file.Name));
+    }
 
     // Different shots with the same base name
     public sealed record SameNameCase(string BaseName, IReadOnlyList<ProblemShot> Shots);
@@ -124,9 +132,13 @@ namespace FDR.Tools.Library
             return shots;
         }
 
-        private ProblemShot ShownOf(Shot shot) => new(shot.Picture.ID, shot.Time, shot.Files.OrderByDescending(LibraryContent.RankOf).ThenBy(file => file.Folder, StringComparer.Ordinal).ThenBy(file => file.Name, StringComparer.Ordinal).Select(ShownOf).ToList());
+        private ProblemShot ShownOf(Shot shot) => ShownOf(shot, []);
 
-        private ProblemFile ShownOf(LibraryFile file) => new(file.ID, new PictureFolder(roots[file.RootID], file.Folder), file.Name);
+        // The copies first, so they're the ones shown
+        private ProblemShot ShownOf(Shot shot, IReadOnlyCollection<(string? Hash, long? Size)> copies) =>
+            new(shot.Picture.ID, shot.Time, shot.Files.OrderByDescending(file => copies.Contains((file.Hash, file.Size))).ThenByDescending(LibraryContent.RankOf).ThenBy(file => file.Folder, StringComparer.Ordinal).ThenBy(file => file.Name, StringComparer.Ordinal).Select(ShownOf).ToList());
+
+        private ProblemFile ShownOf(LibraryFile file) => new(file.ID, new PictureFolder(roots[file.RootID], file.Folder), file.Name, file.Size, file.Modified);
 
         // By the content of their files, or by the camera and the time to the hundredth: photos of a burst have the same second. A
         // panorama has the time of its first photo.
@@ -153,15 +165,17 @@ namespace FDR.Tools.Library
             foreach (var same in byContent.Where(one => one.Skip(1).Any())) Tie(same);
             foreach (var same in byTime.Where(one => one.Skip(1).Any())) Tie(same);
             return cases.Values.Distinct().Where(tied => tied.Select(shot => shot.Picture).Distinct().Skip(1).Any())
-                .Select(tied => new SameShotCase(AreExactCopies(tied), tied.OrderBy(shot => shot.Picture.ID, StringComparer.OrdinalIgnoreCase).Select(ShownOf).ToList()))
+                .Select(tied => (Shots: tied, Copies: CopiesIn(tied)))
+                .Select(one => new SameShotCase(one.Copies.Count > 0, one.Shots.OrderBy(shot => shot.Picture.ID, StringComparer.OrdinalIgnoreCase).Select(shot => ShownOf(shot, one.Copies)).ToList()))
                 .OrderBy(one => one.Names.Min(name => name.Captured)).ThenBy(one => one.Names[0].BaseName, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         private static bool IsPanorama(LibraryPicture picture) => BaseName.IsOfMorePhotos(picture.ID) || LibraryStatistics.IsPanorama(picture.Info.Width, picture.Info.Height);
 
-        // A file's hash is without the recipe that Digital Photo Professional may have saved into it, so its size counts too
-        private static bool AreExactCopies(IEnumerable<Shot> shots) =>
-            shots.Select(shot => shot.Files.Where(file => file.Hash != null).Select(file => (file.Hash, file.Size))).Aggregate((one, other) => one.Intersect(other)).Any();
+        // The files that all of them have, by hash and size: the hash is without the recipe that Digital Photo Professional may
+        // have saved into a file
+        private static IReadOnlyCollection<(string? Hash, long? Size)> CopiesIn(IEnumerable<Shot> shots) =>
+            shots.Select(shot => shot.Files.Where(file => file.Hash != null).Select(file => (file.Hash, file.Size))).Aggregate((one, other) => one.Intersect(other)).ToList();
 
         private IReadOnlyList<AnotherDayCase> AnotherDayIn(IEnumerable<Shot> shots, JpgAndRawFolders folders)
         {

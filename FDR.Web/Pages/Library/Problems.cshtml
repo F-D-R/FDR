@@ -19,6 +19,18 @@
         }
     }
 
+    void PictureOf(ProblemShot shot)
+    {
+        if (shot.Shown is { } file)
+        {
+            <a class="small-photo" href="@Model.AddressOf(file, false)" target="_blank"><img src="@Model.AddressOf(file, true)" alt="@file.Name" loading="lazy"></a>
+        }
+        else
+        {
+            <div class="small-photo"><div class="small text-secondary text-center"><i class="fas fa-image fs-3"></i><div>A HEIC can't be shown</div></div></div>
+        }
+    }
+
     void FilesOf(ProblemShot shot)
     {
         foreach (var file in shot.Files)
@@ -41,7 +53,7 @@ else if (Model.Problems is not { } problems)
 }
 else
 {
-    <p class="form-text mt-0">What the library can't resolve by itself. The program changes none of your photos here. If you renamed, moved or deleted files since the last update, update their folder on the page <a asp-page="/Library">Library</a>, so they show here as they are now.</p>
+    <p class="form-text mt-0">What the library can't resolve by itself. The program changes none of your photos here. If you renamed, moved, changed or deleted files since the last update, update their folder on the page <a asp-page="/Library">Library</a>, so they show here as they are now.</p>
     <ul class="nav nav-tabs" role="tablist">
         @foreach (var type in Enum.GetValues<LibraryProblemType>())
         {
@@ -74,7 +86,8 @@ else
                             <div class="row g-2">
                                 @foreach (var shot in one.Shots)
                                 {
-                                    <div class="col-md-6 col-xl-4">
+                                    <div class="col-6 col-lg-4">
+                                        @{ PictureOf(shot); }
                                         <div>@(shot.Captured is { } captured ? Model.TextOf(captured) : "")</div>
                                         @{ FilesOf(shot); }
                                     </div>
@@ -92,7 +105,8 @@ else
                             <div class="row g-2">
                                 @foreach (var name in one.Names)
                                 {
-                                    <div class="col-md-6 col-xl-4">
+                                    <div class="col-6 col-lg-4">
+                                        @{ PictureOf(name); }
                                         <div class="text-break">@name.BaseName</div>
                                         @{ FilesOf(name); }
                                     </div>
@@ -108,7 +122,15 @@ else
                         <div class="border rounded p-2 mb-2">
                             <div class="text-break">@Model.TextOf(one.Folder)</div>
                             <div class="small text-secondary">@Model.CountOf(one.Pictures.Count, "photo") named @Model.DaysOf(one.FirstNamed, one.LastNamed), taken on @Model.DaysOf(DateOnly.FromDateTime(one.FirstCaptured), DateOnly.FromDateTime(one.LastCaptured))</div>
-                            <details class="small" open="@(one.Pictures.Count <= ProblemsModel.MostOpen)">
+                            <div class="row g-2 my-0">
+                                @foreach (var picture in Model.PicturesOf(one))
+                                {
+                                    <div class="col-6 col-lg-3">
+                                        @{ PictureOf(picture); }
+                                    </div>
+                                }
+                            </div>
+                            <details class="small mt-2" open="@(one.Pictures.Count <= ProblemsModel.MostOpen)">
                                 <summary>@one.Pictures[0].BaseName@(one.Pictures.Count > 1 ? $" – {one.Pictures[^1].BaseName}" : "")</summary>
                                 @foreach (var picture in one.Pictures.Take(ProblemsModel.MostListed))
                                 {
@@ -144,6 +166,22 @@ else
 
 @section Scripts{
     <script>
+        // In place of a picture that can't be shown, why, which the web tells only when it's asked for it as a text
+        async function showWhy(picture) {
+            const text = document.createElement('div');
+            text.className = 'small text-secondary text-center text-break p-2';
+            picture.replaceWith(text);
+            try {
+                const answer = await fetch(picture.src);
+                text.textContent = answer.ok ? "It can't be shown" : await answer.text();
+            } catch {
+                text.textContent = "The program isn't running";
+            }
+        }
+        document.querySelectorAll('.small-photo img').forEach(picture => {
+            if (picture.complete && picture.naturalWidth === 0) showWhy(picture);
+            else picture.addEventListener('error', () => showWhy(picture));
+        });
         document.querySelectorAll('[data-bs-toggle="tab"]').forEach(button => button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `?tab=${button.dataset.tab}`)));
     </script>
 }

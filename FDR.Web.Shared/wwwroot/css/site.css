@@ -419,3 +419,19 @@ h1+hr, h1+small+hr {
 .selector-line > .form-select {
     width: auto;
 }
+
+/* The box of a photo's small copy, which is as large before the picture is there, and for a standing one, so nothing moves */
+.small-photo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 16rem;
+    aspect-ratio: 3 / 2;
+    background: var(--bs-tertiary-bg);
+    text-decoration: none;
+}
+
+.small-photo img {
+    max-width: 100%;
+    max-height: 100%;
+}

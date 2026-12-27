@@ -66,6 +66,36 @@ namespace FDR.Tools.Library.Test
             read.Should().Throw<InvalidDataException>().WithMessage("Its JPEG image isn't whole: *");
         }
 
+        // Of a RAW with images of 640x480, 320x240 or the given size, and 160x120
+        [TestCase(100, 320, 240, 160)]
+        [TestCase(160, 320, 240, 160)]
+        [TestCase(161, 320, 240, 320)]
+        [TestCase(320, 320, 240, 320)]
+        [TestCase(321, 320, 240, 640)]
+        [TestCase(641, 320, 240, 640)]
+        [TestCase(300, 240, 320, 640, Description = "one of another shape isn't the whole photo, or has black bars")]
+        [TestCase(300, 320, 214, 640)]
+        [TestCase(300, 320, 238, 320, Description = "nearly the same shape, only rounded")]
+        public void TheSmallestImageWithASideIsRead(int side, int width, int height, int expectedWidth)
+        {
+            var file = new FileParts(TestRaws.Cr3(TestRaws.Jpeg(640, 480), TestRaws.Jpeg(width, height), TestRaws.Jpeg(160, 120)));
+
+            var jpeg = RawContent.Read(file, "a.CR3", false).ReadJpegOfSide(file, side, out var readWidth, out var readHeight, out _);
+
+            readWidth.Should().Be(expectedWidth);
+            Image.Identify(jpeg).Size.Should().Be(new Size(readWidth, readHeight));
+        }
+
+        [Test]
+        public void TheImageReadHasItsOwnColorSpace()
+        {
+            var file = new FileParts(TestRaws.Dng(TestRaws.Jpeg(640, 480), 3, 1));
+
+            RawContent.Read(file, "a.DNG", false).ReadJpegOfSide(file, 100, out _, out _, out var colorSpace);
+
+            colorSpace.Should().Be(3);
+        }
+
         [Test]
         public void ARawWithoutAJpegImageIsAnError()
         {

@@ -288,6 +288,10 @@ namespace FDR.Tools.Library
             }
         }
 
+        // Null if there's none, also when it was there before
+        public (LibraryRoot Root, string Folder, string Name)? PlaceOf(long fileID) => Rows("select root_id, path, folder, name from file join root on root.id = root_id where file.id = $id", ("id", fileID))
+            .Select(row => ((LibraryRoot, string, string)?)(new LibraryRoot(row.GetInt64(0), row.GetString(1)), row.GetString(2), row.GetString(3))).SingleOrDefault();
+
         public IEnumerable<LibraryPicture> Pictures() => Rows("""
             select id, captured, time_zone, camera, lens, iso, aperture, shutter_speed, focal_length, exposure_compensation, focus_distance, latitude, longitude, altitude, width, height from picture
             """).Select(row => new LibraryPicture(row.GetString(0))

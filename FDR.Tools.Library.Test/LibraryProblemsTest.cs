@@ -31,7 +31,7 @@ namespace FDR.Tools.Library.Test
         private static DateTime? TimeOf(string? time) => time == null ? null : DateTime.Parse(time.Length > 13 ? time : "2024-05-17T" + time, CultureInfo.InvariantCulture);
 
         // A picture with its files as "folder/name", with what's special about each after a "|": its own time, "#" and its hash,
-        // "size" and its size, "missing" and the day
+        // "size" and its size, "modified" or "missing" and the day
         private void Add(string id, string? time, params string[] files) => AddWith(id, new PhotoInfo() { Captured = TimeOf(time), Camera = Camera, Width = 6000, Height = 4000 }, files);
 
         private void AddWith(string id, PhotoInfo info, params string[] files) => database.InTransaction(() =>
@@ -44,6 +44,7 @@ namespace FDR.Tools.Library.Test
                 foreach (var special in parts.Skip(1))
                     if (special.StartsWith('#')) file.Hash = special;
                     else if (special.StartsWith("size ")) file.Size = long.Parse(special[5..], CultureInfo.InvariantCulture);
+                    else if (special.StartsWith("modified ")) file.Modified = DateTime.Parse(special[9..], CultureInfo.InvariantCulture);
                     else if (special.StartsWith("missing ")) file.MissingSince = DateTime.Parse(special[8..], CultureInfo.InvariantCulture);
                     else file.Captured = TimeOf(special);
                 database.Save(file);
@@ -82,6 +83,43 @@ namespace FDR.Tools.Library.Test
             problems.HasPhotos.Should().BeTrue();
             problems.Roots.Should().Equal("<library>/Photos");
             Enum.GetValues<LibraryProblemType>().Should().AllSatisfy(type => problems.CountOf(type).Should().Be(0));
+        }
+
+        // Its RAW first, as it has the best place, and never the phone's HEIC
+        [TestCase("a/240517_001.jpg b/240517_001.CR3", "240517_001.CR3")]
+        [TestCase("a/240517_001.heic b/240517_001c.jpg", "240517_001c.jpg")]
+        [TestCase("a/240517_001.heic", null)]
+        public void AShotIsShownByItsBestFile(string files, string? shown)
+        {
+            Add("240517_001", "10:11:12.34", files.Split(' '));
+            Add("240517_002", "10:11:12.34", "a/240517_002.jpg");
+
+            Problems().SameShot.Single().Names[0].Shown?.Name.Should().Be(shown);
+        }
+
+        // Its RAW's picture has other colors, which don't look like a copy
+        [Test]
+        public void ExactCopiesAreShownByTheSameFile()
+        {
+            Add("240517_001", "10:11:12.34", "RAW/240517_001.CR3|#raw", "240517_001.jpg|#old", "print/240517_001p.jpg|#same");
+            Add("Lake", "10:11:12.34", "Lake.jpg|#same");
+
+            var copies = Problems().SameShot.Single();
+
+            copies.Names.Select(name => name.Shown?.Name).Should().Equal("240517_001p.jpg", "Lake.jpg");
+            copies.Names[0].Files.Select(file => file.Name).Should().Equal("240517_001p.jpg", "240517_001.CR3", "240517_001.jpg");
+        }
+
+        [Test]
+        public void AFileHasTheVersionOfTheLastUpdate()
+        {
+            var modified = new DateTime(2024, 5, 18, 8, 0, 0, DateTimeKind.Utc);
+            var folder = new PictureFolder("<library>/Photos", "2024");
+
+            new ProblemFile(1, folder, "240517_001.jpg", 1000, modified).Version.Should().Be(LibraryPhoto.VersionOf(1000, modified));
+            new ProblemFile(1, folder, "240517_001.jpg", null, modified).Version.Should().BeNull();
+            Add("240517_001", "10:11:12.34", "a/240517_001.jpg|modified 2024-05-18", "b/240517_001.jpg|10:12:00.10|size 2000|modified 2024-05-19");
+            Problems().SameName.Single().Shots.Select(shot => shot.Files.Single().Version).Should().Equal(LibraryPhoto.VersionOf(1000, new DateTime(2024, 5, 18)), LibraryPhoto.VersionOf(2000, new DateTime(2024, 5, 19)));
         }
 
         [Test]

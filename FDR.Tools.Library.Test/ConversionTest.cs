@@ -93,6 +93,17 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ACr3GivesItsFullSizeJpegAlsoWithALargePreview()
+        {
+            var raw = WriteRaw("a.CR3", TestRaws.Cr3(TestRaws.Jpeg(1800, 1200), TestRaws.Jpeg(1620, 1080), TestRaws.Jpeg(16, 12)));
+            var jpg = Path.Combine(tempFolderPath, "a.jpg");
+
+            new Conversion(reporter).ConvertFile(new FileInfo(raw), jpg, new ConvertConfig());
+
+            SizeOf(jpg).Should().Be((1800, 1200));
+        }
+
+        [Test]
         public void ANefGivesItsPreviewWithItsExifInLittleEndian()
         {
             // A big-endian TIFF: the values are turned around, the texts and bytes stay
