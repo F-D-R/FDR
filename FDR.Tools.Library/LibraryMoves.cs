@@ -78,21 +78,21 @@ namespace FDR.Tools.Library
 
         // The rows whose picture changes, with the new one's name. A file belongs to the picture its name tells, but one the user
         // corrected keeps its picture, and goes with it when that gets another name, unless it's named by date and number now.
-        private Dictionary<LibraryFile, string> NewPicturesOf(IReadOnlyDictionary<LibraryFile, ListedFile> moves)
+        private Dictionary<LibraryFile, string> NewPicturesOf(IReadOnlyDictionary<LibraryFile, ListedFile> moves, IReadOnlySet<LibraryFile> pushedOut)
         {
             var newPictures = moves.Where(move => GoesByItsName(move.Key, move.Value) && !LibraryContent.IDComparer.Instance.Equals(move.Key.PictureID, move.Value.PictureID)).ToDictionary(move => move.Key, move => move.Value.PictureID);
-            var pushedOut = PushedOutBy(moves).ToHashSet();
             foreach (var originals in newPictures.Where(change => !LibraryContent.IsCorrected(change.Key)).GroupBy(change => change.Key.PictureID, LibraryContent.IDComparer.Instance).ToList())
             {
                 var files = content.FilesOf(originals.Key).Where(file => !newPictures.ContainsKey(file)).ToLookup(LibraryContent.IsCorrected);
-                if (files[false].Any(file => moves.ContainsKey(file) || !isGone(file) || changed.Contains(file) && !pushedOut.Contains(file))) continue;
+                if (files[false].Any(file => moves.ContainsKey(file) || IsAtItsPlace(file, pushedOut))) continue;
                 var newPicture = originals.MaxBy(change => LibraryContent.RankOf(change.Key)).Value;
                 foreach (var file in files[true].Where(file => !moves.TryGetValue(file, out var place) || !GoesByItsName(file, place))) newPictures.Add(file, newPicture);
             }
             return newPictures;
         }
 
-        private static IEnumerable<LibraryFile> PushedOutBy(IReadOnlyDictionary<LibraryFile, ListedFile> moves) => moves.Values.Select(file => file.Row).OfType<LibraryFile>().Where(row => !moves.ContainsKey(row));
+        // Also if it was edited, unless another file came to its place
+        private bool IsAtItsPlace(LibraryFile file, IReadOnlySet<LibraryFile> pushedOut) => !isGone(file) || changed.Contains(file) && !pushedOut.Contains(file);
 
         private static bool GoesByItsName(LibraryFile row, ListedFile file) =>
             !LibraryContent.IsCorrected(row) || !LibraryContent.IDComparer.Instance.Equals(BaseName.Of(row.Name), file.PictureID) && BaseName.DayOf(file.PictureID) != null;
@@ -101,12 +101,13 @@ namespace FDR.Tools.Library
         // texts of its own, stays as missing under a name of its own.
         public void Save(IReadOnlyDictionary<LibraryFile, ListedFile> moves, DateTime now)
         {
-            var newPictureOf = NewPicturesOf(moves);
+            var pushedOut = moves.Values.Select(file => file.Row).OfType<LibraryFile>().Where(row => !moves.ContainsKey(row)).ToHashSet();
+            var newPictureOf = NewPicturesOf(moves, pushedOut);
             var before = newPictureOf.SelectMany(change => new[] { change.Key.PictureID, change.Value }).Distinct(LibraryContent.IDComparer.Instance).Select(content.Picture).OfType<LibraryPicture>().ToList();
             var withTexts = before.Where(database.HasTexts).ToHashSet();
             var infos = before.ToDictionary(picture => picture, picture => picture.Info);
             var times = before.SelectMany(picture => content.FilesOf(picture.ID)).ToDictionary(file => file, content.TimeOf);
-            var staying = before.Where(picture => content.FilesOf(picture.ID).Any(file => !newPictureOf.ContainsKey(file) && (moves.ContainsKey(file) || !isGone(file)))).ToHashSet();
+            var staying = before.Where(picture => content.FilesOf(picture.ID).Any(file => !newPictureOf.ContainsKey(file) && (moves.ContainsKey(file) || IsAtItsPlace(file, pushedOut)))).ToHashSet();
 
             // Where a picture's info and texts come from: the one its files belonged to, one with texts if there are more
             var newPictures = newPictureOf.Values.Where(id => content.Picture(id) == null).Distinct(LibraryContent.IDComparer.Instance).ToList();
@@ -117,7 +118,7 @@ namespace FDR.Tools.Library
             database.CopyTexts(toCopy);
 
             foreach (var row in moves.Keys) database.TakeFromItsPlace(row);
-            foreach (var row in PushedOutBy(moves)) PushOut(row, times, now);
+            foreach (var row in pushedOut) PushOut(row, times, now);
             foreach (var (row, file) in moves)
             {
                 (row.RootID, row.Folder, row.Name, row.MissingSince) = (file.Root.Root.ID, file.Folder, file.Name, null);

@@ -445,6 +445,64 @@ namespace FDR.Tools.Library.Test
             Pictures().Should().Equal("240517_001 10:11:12 Heron", "240517_002 10:11:12 Stork");
         }
 
+        [TestCase("10:11:12 raw edited")]
+        [TestCase("10:11:12 raw")]
+        public void APhotoRenamedToAPictureWithAnEditedRawLeavesThatOnesTexts(string raw)
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("240517_002.jpg", "10:11:13");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Update(Photos);
+            Title("240517_001", "Heron");
+            Title("240517_002", "Stork");
+
+            Write("RAW/240517_001.CR3", raw, true, Modified);
+            Move("240517_001.jpg", "240517_003.jpg");
+            Move("240517_002.jpg", "240517_001.jpg");
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001, 10:11:13", "240517_003.jpg of 240517_003", "RAW/240517_001.CR3 of 240517_001");
+            Pictures().Should().Equal("240517_001 10:11:12 Heron", "240517_002 10:11:13 Stork", "240517_003 10:11:12 Heron");
+        }
+
+        [Test]
+        public void APhotoRenamedToAPictureWithAMovedRawLeavesThatOnesTexts()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("240517_002.jpg", "10:11:13");
+            Write("RAW/240517_001.CR3", "10:11:12 raw");
+            Update(Photos);
+            Title("240517_001", "Heron");
+            Title("240517_002", "Stork");
+
+            Move("RAW/240517_001.CR3", "Other/240517_001.CR3");
+            Move("240517_001.jpg", "240517_003.jpg");
+            Move("240517_002.jpg", "240517_001.jpg");
+            Update();
+
+            Pictures().Should().Equal("240517_001 10:11:12 Heron", "240517_002 10:11:13 Stork", "240517_003 10:11:12 Heron");
+        }
+
+        [Test]
+        public void APhotoRenamedToAPictureWhoseOthersWereReplacedBringsItsTexts()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("Web/240517_001c.jpg", "10:11:12 small");
+            Write("240517_002.jpg", "10:11:13");
+            Write("Web/240517_002c.jpg", "10:11:13 small");
+            Update(Photos);
+            Title("240517_001", "Heron");
+            Title("240517_002", "Stork");
+
+            Move("240517_001.jpg", "240517_003.jpg");
+            Move("240517_002.jpg", "240517_001.jpg");
+            Move("Web/240517_002c.jpg", "Web/240517_001c.jpg");
+            Update();
+
+            Files().Should().Equal("240517_001.jpg of 240517_001", "240517_003.jpg of 240517_003", "Web/240517_001c.jpg of 240517_001");
+            Pictures().Should().Equal("240517_001 10:11:13 Stork", "240517_003 10:11:12 Heron");
+        }
+
         [Test]
         public void APhotoRenamedToTheNameOfADeletedOneLeavesThatOnesTexts()
         {
