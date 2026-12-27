@@ -32,12 +32,25 @@ namespace FDR.Tools.Library
     }
 
     // What a picture is counted by, null where it isn't known. Its size is upright.
-    public sealed record CountedPicture(DateOnly? Day, string? Camera, string? Lens, double? FocalLength, double? Aperture, double? ShutterSpeed, int? Iso, int? Width, int? Height, string? FileTypes);
+    public sealed record CountedPicture(DateOnly? Day, string? Camera, string? Lens, double? FocalLength, double? Aperture, double? ShutterSpeed, int? Iso, int? Width, int? Height, string? FileTypes)
+    {
+        // The ones its files are in
+        public IReadOnlyList<PictureFolder> Folders { get; init; } = [];
+    }
+
+    // A folder by its root, as the library has it, and its place below that, with "/" between the names
+    public sealed record PictureFolder(string Root, string Path)
+    {
+        // Whether it's in the root and its path has the text, both only if given. A "/" in the text is where a name starts or ends,
+        // so the path is looked at with one at both of its ends too.
+        internal bool Fits(string? root, string? text) => (root == null || Root == root) && (text == null || $"/{Path}/".Contains(text, StringComparison.OrdinalIgnoreCase));
+    }
 
     // The pictures with one value of a property, and the days they were taken on, as far as that's known
     public sealed record LibraryCount(string Value, int Pictures, int Days, DateOnly? First, DateOnly? Last);
 
-    // The pictures counted by each property, all of them or the ones with the chosen values, of the days from one to the other
+    // The pictures counted by each property, all of them or the ones with the chosen values, of the days from one to the other, in a
+    // root and in the folders with a text in their path
     public sealed record LibraryStatistics(LibraryCount All, IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>> Counts)
     {
         // A value like any other, so the pictures without one can be chosen too
@@ -69,10 +82,11 @@ namespace FDR.Tools.Library
             (1 / 4.0, "1/4–1/6 s"), (0.42, "0.3–0.4 s"), (0.85, "0.5–0.8 s"), (double.PositiveInfinity, "1 s and longer")
         ];
 
-        public static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, IReadOnlyDictionary<LibraryProperty, string> chosen, DateOnly? from, DateOnly? to)
+        public static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, IReadOnlyDictionary<LibraryProperty, string> chosen, DateOnly? from, DateOnly? to, string? root = null, string? folder = null)
         {
             ArgumentNullException.ThrowIfNull(pictures);
             ArgumentNullException.ThrowIfNull(chosen);
+            folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim().Replace('\\', '/');
             var all = pictures as IReadOnlyCollection<CountedPicture> ?? pictures.ToList();
             // Counted in the whole library, so the few pictures of a trip keep their camera's size
             var rareSizes = all.Select(picture => SizeOf(picture.Width, picture.Height)).OfType<(int Longer, int Shorter)>().CountBy(size => size).Where(size => size.Value < FewestOfASize).Select(size => size.Key).ToHashSet();
@@ -81,7 +95,7 @@ namespace FDR.Tools.Library
                 : size.Longer > (long)LongestOfNoPanorama * size.Shorter ? (1, Panoramas)
                 : rareSizes.Contains(size) ? (2, OtherSizes)
                 : ValueOf(property, picture);
-            var counted = all.Where(picture => (from == null || picture.Day >= from) && (to == null || picture.Day <= to) && chosen.All(value => GroupOf(value.Key, picture).Text == value.Value)).ToList();
+            var counted = all.Where(picture => (from == null || picture.Day >= from) && (to == null || picture.Day <= to) && (root == null && folder == null || picture.Folders.Any(one => one.Fits(root, folder))) && chosen.All(value => GroupOf(value.Key, picture).Text == value.Value)).ToList();
 
             static LibraryCount CountOf(string value, IReadOnlyCollection<CountedPicture> counted)
             {

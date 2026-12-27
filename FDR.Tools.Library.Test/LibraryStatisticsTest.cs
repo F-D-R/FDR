@@ -78,6 +78,39 @@ namespace FDR.Tools.Library.Test
             LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), from == null ? null : DateOnly.Parse(from), to == null ? null : DateOnly.Parse(to)).All.Pictures.Should().Be(expected);
         }
 
+        [TestCase(null, null, "a b c d e f g")]
+        [TestCase(null, "", "a b c d e f g")]
+        [TestCase(null, "  ", "a b c d e f g")]
+        [TestCase("<library>/One", null, "a b c f")]
+        [TestCase("<library>/Two", null, "d e f")]
+        [TestCase("<library>/Three", null, "")]
+        [TestCase(null, "2024", "a b d f")]
+        [TestCase("<library>/One", "2024", "a b")]
+        [TestCase(null, " place ", "a b d")]
+        [TestCase(null, "4/240517_P", "a b d")]
+        [TestCase(null, "Place/", "a d")]
+        [TestCase("<library>/Two", "2024/240517_Place/", "d")]
+        [TestCase(null, "/place", "")]
+        [TestCase(null, "/raw", "a")]
+        [TestCase(null, @"2024\240517_Place\RAW", "a")]
+        [TestCase(null, "/2024", "a b d f")]
+        [TestCase(null, "ld/2024", "f")]
+        [TestCase(null, "/", "a b c d e f")]
+        [TestCase(null, "library", "")]
+        public void ThePicturesOfARootAndOfAPartOfAFoldersPathCanBeChosen(string? root, string? folder, string expected)
+        {
+            static CountedPicture In(string camera, params (string Root, string Path)[] folders) => OfTheR5 with { Camera = camera, Folders = folders.Select(folder => new PictureFolder($"<library>/{folder.Root}", folder.Path)).ToArray() };
+            CountedPicture[] pictures =
+            [
+                In("a", ("One", "2024/240517_Place"), ("One", "2024/240517_Place/RAW")), In("b", ("One", "2024/240517_Place2")), In("c", ("One", "2023/230101_Other")),
+                In("d", ("Two", "2024/240517_Place")), In("e", ("Two", "")), In("f", ("One", "2023/230101_Other"), ("Two", "Old/2024")), In("g")
+            ];
+
+            var counts = LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), null, null, root, folder).Counts[LibraryProperty.Camera];
+
+            string.Join(" ", counts.Select(count => count.Value)).Should().Be(expected);
+        }
+
         [Test]
         public void TheCamerasWithTheMostPicturesAreFirstAndEqualOnesByName()
         {
@@ -163,12 +196,13 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ACommonSizeStaysWithOnlyAFewPicturesChosen()
         {
-            var ofTheTrip = OfTheR5 with { Day = new DateOnly(2024, 5, 20), Camera = "another" };
+            var ofTheTrip = OfTheR5 with { Day = new DateOnly(2024, 5, 20), Camera = "another", Folders = [new PictureFolder("<library>", "240520_Trip")] };
             CountedPicture[] pictures = [.. OfSize(8192, 5464, 9), ofTheTrip, ofTheTrip with { Width = 1403, Height = 936 }];
             string[] expected = ["8192 × 5464: 1", "Other sizes: 1"];
 
             Of(pictures, (LibraryProperty.Camera, "another")).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
             LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), ofTheTrip.Day, null).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
+            LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), null, null, null, "trip").Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
         }
 
         [Test]

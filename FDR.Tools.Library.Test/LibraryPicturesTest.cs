@@ -87,8 +87,8 @@ namespace FDR.Tools.Library.Test
             var pictures = LibraryPictures.Read(LibraryPath)!;
 
             pictures.Pictures.Should().BeEquivalentTo([
-                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG"),
-                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG")]);
+                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG") { Folders = [new PictureFolder("<library>/Photos", "2024/RAW"), new PictureFolder("<library>/Photos", "2024")] },
+                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG") { Folders = [new PictureFolder("<library>/Photos", "")] }]);
             pictures.Unreadable.Should().BeEmpty();
         }
 
@@ -141,6 +141,36 @@ namespace FDR.Tools.Library.Test
             }
 
             LibraryPictures.Read(LibraryPath)!.Pictures.Select(picture => picture.FileTypes).Should().Equal("Only RAW");
+        }
+
+        [Test]
+        public void ThePicturesFoldersAreTheOnesOfTheirFilesThatArentMissing()
+        {
+            using (var database = NewLibrary())
+            {
+                database.InTransaction(() => database.AddRoot("<library>/Others"));
+                var ofTheOthers = FileOf("240517_001", "2024: May/a", "240517_001.jpg");
+                ofTheOthers.RootID = 2;
+                Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.CR3"), ofTheOthers, FileOf("240517_001", "2024/b", "240517_001.jpg"), FileOf("240517_001", "gone", "240517_001.jpg", isMissing: true));
+            }
+
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            pictures.Pictures.Single().Folders.Should().BeEquivalentTo([new PictureFolder("<library>/Photos", ""), new PictureFolder("<library>/Others", "2024: May/a"), new PictureFolder("<library>/Photos", "2024/b")]);
+            pictures.Roots.Should().Equal("<library>/Others", "<library>/Photos");
+        }
+
+        // Tens of thousands of pictures have their files in the same few folders
+        [Test]
+        public void ThePicturesOfTheSameFoldersShareThem()
+        {
+            using (var database = NewLibrary())
+                foreach (var picture in new[] { "240517_001", "240517_002" }) Add(database, picture, SomeInfo, FileOf(picture, "2024/RAW", $"{picture}.CR3"), FileOf(picture, "2024", $"{picture}.jpg"));
+
+            var pictures = LibraryPictures.Read(LibraryPath)!.Pictures;
+
+            pictures[0].Folders.Should().HaveCount(2);
+            pictures[1].Folders.Should().BeSameAs(pictures[0].Folders);
         }
 
         [Test]

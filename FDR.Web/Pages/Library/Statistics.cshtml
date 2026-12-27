@@ -72,6 +72,23 @@ else
             <label class="form-label mb-0 small" for="To">Last day</label>
             <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(Model.To is { } to ? Model.TextOf(to) : "")">
         </div>
+        @if (Model.Roots.Count > 0)
+        {
+            <div class="col-auto">
+                <label class="form-label mb-0 small" for="Root">Root</label>
+                <select class="form-select form-select-sm" id="Root" name="Root">
+                    <option value="">All</option>
+                    @foreach (var root in Model.Roots)
+                    {
+                        <option value="@root" selected="@(root == Model.Root)">@root</option>
+                    }
+                </select>
+            </div>
+        }
+        <div class="col-auto">
+            <label class="form-label mb-0 small" for="Folder">Folder</label>
+            <input type="text" class="form-control form-control-sm" id="Folder" name="Folder" value="@Model.Folder" placeholder="Any part of its path" data-bs-toggle="tooltip" data-bs-title="The pictures in the folders with this in their path, and in their subfolders, such as a year or a place. A / marks where a folder's name starts or ends: 2024/240517_Place/">
+        </div>
         <div class="col-auto">
             <button type="submit" class="btn btn-sm btn-primary">Filter</button>
         </div>
@@ -133,4 +150,8 @@ else
             </ul>
         </details>
     }
+}
+
+@section Scripts {
+    <partial name="_PopoverScriptsPartial" />
 }

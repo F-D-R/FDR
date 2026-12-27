@@ -15,10 +15,11 @@ document.querySelectorAll('.page-help').forEach(icon => new bootstrap.Popover(ic
 
 // Enter in a form's field doesn't send the form: a page's form starts a run that changes files, which only its button should
 // start, and a popup's field inside it (e.g. the pattern editor's) would start it with the page's values. A field that gives
-// Enter a meaning of its own (e.g. Save as's name) handles it first. A button's Enter still clicks it.
+// Enter a meaning of its own (e.g. Save as's name) handles it first. A button's Enter still clicks it. A form sent with "get" only
+// chooses what the page shows, so Enter sends it.
 document.addEventListener('keydown', event => {
     const field = event.target;
-    if (event.key === 'Enter' && field instanceof HTMLInputElement && field.form && !['submit', 'button', 'reset', 'image'].includes(field.type))
+    if (event.key === 'Enter' && field instanceof HTMLInputElement && field.form && field.form.getAttribute('method') !== 'get' && !['submit', 'button', 'reset', 'image'].includes(field.type))
         event.preventDefault();
 });
 

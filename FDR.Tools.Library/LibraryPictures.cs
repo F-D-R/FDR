@@ -10,6 +10,9 @@ namespace FDR.Tools.Library
     // the photos that couldn't be read, each with its place and why
     public sealed record LibraryPictures(IReadOnlyList<CountedPicture> Pictures, int WithoutInfo, IReadOnlyList<string> Unreadable)
     {
+        // As the library has them, with their variables
+        public IReadOnlyList<string> Roots { get; init; } = [];
+
         // Null if there's no library yet
         public static LibraryPictures? Read(string libraryPath)
         {
@@ -19,10 +22,10 @@ namespace FDR.Tools.Library
             {
                 var pictures = new List<CountedPicture>();
                 var withoutInfo = 0;
-                foreach (var (picture, fileNames) in database.PicturesToCount())
-                    if (HasShootingInfo(picture.Info)) pictures.Add(CountedOf(picture, fileNames));
+                foreach (var (picture, fileNames, folders) in database.PicturesToCount())
+                    if (HasShootingInfo(picture.Info)) pictures.Add(CountedOf(picture, fileNames, folders));
                     else withoutInfo++;
-                return new LibraryPictures(pictures, withoutInfo, database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList());
+                return new LibraryPictures(pictures, withoutInfo, database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
             }
             catch (SqliteException exception)
             {
@@ -33,10 +36,10 @@ namespace FDR.Tools.Library
         // A scan of film has none, though its scanner may name its maker as the camera. A CRW doesn't tell its exposure, but its lens.
         private static bool HasShootingInfo(PhotoInfo info) => info.Lens != null || info.Iso != null || info.Aperture != null || info.ShutterSpeed != null || info.FocalLength != null;
 
-        private static CountedPicture CountedOf(LibraryPicture picture, IReadOnlyCollection<string> fileNames)
+        private static CountedPicture CountedOf(LibraryPicture picture, IReadOnlyCollection<string> fileNames, IReadOnlyList<PictureFolder> folders)
         {
             var info = picture.Info;
-            return new CountedPicture(info.Captured is { } captured ? DateOnly.FromDateTime(captured) : BaseName.DayOf(picture.ID), info.Camera, info.Lens, info.FocalLength, info.Aperture, info.ShutterSpeed, info.Iso, info.Width, info.Height, FileTypesOf(fileNames));
+            return new CountedPicture(info.Captured is { } captured ? DateOnly.FromDateTime(captured) : BaseName.DayOf(picture.ID), info.Camera, info.Lens, info.FocalLength, info.Aperture, info.ShutterSpeed, info.Iso, info.Width, info.Height, FileTypesOf(fileNames)) { Folders = folders };
         }
 
         // A JPG beside a RAW is the usual, so a phone's HEIC isn't named beside the two

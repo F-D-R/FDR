@@ -287,18 +287,29 @@ namespace FDR.Tools.Library
                 }
             });
 
-        // The pictures with a file that's there, and the names of those files
-        public IEnumerable<(LibraryPicture Picture, string[] FileNames)> PicturesToCount() => Rows("""
-            select picture.id, picture.captured, camera, lens, iso, aperture, shutter_speed, focal_length, picture.width, picture.height, group_concat(name, '/')
-            from picture join file on picture_id = picture.id where missing_since is null group by picture.id
-            """).Select(row => (new LibraryPicture(row.GetString(0))
+        // The pictures with a file that's there, and the names and the folders of those files
+        public IEnumerable<(LibraryPicture Picture, string[] FileNames, IReadOnlyList<PictureFolder> Folders)> PicturesToCount()
+        {
+            var roots = Roots().ToDictionary(root => root.ID.ToString(CultureInfo.InvariantCulture), root => root.Path);
+            // A list is made once for all the pictures of the same folders
+            var folders = new Dictionary<string, IReadOnlyList<PictureFolder>>();
+            IReadOnlyList<PictureFolder> FoldersOf(string text)
             {
-                Info = new PhotoInfo()
+                if (!folders.TryGetValue(text, out var found)) folders.Add(text, found = text.Split("//").Distinct().Select(folder => folder.Split(':', 2)).Select(parts => new PictureFolder(roots[parts[0]], parts[1])).ToArray());
+                return found;
+            }
+            return Rows("""
+                select picture.id, picture.captured, camera, lens, iso, aperture, shutter_speed, focal_length, picture.width, picture.height, group_concat(name, '/'), group_concat(root_id || ':' || folder, '//')
+                from picture join file on picture_id = picture.id where missing_since is null group by picture.id
+                """).Select(row => (new LibraryPicture(row.GetString(0))
                 {
-                    Captured = TimeOf(row[1]), Camera = NameOf(row[2]), Lens = NameOf(row[3]), Iso = NumberOf(row[4]), Aperture = row[5] as double?, ShutterSpeed = row[6] as double?, FocalLength = row[7] as double?,
-                    Width = NumberOf(row[8]), Height = NumberOf(row[9])
-                }
-            }, row.GetString(10).Split('/')));
+                    Info = new PhotoInfo()
+                    {
+                        Captured = TimeOf(row[1]), Camera = NameOf(row[2]), Lens = NameOf(row[3]), Iso = NumberOf(row[4]), Aperture = row[5] as double?, ShutterSpeed = row[6] as double?, FocalLength = row[7] as double?,
+                        Width = NumberOf(row[8]), Height = NumberOf(row[9])
+                    }
+                }, row.GetString(10).Split('/'), FoldersOf(row.GetString(11))));
+        }
 
         // The photos that are there but can't be read, with why
         public IEnumerable<(string Path, string Error)> Unreadable() => Rows("""
