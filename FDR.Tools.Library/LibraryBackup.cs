@@ -23,12 +23,25 @@ namespace FDR.Tools.Library
         // Why the last try failed
         public string? Error { get; init; }
 
+        // Whether that's why
+        public bool IsLibraryDamaged { get; init; }
+
         // Whether the folder has a file that isn't of this library, so it isn't replaced, with what it tells
         public bool IsOfAnother { get; init; }
 
         public string? OtherComputer { get; init; }
 
         public DateTime? OtherMade { get; init; }
+    }
+
+    // The backup in the folder, to start a library from, and why that can't be done. Null for what it doesn't tell of itself, in UTC.
+    public sealed record LibraryBackupFile(string Path)
+    {
+        public string? Problem { get; init; }
+
+        public string? Computer { get; init; }
+
+        public DateTime? Made { get; init; }
     }
 
     // What the Settings page tells of a folder while it's typed: why it can't be used now, and whether it would be lost with the library
@@ -84,6 +97,8 @@ namespace FDR.Tools.Library
 
             public string? Error { get; init; }
 
+            public bool IsLibraryDamaged { get; init; }
+
             public DateTime? LookAgain { get; init; }
 
             public LibraryStamp? Another { get; init; }
@@ -127,18 +142,14 @@ namespace FDR.Tools.Library
         }
 
         // Null while there's no library, or none with pictures
-        public LibraryBackupState? State()
-        {
-            using var library = LibraryDatabase.OpenToRead(libraryPath);
-            return library is { HasPictures: true } ? StateOf(library) : null;
-        }
+        public LibraryBackupState? State() => LibraryDatabase.Read(libraryPath, library => library.HasPictures ? StateOf(library) : null);
 
         private LibraryBackupState StateOf(LibraryDatabase library)
         {
             var note = NoteFor(library.InfoOf(LibraryDatabase.LibraryID));
             return new LibraryBackupState(BackupPath)
             {
-                LastBackup = note.LastBackup, IsNeeded = note.LastBackup == null || note.Changes != library.ChangesOfTheUser, Error = note.Error,
+                LastBackup = note.LastBackup, IsNeeded = note.LastBackup == null || note.Changes != library.ChangesOfTheUser, Error = note.Error, IsLibraryDamaged = note.IsLibraryDamaged,
                 IsOfAnother = note.Another != null, OtherComputer = note.Another?.Computer, OtherMade = note.Another?.Made
             };
         }
@@ -148,14 +159,21 @@ namespace FDR.Tools.Library
         public void Make(Predicate<LibraryBackupState> isDue, bool withReplacingAnother, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(isDue);
-            using var library = LibraryDatabase.OpenToRead(libraryPath);
-            if (library is not { HasPictures: true }) return;
-            using var making = TakeLock();
+            LibraryDatabase.Read(libraryPath, library =>
+            {
+                if (library.HasPictures) Make(library, isDue, withReplacingAnother, token);
+                return true;
+            });
+        }
+
+        private void Make(LibraryDatabase library, Predicate<LibraryBackupState> isDue, bool withReplacingAnother, CancellationToken token)
+        {
+            using var making = TakeLockIfFree();
             if (making == null) return;
             var note = NoteFor(library.GiveID());
             // A folder that couldn't be reached isn't tried again for a while, unless the user asks for it
             if (!withReplacingAnother && (note.LookAgain > Now || StateOf(library) is var state && (!state.IsNeeded || !isDue(state)))) return;
-            note = note with { Error = null, LookAgain = null, Another = null };
+            note = note with { Error = null, IsLibraryDamaged = false, LookAgain = null, Another = null };
             try
             {
                 if (ConfigService.PathsAreSame(BackupPath, libraryPath)) throw new IOException("it's the library itself");
@@ -165,16 +183,20 @@ namespace FDR.Tools.Library
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or SqliteException)
             {
-                note = note with { Error = $"The backup couldn't be made: {exception.Message.TrimEnd('.')}." };
+                var isLibraryDamaged = exception is DamagedLibraryException || exception is SqliteException error && LibraryDatabase.TellsOfDamage(error);
+                note = note with { Error = $"The backup couldn't be made: {(isLibraryDamaged ? "the library is damaged" : exception.Message.TrimEnd('.'))}.", IsLibraryDamaged = isLibraryDamaged };
             }
             Save(note);
         }
 
-        private FileStream? TakeLock()
+        // For one program at a time
+        internal static FileStream TakeLock(string libraryPath, string messageIfTaken) => LibraryLock.Take(libraryPath + ".backup", messageIfTaken);
+
+        private FileStream? TakeLockIfFree()
         {
             try
             {
-                return LibraryLock.Take(libraryPath + ".backup", "");
+                return TakeLock(libraryPath, "");
             }
             catch (IOException)
             {
@@ -199,7 +221,7 @@ namespace FDR.Tools.Library
             try
             {
                 File.Delete(copyPath);
-                if (library.CopyTo(copyPath, [(LibraryDatabase.BackupComputer, Computer), (LibraryDatabase.BackupTime, LibraryDatabase.TextOf(Now))]) is string error) throw new InvalidDataException($"the library is damaged ({error})");
+                if (!library.CopyTo(copyPath, [(LibraryDatabase.BackupComputer, Computer), (LibraryDatabase.BackupTime, LibraryDatabase.TextOf(Now))])) throw new DamagedLibraryException("The library is damaged.");
                 long changes;
                 using (var copy = LibraryDatabase.OpenToRead(copyPath)!) changes = copy.ChangesOfTheUser;
 
@@ -212,6 +234,51 @@ namespace FDR.Tools.Library
             finally
             {
                 foreach (var path in new[] { copyPath, copyPath + "-journal", writtenPath }) DeleteIfPossible(path);
+            }
+        }
+
+        // Null if the folder has none
+        public LibraryBackupFile? Find()
+        {
+            var file = new LibraryBackupFile(BackupPath);
+            if (ProblemOfTheFolder() is { } problem) return file with { Problem = $"The backup folder couldn't be reached: {problem}." };
+            if (!File.Exists(BackupPath)) return null;
+            try
+            {
+                if (LibraryDatabase.StampOf(BackupPath) is not { } stamp) return file with { Problem = $"{BackupPath} isn't a photo library, or it's damaged." };
+                if (stamp.IsOfANewerVersion) return file with { Problem = $"{BackupPath} was made by a newer version of the program, which this one can't open." };
+                return file with { Computer = stamp.Computer, Made = stamp.Made };
+            }
+            catch (IOException exception)
+            {
+                return file with { Problem = exception.Message };
+            }
+        }
+
+        // Makes a library of the backup. It's one of its own, which goes on with the backup it came from.
+        internal void CopyBack(string path)
+        {
+            if (Find() is not { } found) throw new FileNotFoundException($"{BackupPath} isn't there anymore.");
+            if (found.Problem != null) throw new InvalidDataException(found.Problem);
+            Write(BackupPath, path, CancellationToken.None);
+            try
+            {
+                var isWhole = LibraryDatabase.Read(path, library =>
+                {
+                    if (library.IsDamagedBy("integrity_check")) return false;
+                    library.InTransaction(() =>
+                    {
+                        library.SaveInfo(LibraryDatabase.CameFrom, library.InfoOf(LibraryDatabase.LibraryID));
+                        library.SaveInfo(LibraryDatabase.LibraryID, LibraryDatabase.NewID());
+                        foreach (var name in new[] { LibraryDatabase.BackupComputer, LibraryDatabase.BackupTime }) library.SaveInfo(name, null);
+                    });
+                    return true;
+                });
+                if (!isWhole) throw new DamagedLibraryException("");
+            }
+            catch (DamagedLibraryException exception)
+            {
+                throw new InvalidDataException($"The backup {BackupPath} is damaged, so the library can't be started from it.", exception);
             }
         }
 

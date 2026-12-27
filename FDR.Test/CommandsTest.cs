@@ -188,6 +188,23 @@ namespace FDR.Test
         }
 
         [Test]
+        public void LibraryDoesntStartAnEmptyOneWhileThereIsABackup()
+        {
+            var copy = Path.Combine(tempFolderPath, "fdr-with-a-backup");
+            var backup = Path.Combine(copy, "library.backup.db");
+            CopyFdr(copy, $$"""{ "FormatVersion": 1, {{LibrarySettingOf(copy)}}, "LibraryBackupFolder": {{JsonConvert.ToString(copy)}}, "RateSettings": {{TestRateSettings}} }""");
+            CreateJpg(Path.Combine(workFolderPath, "240517_001.jpg"), 60, 40);
+            RunFdr(copy, "-library", workFolderPath).ExitCode.Should().Be(0, "there's no backup yet");
+            File.Move(LibraryOf(copy), backup);
+
+            var run = RunFdr(copy, "-library", workFolderPath);
+
+            run.ExitCode.Should().Be(2);
+            run.Lines.Should().Contain($"Error: There's no library at {LibraryOf(copy)}, but there's a backup of one: {backup}. The web's Library page can start the library from it, or start an empty one.");
+            File.Exists(LibraryOf(copy)).Should().BeFalse();
+        }
+
+        [Test]
         public void FolderInfo()
         {
             File.WriteAllBytes(Path.Combine(workFolderPath, "a.cr3"), new byte[100]);

@@ -330,8 +330,7 @@ namespace FDR.Tools.Library.Test
 
             var state = Make();
 
-            state.Error.Should().StartWith("The backup couldn't be made: the library is damaged (");
-            state.IsNeeded.Should().BeTrue();
+            state.Should().Be(new LibraryBackupState(BackupPath) { LastBackup = clock.Now, IsNeeded = true, Error = "The backup couldn't be made: the library is damaged.", IsLibraryDamaged = true });
             File.ReadAllBytes(BackupPath).Should().Equal(before);
             ShouldHaveNoLeftovers();
         }

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using Microsoft.Data.Sqlite;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.Formats.Jpeg;
@@ -41,26 +40,13 @@ namespace FDR.Tools.Library
         // By its number in the library, and its name, as the number may be another file's by now
         public static LibraryPhoto Find(string libraryPath, AppConfig configurations, long id, string name)
         {
-            var place = PlaceOf(libraryPath, id);
+            var place = LibraryDatabase.Read(libraryPath, database => database.PlaceOf(id));
             if (place is not { } found || found.Name != name) throw new FileNotFoundException("Not in the library anymore, reload the page");
             var root = new LibraryFolders(configurations).FolderOf(found.Root);
             if (root.Path == null) throw new InvalidDataException(root.Problem);
             var file = new FileInfo(root.PathOf(found.Folder, found.Name));
             if (file.Exists) return new LibraryPhoto(file);
             throw Directory.Exists(root.Path) ? new FileNotFoundException("Not there anymore, update the library") : new DirectoryNotFoundException($"{root.Path} can't be reached");
-        }
-
-        private static (LibraryRoot Root, string Folder, string Name)? PlaceOf(string libraryPath, long id)
-        {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            try
-            {
-                return database?.PlaceOf(id);
-            }
-            catch (SqliteException exception)
-            {
-                throw new InvalidDataException($"The library {libraryPath} can't be read: {exception.Message}", exception);
-            }
         }
 
         // In its own size

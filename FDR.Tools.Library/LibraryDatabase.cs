@@ -69,7 +69,10 @@ namespace FDR.Tools.Library
     }
 
     // Which library a backup is of, on which computer it was made and when, in UTC; null for what it doesn't tell
-    internal sealed record LibraryStamp(string? LibraryID, string? Computer, DateTime? Made);
+    internal sealed record LibraryStamp(string? LibraryID, string? Computer, DateTime? Made)
+    {
+        public bool IsOfANewerVersion { get; init; }
+    }
 
     // The photo library, an SQLite file on this computer (see docs/analysis.md, The photo library with keywords)
     internal sealed class LibraryDatabase : IDisposable
@@ -210,6 +213,39 @@ namespace FDR.Tools.Library
             return null;
         }
 
+        // Null, or the type's own nothing, if there's no library yet
+        public static T? Read<T>(string path, Func<LibraryDatabase, T> read)
+        {
+            using var database = OpenToRead(path);
+            if (database == null) return default;
+            try
+            {
+                return read(database);
+            }
+            catch (SqliteException exception)
+            {
+                throw ErrorOf(path, "read", exception);
+            }
+        }
+
+        public static LibraryCondition ConditionOf(string path)
+        {
+            try
+            {
+                return Read(path, database => database.IsDamagedBy("quick_check") ? LibraryCondition.Damaged : database.HasPictures ? LibraryCondition.Works : LibraryCondition.WithoutPictures);
+            }
+            catch (DamagedLibraryException)
+            {
+                return LibraryCondition.Damaged;
+            }
+        }
+
+        public static Exception ErrorOf(string path, string action, SqliteException exception) => TellsOfDamage(exception)
+            ? new DamagedLibraryException($"The library {path} is damaged. The web's Library page shows what you can do.", exception)
+            : new InvalidDataException($"The library {path} can't be {action}: {exception.Message}", exception);
+
+        public static bool TellsOfDamage(SqliteException exception) => exception.SqliteErrorCode is Damaged or NotADatabase;
+
         // The SQLite used is Windows' own
         private static void CheckSystem()
         {
@@ -231,7 +267,7 @@ namespace FDR.Tools.Library
             catch (SqliteException exception)
             {
                 database.Dispose();
-                throw new InvalidDataException($"The library {path} can't be opened: {exception.Message}", exception);
+                throw ErrorOf(path, "opened", exception);
             }
             catch
             {
@@ -240,9 +276,8 @@ namespace FDR.Tools.Library
             }
         }
 
-        // As it is at one moment, with what info says otherwise in the copy. What's wrong with the copy, and so with the library, or
-        // null.
-        public string? CopyTo(string path, IReadOnlyList<(string Name, string? Value)> info)
+        // As it is at one moment, with what info says otherwise in the copy. False if the copy is damaged, and so the library.
+        public bool CopyTo(string path, IReadOnlyList<(string Name, string? Value)> info)
         {
             using var copy = new LibraryDatabase(ConnectionTo(path, SqliteOpenMode.ReadWriteCreate));
             copy.connection.Open();
@@ -253,10 +288,11 @@ namespace FDR.Tools.Library
                 connection.BackupDatabase(copy.connection);
             }, true);
             foreach (var (name, value) in info) copy.SaveInfo(name, value);
-            var found = (string)copy.Command("pragma integrity_check(1)").ExecuteScalar()!;
-            if (found != "ok") return found;
-            return copy.Counts().SequenceEqual(counts) ? null : "the copy doesn't have as many rows and texts";
+            return !copy.IsDamagedBy("integrity_check") && copy.Counts().SequenceEqual(counts);
         }
+
+        // SQLite's quick_check takes less than half of the time of integrity_check, as it doesn't compare the indexes with the rows
+        public bool IsDamagedBy(string check) => Command($"pragma {check}(1)").ExecuteScalar() is not "ok";
 
         // The rows and the texts
         private List<long> Counts() => new[] { "root", "language", "picture", "file" }
@@ -271,9 +307,9 @@ namespace FDR.Tools.Library
             try
             {
                 database.connection.Open();
-                return new LibraryStamp(database.InfoOf(LibraryID), database.InfoOf(BackupComputer), TimeOf(database.InfoOf(BackupTime)));
+                return new LibraryStamp(database.InfoOf(LibraryID), database.InfoOf(BackupComputer), TimeOf(database.InfoOf(BackupTime))) { IsOfANewerVersion = database.StructureVersion > Version };
             }
-            catch (SqliteException exception) when (exception.SqliteErrorCode is NoSuchTable or Damaged or NotADatabase)
+            catch (SqliteException exception) when (exception.SqliteErrorCode == NoSuchTable || TellsOfDamage(exception))
             {
                 return null;
             }

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Microsoft.Data.Sqlite;
 
 namespace FDR.Tools.Library
 {
@@ -48,8 +49,15 @@ namespace FDR.Tools.Library
             Directory.CreateDirectory(Path.GetDirectoryName(libraryPath)!);
             using var running = LibraryLock.Take(libraryPath, "Another update of the library is running. Start this one again when that's done.");
             using var database = LibraryDatabase.Open(libraryPath);
-            var parts = folder == null ? WholeLibrary(database) : [PartOf(database, folder)];
-            new Run(this, database, token).Update(parts);
+            try
+            {
+                var parts = folder == null ? WholeLibrary(database) : [PartOf(database, folder)];
+                new Run(this, database, token).Update(parts);
+            }
+            catch (SqliteException exception)
+            {
+                throw LibraryDatabase.ErrorOf(libraryPath, "updated", exception);
+            }
             reporter.Status("Updated the library", stopwatch.Elapsed);
         }
 

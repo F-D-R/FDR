@@ -15,7 +15,7 @@ namespace FDR.Tools.Library
             var temporaryPath = ConfigService.TemporaryPathOf(path);
             try
             {
-                if (library.CopyTo(temporaryPath, [(LibraryDatabase.LibraryID, LibraryDatabase.NewID()), (LibraryDatabase.CameFrom, library.InfoOf(LibraryDatabase.LibraryID))]) is string error) throw new InvalidDataException($"The library {libraryPath} is damaged, so it wasn't copied: {error}");
+                if (!library.CopyTo(temporaryPath, [(LibraryDatabase.LibraryID, LibraryDatabase.NewID()), (LibraryDatabase.CameFrom, library.InfoOf(LibraryDatabase.LibraryID))])) throw new DamagedLibraryException($"The library {libraryPath} is damaged, so it wasn't copied.");
                 File.Move(temporaryPath, path, false);
                 return true;
             }

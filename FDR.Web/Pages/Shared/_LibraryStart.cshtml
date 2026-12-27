@@ -1,0 +1,46 @@
+@model FDR.Web.Pages.LibraryModel
+@{
+    var isDamaged = Model.Condition == LibraryCondition.Damaged;
+    var canStartFromBackup = Model.BackupFile is { Problem: null };
+}
+<h2 class="h5"><span class="fa fa-triangle-exclamation text-warning-emphasis"></span> @(isDamaged ? "The library is damaged" : "There's no library")</h2>
+<p class="text-break">@(isDamaged ? $"The file {Model.LibraryPath} can't be used anymore." : $"The file {Model.LibraryPath} isn't there.")</p>
+@if (Model.BackupFile != null)
+{
+    <partial name="_LibraryBackupFile" model="Model" />
+}
+else if (Model.HasBackupFolder)
+{
+    <p>There's no backup in the backup folder. If you have one in another folder, choose that on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page.</p>
+}
+else
+{
+    <p>No backup folder is chosen. If you have a backup, choose its folder on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page.</p>
+}
+
+<div class="d-flex flex-wrap gap-2">
+    @if (canStartFromBackup)
+    {
+        <form method="post" asp-page="/Library" asp-page-handler="StartFromBackup" class="library-start">
+            <button type="submit" class="btn btn-primary">Start from the backup</button>
+        </form>
+    }
+    <form method="post" asp-page="/Library" asp-page-handler="StartEmpty" class="library-start">
+        <button type="submit" class="btn btn-outline-secondary">Start an empty library</button>
+    </form>
+</div>
+<div class="form-text mt-2">
+    @if (canStartFromBackup)
+    {
+        <p class="mb-1">The backup has what the library had when it was made. An update adds the photos since then.</p>
+    }
+    else if (Model.BackupFile != null)
+    {
+        <p class="mb-1">To start from the backup, reload this page when it can be used, or choose another folder on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page.</p>
+    }
+    <p class="mb-1">An empty library is filled by updates again, but without the texts you gave your photos.</p>
+    @if (isDamaged)
+    {
+        <p class="mb-1">The damaged file is kept under another name.</p>
+    }
+</div>

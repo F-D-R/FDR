@@ -41,7 +41,7 @@ namespace FDR.Tools.Library
             try
             {
                 if (type == LibraryPlaceChangeType.UsesTheLibraryThere)
-                    using (LibraryDatabase.OpenToRead(newPath) ?? throw new InvalidDataException($"{newPath} isn't a photo library. It's left as it is.")) { }
+                    CheckTheLibraryAt(newPath);
                 else if (type == LibraryPlaceChangeType.CopiesTheLibrary && !LibraryCopy.Make(path!, newPath))
                     type = LibraryPlaceChangeType.NoLibraryYet;
                 return new LibraryPlaceChange(type, changing, type == LibraryPlaceChangeType.CopiesTheLibrary ? newPath : null);
@@ -50,6 +50,18 @@ namespace FDR.Tools.Library
             {
                 changing?.Dispose();
                 throw;
+            }
+        }
+
+        private static void CheckTheLibraryAt(string path)
+        {
+            try
+            {
+                using (LibraryDatabase.OpenToRead(path) ?? throw new InvalidDataException($"{path} isn't a photo library. It's left as it is.")) { }
+            }
+            catch (DamagedLibraryException exception)
+            {
+                throw new InvalidDataException($"{path} isn't a photo library, or it's damaged. It's left as it is.", exception);
             }
         }
 

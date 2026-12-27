@@ -146,7 +146,7 @@ namespace FDR.Tools.Library
                 }
                 catch (SqliteException exception)
                 {
-                    throw new InvalidDataException($"The library {libraryPath} can't be changed: {exception.Message}", exception);
+                    throw LibraryDatabase.ErrorOf(libraryPath, "changed", exception);
                 }
             }
             if (hasChanged) Changed?.Invoke();

@@ -79,7 +79,7 @@ namespace FDR.Tools.Library.Test
             TitlesIn(LibraryPath).Should().Be("240517_001 Heron");
         }
 
-        [TestCase("text", "*photos.db can't be opened: *")]
+        [TestCase("text", "*photos.db isn't a photo library, or it's damaged. It's left as it is.")]
         [TestCase("empty", "*photos.db isn't a photo library. It's left as it is.")]
         [TestCase("another database", "*photos.db isn't a photo library. It's left as it is.")]
         [TestCase("newer", "*photos.db was made by a newer version of the program*")]
@@ -212,7 +212,7 @@ namespace FDR.Tools.Library.Test
             content[content.AsSpan().LastIndexOf(Encoding.UTF8.GetBytes("240517_001.jpg")) + 9] = (byte)'2';
             File.WriteAllBytes(LibraryPath, content);
 
-            FluentActions.Invoking(() => Save(NewPath)).Should().Throw<InvalidDataException>().WithMessage($"The library {LibraryPath} is damaged, so it wasn't copied: ?*");
+            FluentActions.Invoking(() => Save(NewPath)).Should().Throw<DamagedLibraryException>().WithMessage($"The library {LibraryPath} is damaged, so it wasn't copied.");
 
             Directory.GetFileSystemEntries(Path.GetDirectoryName(NewPath)!).Should().BeEmpty();
             Setting.Should().Be(LibraryPath);

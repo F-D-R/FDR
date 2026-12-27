@@ -30,24 +30,17 @@ namespace FDR.Tools.Library
         internal Func<IReadOnlyList<(string Drive, string Share)>> MappedDrives { get; init; } = FastStoneDatabase.MappedDrives;
 
         // None if there's no library yet, as nothing is made
-        public static IReadOnlyList<LibraryFolder> Read(string libraryPath)
-        {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            return database?.Roots().Select(root => new LibraryFolder(root.Path, root.LastFullUpdate)).ToList() ?? [];
-        }
+        public static IReadOnlyList<LibraryFolder> Read(string libraryPath) => RootsIn(libraryPath).Select(root => new LibraryFolder(root.Path, root.LastFullUpdate)).ToList();
+
+        private static List<LibraryRoot> RootsIn(string libraryPath) => LibraryDatabase.Read(libraryPath, database => database.Roots()) ?? [];
 
         // The paths of the ones an update of the whole library goes through
-        public IReadOnlyList<string> ReachableIn(string libraryPath)
-        {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            return database?.Roots().Select(root => FolderOf(root).Path).OfType<string>().Where(Directory.Exists).ToList() ?? [];
-        }
+        public IReadOnlyList<string> ReachableIn(string libraryPath) => RootsIn(libraryPath).Select(root => FolderOf(root).Path).OfType<string>().Where(Directory.Exists).ToList();
 
         // For a folder that an update would add to the library, the ones that become part of it. Null for one that's in the library.
         public IReadOnlyList<string>? PartsOfNew(string libraryPath, DirectoryInfo folder)
         {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            var place = PlaceOf(database?.Roots() ?? [], folder);
+            var place = PlaceOf(RootsIn(libraryPath), folder);
             return place.Root == null ? place.Inside.Select(one => one.Root.Path).ToList() : null;
         }
 

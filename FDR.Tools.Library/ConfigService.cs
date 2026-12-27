@@ -178,6 +178,8 @@ namespace FDR.Tools.Library
         // Null without a backup folder
         public LibraryBackup? LibraryBackup => PathOfSetting(nameof(AppConfig.LibraryBackupFolder), () => LibraryBackupFolderOf(Current.LibraryBackupFolder)) is { } folder ? new LibraryBackup(LibraryPath, folder) : null;
 
+        public LibraryStart LibraryStart => new(LibraryPath, LibraryBackup);
+
         private T PathOfSetting<T>(string setting, Func<T> path)
         {
             try

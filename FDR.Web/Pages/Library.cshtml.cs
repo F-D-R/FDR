@@ -12,12 +12,14 @@ namespace FDR.Web.Pages
         private readonly Runs runs;
         private readonly ConfigService configService;
         private readonly LibraryBackups backups;
+        private readonly LibraryCache library;
 
-        public LibraryModel(Runs runs, ConfigService configService, LibraryBackups backups)
+        public LibraryModel(Runs runs, ConfigService configService, LibraryBackups backups, LibraryCache library)
         {
             this.runs = runs;
             this.configService = configService;
             this.backups = backups;
+            this.library = library;
         }
 
         // Empty for the whole library
@@ -29,6 +31,23 @@ namespace FDR.Web.Pages
 
         // Why the library can't be opened
         public string? Error { get; private set; }
+
+        public string? LibraryPath { get; private set; }
+
+        public LibraryCondition Condition { get; private set; }
+
+        // Of the backup folder, for a library without pictures, null if it has none
+        public LibraryBackupFile? BackupFile { get; private set; }
+
+        // The user decides what the library starts from, before an update can fill it
+        public bool HasToBeStarted => Condition == LibraryCondition.Damaged || Condition == LibraryCondition.NotThere && BackupFile != null;
+
+        // What was done with the library by the button that opened the page
+        [TempData]
+        public string? StartedNote { get; set; }
+
+        [TempData]
+        public string? StartError { get; set; }
 
         public bool HasBackupFolder { get; private set; }
 
@@ -42,19 +61,39 @@ namespace FDR.Web.Pages
         {
             Folder = folder;
             this.LoadSettings(configService, CantRun);
-            ReadFolders();
+            ReadLibrary();
         }
 
         // The backup's part of the page alone
         public IActionResult OnGetBackup()
         {
-            ReadFolders();
+            ReadLibrary();
             return Partial("_LibraryBackup", this);
         }
 
         public IActionResult OnPostReplaceBackup()
         {
             backups.ReplaceAnother();
+            return Redirect("/Library");
+        }
+
+        public IActionResult OnPostStartFromBackup() => Start(start => start.FromTheBackup(), "The library was started from its backup.");
+
+        public IActionResult OnPostStartEmpty() => Start(start => start.Empty(), "The library is empty now. Update a folder to add it.");
+
+        private RedirectResult Start(Func<LibraryStart, string?> start, string note)
+        {
+            try
+            {
+                var keptPath = start(configService.LibraryStart);
+                StartedNote = keptPath == null ? note : $"{note} The file it had before is {keptPath} now. You can delete it if you don't need it.";
+                // The backup is this library's from now on
+                backups.Make();
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                StartError = $"The library couldn't be started: {ex.Message}";
+            }
             return Redirect("/Library");
         }
 
@@ -83,11 +122,11 @@ namespace FDR.Web.Pages
         public IActionResult OnPost()
         {
             var configurations = this.LoadSettings(configService, CantRun);
-            ReadFolders();
+            ReadLibrary();
             var folder = string.IsNullOrWhiteSpace(Folder) ? null : new DirectoryInfo(Folder.Trim());
             if (folder is { Exists: false }) ModelState.AddModelError(nameof(Folder), "Folder doesn't exist!");
             if (folder == null && Folders.Count == 0 && Error == null) ModelState.AddModelError(nameof(Folder), "Choose the first folder to add to the library.");
-            if (!ModelState.IsValid || configurations == null || Error != null) return Page();
+            if (!ModelState.IsValid || configurations == null || Error != null || HasToBeStarted) return Page();
 
             var libraryPath = configService.LibraryPath;
             var folders = folder == null ? new LibraryFolders(configurations).ReachableIn(libraryPath) : [folder.FullName];
@@ -97,16 +136,22 @@ namespace FDR.Web.Pages
         // On this computer's clock
         public string TextOf(DateTime utc) => utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-        private void ReadFolders()
+        private void ReadLibrary()
         {
             try
             {
-                Folders = LibraryFolders.Read(configService.LibraryPath);
-                // Asked first, so the state is of the one that's done
-                IsBackupBeingMade = backups.IsBeingMade;
+                LibraryPath = configService.LibraryPath;
                 var backup = configService.LibraryBackup;
                 HasBackupFolder = backup != null;
-                Backup = backup?.State();
+                Condition = configService.LibraryStart.ConditionBy(library);
+                if (Condition != LibraryCondition.Damaged)
+                {
+                    Folders = LibraryFolders.Read(LibraryPath);
+                    // Asked first, so the state is of the one that's done
+                    IsBackupBeingMade = backups.IsBeingMade;
+                    Backup = backup?.State();
+                }
+                if (Condition != LibraryCondition.Works) BackupFile = backup?.Find();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {

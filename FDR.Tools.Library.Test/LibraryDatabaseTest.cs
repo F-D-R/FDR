@@ -248,7 +248,7 @@ namespace FDR.Tools.Library.Test
             TestFastStone.Scalar(LibraryPath, "select count(*) from sqlite_master").Should().Be(1L);
 
             File.WriteAllText(LibraryPath, new string('x', 5000));
-            FluentActions.Invoking(() => LibraryDatabase.Open(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage("The library * can't be opened: *");
+            FluentActions.Invoking(() => LibraryDatabase.Open(LibraryPath)).Should().Throw<DamagedLibraryException>().WithMessage($"The library {LibraryPath} is damaged. The web's Library page shows what you can do.");
             File.ReadAllText(LibraryPath).Should().Be(new string('x', 5000));
         }
     }

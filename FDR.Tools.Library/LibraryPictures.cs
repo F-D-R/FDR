@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.Data.Sqlite;
 
 namespace FDR.Tools.Library
 {
@@ -14,24 +13,15 @@ namespace FDR.Tools.Library
         public IReadOnlyList<string> Roots { get; init; } = [];
 
         // Null if there's no library yet
-        public static LibraryPictures? Read(string libraryPath)
+        public static LibraryPictures? Read(string libraryPath) => LibraryDatabase.Read(libraryPath, database =>
         {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            if (database == null) return null;
-            try
-            {
-                var pictures = new List<CountedPicture>();
-                var withoutInfo = 0;
-                foreach (var (picture, fileNames, folders) in database.PicturesToCount())
-                    if (HasShootingInfo(picture.Info)) pictures.Add(CountedOf(picture, fileNames, folders));
-                    else withoutInfo++;
-                return new LibraryPictures(pictures, withoutInfo, database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
-            }
-            catch (SqliteException exception)
-            {
-                throw new InvalidDataException($"The library {libraryPath} can't be read: {exception.Message}", exception);
-            }
-        }
+            var pictures = new List<CountedPicture>();
+            var withoutInfo = 0;
+            foreach (var (picture, fileNames, folders) in database.PicturesToCount())
+                if (HasShootingInfo(picture.Info)) pictures.Add(CountedOf(picture, fileNames, folders));
+                else withoutInfo++;
+            return new LibraryPictures(pictures, withoutInfo, database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
+        });
 
         // A scan of film has none, though its scanner may name its maker as the camera. A CRW doesn't tell its exposure, but its lens.
         private static bool HasShootingInfo(PhotoInfo info) => info.Lens != null || info.Iso != null || info.Aperture != null || info.ShutterSpeed != null || info.FocalLength != null;
@@ -61,6 +51,7 @@ namespace FDR.Tools.Library
 
         private readonly Kept<LibraryPictures> pictures = new();
         private readonly Kept<LibraryProblems> problems = new();
+        private readonly Kept<LibraryCondition> condition = new();
 
         public LibraryPictures? Load(string libraryPath) => pictures.Load(libraryPath, "", () => LibraryPictures.Read(libraryPath));
 
@@ -70,8 +61,10 @@ namespace FDR.Tools.Library
             return problems.Load(libraryPath, $"{folders.JpgFolder}/{folders.RawFolder}", () => LibraryProblems.Read(libraryPath, folders));
         }
 
+        public LibraryCondition ConditionOf(string libraryPath) => condition.Load(libraryPath, "", () => LibraryDatabase.ConditionOf(libraryPath));
+
         // What was read from the library's file, with the settings it was read with
-        private sealed class Kept<T> where T : class
+        private sealed class Kept<T>
         {
             private readonly object sync = new();
             private (string Path, DateTime Modified, uint Changes)? readFrom;

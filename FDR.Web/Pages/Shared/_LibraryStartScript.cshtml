@@ -1,0 +1,9 @@
+<script>
+    // Copying a large library takes some seconds
+    document.querySelectorAll('.library-start').forEach(form => form.addEventListener('submit', () => {
+        document.querySelectorAll('.library-start button').forEach(button => button.disabled = true);
+        form.querySelector('button').insertAdjacentHTML('afterbegin', '<span class="spinner-border spinner-border-sm"></span> ');
+    }));
+    // The browser's back button shows the page as it was left
+    addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+</script>

@@ -669,7 +669,7 @@ namespace FDR.Web.Pages
                     });
                 }
                 if (libraryBackupFolderChanged)
-                    SavedNotes.Add(libraryBackupFolder.Length > 0 ? "The backup of the library is kept there from now on. The page Library shows when the first one is made." : "The library has no backup folder anymore. The backup that's there stays, but it isn't renewed.");
+                    SavedNotes.Add(HasOnlyABackup() ? "There's a backup of a library in the backup folder. The page Library can start your library from it." : libraryBackupFolder.Length > 0 ? "The backup of the library is kept there from now on. The page Library shows when the first one is made." : "The library has no backup folder anymore. The backup that's there stays, but it isn't renewed.");
                 // The library at a new place is one of its own
                 if (libraryBackupFolderChanged || libraryDatabaseFileChanged) libraryBackups.Make();
             }
@@ -677,6 +677,19 @@ namespace FDR.Web.Pages
 
             Saved = true;
             return ShowAsSaved();
+        }
+
+        // As on a computer that's set up again, or when the library is damaged
+        private bool HasOnlyABackup()
+        {
+            try
+            {
+                return ConfigService.LibraryStart.ConditionBy(new LibraryCache()) != LibraryCondition.Works && ConfigService.LibraryBackup?.Find() is { Problem: null };
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return false;
+            }
         }
 
         private static string? LibraryBackupFolderError(string setting)

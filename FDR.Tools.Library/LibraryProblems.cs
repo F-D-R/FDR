@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.IO;
 using System.Linq;
-using Microsoft.Data.Sqlite;
 
 namespace FDR.Tools.Library
 {
@@ -94,16 +93,7 @@ namespace FDR.Tools.Library
         public static LibraryProblems? Read(string libraryPath, JpgAndRawFolders folders)
         {
             ArgumentNullException.ThrowIfNull(folders);
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            if (database == null) return null;
-            try
-            {
-                return In(new LibraryContent(database), database.Roots(), folders);
-            }
-            catch (SqliteException exception)
-            {
-                throw new InvalidDataException($"The library {libraryPath} can't be read: {exception.Message}", exception);
-            }
+            return LibraryDatabase.Read(libraryPath, database => In(new LibraryContent(database), database.Roots(), folders));
         }
 
         internal static LibraryProblems In(LibraryContent content, IEnumerable<LibraryRoot> roots, JpgAndRawFolders folders) => new(content, roots, folders);

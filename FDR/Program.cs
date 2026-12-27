@@ -293,6 +293,7 @@ namespace FDR
                     case Operation.Library:
                         ShowTitle("Library", settings);
                         if (!string.IsNullOrWhiteSpace(folder) && !IsFolderValid(folder)) return;
+                        settings.LibraryStart.CheckBeforeAnUpdate();
                         new LibraryUpdate(reporter, ConfigurationsOf(settings), settings.LibraryPath).Update(string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 

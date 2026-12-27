@@ -6,10 +6,24 @@
     @if (!Model.HasBackupFolder)
     {
         <p class="mb-1">There's none. The texts you give your photos are only in the library, so choose a folder for its backup on the <a class="text-decoration-none" href="/Settings?tab=general">Settings</a> page.</p>
+        if (Model.Condition != LibraryCondition.Works)
+        {
+            <p class="mb-1">If you already have a backup, for example from before Windows was installed again, choose its folder there before the first update. The library can start from it then.</p>
+        }
     }
     else if (Model.IsBackupBeingMade)
     {
         <p class="mb-1"><span class="spinner-border spinner-border-sm"></span> The backup is being made.</p>
+    }
+    else if (backup == null && Model.BackupFile != null)
+    {
+        <partial name="_LibraryBackupFile" model="Model" />
+        if (Model.BackupFile.Problem == null)
+        {
+            <form method="post" asp-page="/Library" asp-page-handler="StartFromBackup" class="library-start">
+                <button type="submit" class="btn btn-sm btn-outline-secondary">Start the library from it</button>
+            </form>
+        }
     }
     else if (backup == null)
     {

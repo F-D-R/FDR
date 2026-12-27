@@ -1,0 +1,16 @@
+@model FDR.Web.Pages.LibraryModel
+@{
+    var file = Model.BackupFile!;
+}
+@if (file.Problem != null)
+{
+    <p class="text-warning-emphasis text-break"><span class="fa fa-triangle-exclamation"></span> @file.Problem</p>
+}
+else if (file.Made is { } made)
+{
+    <p class="text-break">There's a backup of a library, made on the computer @file.Computer at @Model.TextOf(made): @file.Path</p>
+}
+else
+{
+    <p class="text-break">There's a backup of a library: @file.Path</p>
+}

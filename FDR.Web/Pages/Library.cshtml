@@ -11,6 +11,22 @@
     <p class="mb-1">A folder that isn't in the library yet is added to it, and is updated with the others from then on.</p>
 </div>
 
+@if (Model.StartedNote != null)
+{
+    <div class="alert alert-success text-break" role="alert">@Model.StartedNote</div>
+}
+@if (Model.StartError != null)
+{
+    <div class="alert alert-danger text-break" role="alert">@Model.StartError</div>
+}
+
+@if (Model.Error == null && Model.HasToBeStarted)
+{
+    <partial name="_LibraryStart" model="Model" />
+    <partial name="_LibraryStartScript" />
+    return;
+}
+
 <form method="post">
     <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
     <div class="row mb-3">
@@ -71,6 +87,8 @@ else
 
 <h2 class="h5 mt-4">Backup of the library</h2>
 <partial name="_LibraryBackup" model="Model" />
+
+<partial name="_LibraryStartScript" />
 
 @section Scripts{
     <partial name="_ValidationScriptsPartial" />

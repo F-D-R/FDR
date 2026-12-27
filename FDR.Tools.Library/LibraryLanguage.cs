@@ -17,10 +17,6 @@ namespace FDR.Tools.Library
         public string EnglishName => CultureInfo.GetCultureInfo(Code).EnglishName;
 
         // The library's, in their order, the deleted ones too. Null if there's no library yet.
-        public static IReadOnlyList<LibraryLanguage>? Read(string libraryPath)
-        {
-            using var database = LibraryDatabase.OpenToRead(libraryPath);
-            return database?.Languages();
-        }
+        public static IReadOnlyList<LibraryLanguage>? Read(string libraryPath) => LibraryDatabase.Read(libraryPath, database => database.Languages());
     }
 }
