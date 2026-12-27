@@ -129,7 +129,23 @@ namespace FDR.Tools.Library.Test
             Read((raw, new PhotoInfo() { Captured = Shot.AddMilliseconds(340), Lens = "lens" }));
 
             picture.Info.Should().Be(new PhotoInfo() { Captured = Shot.AddMilliseconds(340), Iso = 100, Lens = "lens" });
-            (jpg.Captured, raw.Captured).Should().Be((null, null));
+            (jpg.Captured, raw.Captured).Should().Be((Shot, null));
+        }
+
+        // As the drone writes them
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AJpgOneSecondLaterThanItsRawIsTheSameShot(bool rawFirst)
+        {
+            var (raw, jpg) = (File("240517_001.DNG"), File("240517_001.jpg"));
+            var ofRaw = (raw, new PhotoInfo() { Captured = Shot, Lens = "lens" });
+            var ofJpg = (jpg, new PhotoInfo() { Captured = Shot.AddSeconds(1), Iso = 100 });
+
+            Read(rawFirst ? ofRaw : ofJpg);
+            Read(rawFirst ? ofJpg : ofRaw);
+
+            picture.Info.Should().Be(new PhotoInfo() { Captured = Shot, Iso = 100, Lens = "lens" });
+            (content.TimeOf(raw), content.TimeOf(jpg)).Should().Be((Shot, Shot.AddSeconds(1)));
         }
 
         [TestCase(0, 0, true)]
@@ -137,9 +153,12 @@ namespace FDR.Tools.Library.Test
         [TestCase(990, 0, true)]
         [TestCase(340, 340, true)]
         [TestCase(340, 350, false)]
-        [TestCase(0, 1000, false)]
-        [TestCase(0, -10, false)]
-        public void ShotsOfASecondAreToldApartByTheirFractions(int one, int other, bool same)
+        [TestCase(340, 1340, false)]
+        [TestCase(0, 1000, true)]
+        [TestCase(1000, 0, true)]
+        [TestCase(0, 1010, false)]
+        [TestCase(0, 2000, false)]
+        public void ShotsAreToldApartByTheirFractionsOrByMoreThanASecond(int one, int other, bool same)
         {
             LibraryContent.AreOfTheSameShot(Shot.AddMilliseconds(one), Shot.AddMilliseconds(other)).Should().Be(same);
         }

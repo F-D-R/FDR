@@ -7,8 +7,7 @@ namespace FDR.Tools.Library
     // The library's pictures and files in memory, while an update works on them, and what a picture has from its files
     internal sealed class LibraryContent
     {
-        // The most two times of the same shot can differ: a RAW has the fraction of the second, a JPG saved by another program may not
-        private static readonly TimeSpan FractionOfASecond = TimeSpan.FromSeconds(1);
+        private static readonly TimeSpan OneSecond = TimeSpan.FromSeconds(1);
 
         private readonly Dictionary<string, LibraryPicture> pictures;
         private readonly Dictionary<string, List<LibraryFile>> filesOfPictures = new(IDComparer.Instance);
@@ -65,8 +64,10 @@ namespace FDR.Tools.Library
         // Whether the file is named as the picture, not an edited version of it
         public static bool IsNamedAsItsPicture(LibraryFile file) => IDComparer.Instance.Equals(System.IO.Path.GetFileNameWithoutExtension(Verify.WithoutInvalidMarker(file.Name)), file.PictureID);
 
+        // A RAW has the fraction of the second, a JPG saved by another program may not, and a drone writes neither, but its JPG's
+        // time often a second later than its RAW's
         public static bool AreOfTheSameShot(DateTime one, DateTime other) => one == other
-            || (one - other).Duration() < FractionOfASecond && Math.Min(one.Ticks % TimeSpan.TicksPerSecond, other.Ticks % TimeSpan.TicksPerSecond) == 0 && one.Second == other.Second;
+            || (one - other).Duration() <= OneSecond && Math.Min(one.Ticks % TimeSpan.TicksPerSecond, other.Ticks % TimeSpan.TicksPerSecond) == 0;
 
         // Each value from the first one that has it, of the same shot only, and the time with its fraction if one has that. The
         // size isn't merged.
@@ -103,13 +104,14 @@ namespace FDR.Tools.Library
         // A file's shooting time: its own, or its picture's
         public DateTime? TimeOf(LibraryFile file) => file.Captured ?? Picture(file.PictureID)?.Info.Captured;
 
-        // Returns the files whose own time changed, which they have only where it isn't the picture's
+        // Returns the files whose own time changed, which they have only where it isn't the picture's. That doesn't mean another
+        // shot, see AreOfTheSameShot.
         public IReadOnlyList<LibraryFile> SetInfo(LibraryPicture picture, PhotoInfo info, IReadOnlyList<(LibraryFile File, DateTime? Time)> times)
         {
             var changed = new List<LibraryFile>();
             foreach (var (file, time) in times)
             {
-                var own = time is { } captured && (info.Captured is not { } ofPicture || !AreOfTheSameShot(captured, ofPicture)) ? time : null;
+                var own = time == info.Captured ? null : time;
                 if (own == file.Captured) continue;
                 file.Captured = own;
                 changed.Add(file);

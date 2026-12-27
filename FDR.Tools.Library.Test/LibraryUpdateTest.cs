@@ -143,7 +143,7 @@ namespace FDR.Tools.Library.Test
             Update(Photos);
 
             Roots().Should().Equal(Photos);
-            Files().Should().Equal("240517_Day/240517_001.jpg of 240517_001", "240517_Day/240517_001c.jpg of 240517_001", "240517_Day/240517_002.heic of 240517_002", "240517_Day/RAW/240517_001.CR3 of 240517_001", "Family.JPG of Family");
+            Files().Should().Equal("240517_Day/240517_001.jpg of 240517_001, 10:11:12", "240517_Day/240517_001c.jpg of 240517_001, 10:11:12", "240517_Day/240517_002.heic of 240517_002", "240517_Day/RAW/240517_001.CR3 of 240517_001", "Family.JPG of Family");
             Pictures().Should().Equal("240517_001 10:11:12 -", "240517_002 10:11:13 -", "Family - -");
             using var database = LibraryDatabase.Open(LibraryPath);
             database.Files().Single(file => file.Name == "240517_001.jpg").Should().BeEquivalentTo(new { Size = 14L, Modified = (DateTime?)Modified, Hash = "10:11:12_Canon", Width = 60, Height = 40, Orientation = 1 });
@@ -304,6 +304,23 @@ namespace FDR.Tools.Library.Test
 
             Files().Should().Equal("240517_001.jpg of 240517_001, missing", "240517_002.jpg of 240517_002, missing", "240517_011.jpg of 240517_011", "240517_012.jpg of 240517_012", "240517_013.jpg of 240517_013");
             Counts.Should().Be("2 new, 1 renamed or moved, 2 missing now");
+        }
+
+        [TestCase("10:11:12")]
+        [TestCase("10:11:13")]
+        public void WithoutAHashAJpgIsFoundByItsOwnTime(string time)
+        {
+            Write("RAW/240517_001.dng", "10:11:12 raw", false);
+            Write("240517_001.jpg", time, false);
+            Write("RAW/240517_002.CR3", "10:12:12.34 raw", false);
+            Write("240517_002.jpg", time.Replace(":11:", ":12:"), false);
+            Update(Photos);
+
+            Move("240517_001.jpg", "240517_011.jpg");
+            Move("240517_002.jpg", "240517_012.jpg");
+            Update();
+
+            Counts.Should().Be("2 renamed or moved");
         }
 
         [Test]
