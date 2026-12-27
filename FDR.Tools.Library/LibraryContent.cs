@@ -8,6 +8,7 @@ namespace FDR.Tools.Library
     internal sealed class LibraryContent
     {
         private static readonly TimeSpan OneSecond = TimeSpan.FromSeconds(1);
+        private const long TicksPerHundredth = TimeSpan.TicksPerSecond / 100;
 
         private readonly Dictionary<string, LibraryPicture> pictures;
         private readonly Dictionary<string, List<LibraryFile>> filesOfPictures = new(IDComparer.Instance);
@@ -18,6 +19,14 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(database);
             pictures = database.Pictures().ToDictionary(picture => picture.ID, IDComparer.Instance);
             foreach (var file in database.Files()) Add(file);
+        }
+
+        // Only some pictures with all their files
+        public LibraryContent(LibraryDatabase database, IEnumerable<string> pictureIDs)
+        {
+            ArgumentNullException.ThrowIfNull(database);
+            pictures = pictureIDs.Select(database.Picture).OfType<LibraryPicture>().ToDictionary(picture => picture.ID, IDComparer.Instance);
+            foreach (var file in pictures.Keys.SelectMany(database.FilesOf)) Add(file);
         }
 
         public IReadOnlyCollection<LibraryPicture> Pictures => pictures.Values;
@@ -69,8 +78,11 @@ namespace FDR.Tools.Library
 
         // A RAW has the fraction of the second, a JPG saved by another program may not, and a drone writes neither, but its JPG's
         // time often a second later than its RAW's
-        public static bool AreOfTheSameShot(DateTime one, DateTime other) => one == other
+        public static bool AreOfTheSameShot(DateTime one, DateTime other) => HundredthOf(one) == HundredthOf(other)
             || (one - other).Duration() <= OneSecond && Math.Min(one.Ticks % TimeSpan.TicksPerSecond, other.Ticks % TimeSpan.TicksPerSecond) == 0;
+
+        // Photos of a burst have the same second
+        public static long HundredthOf(DateTime time) => time.Ticks / TicksPerHundredth;
 
         // Each value from the first one that has it, of the same shot only, and the time with its fraction if one has that. The
         // size isn't merged.

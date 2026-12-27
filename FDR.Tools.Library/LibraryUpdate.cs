@@ -46,23 +46,11 @@ namespace FDR.Tools.Library
             var stopwatch = Stopwatch.StartNew();
             reporter.Verbose($"Library: {libraryPath}");
             Directory.CreateDirectory(Path.GetDirectoryName(libraryPath)!);
-            using var running = OnlyOneAtATime();
+            using var running = LibraryLock.Take(libraryPath, "Another update of the library is running. Start this one again when that's done.");
             using var database = LibraryDatabase.Open(libraryPath);
             var parts = folder == null ? WholeLibrary(database) : [PartOf(database, folder)];
             new Run(this, database, token).Update(parts);
             reporter.Status("Updated the library", stopwatch.Elapsed);
-        }
-
-        private FileStream OnlyOneAtATime()
-        {
-            try
-            {
-                return new FileStream(libraryPath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-            }
-            catch (IOException exception) when (Directory.Exists(Path.GetDirectoryName(libraryPath)))
-            {
-                throw new IOException("Another update of the library is running. Start this one again when that's done.", exception);
-            }
         }
 
         // A folder of the library, and where the update starts in it: "" for all of it

@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.Data.Sqlite;
+
+namespace FDR.Tools.Library
+{
+    // The changes the user makes in the photo library to resolve its problems. No photo is touched.
+    public sealed class LibraryChanges
+    {
+        private const string ChangedSince = "The library was changed since this page was opened. Reload the page.";
+
+        private readonly object sync = new();
+        private readonly List<Undo> undos = [];
+
+        // The rows of a change before it and after it
+        private sealed record Undo(IReadOnlyList<string> PictureIDs, IReadOnlyList<long> FileIDs, IReadOnlyList<LibraryRow> Before, IReadOnlyList<LibraryRow> After);
+
+        public static bool IsBeingUpdated(string libraryPath) => LibraryLock.IsTaken(libraryPath);
+
+        // Makes the files of one shot, which have these base names, one picture with the chosen one of them. The files keep their
+        // names. Returns the number to undo it with.
+        public int JoinPictures(string libraryPath, IReadOnlyCollection<string> baseNames, IReadOnlyCollection<long> fileIDs, string baseName)
+        {
+            ArgumentNullException.ThrowIfNull(baseNames);
+            ArgumentNullException.ThrowIfNull(fileIDs);
+            return Change(libraryPath, database =>
+            {
+                var content = new LibraryContent(database, baseNames.Distinct(LibraryContent.IDComparer.Instance));
+                var files = content.Files.Where(file => file.MissingSince == null && fileIDs.Contains(file.ID)).ToHashSet();
+                var pictures = files.Select(file => file.PictureID).Distinct(LibraryContent.IDComparer.Instance).Select(id => content.Picture(id)!).ToList();
+                var joined = pictures.FirstOrDefault(picture => LibraryContent.IDComparer.Instance.Equals(picture.ID, baseName));
+                if (joined == null || files.Count != fileIDs.Count || pictures.Count < 2) throw new InvalidDataException(ChangedSince);
+
+                var (pictureIDs, allFileIDs) = (pictures.Select(picture => picture.ID).ToList(), content.Files.Select(file => file.ID).ToList());
+                var before = database.RowsOf(pictureIDs, allFileIDs);
+                pictures.Remove(joined);
+                Join(database, content, joined, pictures, files);
+                undos.Add(new Undo(pictureIDs, allFileIDs, before, database.RowsOf(pictureIDs, allFileIDs)));
+                return undos.Count;
+            });
+        }
+
+        private static void Join(LibraryDatabase database, LibraryContent content, LibraryPicture joined, IReadOnlyList<LibraryPicture> others, IReadOnlySet<LibraryFile> files)
+        {
+            var times = content.Files.ToDictionary(file => file, content.TimeOf);
+            var emptied = new List<LibraryPicture>();
+            foreach (var picture in others)
+            {
+                var ofPicture = content.FilesOf(picture.ID).ToList();
+                var shown = ofPicture.Where(files.Contains).ToList();
+                bool IsOfTheShot(DateTime? time) => time is { } one && shown.Any(file => times[file] is { } other && LibraryContent.AreOfTheSameShot(one, other));
+                // The missing files of the shot go with the others, or all of them if no other shot stays
+                var isEmptied = ofPicture.All(file => files.Contains(file) || file.MissingSince != null);
+                var leaving = ofPicture.Where(file => files.Contains(file) || file.MissingSince != null && (isEmptied || IsOfTheShot(times[file]))).ToList();
+                database.JoinTexts(picture, joined, leaving);
+                foreach (var file in leaving) content.ChangePicture(file, joined);
+                if (isEmptied) emptied.Add(picture);
+                else if (IsOfTheShot(picture.Info.Captured))
+                    // Its info is of the shot that left, so the next update reads its files again
+                    foreach (var file in ofPicture.Except(leaving))
+                    {
+                        file.Modified = null;
+                        database.Save(file);
+                    }
+            }
+            content.SetInfo(joined, LibraryContent.Merged([joined.Info, .. others.Select(picture => picture.Info)]), content.FilesOf(joined.ID).Select(file => (file, times[file])).ToList());
+            database.Save(joined);
+            foreach (var file in content.FilesOf(joined.ID)) database.Save(file);
+            foreach (var picture in emptied) database.Delete(picture);
+        }
+
+        public void TakeBack(string libraryPath, int number) => Change(libraryPath, database =>
+        {
+            var undo = undos.ElementAtOrDefault(number - 1);
+            if (undo == null || !database.RowsOf(undo.PictureIDs, undo.FileIDs).SequenceEqual(undo.After)) throw new InvalidDataException("It can't be undone anymore, as the library was changed since. Reload the page.");
+            foreach (var row in undo.Before) database.PutBack(row);
+            return true;
+        });
+
+        // Removes a folder's missing files from the library, as many as the user saw. If texts would be lost with them, they're removed
+        // only if that's allowed. Returns the names of the pictures and files whose texts are lost.
+        public IReadOnlyList<string> RemoveMissing(string libraryPath, PictureFolder folder, int count, bool withTexts) => Change(libraryPath, database =>
+        {
+            var files = database.MissingFilesIn(folder);
+            if (files.Count != count) throw new InvalidDataException(ChangedSince);
+            return RemoveMissing(database, files, withTexts);
+        });
+
+        public IReadOnlyList<string> RemoveMissing(string libraryPath, long fileID, bool withTexts) => Change(libraryPath, database =>
+            database.FileOf(fileID) is { MissingSince: not null } file ? RemoveMissing(database, [file], withTexts) : throw new InvalidDataException(ChangedSince));
+
+        private static IReadOnlyList<string> RemoveMissing(LibraryDatabase database, IReadOnlyList<LibraryFile> files, bool withTexts)
+        {
+            var removed = files.Select(file => file.ID).ToHashSet();
+            var emptied = files.Select(file => file.PictureID).Distinct(LibraryContent.IDComparer.Instance).Where(id => database.FilesOf(id).All(file => removed.Contains(file.ID))).Select(id => new LibraryPicture(id)).ToList();
+            var lost = emptied.Where(database.HasTexts).Select(picture => picture.ID).Concat(files.Where(database.HasTexts).Select(file => file.Name)).ToList();
+            if (lost.Count > 0 && !withTexts) return lost;
+            foreach (var file in files) database.Delete(file);
+            foreach (var picture in emptied) database.Delete(picture);
+            return lost;
+        }
+
+        // All of it is saved, or nothing
+        private T Change<T>(string libraryPath, Func<LibraryDatabase, T> change)
+        {
+            lock (sync)
+            {
+                if (!File.Exists(libraryPath)) throw new InvalidDataException(ChangedSince);
+                using var changing = LibraryLock.Take(libraryPath, "The library is being updated. Try it again when that's done.");
+                using var database = LibraryDatabase.Open(libraryPath);
+                T result = default!;
+                try
+                {
+                    database.InTransaction(() => result = change(database));
+                }
+                catch (SqliteException exception)
+                {
+                    throw new InvalidDataException($"The library {libraryPath} can't be changed: {exception.Message}", exception);
+                }
+                return result;
+            }
+        }
+    }
+}

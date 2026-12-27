@@ -8,48 +8,9 @@ using NUnit.Framework;
 namespace FDR.Tools.Library.Test
 {
     [Platform("Win")]
-    public class LibraryProblemsTest : TempFolderTestBase
+    public class LibraryProblemsTest : LibraryTestBase
     {
-        private const string Camera = "Canon EOS R5";
-
         private static readonly JpgAndRawFolders Folders = new("", "RAW");
-
-        private LibraryDatabase database = null!;
-
-        private string LibraryPath => Path.Combine(tempFolderPath, "library.db");
-
-        public override void SetUp()
-        {
-            base.SetUp();
-            database = LibraryDatabase.Open(LibraryPath);
-            database.InTransaction(() => database.AddRoot("<library>/Photos"));
-        }
-
-        [TearDown]
-        public void CloseTheLibrary() => database.Dispose();
-
-        private static DateTime? TimeOf(string? time) => time == null ? null : DateTime.Parse(time.Length > 13 ? time : "2024-05-17T" + time, CultureInfo.InvariantCulture);
-
-        // A picture with its files as "folder/name", with what's special about each after a "|": its own time, "#" and its hash,
-        // "size" and its size, "modified" or "missing" and the day
-        private void Add(string id, string? time, params string[] files) => AddWith(id, new PhotoInfo() { Captured = TimeOf(time), Camera = Camera, Width = 6000, Height = 4000 }, files);
-
-        private void AddWith(string id, PhotoInfo info, params string[] files) => database.InTransaction(() =>
-        {
-            database.Save(new LibraryPicture(id) { Info = info });
-            foreach (var parts in files.Select(file => file.Split('|')))
-            {
-                var above = parts[0].LastIndexOf('/');
-                var file = new LibraryFile() { PictureID = id, RootID = 1, Folder = above < 0 ? "" : parts[0][..above], Name = parts[0][(above + 1)..], Size = 1000 };
-                foreach (var special in parts.Skip(1))
-                    if (special.StartsWith('#')) file.Hash = special;
-                    else if (special.StartsWith("size ")) file.Size = long.Parse(special[5..], CultureInfo.InvariantCulture);
-                    else if (special.StartsWith("modified ")) file.Modified = DateTime.Parse(special[9..], CultureInfo.InvariantCulture);
-                    else if (special.StartsWith("missing ")) file.MissingSince = DateTime.Parse(special[8..], CultureInfo.InvariantCulture);
-                    else file.Captured = TimeOf(special);
-                database.Save(file);
-            }
-        });
 
         private LibraryProblems Problems(JpgAndRawFolders? folders = null) => LibraryProblems.Read(LibraryPath, folders ?? Folders)!;
 
@@ -108,6 +69,19 @@ namespace FDR.Tools.Library.Test
 
             copies.Names.Select(name => name.Shown?.Name).Should().Equal("240517_001p.jpg", "Lake.jpg");
             copies.Names[0].Files.Select(file => file.Name).Should().Equal("240517_001p.jpg", "240517_001.CR3", "240517_001.jpg");
+        }
+
+        // One with a date and a number, then one that has a RAW, then the one with more files
+        [TestCase("Lake: Lake.CR3 a/Lake.jpg", "240517_001: 240517_001.jpg", "240517_001")]
+        [TestCase("240517_001: 240517_001.jpg a/240517_001.jpg", "240517_002: 240517_002.CR3", "240517_002")]
+        [TestCase("240517_001: 240517_001.jpg", "240517_002: 240517_002.jpg a/240517_002.jpg", "240517_002")]
+        [TestCase("240517_001: 240517_001.jpg", "240517_002: 240517_002.jpg", "240517_001")]
+        [TestCase("IMG_0001: IMG_0001.jpg", "Lake: Lake.CR3", "Lake")]
+        public void TheBestBaseNameIsSuggested(string one, string other, string suggested)
+        {
+            foreach (var parts in new[] { one, other }.Select(picture => picture.Split(": "))) Add(parts[0], "10:11:12.34", parts[1].Split(' '));
+
+            Problems().SameShot.Single().Suggested.Should().Be(suggested);
         }
 
         [Test]

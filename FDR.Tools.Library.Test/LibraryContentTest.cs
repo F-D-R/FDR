@@ -152,6 +152,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(0, 990, true)]
         [TestCase(990, 0, true)]
         [TestCase(340, 340, true)]
+        [TestCase(340, 345, true)]
         [TestCase(340, 350, false)]
         [TestCase(340, 1340, false)]
         [TestCase(0, 1000, true)]

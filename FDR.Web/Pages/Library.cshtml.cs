@@ -28,8 +28,10 @@ namespace FDR.Web.Pages
         // Why the library can't be opened
         public string? Error { get; private set; }
 
-        public void OnGet()
+        // With the folder of a link, e.g. of the page Problems
+        public void OnGet(string? folder)
         {
+            Folder = folder;
             this.LoadSettings(configService, CantRun);
             ReadFolders();
         }

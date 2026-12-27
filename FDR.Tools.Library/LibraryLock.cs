@@ -1,0 +1,41 @@
+using System.IO;
+
+namespace FDR.Tools.Library
+{
+    // Only one change of the library at a time, by an update or by hand, also by another program: an update works on what it read
+    // at its start
+    internal static class LibraryLock
+    {
+        private static string PathOf(string libraryPath) => libraryPath + ".lock";
+
+        public static FileStream Take(string libraryPath, string messageIfTaken)
+        {
+            try
+            {
+                return new FileStream(PathOf(libraryPath), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException exception) when (Directory.Exists(Path.GetDirectoryName(libraryPath)))
+            {
+                throw new IOException(messageIfTaken, exception);
+            }
+        }
+
+        public static bool IsTaken(string libraryPath)
+        {
+            if (!File.Exists(PathOf(libraryPath))) return false;
+            try
+            {
+                using var file = new FileStream(PathOf(libraryPath), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                return false;
+            }
+            catch (FileNotFoundException)
+            {
+                return false;
+            }
+            catch (IOException)
+            {
+                return true;
+            }
+        }
+    }
+}

@@ -37,7 +37,11 @@ namespace FDR.Tools.Library
     public sealed record SameNameCase(string BaseName, IReadOnlyList<ProblemShot> Shots);
 
     // One shot with two or more base names. Exact copies have the same file in each of them.
-    public sealed record SameShotCase(bool AreExactCopies, IReadOnlyList<ProblemShot> Names);
+    public sealed record SameShotCase(bool AreExactCopies, IReadOnlyList<ProblemShot> Names)
+    {
+        // The base name the picture should have
+        public string Suggested => Names.OrderByDescending(name => BaseName.DayOf(name.BaseName) != null).ThenByDescending(name => name.Files.Any(file => RawContent.CanRead(file.Name))).ThenByDescending(name => name.Files.Count).First().BaseName;
+    }
 
     // The photos of a folder whose name has another day than the one they were taken on
     public sealed record AnotherDayCase(PictureFolder Folder, DateOnly FirstNamed, DateOnly LastNamed, DateTime FirstCaptured, DateTime LastCaptured, IReadOnlyList<ProblemShot> Pictures);
@@ -161,7 +165,7 @@ namespace FDR.Tools.Library
             }
             var byContent = shots.SelectMany(shot => shot.Files.Select(file => file.Hash).OfType<string>(), (shot, hash) => (Shot: shot, Hash: hash)).GroupBy(one => one.Hash, one => one.Shot);
             var byTime = shots.Where(shot => shot.Picture.Info.Camera != null && shot.Time is { } time && HasFraction(time) && !IsPanorama(shot.Picture))
-                .GroupBy(shot => (shot.Picture.Info.Camera, Hundredths: shot.Time!.Value.Ticks / (TimeSpan.TicksPerSecond / 100)));
+                .GroupBy(shot => (shot.Picture.Info.Camera, Hundredth: LibraryContent.HundredthOf(shot.Time!.Value)));
             foreach (var same in byContent.Where(one => one.Skip(1).Any())) Tie(same);
             foreach (var same in byTime.Where(one => one.Skip(1).Any())) Tie(same);
             return cases.Values.Distinct().Where(tied => tied.Select(shot => shot.Picture).Distinct().Skip(1).Any())

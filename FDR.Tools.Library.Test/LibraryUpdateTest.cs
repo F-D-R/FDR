@@ -540,6 +540,25 @@ namespace FDR.Tools.Library.Test
             Counts.Should().Be("1 changed");
         }
 
+        // The picture had the info of the phone's photo, which is another picture's now
+        [Test]
+        public void APictureWhoseShotLeftIsReadAgain()
+        {
+            Write("A phone/240517_001.jpg", "11:11:12 Phone");
+            Write("Camera/240517_001.jpg", "10:11:12 Camera");
+            Write("Lake.jpg", "11:11:12 Phone");
+            Update(Photos);
+            var ids = IDs();
+
+            new LibraryChanges().JoinPictures(LibraryPath, ["240517_001", "Lake"], [ids["A phone/240517_001.jpg"], ids["Lake.jpg"]], "Lake");
+            Update();
+
+            read.Should().Equal("Camera/240517_001.jpg");
+            Files().Should().Equal("A phone/240517_001.jpg of Lake", "Camera/240517_001.jpg of 240517_001", "Lake.jpg of Lake");
+            using var database = LibraryDatabase.Open(LibraryPath);
+            database.Pictures().Select(picture => (picture.ID, picture.Info.Captured, picture.Info.Camera)).Should().BeEquivalentTo([("240517_001", Day + new TimeSpan(10, 11, 12), "Camera"), ("Lake", Day + new TimeSpan(11, 11, 12), "Phone")]);
+        }
+
         [TestCase("Lake.jpg", "Best/Lake.jpg")]
         [TestCase("Lake.jpg", "Web/Lake at dawn.jpg")]
         [TestCase("Lake.jpg", "Web/LAKE.jpg")]

@@ -60,6 +60,14 @@ namespace FDR.Tools.Library
         public DateTime? MissingSince { get; set; }
     }
 
+    // A row of a table with all its fields, the texts too
+    internal sealed record LibraryRow(string Table, IReadOnlyList<(string Field, object Value)> Values)
+    {
+        public bool Equals(LibraryRow? other) => other != null && Table == other.Table && Values.SequenceEqual(other.Values);
+
+        public override int GetHashCode() => HashCode.Combine(Table, Values.Count);
+    }
+
     // The photo library, an SQLite file on this computer (see docs/analysis.md, The photo library with keywords)
     internal sealed class LibraryDatabase : IDisposable
     {
@@ -273,10 +281,21 @@ namespace FDR.Tools.Library
             Command("delete from info where name = $name || $root", ("name", LastFullUpdateOf), ("root", root.ID)).ExecuteNonQuery();
         }
 
-        public IEnumerable<LibraryFile> Files()
+        public IEnumerable<LibraryFile> Files() => FilesIn(Rows(FileFields));
+
+        public List<LibraryFile> FilesOf(string pictureID) => FilesIn(Rows(FileFields + " where picture_id = $id", ("id", pictureID))).ToList();
+
+        public LibraryFile? FileOf(long id) => FilesIn(Rows(FileFields + " where id = $id", ("id", id))).SingleOrDefault();
+
+        public List<LibraryFile> MissingFilesIn(PictureFolder folder) =>
+            FilesIn(Rows(FileFields + " where root_id = (select id from root where path = $root) and folder = $folder and missing_since is not null", ("root", folder.Root), ("folder", folder.Path))).ToList();
+
+        private const string FileFields = "select id, picture_id, root_id, folder, name, size, modified, hash, width, height, orientation, captured, error, missing_since from file";
+
+        private static IEnumerable<LibraryFile> FilesIn(IEnumerable<SqliteDataReader> rows)
         {
             var folders = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var row in Rows("select id, picture_id, root_id, folder, name, size, modified, hash, width, height, orientation, captured, error, missing_since from file"))
+            foreach (var row in rows)
             {
                 var folder = row.GetString(3);
                 if (!folders.TryGetValue(folder, out var one)) folders.Add(one = folder);
@@ -292,9 +311,13 @@ namespace FDR.Tools.Library
         public (LibraryRoot Root, string Folder, string Name)? PlaceOf(long fileID) => Rows("select root_id, path, folder, name from file join root on root.id = root_id where file.id = $id", ("id", fileID))
             .Select(row => ((LibraryRoot, string, string)?)(new LibraryRoot(row.GetInt64(0), row.GetString(1)), row.GetString(2), row.GetString(3))).SingleOrDefault();
 
-        public IEnumerable<LibraryPicture> Pictures() => Rows("""
-            select id, captured, time_zone, camera, lens, iso, aperture, shutter_speed, focal_length, exposure_compensation, focus_distance, latitude, longitude, altitude, width, height from picture
-            """).Select(row => new LibraryPicture(row.GetString(0))
+        public IEnumerable<LibraryPicture> Pictures() => PicturesIn(Rows(PictureFields));
+
+        public LibraryPicture? Picture(string id) => PicturesIn(Rows(PictureFields + " where id = $id", ("id", id))).SingleOrDefault();
+
+        private const string PictureFields = "select id, captured, time_zone, camera, lens, iso, aperture, shutter_speed, focal_length, exposure_compensation, focus_distance, latitude, longitude, altitude, width, height from picture";
+
+        private static IEnumerable<LibraryPicture> PicturesIn(IEnumerable<SqliteDataReader> rows) => rows.Select(row => new LibraryPicture(row.GetString(0))
             {
                 Info = new PhotoInfo()
                 {
@@ -393,6 +416,35 @@ namespace FDR.Tools.Library
 
         public bool HaveTheSameTexts(LibraryPicture picture, LibraryPicture other) =>
             Command($"select {string.Join(" and ", TextFields.Select(field => $"one.{field} is other.{field}"))} from picture one, picture other where one.id = $one and other.id = $other", ("one", picture.ID), ("other", other.ID)).ExecuteScalar() is 1L;
+
+        // A picture's empty texts are filled in from another one's. Where both have one, the files that come from the other keep its
+        // text as their own.
+        public void JoinTexts(LibraryPicture from, LibraryPicture into, IEnumerable<LibraryFile> files)
+        {
+            var moved = files.ToList();
+            foreach (var field in TextFields)
+            {
+                Command($"update picture set {field} = coalesce({field}, (select {field} from picture where id = $from)) where id = $into", ("from", from.ID), ("into", into.ID)).ExecuteNonQuery();
+                foreach (var file in moved)
+                    Command($"""
+                        update file set {field} = coalesce({field}, nullif((select {field} from picture where id = $from), (select {field} from picture where id = $into))) where id = $id
+                        """, ("from", from.ID), ("into", into.ID), ("id", file.ID)).ExecuteNonQuery();
+            }
+        }
+
+        // As they are, with all their fields
+        public IReadOnlyList<LibraryRow> RowsOf(IEnumerable<string> pictureIDs, IEnumerable<long> fileIDs) => pictureIDs.SelectMany(id => RowsOf("picture", id)).Concat(fileIDs.SelectMany(id => RowsOf("file", id))).ToList();
+
+        private List<LibraryRow> RowsOf(string table, object id) => Rows($"select * from {table} where id = $id", ("id", id))
+            .Select(row => new LibraryRow(table, Enumerable.Range(0, row.FieldCount).Select(n => (row.GetName(n), row[n])).ToList())).ToList();
+
+        // Also one that was deleted since
+        public void PutBack(LibraryRow row)
+        {
+            var fields = row.Values.Select(value => value.Field).ToList();
+            Command($"insert into {row.Table} ({string.Join(", ", fields)}) values ({string.Join(", ", fields.Select((_, n) => $"$value{n}"))}) on conflict (id) do update set {string.Join(", ", fields.Select(field => $"{field} = excluded.{field}"))}",
+                row.Values.Select((value, n) => ($"value{n}", (object?)value.Value)).ToArray()).ExecuteNonQuery();
+        }
 
         // The texts of several pictures go to others at once, so two can exchange theirs
         public void CopyTexts(IReadOnlyList<(LibraryPicture From, LibraryPicture To)> copies)

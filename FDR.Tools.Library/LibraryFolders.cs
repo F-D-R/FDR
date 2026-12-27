@@ -51,6 +51,14 @@ namespace FDR.Tools.Library
             return place.Root == null ? place.Inside.Select(one => one.Root.Path).ToList() : null;
         }
 
+        // Where a folder of the library is on this computer, null if the variable in its path isn't set
+        public string? PathOf(PictureFolder folder)
+        {
+            ArgumentNullException.ThrowIfNull(folder);
+            var root = FolderOf(new LibraryRoot(0, folder.Root));
+            return root.Path == null ? null : root.PathOf(folder.Path, "");
+        }
+
         internal LibraryRootFolder FolderOf(LibraryRoot root)
         {
             try

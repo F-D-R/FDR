@@ -67,6 +67,16 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AFolderHasItsPathOnThisComputer()
+        {
+            string? PathOf(string root, string folder) => new LibraryFolders(configurations).PathOf(new PictureFolder(root, folder));
+
+            PathOf("<library>/Photos", "2024/Lake").Should().Be(Path.Combine(tempFolderPath, "Photos", "2024", "Lake"));
+            PathOf("<library>/Photos", "").Should().Be(Path.Combine(tempFolderPath, "Photos"));
+            PathOf("<unknown>/Photos", "2024").Should().BeNull();
+        }
+
+        [Test]
         public void AFolderOfTheLibraryAndTheOnesInItArentNew()
         {
             AddToTheLibrary("<library>/Photos");

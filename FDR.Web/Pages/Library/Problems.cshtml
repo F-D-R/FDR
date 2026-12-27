@@ -6,9 +6,9 @@
     string AboutOf(LibraryProblemType type) => type switch
     {
         LibraryProblemType.SameName => "Different shots with the same base name, which is the file's name up to its number, like 240517_001 of 240517_001c.jpg. The library takes files with the same base name for one picture, so rename the files of one of the shots.",
-        LibraryProblemType.SameShot => "One shot with two or more base names, found by the same content, or by the same camera and shooting time to the hundredth of a second. The library takes them for different pictures. If you don't need an exact copy, you can delete it.",
+        LibraryProblemType.SameShot => "One shot with two or more base names, found by the same content, or by the same camera and shooting time to the hundredth of a second. The library takes them for different pictures. Same picture makes them one, with the base name you choose, and the files keep their names. If you don't need an exact copy, you can delete it.",
         LibraryProblemType.AnotherDay => $"Photos with another day in their name than the day they were taken on. Photos taken before {LibraryProblems.NightEndsAt}:00 may have the day before in their name. If the name is wrong, rename them. If the camera's clock was wrong, the name may be right.",
-        _ => "Files that weren't at their places when their folder was updated. The library keeps what it knows of them. An update finds them again when they're back, or in the folder of the library you moved them to. If a whole folder is missing, check whether its drive can be reached."
+        _ => "Files that weren't at their places when their folder was updated. The library keeps what it knows of them. An update finds them again when they're back, or in the folder of the library you moved them to. If a whole folder is missing, check whether its drive can be reached. If the files are gone for good, remove them from the library."
     };
 
     void MoreThanListed(int count, string name)
@@ -16,6 +16,16 @@
         if (count > ProblemsModel.MostListed)
         {
             <p class="form-text">Only the first @Model.NumberOf(ProblemsModel.MostListed) of the @Model.CountOf(count, name) are listed.</p>
+        }
+    }
+
+    // To copy its path, and to update it
+    void ToolsOf(PictureFolder folder)
+    {
+        if (Model.PathOf(folder) is { } path)
+        {
+            <button type="button" class="btn btn-link btn-sm link-secondary align-baseline p-0 ms-1 copy-path" data-path="@path" title="Copy the folder's path" aria-label="Copy the folder's path"><i class="fas fa-fw fa-copy"></i></button>
+            <a class="link-secondary small ms-1" href="@Url.Page("/Library", new { folder = path })" title="Update this folder on the page Library" aria-label="Update this folder on the page Library"><i class="fas fa-fw fa-images"></i></a>
         }
     }
 
@@ -35,7 +45,7 @@
     {
         foreach (var file in shot.Files)
         {
-            <div class="small text-secondary text-break">@(file.Folder.Path.Length == 0 && Model.Problems!.Roots.Count == 1 ? file.Name : $"{Model.TextOf(file.Folder)}/{file.Name}")</div>
+            <div class="small text-secondary text-break">@(file.Folder.Path.Length == 0 && Model.Problems!.Roots.Count == 1 ? file.Name : $"{Model.TextOf(file.Folder)}/{file.Name}")@{ ToolsOf(file.Folder); }</div>
         }
     }
 }
@@ -54,16 +64,18 @@ else if (Model.Problems is not { } problems)
 else
 {
     <p class="form-text mt-0">What the library can't resolve by itself. The program changes none of your photos here. If you renamed, moved, changed or deleted files since the last update, update their folder on the page <a asp-page="/Library">Library</a>, so they show here as they are now.</p>
+    if (Model.IsBeingUpdated)
+    {
+        <p class="text-warning-emphasis">The library is being updated, so nothing can be changed here now. Reload the page when that's done.</p>
+    }
+    @Html.AntiForgeryToken()
     <ul class="nav nav-tabs" role="tablist">
         @foreach (var type in Enum.GetValues<LibraryProblemType>())
         {
             <li class="nav-item" role="presentation">
                 <button class="nav-link @(type == Model.ActiveTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@type" data-tab="@type">
                     @type.GetDisplayName()
-                    @if (problems.CountOf(type) > 0)
-                    {
-                        <span class="badge text-bg-warning">@Model.NumberOf(problems.CountOf(type))</span>
-                    }
+                    <span class="badge text-bg-warning @(problems.CountOf(type) == 0 ? "d-none" : "")" data-count="@problems.CountOf(type)">@Model.NumberOf(problems.CountOf(type))</span>
                 </button>
             </li>
         }
@@ -73,10 +85,7 @@ else
         {
             <div id="@type" class="tab-pane @(type == Model.ActiveTab ? "active" : "")" role="tabpanel">
                 <p class="form-text mt-0">@AboutOf(type)</p>
-                @if (problems.CountOf(type) == 0)
-                {
-                    <p class="mb-0">None found.</p>
-                }
+                <p class="none-found mb-0 @(problems.CountOf(type) > 0 ? "d-none" : "")">None found.</p>
                 @if (type == LibraryProblemType.SameName)
                 {
                     foreach (var one in problems.SameName.Take(ProblemsModel.MostListed))
@@ -98,20 +107,21 @@ else
                 }
                 else if (type == LibraryProblemType.SameShot)
                 {
-                    foreach (var one in problems.SameShot.Take(ProblemsModel.MostListed))
+                    foreach (var (one, number) in problems.SameShot.Take(ProblemsModel.MostListed).Select((one, number) => (one, number)))
                     {
-                        <div class="border rounded p-2 mb-2">
+                        <div class="problem-case border rounded p-2 mb-2">
                             <div>@(one.AreExactCopies ? "Exact copies" : "The same camera and time")@(one.Names.Select(name => name.Captured).FirstOrDefault(time => time != null) is { } captured ? $", {Model.TextOf(captured)}" : "")</div>
                             <div class="row g-2">
                                 @foreach (var name in one.Names)
                                 {
                                     <div class="col-6 col-lg-4">
                                         @{ PictureOf(name); }
-                                        <div class="text-break">@name.BaseName</div>
+                                        <label class="d-block text-break"><input type="radio" class="form-check-input me-1" name="name-@number" value="@name.BaseName" checked="@(name.BaseName == one.Suggested)">@name.BaseName</label>
                                         @{ FilesOf(name); }
                                     </div>
                                 }
                             </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary mt-2 same-picture" data-files="@string.Join(",", one.Names.SelectMany(name => name.Files).Select(file => file.ID))" disabled="@Model.IsBeingUpdated">Same picture</button>
                         </div>
                     }
                 }
@@ -120,7 +130,7 @@ else
                     foreach (var one in problems.AnotherDay.Take(ProblemsModel.MostListed))
                     {
                         <div class="border rounded p-2 mb-2">
-                            <div class="text-break">@Model.TextOf(one.Folder)</div>
+                            <div class="text-break">@Model.TextOf(one.Folder)@{ ToolsOf(one.Folder); }</div>
                             <div class="small text-secondary">@Model.CountOf(one.Pictures.Count, "photo") named @Model.DaysOf(one.FirstNamed, one.LastNamed), taken on @Model.DaysOf(DateOnly.FromDateTime(one.FirstCaptured), DateOnly.FromDateTime(one.LastCaptured))</div>
                             <div class="row g-2 my-0">
                                 @foreach (var picture in Model.PicturesOf(one))
@@ -145,22 +155,38 @@ else
                 {
                     foreach (var one in problems.MissingFiles.Take(ProblemsModel.MostListed))
                     {
-                        <div class="border rounded p-2 mb-2">
-                            <div class="text-break">@Model.TextOf(one.Folder)</div>
+                        <div class="problem-case border rounded p-2 mb-2" data-root="@one.Folder.Root" data-path="@one.Folder.Path" data-count="@one.Files.Count">
+                            <div class="text-break">@Model.TextOf(one.Folder)@{ ToolsOf(one.Folder); }</div>
                             <details class="small" open="@(one.Files.Count <= ProblemsModel.MostOpen)">
-                                <summary>@Model.CountOf(one.Files.Count, "file"), missing since @Model.DaysOf(Model.DayOf(one.First), Model.DayOf(one.Last))</summary>
+                                <summary><span class="file-count">@Model.CountOf(one.Files.Count, "file")</span>, missing since @Model.DaysOf(Model.DayOf(one.First), Model.DayOf(one.Last))</summary>
                                 @foreach (var file in one.Files.Take(ProblemsModel.MostListed))
                                 {
-                                    <div class="text-secondary text-break">@file.Name</div>
+                                    <div class="text-secondary text-break">@file.Name<button type="button" class="btn btn-link btn-sm link-secondary align-baseline p-0 ms-1 remove-file" data-file="@file.ID" title="Remove from the library" aria-label="Remove from the library" disabled="@Model.IsBeingUpdated"><i class="fas fa-fw fa-trash-can"></i></button></div>
                                 }
                                 @{ MoreThanListed(one.Files.Count, "file"); }
                             </details>
+                            <button type="button" class="btn btn-sm btn-outline-primary mt-2 remove-folder" disabled="@Model.IsBeingUpdated">Remove from the library</button>
                         </div>
                     }
                 }
                 @{ MoreThanListed(problems.CountOf(type), "case"); }
             </div>
         }
+    </div>
+    <div id="RemovePopup" class="modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-5">Remove from the library</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-break"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="RemoveSubmit">Remove</button>
+                </div>
+            </div>
+        </div>
     </div>
 }
 
@@ -183,5 +209,123 @@ else
             else picture.addEventListener('error', () => showWhy(picture));
         });
         document.querySelectorAll('[data-bs-toggle="tab"]').forEach(button => button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `?tab=${button.dataset.tab}`)));
+
+        // The clipboard is only for this computer's address and HTTPS, so on another one over HTTP a field is copied from
+        async function copy(text) {
+            try {
+                return await navigator.clipboard.writeText(text);
+            } catch {
+            }
+            const field = document.createElement('textarea');
+            field.value = text;
+            document.body.append(field);
+            field.select();
+            document.execCommand('copy');
+            field.remove();
+        }
+        document.querySelectorAll('.copy-path').forEach(button => button.addEventListener('click', async () => {
+            await copy(button.dataset.path);
+            const icon = button.querySelector('i');
+            icon.classList.replace('fa-copy', 'fa-check');
+            setTimeout(() => icon.classList.replace('fa-check', 'fa-copy'), 1500);
+        }));
+
+        // Sends a change of the library, and shows below the button why it didn't work. Returns the answer, or null.
+        async function change(button, handler, fields) {
+            const box = button.closest('.problem-case');
+            box.querySelector('.change-error')?.remove();
+            const body = new FormData();
+            body.append('__RequestVerificationToken', document.querySelector('[name="__RequestVerificationToken"]').value);
+            for (const [name, value] of fields) body.append(name, value);
+            button.disabled = true;
+            let answer;
+            try {
+                const response = await fetch(`?handler=${handler}`, { method: 'POST', body });
+                answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+            } catch {
+                answer = { error: 'The program isn\'t running' };
+            }
+            button.disabled = false;
+            if (!answer.error) return answer;
+            const text = document.createElement('div');
+            text.className = 'change-error small text-danger text-break';
+            text.textContent = answer.error;
+            box.append(text);
+            return null;
+        }
+
+        // Of a tab's cases, after one is resolved or is back
+        function countCases(box, change) {
+            const tab = box.closest('.tab-pane');
+            const badge = document.querySelector(`[data-tab="${tab.id}"] .badge`);
+            badge.dataset.count = Number(badge.dataset.count) + change;
+            badge.textContent = Number(badge.dataset.count).toLocaleString('en-US');
+            badge.classList.toggle('d-none', badge.dataset.count === '0');
+            tab.querySelector('.none-found').classList.toggle('d-none', badge.dataset.count !== '0');
+        }
+
+        document.querySelectorAll('.same-picture').forEach(button => button.addEventListener('click', async () => {
+            const box = button.closest('.problem-case');
+            const choices = [...box.querySelectorAll('[type="radio"]')];
+            const name = choices.find(choice => choice.checked).value;
+            const answer = await change(button, 'SamePicture', [['name', name], ...choices.map(choice => ['names', choice.value]), ...button.dataset.files.split(',').map(file => ['files', file])]);
+            if (!answer) return;
+            const done = document.createElement('div');
+            done.className = 'problem-case border rounded p-2 mb-2 text-break';
+            const undo = document.createElement('button');
+            undo.type = 'button';
+            undo.className = 'btn btn-sm btn-outline-secondary ms-2';
+            undo.textContent = 'Undo';
+            done.append(`One picture now: ${name}`, undo);
+            box.before(done);
+            box.classList.add('d-none');
+            countCases(box, -1);
+            undo.addEventListener('click', async () => {
+                if (!await change(undo, 'Undo', [['number', answer.undo]])) return;
+                done.remove();
+                box.classList.remove('d-none');
+                countCases(box, 1);
+            });
+        }));
+
+        const popup = document.getElementById('RemovePopup');
+        function isWanted(question) {
+            popup.querySelector('.modal-body').textContent = question;
+            const modal = bootstrap.Modal.getOrCreateInstance(popup);
+            return new Promise(answered => {
+                let wanted = false;
+                document.getElementById('RemoveSubmit').onclick = () => {
+                    wanted = true;
+                    modal.hide();
+                };
+                popup.addEventListener('hidden.bs.modal', () => answered(wanted), { once: true });
+                modal.show();
+            });
+        }
+
+        // Asks first if texts would be lost
+        async function remove(button, handler, fields) {
+            const answer = await change(button, handler, fields);
+            if (!answer?.question) return answer !== null;
+            return await isWanted(answer.question) && await change(button, handler, [...fields, ['withTexts', true]]) !== null;
+        }
+
+        function removeCase(box) {
+            countCases(box, -1);
+            box.remove();
+        }
+
+        document.querySelectorAll('.remove-folder').forEach(button => button.addEventListener('click', async () => {
+            const box = button.closest('.problem-case');
+            if (await remove(button, 'RemoveFolder', ['root', 'path', 'count'].map(name => [name, box.dataset[name]]))) removeCase(box);
+        }));
+        document.querySelectorAll('.remove-file').forEach(button => button.addEventListener('click', async () => {
+            const box = button.closest('.problem-case');
+            if (!await remove(button, 'RemoveFile', [['file', button.dataset.file]])) return;
+            button.parentElement.remove();
+            box.dataset.count = Number(box.dataset.count) - 1;
+            if (box.dataset.count === '0') removeCase(box);
+            else box.querySelector('.file-count').textContent = `${Number(box.dataset.count).toLocaleString('en-US')} file${box.dataset.count === '1' ? '' : 's'}`;
+        }));
     </script>
 }
