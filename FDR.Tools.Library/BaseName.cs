@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 
@@ -17,7 +19,11 @@ namespace FDR.Tools.Library
             return NumberAndMark().Match(name) is { Success: true } numbered ? numbered.Groups["base"].Value : name;
         }
 
-        [GeneratedRegex(@"^(?<base>.*?(?<!\d)(\d{8}|\d{6}|\d{4}-\d\d-\d\d)_\d+)(?<after>\D.*)?$", RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
+        // The day in a base name, null if it has none
+        public static DateOnly? DayOf(string baseName) =>
+            DateOnly.TryParseExact(DateAndNumber().Match(baseName).Groups["date"].Value, ["yyMMdd", "yyyyMMdd", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
+        [GeneratedRegex(@"^(?<base>.*?(?<!\d)(?<date>\d{8}|\d{6}|\d{4}-\d\d-\d\d)_\d+)(?<after>\D.*)?$", RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
         private static partial Regex DateAndNumber();
 
         // A panorama's, named by its first and last photo, as 240517_001-005p, or by all of them

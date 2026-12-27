@@ -62,7 +62,7 @@ namespace FDR.Tuning
 
         private bool Fits(string? camera, int? width, int? height, int? orientation) =>
             (Camera == null || (camera ?? LibraryStatistics.NotGiven) == Camera)
-            && (Orientation == null || LibraryStatistics.OrientationOf(width, height, orientation) == Orientation)
+            && (Orientation == null || LibraryCounts.OrientationOf(width, height, orientation) == Orientation)
             && (PictureSize == null || LibraryStatistics.PictureSizeOf(width, height) == PictureSize);
 
         // The library's folders to look in. The photos that can't be samples are left out last, so a year without any doesn't find

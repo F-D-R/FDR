@@ -112,15 +112,15 @@ namespace FDR.Tuning.Pages
                 var answered = samples.Photos.Values.Where(photo => SampleCounts.IsAnswered(samples, photo)).ToList();
                 Checked = answered.Count;
                 SampleCameras = LibraryStatistics.CountsOf(answered.Select(photo => photo.Camera ?? LibraryStatistics.NotGiven));
-                SampleOrientations = LibraryStatistics.CountsOf(answered.Select(photo => LibraryStatistics.OrientationOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation)));
+                SampleOrientations = LibraryStatistics.CountsOf(answered.Select(photo => LibraryCounts.OrientationOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation)));
                 SamplePictureSizes = LibraryStatistics.CountsOf(answered.Select(photo => LibraryStatistics.PictureSizeOf(photo.Data?.Width, photo.Data?.Height)));
                 var all = workFolder.OpenLibrary()!.Load();
                 // Without the folder of the RAWs, as the library's are
                 SampleFolders = WithTheOnesAbove(answered.Select(photo => photo.Folder).OfType<string>().Distinct().Select(folder => AboveOf(folder) is { } above && all.Folders.ContainsKey(above) ? above : folder));
                 Library = all.WithRawAndJpg();
-                Cameras = LibraryStatistics.ValuesOf(Library, LibraryProperty.Camera);
-                Orientations = LibraryStatistics.ValuesOf(Library, LibraryProperty.Orientation);
-                PictureSizes = LibraryStatistics.ValuesOf(Library, LibraryProperty.PictureSize);
+                Cameras = LibraryCounts.ValuesOf(Library, LibraryProperty.Camera);
+                Orientations = LibraryCounts.ValuesOf(Library, LibraryProperty.Orientation);
+                PictureSizes = LibraryCounts.ValuesOf(Library, LibraryProperty.PictureSize);
                 Folders = WithTheOnesAbove(Library.Folders.Keys);
                 Marks = settingsFile.Load().Settings.SampleFolders.SelectMany(folder => folder.Categories).Distinct().Order().ToList();
                 Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Category!.Value.GetDisplayName(), count => count.All.Samples);

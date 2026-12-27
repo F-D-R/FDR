@@ -1,3 +1,4 @@
+using System;
 using AwesomeAssertions;
 using NUnit.Framework;
 
@@ -51,6 +52,21 @@ namespace FDR.Tools.Library.Test
         public void AnyOtherNameIsKeptWhole(string fileName)
         {
             BaseName.Of(fileName).Should().Be(fileName[..^4]);
+        }
+
+        [TestCase("240517_001", "2024-05-17")]
+        [TestCase("981003_201", "1998-10-03")]
+        [TestCase("20240517_101112", "2024-05-17")]
+        [TestCase("2024-05-17_1", "2024-05-17")]
+        [TestCase("Trip_240517_001", "2024-05-17")]
+        [TestCase("240517_001-005p", "2024-05-17")]
+        [TestCase("241317_001", null)]
+        [TestCase("240517", null)]
+        [TestCase("IMG_0001", null)]
+        [TestCase("Family", null)]
+        public void TheDayIsTheOneInTheName(string baseName, string? day)
+        {
+            BaseName.DayOf(baseName).Should().Be(day == null ? null : DateOnly.Parse(day));
         }
 
         [Test]

@@ -147,14 +147,43 @@ namespace FDR.Tools.Library
         public static LibraryDatabase Open(string path)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
-            // The SQLite used is Windows' own
-            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The photo library works only on Windows so far.");
+            CheckSystem();
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var database = new LibraryDatabase(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString()));
+            return Open(path, SqliteOpenMode.ReadWriteCreate, database => database.InTransaction(() =>
+            {
+                if (database.HasItsTables(path)) return;
+                database.Command(Structure).ExecuteNonQuery();
+                database.Command($"pragma user_version = {Version}").ExecuteNonQuery();
+            }));
+        }
+
+        // Null if there's none yet, as nothing is made or changed. It isn't opened as read-only, or one whose update was cut off
+        // couldn't be read until the next update.
+        public static LibraryDatabase? OpenToRead(string path)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
+            CheckSystem();
+            if (!File.Exists(path)) return null;
+            var isMade = false;
+            var database = Open(path, SqliteOpenMode.ReadWrite, database => isMade = database.HasItsTables(path));
+            if (isMade) return database;
+            database.Dispose();
+            return null;
+        }
+
+        // The SQLite used is Windows' own
+        private static void CheckSystem()
+        {
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The photo library works only on Windows so far.");
+        }
+
+        private static LibraryDatabase Open(string path, SqliteOpenMode mode, Action<LibraryDatabase> check)
+        {
+            var database = new LibraryDatabase(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString()));
             try
             {
                 database.connection.Open();
-                database.InTransaction(() => database.CheckOrMake(path));
+                check(database);
                 return database;
             }
             catch (SqliteException exception)
@@ -169,14 +198,14 @@ namespace FDR.Tools.Library
             }
         }
 
-        private void CheckOrMake(string path)
+        // False if it's empty
+        private bool HasItsTables(string path)
         {
             var version = (long)Command("pragma user_version").ExecuteScalar()!;
             if (version > Version) throw new InvalidDataException($"The library {path} was made by a newer version of the program, which this one can't open. It's left as it is.");
-            if (version == Version) return;
+            if (version == Version) return true;
             if ((long)Command("select count(*) from sqlite_master").ExecuteScalar()! > 0) throw new InvalidDataException($"{path} isn't a photo library. It's left as it is.");
-            Command(Structure).ExecuteNonQuery();
-            Command($"pragma user_version = {Version}").ExecuteNonQuery();
+            return false;
         }
 
         // All of it is saved, or nothing
@@ -257,6 +286,24 @@ namespace FDR.Tools.Library
                     ExposureCompensation = row[9] as double?, FocusDistance = row[10] as double?, Latitude = row[11] as double?, Longitude = row[12] as double?, Altitude = row[13] as double?, Width = NumberOf(row[14]), Height = NumberOf(row[15])
                 }
             });
+
+        // The pictures with a file that's there, and the names of those files
+        public IEnumerable<(LibraryPicture Picture, string[] FileNames)> PicturesToCount() => Rows("""
+            select picture.id, picture.captured, camera, lens, iso, aperture, shutter_speed, focal_length, picture.width, picture.height, group_concat(name, '/')
+            from picture join file on picture_id = picture.id where missing_since is null group by picture.id
+            """).Select(row => (new LibraryPicture(row.GetString(0))
+            {
+                Info = new PhotoInfo()
+                {
+                    Captured = TimeOf(row[1]), Camera = NameOf(row[2]), Lens = NameOf(row[3]), Iso = NumberOf(row[4]), Aperture = row[5] as double?, ShutterSpeed = row[6] as double?, FocalLength = row[7] as double?,
+                    Width = NumberOf(row[8]), Height = NumberOf(row[9])
+                }
+            }, row.GetString(10).Split('/')));
+
+        // The photos that are there but can't be read, with why
+        public IEnumerable<(string Path, string Error)> Unreadable() => Rows("""
+            select path || '/' || case folder when '' then '' else folder || '/' end || name, error from file join root on root.id = root_id where error is not null and missing_since is null order by 1
+            """).Select(row => (row.GetString(0), row.GetString(1)));
 
         private static int? NumberOf(object value) => value is long number ? (int)number : null;
 

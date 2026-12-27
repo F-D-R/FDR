@@ -1,0 +1,139 @@
+﻿@page
+@model FDR.Web.Pages.Library.StatisticsModel
+@{
+    ViewData["Title"] = "Library statistics";
+
+    // The ones in an order of their own are shown whole, as a distribution
+    int ShownAtOnce(LibraryProperty property) => property is LibraryProperty.Camera or LibraryProperty.Lens ? 12 : int.MaxValue;
+
+    string DaysOf(LibraryCount count) => count is not { First: { } first, Last: { } last } ? "" : first == last ? Model.TextOf(first) : $"{Model.TextOf(first)} – {Model.TextOf(last)}";
+
+    async Task Rows(LibraryProperty property, IEnumerable<LibraryCount> counts, int all)
+    {
+        foreach (var count in counts)
+        {
+            var share = 100.0 * count.Pictures / all;
+            <tr>
+                <td>
+                    <a class="text-decoration-none text-break" asp-page="/Library/Statistics" asp-all-route-data="Model.With(property, count.Value)">@count.Value</a>
+                    <div class="statistics-bar" style="width: @share.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                </td>
+                @if (property is LibraryProperty.Camera or LibraryProperty.Lens)
+                {
+                    <td class="small text-secondary">@DaysOf(count)</td>
+                }
+                <td class="text-end">@Model.NumberOf(count.Pictures)</td>
+                <td class="text-end text-secondary">@(share is > 0 and < 0.1 ? "<0.1" : share.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%</td>
+            </tr>
+        }
+    }
+}
+<style>
+    /* How many of the pictures, as a line under the value */
+    .statistics-bar {
+        height: 4px;
+        min-width: 1px;
+        margin-top: 2px;
+        border-radius: 0 2px 2px 0;
+        background: var(--bs-primary);
+    }
+
+    .statistics-table td:not(:first-child) {
+        width: 1%;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Statistics is not { } statistics)
+{
+    <p>The library has no photos yet. The command <code>@CommandLine.NameOf(Operation.Library)</code> with a folder adds the photos of that folder.</p>
+}
+else
+{
+    <p class="form-text mt-0">What the cameras recorded about the photos of the library. A picture is counted once, however many files it has: a RAW and its JPGs are one.@(Model.WithoutInfo > 0 ? $" {Model.CountOf(Model.WithoutInfo, "picture")} without shooting info, such as scans of film, {(Model.WithoutInfo == 1 ? "isn't" : "aren't")} counted." : "")</p>
+    <form method="get" class="row g-2 align-items-end mb-3">
+        @foreach (var (property, value) in Model.Chosen)
+        {
+            <input type="hidden" name="@property" value="@value">
+        }
+        <div class="col-auto">
+            <label class="form-label mb-0 small" for="From">First day</label>
+            <input type="date" class="form-control form-control-sm" id="From" name="From" value="@(Model.From is { } from ? Model.TextOf(from) : "")">
+        </div>
+        <div class="col-auto">
+            <label class="form-label mb-0 small" for="To">Last day</label>
+            <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(Model.To is { } to ? Model.TextOf(to) : "")">
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-sm btn-primary">Show</button>
+        </div>
+    </form>
+    <p class="mb-2"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
+    @if (Model.Chosen.Count == 0)
+    {
+        <p class="form-text mt-0">Choose a value to see only the pictures with it, then another one, for any combination.</p>
+    }
+    else
+    {
+        <p>
+            @foreach (var (property, value) in Model.Chosen)
+            {
+                <a class="btn btn-sm btn-outline-primary mb-1 text-break" asp-page="/Library/Statistics" asp-all-route-data="Model.With(property, null)" title="Show the pictures with any other value too">@property.GetDisplayName(): @value <span class="fa fa-xmark"></span></a>
+            }
+        </p>
+    }
+    @if (Model.IsAnythingChosen)
+    {
+        <p><a class="btn btn-sm btn-outline-secondary" href="/Library/Statistics">Show all pictures</a></p>
+    }
+    @if (statistics.All.Pictures > 0)
+    {
+        <div class="row">
+            @foreach (var (property, counts) in statistics.Counts.Where(count => !Model.Chosen.ContainsKey(count.Key)))
+            {
+                var shown = ShownAtOnce(property);
+                <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">
+                    <h2 class="fs-6 mt-3">@property.GetDisplayName()</h2>
+                    <table class="table table-sm statistics-table mb-0">
+                        <tbody>
+                            @{ await Rows(property, counts.Take(shown), statistics.All.Pictures); }
+                        </tbody>
+                    </table>
+                    @if (counts.Count > shown)
+                    {
+                        var more = counts.Skip(shown).ToList();
+                        <details>
+                            <summary class="small text-primary">@Model.NumberOf(more.Count) more, with @Model.CountOf(more.Sum(count => count.Pictures), "picture")</summary>
+                            <table class="table table-sm statistics-table mb-0">
+                                <tbody>
+                                    @{ await Rows(property, more, statistics.All.Pictures); }
+                                </tbody>
+                            </table>
+                        </details>
+                    }
+                </div>
+            }
+        </div>
+    }
+    <p class="form-text">The focal length is the lens' own, not converted to full frame. Some older cameras don't name the lens, only its shortest and longest focal length. The picture size is the RAW's, or the JPG's or HEIC's if there's no RAW. Panoramas are the pictures longer than @(LibraryStatistics.LongestOfNoPanorama):1, and Other sizes are the sizes with fewer than @LibraryStatistics.FewestOfASize pictures in the library.</p>
+    @if (Model.Unreadable.Count > 0)
+    {
+        <details class="mt-3">
+            <summary>@Model.CountOf(Model.Unreadable.Count, "photo") couldn't be read</summary>
+            <ul class="small text-break">
+                @foreach (var line in Model.Unreadable.Take(200))
+                {
+                    <li>@line</li>
+                }
+            </ul>
+        </details>
+    }
+}

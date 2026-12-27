@@ -12,7 +12,7 @@
                 <option value="">Any</option>
                 @foreach (var value in values)
                 {
-                    <option value="@value.Value" selected="@(value.Value == chosen)">@value.Value (@IndexModel.NumberOf(value.Photos))</option>
+                    <option value="@value.Value" selected="@(value.Value == chosen)">@value.Value (@IndexModel.NumberOf(value.Pictures))</option>
                 }
             </select>
         </div>

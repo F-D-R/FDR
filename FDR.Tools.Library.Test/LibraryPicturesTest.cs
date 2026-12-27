@@ -1,0 +1,262 @@
+using System;
+using System.IO;
+using System.Linq;
+using AwesomeAssertions;
+using NUnit.Framework;
+
+namespace FDR.Tools.Library.Test
+{
+    [Platform("Win")]
+    public class LibraryPicturesTest : TempFolderTestBase
+    {
+        private string LibraryPath => Path.Combine(tempFolderPath, "library.db");
+
+        // Each file by its place below the root, and its picture's row, made if it isn't there
+        private static void Add(LibraryDatabase database, string picture, PhotoInfo info, params LibraryFile[] files)
+        {
+            database.InTransaction(() =>
+            {
+                database.Save(new LibraryPicture(picture) { Info = info });
+                foreach (var file in files) database.Save(file);
+            });
+        }
+
+        private static LibraryFile FileOf(string picture, string folder, string name, string? error = null, bool isMissing = false) =>
+            new() { PictureID = picture, RootID = 1, Folder = folder, Name = name, Error = error, MissingSince = isMissing ? new DateTime(2026, 1, 2) : null };
+
+        // As little as a picture needs to be counted
+        private static readonly PhotoInfo SomeInfo = new() { Iso = 100 };
+
+        private LibraryDatabase NewLibrary()
+        {
+            var database = LibraryDatabase.Open(LibraryPath);
+            database.InTransaction(() => database.AddRoot("<library>/Photos"));
+            return database;
+        }
+
+        [Test]
+        public void WithoutALibraryThereAreNoneAndNothingIsMade()
+        {
+            LibraryPictures.Read(Path.Combine(tempFolderPath, "place", "library.db")).Should().BeNull();
+
+            Directory.GetFileSystemEntries(tempFolderPath).Should().BeEmpty();
+        }
+
+        // As one is left when the program is stopped while it's made
+        [Test]
+        public void AnEmptyFileIsNoLibraryYetAndStaysEmpty()
+        {
+            File.WriteAllBytes(LibraryPath, []);
+
+            LibraryPictures.Read(LibraryPath).Should().BeNull();
+
+            new FileInfo(LibraryPath).Length.Should().Be(0);
+        }
+
+        [TestCase("pragma user_version = 2", "*newer version of the program*")]
+        [TestCase("create table other (id integer)", "*isn't a photo library*")]
+        public void AnotherFileIsRefusedAndLeftAsItIs(string sql, string message)
+        {
+            TestFastStone.Execute(LibraryPath, sql);
+            var before = File.ReadAllBytes(LibraryPath);
+
+            FluentActions.Invoking(() => LibraryPictures.Read(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage(message);
+
+            File.ReadAllBytes(LibraryPath).Should().Equal(before);
+        }
+
+        [Test]
+        public void ADamagedOneSaysSo()
+        {
+            NewLibrary().Dispose();
+            TestFastStone.Execute(LibraryPath, "drop table file");
+
+            FluentActions.Invoking(() => LibraryPictures.Read(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage($"The library {LibraryPath} can't be read: *no such table*");
+        }
+
+        [Test]
+        public void APictureIsCountedOnceWithItsInfoAndItsFileTypes()
+        {
+            using (var database = NewLibrary())
+            {
+                Add(database, "240517_001", new PhotoInfo() { Captured = new DateTime(2024, 5, 18, 1, 2, 3), Camera = "Canon EOS R5", Lens = "RF600mm F4 L IS USM", Iso = 400, Aperture = 5.6, ShutterSpeed = 0.0005, FocalLength = 600, Width = 5464, Height = 8192 },
+                    FileOf("240517_001", "2024/RAW", "240517_001.CR3"), FileOf("240517_001", "2024", "240517_001.jpg"), FileOf("240517_001", "2024", "240517_001c.jpg"));
+                Add(database, "Family", SomeInfo, FileOf("Family", "", "Family.jpg"));
+            }
+
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            pictures.Pictures.Should().BeEquivalentTo([
+                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG"),
+                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG")]);
+            pictures.Unreadable.Should().BeEmpty();
+        }
+
+        [Test]
+        public void WithoutAShootingTimeTheDayIsTheOneInItsName()
+        {
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));
+
+            LibraryPictures.Read(LibraryPath)!.Pictures.Single().Day.Should().Be(new DateOnly(2024, 5, 17));
+        }
+
+        [Test]
+        public void APictureWithItsLensOrAnythingOfItsExposureIsCounted()
+        {
+            PhotoInfo[] infos = [new() { Lens = "28.8-46.1 mm" }, new() { Iso = 100 }, new() { Aperture = 5.6 }, new() { ShutterSpeed = 0.01 }, new() { FocalLength = 50 }];
+            using (var database = NewLibrary())
+                foreach (var (number, info) in infos.Index()) Add(database, $"240517_{number}", info, FileOf($"240517_{number}", "", $"240517_{number}.jpg"));
+
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            pictures.Pictures.Select(picture => new PhotoInfo() { Lens = picture.Lens, Iso = picture.Iso, Aperture = picture.Aperture, ShutterSpeed = picture.ShutterSpeed, FocalLength = picture.FocalLength }).Should().Equal(infos);
+            pictures.WithoutInfo.Should().Be(0);
+        }
+
+        // A scanner can write its maker and the time of the scan
+        [Test]
+        public void AScanOfFilmIsntCounted()
+        {
+            using (var database = NewLibrary())
+            {
+                Add(database, "010803_10301", new PhotoInfo() { Camera = "Nikon", Captured = new DateTime(2001, 8, 5), Width = 3781, Height = 2522 }, FileOf("010803_10301", "", "010803_10301.jpg"));
+                Add(database, "010803_10302", new PhotoInfo(), FileOf("010803_10302", "", "010803_10302.jpg"));
+                Add(database, "010803_10303", new PhotoInfo(), FileOf("010803_10303", "", "010803_10303.jpg", isMissing: true));
+                Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));
+            }
+
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            pictures.Pictures.Select(picture => picture.Iso).Should().Equal(100);
+            pictures.WithoutInfo.Should().Be(2);
+        }
+
+        [Test]
+        public void TheMissingFilesDontCount()
+        {
+            using (var database = NewLibrary())
+            {
+                Add(database, "240517_001", SomeInfo, FileOf("240517_001", "RAW", "240517_001.CR3"), FileOf("240517_001", "", "240517_001.jpg", isMissing: true));
+                Add(database, "240517_002", SomeInfo, FileOf("240517_002", "", "240517_002.jpg", isMissing: true));
+            }
+
+            LibraryPictures.Read(LibraryPath)!.Pictures.Select(picture => picture.FileTypes).Should().Equal("Only RAW");
+        }
+
+        [Test]
+        public void ThePhotosThatCantBeReadAreListedByTheirPlace()
+        {
+            using (var database = NewLibrary())
+            {
+                Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg", "It's cut off."));
+                Add(database, "240517_002", SomeInfo, FileOf("240517_002", "2024/RAW", "240517_002.CR3", "It's empty."), FileOf("240517_002", "2024", "240517_002.jpg"));
+                Add(database, "240517_003", SomeInfo, FileOf("240517_003", "", "240517_003.jpg", "It's empty.", true));
+            }
+
+            LibraryPictures.Read(LibraryPath)!.Unreadable.Should().Equal("<library>/Photos/2024/RAW/240517_002.CR3: It's empty.", "<library>/Photos/240517_001.jpg: It's cut off.");
+        }
+
+        [TestCase("RAW and JPG", "1.CR3", "1.jpg")]
+        [TestCase("RAW and JPG", "1.jpeg", "1.cr2", "1c.JPG")]
+        [TestCase("RAW and JPG", "1.dng", "1.jpg", "1.heic")]
+        [TestCase("RAW and HEIC", "1.dng", "1.HEIC")]
+        [TestCase("HEIC and JPG", "1.jpg", "1.heic")]
+        [TestCase("Only RAW", "1.CRW", "1.nef")]
+        [TestCase("Only JPG", "1c.jpg")]
+        [TestCase("Only HEIC", "1.heic")]
+        public void TheFileTypesAreNamedTogether(string expected, params string[] fileNames)
+        {
+            LibraryPictures.FileTypesOf(fileNames).Should().Be(expected);
+        }
+
+        // The program or the computer stopped in the middle of a save: SQLite takes the save back when the file is opened, which it
+        // can't in one opened as read-only
+        [Test]
+        public void AnUpdateThatWasCutOffDoesntStopTheReading()
+        {
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo with { Camera = "One" }, FileOf("240517_001", "", "240517_001.jpg"));
+            var cutOff = Path.Combine(tempFolderPath, "cut off.db");
+            using (var connection = TestFastStone.Connect(LibraryPath))
+            {
+                TestFastStone.Execute(connection, "pragma cache_size = 1");
+                using var command = connection.CreateCommand();
+                command.CommandText = """
+                    begin immediate; update picture set camera = 'Two';
+                    with recursive number (n) as (select 1 union all select n + 1 from number where n < 3000) insert into picture (id, camera) select 'picture ' || n, 'Two, with a long name to fill the pages' from number;
+                    """;
+                command.ExecuteNonQuery();
+                File.Copy(LibraryPath, cutOff);
+                File.Copy(LibraryPath + "-journal", cutOff + "-journal");
+                TestFastStone.Execute(connection, "rollback");
+            }
+            new FileInfo(cutOff).Length.Should().BeGreaterThan(new FileInfo(LibraryPath).Length);
+
+            LibraryPictures.Read(cutOff)!.Pictures.Select(picture => picture.Camera).Should().Equal("One");
+        }
+
+        [Test]
+        public void TheCacheReadsTheLibraryAgainOnlyWhenItChanged()
+        {
+            var cache = new LibraryCache();
+            cache.Load(LibraryPath).Should().BeNull();
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));
+
+            var first = cache.Load(LibraryPath)!;
+            first.Pictures.Should().HaveCount(1);
+            cache.Load(LibraryPath).Should().BeSameAs(first);
+
+            using (var database = LibraryDatabase.Open(LibraryPath)) Add(database, "240517_002", SomeInfo, FileOf("240517_002", "", "240517_002.jpg"));
+            cache.Load(LibraryPath)!.Pictures.Should().HaveCount(2);
+        }
+
+        // While the program that writes the file has it open, the file can have its old date
+        [Test]
+        public void TheCacheSeesAChangeThatLeftTheDate()
+        {
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo with { Camera = "One" }, FileOf("240517_001", "", "240517_001.jpg"));
+            var cache = new LibraryCache();
+            cache.Load(LibraryPath)!.Pictures.Single().Camera.Should().Be("One");
+            var modified = File.GetLastWriteTimeUtc(LibraryPath);
+
+            TestFastStone.Execute(LibraryPath, "update picture set camera = 'Two'");
+            File.SetLastWriteTimeUtc(LibraryPath, modified);
+
+            cache.Load(LibraryPath)!.Pictures.Single().Camera.Should().Be("Two");
+        }
+
+        // Two of the same date and number of changes, and then one put in the other's place, as a backup copy can be
+        [Test]
+        public void TheCacheKeepsLibrariesApart()
+        {
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));
+            var other = Path.Combine(tempFolderPath, "other.db");
+            File.Copy(LibraryPath, other);
+            var modified = File.GetLastWriteTimeUtc(LibraryPath);
+            foreach (var (path, camera) in new[] { (LibraryPath, "One"), (other, "Two") })
+            {
+                TestFastStone.Execute(path, $"update picture set camera = '{camera}'");
+                File.SetLastWriteTimeUtc(path, modified);
+            }
+            var cache = new LibraryCache();
+
+            cache.Load(LibraryPath)!.Pictures.Single().Camera.Should().Be("One");
+            cache.Load(other)!.Pictures.Single().Camera.Should().Be("Two");
+            cache.Load(LibraryPath)!.Pictures.Single().Camera.Should().Be("One");
+            File.Copy(other, LibraryPath, true);
+            File.SetLastWriteTimeUtc(LibraryPath, modified.AddHours(-1));
+            cache.Load(LibraryPath)!.Pictures.Single().Camera.Should().Be("Two");
+            File.Delete(LibraryPath);
+            cache.Load(LibraryPath).Should().BeNull();
+        }
+
+        [Test]
+        public void TheCacheTriesAgainAfterAnError()
+        {
+            TestFastStone.Execute(LibraryPath, "create table other (id integer)");
+            var cache = new LibraryCache();
+
+            FluentActions.Invoking(() => cache.Load(LibraryPath)).Should().Throw<InvalidDataException>();
+            FluentActions.Invoking(() => cache.Load(LibraryPath)).Should().Throw<InvalidDataException>();
+        }
+    }
+}

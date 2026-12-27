@@ -39,6 +39,8 @@ namespace FDR.Web
 
             builder.Services.AddSingleton(platform);
 
+            builder.Services.AddSingleton(new FDR.Tools.Library.LibraryCache());
+
             beforeBuild?.Invoke(builder);
             var app = builder.Build();
 

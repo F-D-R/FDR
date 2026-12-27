@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using AwesomeAssertions;
+using FDR.Tools.Library;
 using NUnit.Framework;
 
 namespace FDR.Tuning.Test

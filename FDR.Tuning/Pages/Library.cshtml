@@ -4,7 +4,7 @@
     ViewData["Title"] = "Library";
 
     // The ones in an order of their own are shown whole, as a distribution
-    int ShownAtOnce(LibraryProperty property) => property is LibraryProperty.Camera or LibraryProperty.Lens or LibraryProperty.PictureSize ? 12 : int.MaxValue;
+    int ShownAtOnce(LibraryProperty property) => property is LibraryProperty.Camera or LibraryProperty.Lens ? 12 : int.MaxValue;
 
     string DaysOf(LibraryCount count) => count is not { First: { } first, Last: { } last } ? "" : first == last ? LibraryModel.TextOf(first) : $"{LibraryModel.TextOf(first)} – {LibraryModel.TextOf(last)}";
 
@@ -12,7 +12,7 @@
     {
         foreach (var count in counts)
         {
-            var share = 100.0 * count.Photos / all;
+            var share = 100.0 * count.Pictures / all;
             <tr>
                 <td>
                     <a class="text-decoration-none text-break" asp-page="/Library" asp-all-route-data="Model.With(property, count.Value)">@count.Value</a>
@@ -22,7 +22,7 @@
                 {
                     <td class="small text-secondary">@DaysOf(count)</td>
                 }
-                <td class="text-end">@IndexModel.NumberOf(count.Photos)</td>
+                <td class="text-end">@IndexModel.NumberOf(count.Pictures)</td>
                 <td class="text-end text-secondary">@(share is > 0 and < 0.1 ? "<0.1" : share.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))%</td>
             </tr>
         }
@@ -115,7 +115,7 @@ else
                 <button type="submit" class="btn btn-sm btn-primary">Show</button>
             </div>
         </form>
-        <p class="mb-2"><strong>@LibraryModel.CountOf(statistics.All.Photos, "photo")</strong>@(statistics.All.Days > 0 ? $" of {LibraryModel.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
+        <p class="mb-2"><strong>@LibraryModel.CountOf(statistics.All.Pictures, "photo")</strong>@(statistics.All.Days > 0 ? $" of {LibraryModel.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
         @if (Model.Chosen.Count == 0)
         {
             <p class="form-text mt-0">Choose a value to see only the photos with it, then another one, for any combination.</p>
@@ -133,26 +133,26 @@ else
         {
             <p><a class="btn btn-sm btn-outline-secondary" href="/Library">Show all photos</a></p>
         }
-        @if (statistics.All.Photos > 0)
+        @if (statistics.All.Pictures > 0)
         {
             <div class="row">
-                @foreach (var (property, counts) in statistics.Counts.Where(count => !Model.Chosen.ContainsKey(count.Key)))
+                @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key != LibraryProperty.FileTypes && !Model.Chosen.ContainsKey(count.Key)))
                 {
                     var shown = ShownAtOnce(property);
                     <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">
                         <h3 class="fs-6 mt-3">@property.GetDisplayName()</h3>
                         <table class="table table-sm statistics-table mb-0">
                             <tbody>
-                                @{ await Rows(property, counts.Take(shown), statistics.All.Photos); }
+                                @{ await Rows(property, counts.Take(shown), statistics.All.Pictures); }
                             </tbody>
                         </table>
                         @if (counts.Count > shown)
                         {
                             <details>
-                                <summary class="small text-primary">@IndexModel.NumberOf(counts.Count - shown) more, with @LibraryModel.CountOf(counts.Skip(shown).Sum(count => count.Photos), "photo")</summary>
+                                <summary class="small text-primary">@IndexModel.NumberOf(counts.Count - shown) more, with @LibraryModel.CountOf(counts.Skip(shown).Sum(count => count.Pictures), "photo")</summary>
                                 <table class="table table-sm statistics-table mb-0">
                                     <tbody>
-                                        @{ await Rows(property, counts.Skip(shown), statistics.All.Photos); }
+                                        @{ await Rows(property, counts.Skip(shown), statistics.All.Pictures); }
                                     </tbody>
                                 </table>
                             </details>
@@ -161,7 +161,7 @@ else
                 }
             </div>
         }
-        <p class="form-text">The focal length is the lens' own, not converted to full frame. Some older cameras don't name the lens, only its shortest and longest focal length.</p>
+        <p class="form-text">The focal length is the lens' own, not converted to full frame. Some older cameras don't name the lens, only its shortest and longest focal length. Panoramas are the photos longer than @(LibraryStatistics.LongestOfNoPanorama):1, and Other sizes are the sizes with fewer than @LibraryStatistics.FewestOfASize photos in the list.</p>
     }
     @if (Model.Unreadable.Count > 0)
     {
