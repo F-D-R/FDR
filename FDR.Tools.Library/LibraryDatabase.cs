@@ -8,7 +8,11 @@ using Microsoft.Data.Sqlite;
 namespace FDR.Tools.Library
 {
     // A folder of the library, its path written with a variable, e.g. <library>/Photos
-    internal sealed record LibraryRoot(long ID, string Path);
+    internal sealed record LibraryRoot(long ID, string Path)
+    {
+        // The start of the last update that went through all of it, in UTC
+        public DateTime? LastFullUpdate { get; init; }
+    }
 
     // A picture by its base name, with its shooting info, null where it isn't known. Its size is the original one, upright.
     internal sealed class LibraryPicture(string id)
@@ -244,7 +248,11 @@ namespace FDR.Tools.Library
             while (reader.Read()) yield return reader;
         }
 
-        public List<LibraryRoot> Roots() => Rows("select id, path from root order by path").Select(row => new LibraryRoot(row.GetInt64(0), row.GetString(1))).ToList();
+        // What info calls the time of a root's last full update, before the root's id
+        private const string LastFullUpdateOf = "last_full_update_";
+
+        public List<LibraryRoot> Roots() => Rows("select id, path, value from root left join info on name = $name || id order by path", ("name", LastFullUpdateOf))
+            .Select(row => new LibraryRoot(row.GetInt64(0), row.GetString(1)) { LastFullUpdate = TimeOf(row[2]) }).ToList();
 
         public LibraryRoot AddRoot(string path) => new(Insert("insert into root (path) values ($path)", ("path", path)), path);
 
@@ -254,11 +262,15 @@ namespace FDR.Tools.Library
             return (long)Command("select last_insert_rowid()").ExecuteScalar()!;
         }
 
+        public void SaveFullUpdate(LibraryRoot root, DateTime started) =>
+            Command("insert into info (name, value) values ($name || $id, $started) on conflict (name) do update set value = excluded.value", ("name", LastFullUpdateOf), ("id", root.ID), ("started", TextOf(started))).ExecuteNonQuery();
+
         // A root's files get into another one, above it: the folder is the root's in that one
         public void MoveRoot(LibraryRoot root, LibraryRoot into, string folder)
         {
             Command("update file set root_id = $into, folder = $folder || case folder when '' then '' else '/' || folder end where root_id = $root", ("into", into.ID), ("folder", folder), ("root", root.ID)).ExecuteNonQuery();
             Command("delete from root where id = $root", ("root", root.ID)).ExecuteNonQuery();
+            Command("delete from info where name = $name || $root", ("name", LastFullUpdateOf), ("root", root.ID)).ExecuteNonQuery();
         }
 
         public IEnumerable<LibraryFile> Files()

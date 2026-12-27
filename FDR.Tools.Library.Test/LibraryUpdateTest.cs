@@ -25,12 +25,14 @@ namespace FDR.Tools.Library.Test
         private readonly ConcurrentQueue<string> read = new();
         private AppConfig configurations = null!;
         private Action<string>? beforeRead;
+        private DateTime now;
 
         public override void SetUp()
         {
             base.SetUp();
             read.Clear();
             beforeRead = null;
+            now = Now;
             configurations = new AppConfig();
             Directory.CreateDirectory(Photos);
             Patiently.Pauses = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
@@ -40,9 +42,9 @@ namespace FDR.Tools.Library.Test
 
         private string LibraryPath => Path.Combine(tempFolderPath, "place", "library.db");
 
-        private sealed class FixedClock : TimeProvider
+        private sealed class TestClock(Func<DateTime> now) : TimeProvider
         {
-            public override DateTimeOffset GetUtcNow() => new(Now);
+            public override DateTimeOffset GetUtcNow() => new(now());
         }
 
         private string PathOf(string place) => Path.Combine(Photos, place.Replace('/', Path.DirectorySeparatorChar));
@@ -87,7 +89,7 @@ namespace FDR.Tools.Library.Test
         {
             read.Clear();
             reporter = new RecordingReporter();
-            return new LibraryUpdate(reporter, configurations, LibraryPath) { ReadPhoto = ReadPhoto, MappedDrives = () => drives ?? [], Clock = new FixedClock() };
+            return new LibraryUpdate(reporter, configurations, LibraryPath) { ReadPhoto = ReadPhoto, MappedDrives = () => drives ?? [], Clock = new TestClock(() => now) };
         }
 
         private void Update(string? folder = null, CancellationToken token = default) => NewUpdate().Update(folder == null ? null : new DirectoryInfo(folder), token);
@@ -121,6 +123,9 @@ namespace FDR.Tools.Library.Test
             using var database = LibraryDatabase.Open(LibraryPath);
             return database.Roots().Select(root => root.Path).ToArray();
         }
+
+        // The times of the last full updates by the folders' paths
+        private (string, DateTime?)[] FullUpdates() => LibraryFolders.Read(LibraryPath).Select(folder => (folder.Path, folder.LastFullUpdate)).ToArray();
 
         private string Counts => reporter.Of(MessageType.Status).Single(message => message.StartsWith("Photo files: "))["Photo files: ".Length..];
 
@@ -656,6 +661,7 @@ namespace FDR.Tools.Library.Test
             Write("b/240517_003.jpg", "10:11:14");
             Update(Photos);
             File.Delete(PathOf("b/240517_003.jpg"));
+            now = Now.AddDays(1);
 
             var folder = new DirectoryInfo(PathOf("a"));
             var security = folder.GetAccessControl();
@@ -674,6 +680,7 @@ namespace FDR.Tools.Library.Test
 
             Files().Should().Equal("a/240517_001.jpg of 240517_001", "a/below/240517_002.jpg of 240517_002", "b/240517_003.jpg of 240517_003, missing");
             reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"{PathOf("a")} can't be listed, so it's left out, and none of its photos is marked as missing: ");
+            FullUpdates().Should().Equal((Photos, Now));
         }
 
         [Test]
@@ -781,6 +788,96 @@ namespace FDR.Tools.Library.Test
             Roots().Should().ContainSingle();
         }
 
+        // A photo changed after the folder was listed is only found by the next update, so its start counts
+        [Test]
+        public void AFullUpdateIsSavedWithItsStart()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            beforeRead = _ => now = Now.AddHours(2);
+
+            Update(Photos);
+            FullUpdates().Should().Equal((Photos, Now));
+
+            now = Now.AddDays(1);
+            Update();
+            FullUpdates().Should().Equal((Photos, Now.AddDays(1)));
+
+            now = Now.AddDays(2);
+            Update(Photos);
+            FullUpdates().Should().Equal((Photos, Now.AddDays(2)));
+        }
+
+        [Test]
+        public void AnUpdateOfAFolderInItIsNoFullOne()
+        {
+            Write("a/240517_001.jpg", "10:11:12");
+            Update(Photos);
+
+            now = Now.AddDays(1);
+            Update(PathOf("a"));
+
+            FullUpdates().Should().Equal((Photos, Now));
+        }
+
+        [Test]
+        public void AStoppedUpdateIsNoFullOne()
+        {
+            foreach (var number in Enumerable.Range(1, 40)) Write($"240517_{number:000}.jpg", $"10:11:12 {number}");
+            using var source = new CancellationTokenSource();
+            beforeRead = _ => source.Cancel();
+
+            FluentActions.Invoking(() => Update(Photos, source.Token)).Should().Throw<OperationCanceledException>();
+            FullUpdates().Should().Equal((Photos, null));
+
+            beforeRead = null;
+            Update();
+            FullUpdates().Should().Equal((Photos, Now));
+        }
+
+        // It's tried again at each update, so it has nothing to do with the folder's time
+        [Test]
+        public void AFullUpdateCanHaveAPhotoThatCantBeRead()
+        {
+            Write("240517_001.jpg", "damaged");
+
+            Update(Photos);
+
+            Files().Should().Equal("240517_001.jpg of 240517_001, unreadable");
+            FullUpdates().Should().Equal((Photos, Now));
+        }
+
+        [Test]
+        public void AFolderAwayKeepsTheTimeOfItsLastFullUpdate()
+        {
+            Write("240517_001.jpg", "10:11:12");
+            Write("../Other/240517_002.jpg", "10:11:13");
+            var other = Path.Combine(tempFolderPath, "Other");
+            Update(Photos);
+            Update(other);
+
+            now = Now.AddDays(1);
+            Directory.Move(Photos, Photos + " away");
+            Update();
+
+            FullUpdates().Should().Equal((other, Now.AddDays(1)), (Photos, Now));
+        }
+
+        [Test]
+        public void AFolderAboveHasATimeOfItsOwn()
+        {
+            Write("2024/240517_001.jpg", "10:11:12");
+            Write("../Other/240517_002.jpg", "10:11:13");
+            var other = Path.Combine(tempFolderPath, "Other");
+            Update(PathOf("2024"));
+            Update(other);
+
+            now = Now.AddDays(1);
+            Update(Photos);
+
+            FullUpdates().Should().Equal((other, Now), (Photos, Now.AddDays(1)));
+            TestFastStone.Scalar(LibraryPath, "select count(*) from info").Should().Be(2L);
+        }
+
         [Test]
         public void AnEmptyLibraryHasNothingToUpdate()
         {
@@ -877,6 +974,7 @@ namespace FDR.Tools.Library.Test
             FluentActions.Invoking(() => Update(Photos)).Should().Throw<DirectoryNotFoundException>().WithMessage($"{Photos} can't be reached anymore. What was read is saved, and the next update goes on from there.");
 
             Files().Should().OnlyContain(file => !file.Contains("missing") && !file.Contains("unreadable")).And.HaveCountGreaterThan(0).And.HaveCountLessThanOrEqualTo(20);
+            FullUpdates().Should().Equal((Photos, null));
 
             bool TryMoveAway()
             {

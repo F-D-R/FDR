@@ -61,7 +61,7 @@ namespace FDR.Tools.Library
         FolderInfo,
 
         [CommandLineValue("[<folder>]")]
-        [Display(Description = "Update the photo library, or a folder of it: the list of all photos with their shooting info")]
+        [Display(Description = "Update the photo library, the list of all photos with their shooting info, or only a folder, which is added if it isn't in it yet")]
         Library,
 
         [CommandLineAlias("ui")]

@@ -68,6 +68,21 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ALaterFullUpdateTakesThePlaceOfTheEarlierOne()
+        {
+            using var database = LibraryDatabase.Open(LibraryPath);
+            database.InTransaction(() =>
+            {
+                var (one, other) = (database.AddRoot("<library>/One"), database.AddRoot("<library>/Other"));
+                database.SaveFullUpdate(one, new DateTime(2026, 12, 27, 20, 40, 5));
+                database.SaveFullUpdate(other, new DateTime(2026, 12, 28));
+                database.SaveFullUpdate(one, new DateTime(2026, 12, 29));
+            });
+
+            database.Roots().Select(root => root.LastFullUpdate).Should().Equal(new DateTime(2026, 12, 29), new DateTime(2026, 12, 28));
+        }
+
+        [Test]
         public void AFileHasAPictureAndAPlaceOfItsOwn()
         {
             using var database = LibraryDatabase.Open(LibraryPath);

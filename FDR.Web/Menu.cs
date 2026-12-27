@@ -21,6 +21,7 @@ namespace FDR.Web
                 new("/Cleanup", "Cleanup", "fa-trash-can", true)
             ],
             [
+                new("/Library", "Library", "fa-images", false),
                 new("/Library/Statistics", "Statistics", "fa-chart-column", false)
             ],
             [

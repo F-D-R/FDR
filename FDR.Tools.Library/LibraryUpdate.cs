@@ -38,8 +38,7 @@ namespace FDR.Tools.Library
 
         internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
-        // Paths are compared as the system compares them
-        private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        private LibraryFolders Folders => new(configurations) { MappedDrives = MappedDrives };
 
         // The whole library, or a folder with its subfolders, which is added if it isn't in the library yet
         public void Update(DirectoryInfo? folder, CancellationToken token)
@@ -72,90 +71,39 @@ namespace FDR.Tools.Library
             public bool Has(LibraryFile file) => file.RootID == Root.Root.ID && IsIn(file.Folder, Start);
         }
 
-        private static bool IsIn(string folder, string start) => start.Length == 0 || folder.StartsWith(start, PathComparison) && (folder.Length == start.Length || folder[start.Length] == '/');
+        private static bool IsIn(string folder, string start) => start.Length == 0 || folder.StartsWith(start, LibraryFolders.PathComparison) && (folder.Length == start.Length || folder[start.Length] == '/');
 
         private IReadOnlyList<Part> WholeLibrary(LibraryDatabase database)
         {
             var roots = database.Roots();
             if (roots.Count == 0) throw new InvalidDataException("The library has no folders yet. Update a folder first, which adds it to the library.");
             var parts = new List<Part>();
-            foreach (var root in roots.Select(FolderOf))
+            foreach (var root in roots.Select(Folders.FolderOf))
                 if (root.Problem is { } problem) reporter.Warning($"{root.Root.Path} is left out, and none of its photos is marked as missing: {problem}");
                 else if (!Directory.Exists(root.Path)) reporter.Warning($"{root.Path} can't be reached, so it's left out, and none of its photos is marked as missing.");
                 else parts.Add(new Part(root, ""));
             return parts;
         }
 
-        private LibraryRootFolder FolderOf(LibraryRoot root)
-        {
-            try
-            {
-                return new LibraryRootFolder(root, Path.TrimEndingDirectorySeparator(Path.GetFullPath(configurations.FillInVariables(root.Path))), null);
-            }
-            catch (InvalidDataException exception)
-            {
-                return new LibraryRootFolder(root, null, exception.Message);
-            }
-        }
-
         // The folder in the library, added if it isn't in it yet
         private Part PartOf(LibraryDatabase database, DirectoryInfo folder)
         {
-            var drives = MappedDrives();
-            var path = AsOnDisk(folder);
-            var names = NamesOf(path, drives);
-            var inside = new List<(LibraryRoot Root, string Folder)>();
-            foreach (var root in database.Roots().Select(FolderOf).Where(root => root.Path != null))
+            var place = Folders.PlaceOf(database.Roots(), folder);
+            if (place.Root is { } root)
             {
-                if (Below(NamesOf(root.Path!, drives), names) is { } start)
-                {
-                    if (start.Split('/').FirstOrDefault(name => Common.IsHiddenByName(name) || Common.IsSystemFolder(name)) is { } hidden) throw new InvalidDataException($"{path} can't be updated: the library is without the hidden and the system folders, as {hidden} is.");
-                    return new Part(root, start);
-                }
-                // Only one below is looked up on the disk, as another one may be away
-                if (Below(names, NamesOf(root.Path!, drives)) != null) inside.Add((root.Root, Below(names, NamesOf(AsOnDisk(new DirectoryInfo(root.Path!)), drives))!));
+                if (place.Start.Split('/').FirstOrDefault(name => Common.IsHiddenByName(name) || Common.IsSystemFolder(name)) is { } hidden) throw new InvalidDataException($"{place.Path} can't be updated: the library is without the hidden and the system folders, as {hidden} is.");
+                return new Part(root, place.Start);
             }
 
             LibraryRoot added = null!;
-            var written = FormsOf(path, drives).Select(form => configurations.FolderWrittenWithVariable(form, null)).FirstOrDefault(form => form.StartsWith('<')) ?? path;
+            var written = Folders.WrittenWithVariable(place.Path);
             database.InTransaction(() =>
             {
                 added = database.AddRoot(written);
-                foreach (var (root, below) in inside) database.MoveRoot(root, added, below);
+                foreach (var (below, name) in place.Inside) database.MoveRoot(below, added, name);
             });
-            reporter.Info($"Added to the library: {written}" + (inside.Count > 0 ? $", in place of {string.Join(" and ", inside.Select(one => one.Root.Path))} in it" : ""));
-            return new Part(new LibraryRootFolder(added, path, null), "");
-        }
-
-        // The names below, with "/", "" for the folder itself, or null if it isn't in it
-        private static string? Below(IReadOnlyList<string> folder, IReadOnlyList<string> names) =>
-            names.Count >= folder.Count && folder.Zip(names).All(pair => string.Equals(pair.First, pair.Second, PathComparison)) ? string.Join("/", names.Skip(folder.Count)) : null;
-
-        // A drive letter and the share it stands for are the same
-        private static IReadOnlyList<string> NamesOf(string path, IReadOnlyList<(string Drive, string Share)> drives)
-        {
-            var onShare = drives.Where(mapped => path.StartsWith(mapped.Drive, StringComparison.OrdinalIgnoreCase)).Select(mapped => mapped.Share.TrimEnd('\\') + path[mapped.Drive.Length..]).FirstOrDefault() ?? path;
-            return onShare.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
-        }
-
-        private static IEnumerable<string> FormsOf(string path, IReadOnlyList<(string Drive, string Share)> drives)
-        {
-            yield return path;
-            foreach (var (drive, share) in drives.Select(mapped => (mapped.Drive, mapped.Share.TrimEnd('\\'))))
-            {
-                if (path.StartsWith(drive, StringComparison.OrdinalIgnoreCase)) yield return share + path[drive.Length..];
-                if (path.StartsWith(share + '\\', StringComparison.OrdinalIgnoreCase) || path.Equals(share, StringComparison.OrdinalIgnoreCase)) yield return Path.GetFullPath(drive + path[share.Length..] + '\\').TrimEnd('\\');
-            }
-        }
-
-        // The path in the letter case of the disk, as the folders are listed in it, whatever case it was typed in
-        private static string AsOnDisk(DirectoryInfo folder)
-        {
-            var given = Path.TrimEndingDirectorySeparator(folder.FullName);
-            if (PathComparison == StringComparison.Ordinal || new DirectoryInfo(given) is not { Parent: { Exists: true } parent } named) return given;
-            var options = new EnumerationOptions() { MatchCasing = MatchCasing.CaseInsensitive, MatchType = MatchType.Simple, AttributesToSkip = 0, IgnoreInaccessible = true };
-            var found = parent.EnumerateDirectories(named.Name, options).Select(one => one.Name).ToList();
-            return Path.Combine(AsOnDisk(parent), found.Contains(named.Name, StringComparer.Ordinal) || found.Count == 0 ? named.Name : found[0]);
+            reporter.Info($"Added to the library: {written}" + (place.Inside.Count > 0 ? $", in place of {string.Join(" and ", place.Inside.Select(one => one.Root.Path))} in it" : ""));
+            return new Part(new LibraryRootFolder(added, place.Path, null), "");
         }
 
         // One update of some parts of the library
@@ -171,11 +119,12 @@ namespace FDR.Tools.Library
             private readonly HashSet<LibraryFile> changed = [];
             private readonly HashSet<LibraryFile> notListed = [];
             private readonly Dictionary<LibraryFile, bool> goneElsewhere = [];
+            private readonly HashSet<Part> withFoldersLeftOut = [];
             private Dictionary<long, LibraryRootFolder> roots = [];
 
             public void Update(IReadOnlyList<Part> parts)
             {
-                roots = database.Roots().Select(update.FolderOf).ToDictionary(root => root.Root.ID);
+                roots = database.Roots().Select(update.Folders.FolderOf).ToDictionary(root => root.Root.ID);
                 var listed = parts.SelectMany(List).ToList();
                 var others = Compare(parts, listed);
                 var moves = FindMoves(others);
@@ -199,6 +148,10 @@ namespace FDR.Tools.Library
                 var toHash = listed.Where(file => !toRead.Contains(file) && file.HasHashFile && file.Row!.Hash == null).ToHashSet();
                 reporter.Status($"Photos to read: {toRead.Count}" + (toHash.Count > 0 ? $", and the new hash files of {toHash.Count} others" : ""));
                 Read(listed.Where(file => toRead.Contains(file) || toHash.Contains(file)).ToList(), toRead);
+                database.InTransaction(() =>
+                {
+                    foreach (var part in parts.Where(part => part.Start.Length == 0 && !withFoldersLeftOut.Contains(part))) database.SaveFullUpdate(part.Root.Root, now);
+                });
 
                 List<(int Count, string What)> counts = [(newOnes, "new"), (changedOnes, "changed"), (moves.Count, "renamed or moved"), (back.Count, "found again"), (missing.Count, "missing now")];
                 var described = string.Join(", ", counts.Where(count => count.Count > 0).Select(count => $"{count.Count} {count.What}"));
@@ -223,6 +176,7 @@ namespace FDR.Tools.Library
                 var (files, found, problems) = LibraryListing.In(part.Root, part.Start, token);
                 (count, folders) = (files.Count, found);
                 step.Dispose();
+                if (problems.Count > 0) withFoldersLeftOut.Add(part);
                 foreach (var (folder, problem) in problems.OrderBy(one => one.Folder, StringComparer.Ordinal))
                 {
                     reporter.Warning($"{part.Root.PathOf(folder, "")} can't be listed, so it's left out, and none of its photos is marked as missing: {problem}");

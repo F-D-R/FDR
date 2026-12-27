@@ -1,0 +1,95 @@
+@page "{handler?}"
+@model FDR.Web.Pages.LibraryModel
+@{
+    ViewData["Title"] = "Library";
+}
+<partial name="_PageTitle" model="Operation.Library" />
+<hr>
+<div class="form-text mt-0 mb-3">
+    <p class="mb-1">The library is a list of your photos with their shooting info. The photos are only read, never changed.</p>
+    <p class="mb-1">Update finds the photos that are new, changed, renamed, moved or missing since the last time. Leave the folder empty to update the whole library, or choose one to update only that, with its subfolders.</p>
+    <p class="mb-1">A folder that isn't in the library yet is added to it, and is updated with the others from then on.</p>
+</div>
+
+<form method="post">
+    <div asp-validation-summary="All" class="text-danger col-sm-12"></div>
+    <div class="row mb-3">
+        <partial name="/Pages/Shared/Folder/_FolderPopup.cshtml" model='"Folder"' />
+        <label asp-for="Folder" class="col-sm-3 col-form-label"></label>
+        <div class="col-sm-9">
+            <div class="input-group">
+                <input asp-for="Folder" class="form-control" placeholder="@(Model.Folders.Count > 0 ? "The whole library" : "")">
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#FolderFolderPopup" onclick="FolderSelectFolderClick();"><span class="fa fa-ellipsis"></span></button>
+            </div>
+            <div id="FolderPlace" class="form-text text-break"></div>
+        </div>
+    </div>
+    <div class="row mb-3">
+        <div class="col-sm-9 offset-sm-3">
+            <button type="submit" class="btn btn-primary"><span class="fa fa-images"></span> Update</button>
+        </div>
+    </div>
+</form>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Folders.Count == 0)
+{
+    <p>The library has no folders yet.</p>
+}
+else
+{
+    <table class="table table-sm w-auto">
+        <thead>
+            <tr>
+                <th class="pe-5">Folders in the library</th>
+                <th>Last full update</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var folder in Model.Folders)
+            {
+                <tr>
+                    <td class="pe-5 text-break">@folder.Path</td>
+                    <td class="text-nowrap">
+                        @if (folder.LastFullUpdate is { } time)
+                        {
+                            @Model.TextOf(time)
+                        }
+                        else
+                        {
+                            <span class="text-secondary">not known</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@section Scripts{
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Whether the folder is new to the library, looked up as it's typed in; an answer to an older text is dropped
+        (() => {
+            const field = document.getElementById('Folder');
+            const place = document.getElementById('FolderPlace');
+            let timer = null;
+            let asked = 0;
+            async function showPlace() {
+                const question = ++asked;
+                const answer = field.value.trim() ? await (await fetch(`/Library?handler=Place&folder=${encodeURIComponent(field.value.trim())}`)).json() : '';
+                if (question === asked) place.textContent = answer;
+            }
+            field.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(showPlace, 250);
+            });
+            // The folder selector fills the field without telling
+            document.getElementById('FolderFolderPopup').addEventListener('hidden.bs.modal', () => setTimeout(showPlace));
+            showPlace();
+        })();
+    </script>
+}

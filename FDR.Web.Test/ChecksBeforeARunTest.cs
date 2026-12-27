@@ -41,7 +41,10 @@ namespace FDR.Web.Test
             return (await PageOf(response)).QuerySelectorAll(".validation-summary-errors li").Select(item => item.TextContent.Trim()).ToArray();
         }
 
-        [TestCaseSource(nameof(CommandsWithPages))]
+        // Library's stands for the whole library
+        public static IEnumerable<Operation> CommandsThatNeedAFolder() => CommandsWithPages().Except([Operation.Library]);
+
+        [TestCaseSource(nameof(CommandsThatNeedAFolder))]
         public async Task AnEmptyFolderIsRefused(Operation command)
         {
             var errors = await ErrorsOfARefused(AddressOf(command), form => Fill(form, "Folder", ""));

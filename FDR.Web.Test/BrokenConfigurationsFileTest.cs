@@ -145,8 +145,8 @@ namespace FDR.Web.Test
         }
 
         // Not Cleanup, which needs the JPG and RAW folders of the file, as they decide what it deletes, nor Rate, which needs them
-        // and its settings
-        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations()).Except([Operation.Cleanup, Operation.Rate]);
+        // and its settings, nor Library, which needs the variables of its folders
+        public static IEnumerable<Operation> CommandsWithoutConfigurations() => PagesTest.CommandsWithPages().Except(PagesTest.CommandsWithConfigurations()).Except([Operation.Cleanup, Operation.Rate, Operation.Library]);
 
         public static IEnumerable<Operation> CommandsWithConfigurations() => PagesTest.CommandsWithConfigurations();
 
