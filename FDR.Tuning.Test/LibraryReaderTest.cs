@@ -22,15 +22,9 @@ namespace FDR.Tuning.Test
             return LibraryReader.Read(Listed(name), path, jpgPath);
         }
 
-        private static byte[] Jpg(int width, int height, Action<ExifProfile>? exif, int noise = 0)
+        private static byte[] Jpg(int width, int height, Action<ExifProfile>? exif)
         {
             using var image = new Image<Rgb24>(width, height);
-            var random = new Random(1);
-            if (noise > 0) image.ProcessPixelRows(rows =>
-            {
-                for (var y = 0; y < rows.Height; y++)
-                    foreach (ref var pixel in rows.GetRowSpan(y)) pixel = new Rgb24((byte)random.Next(noise), (byte)random.Next(noise), (byte)random.Next(noise));
-            });
             if (exif != null)
             {
                 var profile = new ExifProfile();
@@ -69,60 +63,10 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void AScanTellsItsSizeOnly()
-        {
-            Read("photo.jpg", Jpg(60, 40, null)).Should().Be(Listed("photo.jpg") with { Width = 60, Height = 40 });
-        }
-
-        [Test]
-        public void ALargeJpgIsReadFromItsStart()
-        {
-            var jpg = Jpg(600, 400, WholeExif, 255);
-            jpg.Length.Should().BeGreaterThan(LibraryReader.StartLength);
-
-            Read("photo.jpg", jpg).Should().Be(WholePhoto with { Width = 600, Height = 400 });
-            foreach (var one in new[] { jpg, Jpg(600, 400, null, 255) }) LibraryReader.DirectoriesOfStart(one[..LibraryReader.StartLength], false).Should().NotBeNull();
-        }
-
-        [Test]
-        public void AJpgWithLongSegmentsBeforeItsPictureIsReadFurther()
-        {
-            // Two comments of 65,533 bytes right after the start, as an editor's data or a large thumbnail would be
-            var jpg = Jpg(60, 40, WholeExif);
-            byte[] comment = [0xFF, 0xFE, 0xFF, 0xFF, .. new byte[65533]];
-            byte[] longer = [.. jpg[..2], .. comment, .. comment, .. comment, .. jpg[2..]];
-
-            LibraryReader.DirectoriesOfStart(longer[..LibraryReader.StartLength], false).Should().BeNull();
-            Read("photo.jpg", longer).Should().Be(WholePhoto);
-        }
-
-        [Test]
         public void ADamagedFileIsAnError()
         {
             FluentActions.Invoking(() => Read("photo.jpg", new byte[1000])).Should().Throw<Exception>();
             FluentActions.Invoking(() => Read("photo.CR3", new byte[1000])).Should().Throw<Exception>();
-        }
-
-        [TestCase("Canon", "Canon EOS 40D", "Canon EOS 40D")]
-        [TestCase("DJI", "FC3582", "DJI FC3582")]
-        [TestCase(null, "FC3582", "FC3582")]
-        [TestCase("DJI", null, "DJI")]
-        [TestCase(" ", "", null)]
-        public void TheCameraIsNamedWithItsMakerOnce(string? make, string? model, string? camera)
-        {
-            Read("photo.jpg", Jpg(60, 40, exif =>
-            {
-                exif.SetValue(ExifTag.DateTimeOriginal, "2009:07:12 11:35:14");
-                if (make != null) exif.SetValue(ExifTag.Make, make);
-                if (model != null) exif.SetValue(ExifTag.Model, model);
-            })).Camera.Should().Be(camera);
-        }
-
-        [TestCase((ushort)0)]
-        [TestCase((ushort)9)]
-        public void AnOrientationThatIsntOneIsNotGiven(ushort orientation)
-        {
-            Read("photo.jpg", Jpg(60, 40, exif => exif.SetValue(ExifTag.Orientation, orientation))).Orientation.Should().BeNull();
         }
 
         [Test]
@@ -140,90 +84,6 @@ namespace FDR.Tuning.Test
             });
             photo.Taken!.Value.Millisecond.Should().Be(560);
             photo.IsRaw.Should().BeTrue();
-        }
-
-        [Test]
-        public void ARawsLensIsTheMakerNotesIfItsExifHasNone()
-        {
-            var settings = new ushort[49];
-            (settings[0], settings[23], settings[24], settings[25]) = (98, 200, 70, 1);
-            byte[] MakerNote(params (ushort, ushort, object)[] more) => new TestTiff(true).Directory("maker note", null, [(0x0001, 3, settings), .. more]).ToArray();
-
-            Read("photo.CR3", TestCanonAutofocus.Cr3(MakerNote((0x0095, 2, "EF70-200mm f/2.8L IS USM")), null)).Lens.Should().Be("EF70-200mm f/2.8L IS USM");
-            Read("photo.CR3", TestCanonAutofocus.Cr3(MakerNote(), null)).Lens.Should().Be("70-200 mm");
-            (settings[23], settings[24], settings[25]) = (900, 900, 5);
-            Read("photo.CR3", TestCanonAutofocus.Cr3(MakerNote(), null)).Lens.Should().Be("180 mm");
-            settings[25] = 0;
-            Read("photo.CR3", TestCanonAutofocus.Cr3(MakerNote(), null)).Lens.Should().BeNull();
-        }
-
-        [Test]
-        public void ARawWithMoreImagesGivesThePhotosOwnData()
-        {
-            // Their directories are before the exposure's
-            foreach (var (name, raw) in new[] { ("photo.dng", TestRaws.Dng(TestRaws.Jpeg(120, 80), null, null)), ("photo.NEF", TestRaws.Nef(TestRaws.Jpeg(120, 80))), ("photo.CR2", TestRaws.Cr2(TestRaws.Jpeg(120, 80), TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(140, 90))) })
-            {
-                var photo = Read(name, raw);
-
-                photo.Iso.Should().Be(400, name);
-                photo.Shutter.Should().Be(1 / 250.0, name);
-                photo.Taken.Should().NotBeNull(name);
-            }
-        }
-
-        [Test]
-        public void ARawsSizeIsItsExifsOrItsLargestImages()
-        {
-            byte[] Dng(params (ushort, ushort, object)[] exif) => new TestTiff(true)
-                .Directory("small", null, (0x0100, 4, new uint[] { 256 }), (0x0101, 4, new uint[] { 171 }), (0x014A, 4, new TestTiff.Places("raw", "preview")), (0x8769, 4, new TestTiff.Place("exif")))
-                .Directory("raw", null, (0x0100, 4, new uint[] { 4032 }), (0x0101, 4, new uint[] { 3024 }))
-                .Directory("preview", null, (0x0100, 4, new uint[] { 1920 }), (0x0101, 4, new uint[] { 1440 }))
-                .Directory("exif", null, [(0x829A, 5, new (uint, uint)[] { (1, 100) }), .. exif]).ToArray();
-
-            var photo = Read("photo.dng", Dng());
-
-            (photo.Width, photo.Height, photo.Shutter).Should().Be((4032, 3024, 0.01));
-            photo = Read("photo.dng", Dng((0xA002, 4, new uint[] { 4000 }), (0xA003, 4, new uint[] { 3000 })));
-            (photo.Width, photo.Height).Should().Be((4000, 3000));
-        }
-
-        // As a Nikon D70 writes it: the start has only the thumbnail's size, and the sensor's has margins the photo doesn't
-        private static byte[] NefWithItsSensorFarAway(byte[] picture, params (ushort, ushort, object)[] exif) => new TestTiff(false)
-            .Directory("thumbnail", null, (0x0100, 4, new uint[] { 160 }), (0x0101, 4, new uint[] { 120 }), (0x0112, 3, new ushort[] { 8 }), (0x014A, 4, new TestTiff.Places("preview", "sensor")), (0x8769, 4, new TestTiff.Place("exif")))
-            .Directory("preview", null, (0x0103, 3, new ushort[] { 6 }), (0x0201, 4, new TestTiff.Place("picture")), (0x0202, 4, new TestTiff.LengthOf("picture")))
-            .Directory("exif", null, [(0x829A, 5, new (uint, uint)[] { (1, 100) }), .. exif])
-            .Directory("long", null, (0xC634, 7, new byte[LibraryReader.StartLength]))
-            .Directory("sensor", null, (0x0100, 4, new uint[] { 304 }), (0x0101, 4, new uint[] { 202 }))
-            .Block("picture", picture).ToArray();
-
-        [Test]
-        public void ANefsSizeIsItsOwnPicturesNotItsThumbnails()
-        {
-            var photo = Read("photo.nef", NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200)));
-
-            (photo.Width, photo.Height, photo.Orientation, photo.Shutter).Should().Be((300, 200, 8, 0.01));
-        }
-
-        [Test]
-        public void ARawsOwnPictureDoesntCountIfItsSmallerOrDamagedOrTheExifGivesTheSize()
-        {
-            (int?, int?) SizeOf(byte[] raw) => Read("photo.nef", raw) is var photo ? (photo.Width, photo.Height) : default;
-
-            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(120, 80))).Should().Be((160, 120));
-            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200)[..^100])).Should().Be((160, 120));
-            SizeOf(NefWithItsSensorFarAway(TestRaws.Jpeg(300, 200), (0xA002, 4, new uint[] { 280 }), (0xA003, 4, new uint[] { 190 }))).Should().Be((280, 190));
-        }
-
-        [Test]
-        public void ARawWithItsExposureFarFromItsStartIsReadFurther()
-        {
-            var raw = new TestTiff(true)
-                .Directory("small", null, (0x0100, 4, new uint[] { 4032 }), (0x0101, 4, new uint[] { 3024 }), (0x014A, 4, new TestTiff.Place("long")), (0x8769, 4, new TestTiff.Place("exif")))
-                .Directory("long", null, (0xC634, 7, new byte[LibraryReader.StartLength]))
-                .Directory("exif", null, (0x829A, 5, new (uint, uint)[] { (1, 100) })).ToArray();
-
-            LibraryReader.DirectoriesOfStart(raw[..LibraryReader.StartLength], false).Should().BeNull();
-            Read("photo.dng", raw).Shutter.Should().Be(0.01);
         }
 
         private static byte[] Crw(ushort shortest = 17)

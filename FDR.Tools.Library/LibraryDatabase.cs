@@ -1,0 +1,332 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Microsoft.Data.Sqlite;
+
+namespace FDR.Tools.Library
+{
+    // A folder of the library, its path written with a variable, e.g. <library>/Photos
+    internal sealed record LibraryRoot(long ID, string Path);
+
+    // A picture by its base name, with its shooting info, null where it isn't known. Its size is the original one, upright.
+    internal sealed class LibraryPicture(string id)
+    {
+        public string ID { get; } = id;
+
+        public PhotoInfo Info { get; set; } = new();
+    }
+
+    // A RAW, a JPG or a HEIC at its place: the root, the folder below it, with "/", and its name
+    internal sealed class LibraryFile
+    {
+        // 0 until it's saved
+        public long ID { get; set; }
+
+        public required string PictureID { get; set; }
+
+        public required long RootID { get; set; }
+
+        public required string Folder { get; set; }
+
+        public required string Name { get; set; }
+
+        public long? Size { get; set; }
+
+        // In UTC
+        public DateTime? Modified { get; set; }
+
+        // Of its content, as its hash file has it
+        public string? Hash { get; set; }
+
+        // Upright
+        public int? Width { get; set; }
+
+        public int? Height { get; set; }
+
+        public int? Orientation { get; set; }
+
+        // Only if it isn't the picture's
+        public DateTime? Captured { get; set; }
+
+        public string? Error { get; set; }
+
+        // In UTC
+        public DateTime? MissingSince { get; set; }
+    }
+
+    // The photo library, an SQLite file on this computer (see docs/analysis.md, The photo library with keywords)
+    internal sealed class LibraryDatabase : IDisposable
+    {
+        public const string FileName = "library.db";
+
+        // The structure's version, SQLite's user_version. One higher with each change of the tables.
+        internal const int Version = 1;
+
+        // A date and time, to the fraction it has: 2024-05-17T10:11:12.34
+        private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF";
+
+        private static readonly string[] Texts = ["title", "description", "location", "keywords"];
+
+        private const string Structure = """
+            create table root (
+                id integer primary key,
+                path text not null unique                 -- with a variable: <library>/Photos
+            );
+            create table language (
+                code text primary key,                    -- en
+                position integer not null                 -- the order in which an empty text is looked for in them
+            );
+            create table picture (
+                id text primary key collate nocase,       -- the base name: 240517_001
+                captured text,                            -- 2024-05-17T10:11:12.34, the camera's clock
+                time_zone text,                           -- +02:00
+                camera text,                              -- as in the EXIF, with the maker if the model doesn't have it
+                lens text,                                -- as in the EXIF
+                iso integer,
+                aperture real,                            -- 5.6
+                shutter_speed real,                       -- seconds: 0.0005 is 1/2000
+                focal_length real,                        -- mm
+                exposure_compensation real,               -- -0.67
+                focus_distance real,                      -- metres
+                latitude real,                            -- degrees, south negative
+                longitude real,                           -- degrees, west negative
+                altitude real,                            -- metres
+                width integer,                            -- the original size, upright
+                height integer,
+                title_en text,
+                description_en text,
+                location_en text,
+                keywords_en text                          -- a list of words
+            );
+            create table file (
+                id integer primary key,
+                picture_id text not null collate nocase references picture (id),
+                root_id integer not null references root (id),
+                folder text not null,                     -- below the root, with "/": 2024/240517_Place/RAW
+                name text not null,                       -- 240517_001.cr3
+                size integer,                             -- bytes
+                modified text,                            -- the modify date, in UTC
+                hash text,                                -- of the content, from the hash file
+                width integer,                            -- upright
+                height integer,
+                orientation integer,                      -- as in the EXIF, 1 to 8
+                captured text,                            -- only if it isn't the picture's
+                error text,
+                missing_since text,                       -- in UTC
+                title_en text,                            -- the texts only where they replace the picture's
+                description_en text,
+                location_en text,
+                keywords_en text,
+                unique (root_id, folder, name)
+            );
+            create index file_picture on file (picture_id);
+            create index file_hash on file (hash);
+            create table info (
+                name text primary key,
+                value text
+            );
+            insert into language (code, position) values ('en', 1);
+            """;
+
+        private readonly SqliteConnection connection;
+        private readonly Dictionary<string, SqliteCommand> commands = [];
+        private SqliteTransaction? transaction;
+        private List<string>? textFields;
+
+        private LibraryDatabase(SqliteConnection connection) => this.connection = connection;
+
+        public void Dispose()
+        {
+            foreach (var command in commands.Values) command.Dispose();
+            connection.Dispose();
+        }
+
+        // Made if there's none yet. One of a newer program, or a file that isn't a library, is left as it is.
+        public static LibraryDatabase Open(string path)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(path);
+            // The SQLite used is Windows' own
+            if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The photo library works only on Windows so far.");
+            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var database = new LibraryDatabase(new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false, ForeignKeys = true, DefaultTimeout = 30 }.ToString()));
+            try
+            {
+                database.connection.Open();
+                database.InTransaction(() => database.CheckOrMake(path));
+                return database;
+            }
+            catch (SqliteException exception)
+            {
+                database.Dispose();
+                throw new InvalidDataException($"The library {path} can't be opened: {exception.Message}", exception);
+            }
+            catch
+            {
+                database.Dispose();
+                throw;
+            }
+        }
+
+        private void CheckOrMake(string path)
+        {
+            var version = (long)Command("pragma user_version").ExecuteScalar()!;
+            if (version > Version) throw new InvalidDataException($"The library {path} was made by a newer version of the program, which this one can't open. It's left as it is.");
+            if (version == Version) return;
+            if ((long)Command("select count(*) from sqlite_master").ExecuteScalar()! > 0) throw new InvalidDataException($"{path} isn't a photo library. It's left as it is.");
+            Command(Structure).ExecuteNonQuery();
+            Command($"pragma user_version = {Version}").ExecuteNonQuery();
+        }
+
+        // All of it is saved, or nothing
+        public void InTransaction(System.Action action)
+        {
+            using (transaction = connection.BeginTransaction())
+                try
+                {
+                    action();
+                    transaction.Commit();
+                }
+                finally
+                {
+                    transaction = null;
+                }
+        }
+
+        // Each is prepared once, as the same few run for hundreds of thousands of rows
+        private SqliteCommand Command(string text, params (string Name, object? Value)[] parameters)
+        {
+            if (!commands.TryGetValue(text, out var command))
+            {
+                command = connection.CreateCommand();
+                command.CommandText = text;
+                foreach (var (name, _) in parameters) command.Parameters.Add(new SqliteParameter() { ParameterName = "$" + name });
+                commands.Add(text, command);
+            }
+            command.Transaction = transaction;
+            for (var n = 0; n < parameters.Length; n++) command.Parameters[n].Value = parameters[n].Value ?? DBNull.Value;
+            return command;
+        }
+
+        private IEnumerable<SqliteDataReader> Rows(string text, params (string Name, object? Value)[] parameters)
+        {
+            using var reader = Command(text, parameters).ExecuteReader();
+            while (reader.Read()) yield return reader;
+        }
+
+        public List<LibraryRoot> Roots() => Rows("select id, path from root order by path").Select(row => new LibraryRoot(row.GetInt64(0), row.GetString(1))).ToList();
+
+        public LibraryRoot AddRoot(string path) => new(Insert("insert into root (path) values ($path)", ("path", path)), path);
+
+        private long Insert(string text, params (string Name, object? Value)[] parameters)
+        {
+            Command(text, parameters).ExecuteNonQuery();
+            return (long)Command("select last_insert_rowid()").ExecuteScalar()!;
+        }
+
+        // A root's files get into another one, above it: the folder is the root's in that one
+        public void MoveRoot(LibraryRoot root, LibraryRoot into, string folder)
+        {
+            Command("update file set root_id = $into, folder = $folder || case folder when '' then '' else '/' || folder end where root_id = $root", ("into", into.ID), ("folder", folder), ("root", root.ID)).ExecuteNonQuery();
+            Command("delete from root where id = $root", ("root", root.ID)).ExecuteNonQuery();
+        }
+
+        public IEnumerable<LibraryFile> Files()
+        {
+            var folders = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in Rows("select id, picture_id, root_id, folder, name, size, modified, hash, width, height, orientation, captured, error, missing_since from file"))
+            {
+                var folder = row.GetString(3);
+                if (!folders.TryGetValue(folder, out var one)) folders.Add(one = folder);
+                yield return new LibraryFile()
+                {
+                    ID = row.GetInt64(0), PictureID = row.GetString(1), RootID = row.GetInt64(2), Folder = one, Name = row.GetString(4), Size = row[5] as long?, Modified = TimeOf(row[6]), Hash = row[7] as string,
+                    Width = NumberOf(row[8]), Height = NumberOf(row[9]), Orientation = NumberOf(row[10]), Captured = TimeOf(row[11]), Error = row[12] as string, MissingSince = TimeOf(row[13])
+                };
+            }
+        }
+
+        public IEnumerable<LibraryPicture> Pictures() => Rows("""
+            select id, captured, time_zone, camera, lens, iso, aperture, shutter_speed, focal_length, exposure_compensation, focus_distance, latitude, longitude, altitude, width, height from picture
+            """).Select(row => new LibraryPicture(row.GetString(0))
+            {
+                Info = new PhotoInfo()
+                {
+                    Captured = TimeOf(row[1]), TimeZone = NameOf(row[2]), Camera = NameOf(row[3]), Lens = NameOf(row[4]), Iso = NumberOf(row[5]), Aperture = row[6] as double?, ShutterSpeed = row[7] as double?, FocalLength = row[8] as double?,
+                    ExposureCompensation = row[9] as double?, FocusDistance = row[10] as double?, Latitude = row[11] as double?, Longitude = row[12] as double?, Altitude = row[13] as double?, Width = NumberOf(row[14]), Height = NumberOf(row[15])
+                }
+            });
+
+        private static int? NumberOf(object value) => value is long number ? (int)number : null;
+
+        // The same few on hundreds of thousands of pictures
+        private static string? NameOf(object value) => value is string name ? string.Intern(name) : null;
+
+        private static DateTime? TimeOf(object value) => value is string text && DateTime.TryParseExact(text, TimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time) ? time : null;
+
+        private static string? TextOf(DateTime? time) => time?.ToString(TimeFormat, CultureInfo.InvariantCulture);
+
+        // Its texts aren't touched
+        public void Save(LibraryPicture picture)
+        {
+            ArgumentNullException.ThrowIfNull(picture);
+            var info = picture.Info;
+            Command("""
+                insert into picture (id, captured, time_zone, camera, lens, iso, aperture, shutter_speed, focal_length, exposure_compensation, focus_distance, latitude, longitude, altitude, width, height)
+                values ($id, $captured, $time_zone, $camera, $lens, $iso, $aperture, $shutter_speed, $focal_length, $exposure_compensation, $focus_distance, $latitude, $longitude, $altitude, $width, $height)
+                on conflict (id) do update set captured = excluded.captured, time_zone = excluded.time_zone, camera = excluded.camera, lens = excluded.lens, iso = excluded.iso, aperture = excluded.aperture,
+                    shutter_speed = excluded.shutter_speed, focal_length = excluded.focal_length, exposure_compensation = excluded.exposure_compensation, focus_distance = excluded.focus_distance,
+                    latitude = excluded.latitude, longitude = excluded.longitude, altitude = excluded.altitude, width = excluded.width, height = excluded.height
+                """, ("id", picture.ID), ("captured", TextOf(info.Captured)), ("time_zone", info.TimeZone), ("camera", info.Camera), ("lens", info.Lens), ("iso", info.Iso), ("aperture", info.Aperture),
+                ("shutter_speed", info.ShutterSpeed), ("focal_length", info.FocalLength), ("exposure_compensation", info.ExposureCompensation), ("focus_distance", info.FocusDistance),
+                ("latitude", info.Latitude), ("longitude", info.Longitude), ("altitude", info.Altitude), ("width", info.Width), ("height", info.Height)).ExecuteNonQuery();
+        }
+
+        // Its texts aren't touched. Its picture has to be saved first.
+        public void Save(LibraryFile file)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            (string, object?)[] values = [("picture_id", file.PictureID), ("root_id", file.RootID), ("folder", file.Folder), ("name", file.Name), ("size", file.Size), ("modified", TextOf(file.Modified)), ("hash", file.Hash),
+                ("width", file.Width), ("height", file.Height), ("orientation", file.Orientation), ("captured", TextOf(file.Captured)), ("error", file.Error), ("missing_since", TextOf(file.MissingSince))];
+            if (file.ID != 0)
+                Command("""
+                    update file set picture_id = $picture_id, root_id = $root_id, folder = $folder, name = $name, size = $size, modified = $modified, hash = $hash, width = $width, height = $height,
+                        orientation = $orientation, captured = $captured, error = $error, missing_since = $missing_since where id = $id
+                    """, [.. values, ("id", file.ID)]).ExecuteNonQuery();
+            else
+                file.ID = Insert("""
+                    insert into file (picture_id, root_id, folder, name, size, modified, hash, width, height, orientation, captured, error, missing_since)
+                    values ($picture_id, $root_id, $folder, $name, $size, $modified, $hash, $width, $height, $orientation, $captured, $error, $missing_since)
+                    """, values);
+        }
+
+        // Out of the way of the files that get their places in the same save: no folder is named so
+        public void TakeFromItsPlace(LibraryFile file) => Command("update file set folder = '//', name = id where id = $id", ("id", file.ID)).ExecuteNonQuery();
+
+        public void Delete(LibraryFile file) => Command("delete from file where id = $id", ("id", file.ID)).ExecuteNonQuery();
+
+        public void Delete(LibraryPicture picture) => Command("delete from picture where id = $id", ("id", picture.ID)).ExecuteNonQuery();
+
+        // The fields of the texts in every language, the hidden ones too
+        private List<string> TextFields => textFields ??= Rows("select code from language order by position").Select(row => row.GetString(0)).ToList().SelectMany(code => Texts.Select(text => $"\"{text}_{code}\"")).ToList();
+
+        public bool HasTexts(LibraryPicture picture) => HasTexts("picture", picture.ID);
+
+        public bool HasTexts(LibraryFile file) => HasTexts("file", file.ID);
+
+        private bool HasTexts(string table, object id) => Command($"select coalesce({string.Join(", ", TextFields)}) is not null from {table} where id = $id", ("id", id)).ExecuteScalar() is 1L;
+
+        public bool HaveTheSameTexts(LibraryPicture picture, LibraryPicture other) =>
+            Command($"select {string.Join(" and ", TextFields.Select(field => $"one.{field} is other.{field}"))} from picture one, picture other where one.id = $one and other.id = $other", ("one", picture.ID), ("other", other.ID)).ExecuteScalar() is 1L;
+
+        // The texts of several pictures go to others at once, so two can exchange theirs
+        public void CopyTexts(IReadOnlyList<(LibraryPicture From, LibraryPicture To)> copies)
+        {
+            var fields = TextFields;
+            var texts = copies.Select(copy => Rows($"select {string.Join(", ", fields)} from picture where id = $id", ("id", copy.From.ID)).Select(row => fields.Select((_, n) => row[n]).ToArray()).Single()).ToList();
+            foreach (var (copy, values) in copies.Zip(texts))
+                Command($"update picture set {string.Join(", ", fields.Select((field, n) => $"{field} = $text{n}"))} where id = $id", [.. values.Select((value, n) => ($"text{n}", (object?)value)), ("id", copy.To.ID)]).ExecuteNonQuery();
+        }
+    }
+}

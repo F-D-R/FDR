@@ -98,12 +98,14 @@ namespace FDR.Test
 
         protected static string ConfigurationsFileOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "configurations.json");
 
-        // An appsettings.json without a configurations file would mean the user's real one
+        protected static string LibraryOf(string folderPath) => Path.Combine(PlaceOf(folderPath), "library.db");
+
+        // An appsettings.json without a configurations file and a library would mean the user's real ones
         protected static void CopyFdr(string folderPath, string? configurations)
         {
             CopyFdrBuild(folderPath);
             var configurationsFile = ConfigurationsFileOf(folderPath);
-            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}} }""");
+            File.WriteAllText(Path.Combine(folderPath, ConfigService.SettingsFileName), $$"""{ "{{ConfigService.FileSetting}}": {{JsonConvert.ToString(configurationsFile)}}, "{{ConfigService.LibrarySetting}}": {{JsonConvert.ToString(LibraryOf(folderPath))}} }""");
             if (configurations != null)
             {
                 Directory.CreateDirectory(PlaceOf(folderPath));

@@ -60,6 +60,10 @@ namespace FDR.Tools.Library
         [Display(Description = "Count a folder's files by type, and show its status: hashes, marked files, what Cleanup would delete")]
         FolderInfo,
 
+        [CommandLineValue("[<folder>]")]
+        [Display(Description = "Update the photo library, or a folder of it: the list of all photos with their shooting info")]
+        Library,
+
         [CommandLineAlias("ui")]
         [Display(Description = "Start the web, to run the commands in a browser")]
         Web

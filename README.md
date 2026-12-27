@@ -19,6 +19,7 @@ The commands follow a photo's way from the card to the archive:
 | `-verify` | Checks the photos against their hash files. A damaged photo gets `_invalid` in its name, and its name back once it's restored. |
 | `-diff` | Compares a folder's files with a reference folder, such as its backup, by their hashes. |
 | `-folderinfo` | Counts a folder's files by type, and shows what is hashed, marked or left to clean up. |
+| `-library` | Keeps a list of all your photos with their shooting info, on this computer. Give it a folder to add that; it then reads only what's new or changed, and finds renamed and moved photos again. Only on Windows so far. |
 | `-web` | Starts the web and opens it in the browser. |
 
 Convert takes RAWs from Canon (CR3, CR2, CRW), Nikon (NEF) and Sony (ARW), and DNG. Hash and Verify take these too, and JPG, TIF, HEIC, PSD and PSB files, and videos (MP4, MOV, AVI).
@@ -62,6 +63,8 @@ A configuration is a named set of settings for a command, such as a rename patte
 They are kept in `configurations.json` in the user's settings folder (`%APPDATA%\FDR` on Windows, `~/.config/FDR` on Linux). It is made from `configurations.initial.json`, which comes with the program, on the first start. `ConfigurationsFile` in `appsettings.json` can put it somewhere else.
 
 You can change them on the web: Save and Save as on each command's page, and the Settings page for the rest. Several computers can share their configurations through a central file on the NAS, set on the Settings page; each computer keeps its own copy, so it works when the NAS can't be reached.
+
+The photo library of `-library` is a file of this computer, `library.db` in `%LOCALAPPDATA%\FDR`. `LibraryFile` in `appsettings.json` can put it somewhere else, best on the computer's own drive.
 
 ## For developers
 

@@ -163,6 +163,31 @@ namespace FDR.Test
         }
 
         [Test]
+        public void LibraryAddsAFolderAndThenUpdatesIt()
+        {
+            // A program of its own, as the library stays beside its configurations
+            var copy = Path.Combine(tempFolderPath, "fdr-with-a-library");
+            CopyFdr(copy, $$"""{ "FormatVersion": 1, "RateSettings": {{TestRateSettings}} }""");
+            CreateJpg(Path.Combine(workFolderPath, "240517_001.jpg"), 60, 40);
+            CreateJpg(Path.Combine(workFolderPath, "240517_001c.jpg"), 30, 20);
+
+            var empty = RunFdr(copy, "-library");
+            empty.ExitCode.Should().Be(2);
+            empty.Lines.Should().Contain("Error: The library has no folders yet. Update a folder first, which adds it to the library.");
+            RunFdr(copy, "-library", Path.Combine(workFolderPath, "nothing")).ExitCode.Should().Be(2);
+
+            var added = RunFdr(copy, "-library", workFolderPath);
+            added.ExitCode.Should().Be(0);
+            added.Lines.Should().Contain(["Added to the library: " + workFolderPath, "Photo files: 2 new", "The library has 2 photo files of 1 pictures"]);
+            File.Exists(LibraryOf(copy)).Should().BeTrue();
+
+            File.Delete(Path.Combine(workFolderPath, "240517_001c.jpg"));
+            var updated = RunFdr(copy, "-library");
+            updated.ExitCode.Should().Be(0);
+            updated.Lines.Should().Contain(["Photo files: 1 missing now", "The library has 2 photo files of 1 pictures, 1 of the files missing"]);
+        }
+
+        [Test]
         public void FolderInfo()
         {
             File.WriteAllBytes(Path.Combine(workFolderPath, "a.cr3"), new byte[100]);

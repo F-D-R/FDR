@@ -245,6 +245,7 @@ namespace FDR.Test
             var settings = JObject.Parse(File.ReadAllText(Path.Combine(BuildFolderPath, "appsettings.json")));
             settings.Properties().Select(property => property.Name).Should().NotContain(new[] { "RenameConfigs", "ResizeConfigs", "ConvertConfigs", "ImportConfigs", "PublishConfigs", "Kestrel" });
             ((string?)settings["ConfigurationsFile"]).Should().Be("");
+            ((string?)settings["LibraryFile"]).Should().Be("");
             ((string?)settings["AllowedHosts"]).Should().Be("localhost");
         }
     }

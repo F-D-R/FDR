@@ -1597,7 +1597,7 @@ Open here, as they touch FDR (the site's own open items are in its notes):
 
 ### The photo library with keywords (planned, 2026-12-25)
 
-The user's idea, from the tuning tool's Library and Categories pages: the list of all photos, its statistics and the categories are too useful to be only in a tool for the model's development. They're needed for publishing too, as the site's database has similar categories. The need was settled on 2026-12-25, the structure point by point on 2026-12-26 and 27. Nothing is built yet. It comes before T1c of the model's plan (the user), as the tuning tool will use it.
+The user's idea, from the tuning tool's Library and Categories pages: the list of all photos, its statistics and the categories are too useful to be only in a tool for the model's development. They're needed for publishing too, as the site's database has similar categories. The need was settled on 2026-12-25, the structure point by point on 2026-12-26 and 27. Its database and update are built (step 1). It comes before T1c of the model's plan (the user), as the tuning tool will use it.
 
 The need, settled with the user:
 1. The library is a part of the program: the list of the photos with their EXIF info, the statistics (asked for by another user too, for a trip) and the categories. The tuning tool stays a program of its own and uses the same library.
@@ -1611,7 +1611,7 @@ The need, settled with the user:
 
 The structure, settled with the user:
 
-**What's in it.** Every RAW, JPG and HEIC below the folders chosen in the settings, also scans, JPGs without a RAW and other people's pictures. Folders mounted into them are in as well; hidden and system folders and symbolic links aren't. A phone's HEICs are listed with their shooting data but without a thumbnail, as ImageSharp can't read them. Videos stay out.
+**What's in it.** Every RAW, JPG and HEIC below the library's folders, the rows of the `root` table, also scans, JPGs without a RAW and other people's pictures. Folders mounted into them are in as well; hidden and system folders and symbolic links aren't. A phone's HEICs are listed with their shooting data but without a thumbnail, as ImageSharp can't read them. Videos stay out.
 
 **Where a file is,** in three parts (the user's idea): the root, the folder below it and the file name.
 - Several roots, so folders on other drives and another person's photos can be added without mounting everything into one folder. No root is inside another one, or a file would have two places.
@@ -1625,6 +1625,11 @@ The structure, settled with the user:
 create table root (
     id integer primary key,
     path text not null unique                 -- with a variable: <library>/Photos
+);
+
+create table language (
+    code text primary key,                    -- en
+    position integer not null                 -- the order in which an empty text is looked for in them
 );
 
 create table picture (
@@ -1695,7 +1700,7 @@ create table info (
 
 **The texts.**
 - A field for each text and language, in the table it belongs to, named with the language's code as on the site: `title_en`, `keywords_en`. Later the albums and categories get theirs the same way.
-- The languages are a setting. A new one adds its fields; one taken out is only hidden. A new installation has only English, which can be changed. A text that's empty in the selected language is shown in the next one of the settings' list that has it.
+- The languages are a table of the database (the user), not a setting: the fields depend on them, and the backup then has both. A new one adds its fields; one taken out is only hidden. A new installation has only English, which can be changed. A text that's empty in the selected language is shown in the next one of the list that has it.
 - The keywords are one string, a list of words. A file's own list replaces the picture's whole list, and an empty one means the picture's; "empty on purpose" isn't needed.
 - Turned down: a table for the translations, one row for each language or for each field and language. Everything of a picture in one row can be filtered with any condition and edited in place, as in the old tool's grid, without joins or a second query (the user: kept simple on purpose).
 
@@ -1707,9 +1712,9 @@ create table info (
 - A file gone without a match stays with its texts, marked as missing, until the user removes it on the list of the missing ones.
 
 **Keeping it up to date.**
-- An update is started by the user, on a page or on the command line, for the whole library or for a folder; never by itself. Every folder is listed, and only the new files and those with another size or modify date are read.
+- An update is started by the user, on a page or on the command line, for the whole library (`-library`) or for a folder (`-library <folder>`); never by itself. A folder that isn't in the library yet is added, as updating and adding are the same (the user). If it's above one that's in already, it takes that one's place, and the files keep their rows and texts. Every folder is listed, and only the new files and those with another size or modify date are read.
 - A root that can't be reached is left out with a warning, and nothing in it is marked as missing. If only a folder of a root is gone, e.g. as its mount is missing, its files are marked as missing, and are back with the next update that finds them.
-- Each folder is saved when it's done, so a stopped update goes on from there.
+- What was read is saved in groups of 500 photos, and at a stop too, so a stopped update goes on from there.
 - Import, Rename, Convert and Cleanup update the folders they changed, as a later step.
 
 **The backup copy.** One copy at first (the user), as long as it's sure to be a working one. Older copies can be added later; until then a mistake in the texts that's noticed after the next backup is in the copy too.
@@ -1730,18 +1735,31 @@ create table info (
 A wrong name is resolved by renaming. A camera's wrong clock isn't, as the name may be right and the EXIF wrong: that's for a correction of the time of a camera's photos in a folder, a feature of its own. The picture can then have the right time and the file keep the one in its EXIF.
 
 Steps, each with its own review and commit:
-- [ ] 1. The database and its update, as library code and a command.
+- [x] 1. The database and its update, as library code and the command `-library [<folder>]`. What it shows is decided while it's built (the user). Done:
+    - The code: `LibraryDatabase` (the tables, the saves and the texts), `LibraryContent` (the pictures and files in memory, and a picture's info from its files), `LibraryListing`, `LibraryMoves` (the renamed and moved files) and `LibraryUpdate`. `PhotoInfoReader`, which reads a photo's info, was the tuning tool's (`LibraryReader`), which now uses the library's; it reads the time zone, the exposure compensation, the focus distance and the GPS place too, and HEICs.
+    - The place: `library.db` in `%LOCALAPPDATA%\FDR`, or the file `LibraryFile` names in `appsettings.json`, a setting like `ConfigurationsFile`. It's needed for the tests and trials, which mustn't touch the user's library. A lock file beside it lets only one update run at a time.
+    - The base name (`BaseName`): for a name with a date and a number, up to the number, unless more numbers follow, as in a panorama's `240517_001-005p`, which is a picture of its own. Another name is cut only when it's like a camera's, a number of at least 4 digits after a letter with a mark after it (`IMG_0001c`), or numbered lists such as `01 Budapest.jpg` and `01 Paris.jpg` would be one picture. `_invalid` is left out. Tried on the names of all 309,260 photo files: 208,604 pictures, and nearly every marked file has its original.
+    - A hash is taken from the hash file only if that has the photo's modify date, as Hash gives it: after a later change of the photo it's of the old content. A hash file of version 1 isn't read, as it has no hash of the content; its length tells.
+    - Of a picture's files the one named as the picture comes before an edited one, and a RAW before a JPG, whichever was read first; what one doesn't tell comes from the next.
+    - The focus distance is the middle of the two limits the camera writes, or the nearer one when the other is infinity, as in about 60% of 48 wide-angle photos.
+    - The time of a photo saved by another program may be without the fraction of the second its RAW has: that's the same shot, not a time of its own.
+    - Renumbered photos (001 to 002, 002 to 003) and two that exchanged their names take their texts along. A text is never lost: when a renamed photo gets a name that has texts already, those stay, and the old picture stays too, without a file. The photo then has a time of its own, so it's among the base names with different shots (problem 1).
+    - A photo that can't be read is in the library with its error, and it's tried again at each update.
+    - Only on Windows so far, as the SQLite used is Windows' own; elsewhere the command says so. Linux needs another package, not decided yet.
+    - Shown: the folders listed, how many photos are read, then e.g. "Photo files: 5 new, 2 renamed or moved, 1 missing now" and the library's totals; with `-verbose` each renamed, missing and found again file.
+    - Measured on four folders of the NAS, 9,353 RAWs and JPGs: about 43 photos read a second, hardly more with 24 at once than with 16, so about 2 hours for the whole library; an update without changes takes 1 second for 2,453 files. The database had 1.4 MB for 4,707 files, so about 90 MB is expected for all.
+    - Tests: 156 more in FDR.Tools.Library.Test, with every line of the new files covered, and one that runs the command through FDR.exe. 73 deliberate breaks of the code were all noticed in the end. 6 weren't at first, which gave the missing tests and a fix: a RAW's info came before its JPG's only if both were read together.
 - [ ] 2. The tuning tool uses it instead of its text file. A sample whose photo was renamed since gets its new name and folder, found by the camera and the shooting time if exactly one photo fits. Its answer isn't in danger, as a sample is known by its picture. T1c can start after this step.
 - [ ] 3. The Library page in the web: the update, the statistics, the lists of the problems and of the missing files.
 - [ ] 4. The backup copy.
-- [ ] 5. The page for typing the texts, after the backup, as they can't be made again: a grid as in the old tool, with any filter, the thumbnail or a larger picture in the first column, editing in place and one Save. It's for the pictures: only they are edited by hand so far, while the files' rows are made by the program 99% of the time (the user, 2026-12-27).
+- [ ] 5. The page for typing the texts, after the backup, as they can't be made again: a grid as in the old tool, with any filter, the thumbnail or a larger picture in the first column, editing in place and one Save. It's for the pictures: only they are edited by hand so far, while the files' rows are made by the program 99% of the time (the user, 2026-12-27). For the rare changes of a file a list of its own, grouped by the picture and showing a part of its data too.
 - [ ] 6. Import, Rename, Convert and Cleanup update the library themselves.
 
 Checked on the list of the user's library:
 - The names (2026-12-25; the list has one entry for a RAW and its JPGs): about 207,000 of the 211,269 photos are named by date and number. 680 of these names are in more than one folder: 451 copies and selections, 271 of them with a picture without a shooting time to compare, 218 panoramas with their photos, and 11 that belonged to two different photos, of two folders of one day, both numbered from 1, which the user has renamed since. Of the other 4,315 photos, 2,560 were in temporary folders, which the user has moved out; one name of the rest belongs to two different shots.
 - The structure (2026-12-26), tried in scratch databases with made-up texts: about 400,000 files of 208,000 pictures. One table and two were both fast enough (every query under 0.7 seconds), and so were keywords as strings, so the speed didn't decide. A database with 1.2 million keywords has 164 MB. The tables as written above were tried in memory (2026-12-27): the same place twice, a file without a picture and deleting a picture that has files are refused, and a second language's fields can be added later.
-- The additional shooting info (2026-12-27), from up to 40 JPGs each of the 11 cameras with the most photos: the exposure compensation is there from all, the time zone from the R5, the R5 II and the iPhone, the GPS place from the drone and once from the R5 II, the focus distance from none in EXIF's usual field; it's only known from the RAWs of the R5 and the R5 II.
-- The times on the NAS (2026-12-26): 2,000 to 2,800 files a second listed, 5 to 7 minutes for the whole library with its hash files; 621 hash files a second read with 24 at once, about 11 minutes the first time; the start of 69 JPGs a second, about 45 minutes the first time. The RAWs' data can be taken over from the tuning tool's list.
+- The additional shooting info (2026-12-27), from up to 40 JPGs each of the 11 cameras with the most photos: the exposure compensation is there from all, the time zone from the R5, the R5 II and the iPhone, the GPS place from the drone and once from the R5 II, the focus distance from none in EXIF's usual field; it's only known from the RAWs, of the R5, the R5 II, the 6D and the 70D.
+- The times on the NAS (2026-12-26): 2,000 to 2,800 files a second listed, 5 to 7 minutes for the whole library with its hash files; 621 hash files a second read with 24 at once, about 11 minutes the first time; the start of 69 JPGs a second, about 45 minutes the first time. The start of 47 to 58 RAWs a second (2026-12-27), 55 to 70 minutes for 190,000. So the first time takes about 2 hours in all. Everything is read then (the user), as the tuning tool's list doesn't have the additional shooting info.
 - The backup (2026-12-26), with a made-up database of 96 MB: 8 seconds in all, 3.6 of them for the check of its integrity. A change that wasn't saved yet wasn't in the copy; one changed bit in the copy on the NAS was noticed, and the old copy was still there. Five backups made while texts were saved about 150 times a second were all intact, without a half-saved change, and no Save took longer than 0.01 seconds.
 
 Proposed, not settled:
@@ -1749,7 +1767,7 @@ Proposed, not settled:
 - A panorama, named by its first and last photo (`240517_001-005p`), has its whole name as its base name, and is shown with all the photos it was made of.
 - In the statistics a picture counts once, however many files it has, and pictures without a RAW count too, which the tuning tool leaves out.
 - Cleanup keeps looking only at the photo folder and its RAW folder, but warns before deleting a RAW that has a picture elsewhere.
-- The tuning tool's samples stay in their text file.
+- The tuning tool's samples stay in their text file. Their categories (12,744 answers on 12,732 pictures, e.g. bird, landscape, people) could become keywords with a tool made for that one time, decided when the keywords' turn comes.
 - A text of a file's own in one language replaces the picture's in every language, or a vaguer location typed only in English would leave the exact one in the other language on the site.
 - A list of the keywords beside the strings, each word in every language and with its broader word: it offers words while typing, fills in the other languages, and lets a search for "bird" find "kingfisher". The strings stay as typed.
 

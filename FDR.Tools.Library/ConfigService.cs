@@ -114,26 +114,28 @@ namespace FDR.Tools.Library
             }
         }
 
-        private static string? FileSettingOf(JObject settings, string settingsPath)
+        private static string? PathSettingOf(JObject settings, string settingsPath, string setting)
         {
-            var value = settings.GetValue(FileSetting, StringComparison.OrdinalIgnoreCase);
+            var value = settings.GetValue(setting, StringComparison.OrdinalIgnoreCase);
             if (value == null || value.Type == JTokenType.Null) return null;
-            if (value.Type != JTokenType.String) throw new InvalidDataException($"The settings file {settingsPath} has an error: {FileSetting} has to be a path in quotes.");
+            if (value.Type != JTokenType.String) throw new InvalidDataException($"The settings file {settingsPath} has an error: {setting} has to be a path in quotes.");
             return (string)value!;
         }
 
         // As written in appsettings.json, e.g. relative, or null without one
-        public string? FileSettingValue => FileSettingOf(ReadSettings(), SettingsPath);
+        public string? FileSettingValue => PathSettingOf(ReadSettings(), SettingsPath, FileSetting);
 
-        private string SettingsFilePath()
+        private string SettingsFilePath() => PathIn(FileSetting, () => PathOfSetting(FileSettingValue));
+
+        private string PathIn(string setting, Func<string> path)
         {
             try
             {
-                return PathOfSetting(FileSettingValue);
+                return path();
             }
             catch (ArgumentException ex)
             {
-                throw new InvalidDataException($"The settings file {SettingsPath} has an error in {FileSetting}: {ex.Message}", ex);
+                throw new InvalidDataException($"The settings file {SettingsPath} has an error in {setting}: {ex.Message}", ex);
             }
         }
 
@@ -147,13 +149,30 @@ namespace FDR.Tools.Library
                 if (string.IsNullOrEmpty(systemFolderPath)) throw new DirectoryNotFoundException($"This system has no place for the user's settings, so {FileSetting} has to name the configurations file in {SettingsPath}.");
                 return Path.Combine(systemFolderPath, "FDR", FileName);
             }
+            return FilePathOf(setting, "the configurations file", FileName);
+        }
+
+        private string FilePathOf(string setting, string file, string fileName)
+        {
             var filePath = Path.GetFullPath(Path.Combine(appFolderPath, setting));
-            if (Path.EndsInDirectorySeparator(filePath) || Directory.Exists(filePath))
+            if (!Path.EndsInDirectorySeparator(filePath) && !Directory.Exists(filePath)) return filePath;
+            var folderPath = Path.TrimEndingDirectorySeparator(filePath);
+            throw new ArgumentException($"{folderPath} is a folder, but it has to be {file} itself, e.g. {Path.Combine(folderPath, fileName)}.");
+        }
+
+        // In appsettings.json: empty for library.db in the system's place for this computer's own data, a relative path is in the
+        // app folder
+        public const string LibrarySetting = "LibraryFile";
+
+        public string LibraryPath
+        {
+            get
             {
-                var folderPath = Path.TrimEndingDirectorySeparator(filePath);
-                throw new ArgumentException($"{folderPath} is a folder, but it has to be the configurations file itself, e.g. {Path.Combine(folderPath, FileName)}.");
+                var setting = PathSettingOf(ReadSettings(), SettingsPath, LibrarySetting);
+                if (!string.IsNullOrWhiteSpace(setting)) return PathIn(LibrarySetting, () => FilePathOf(setting, "the photo library's file", LibraryDatabase.FileName));
+                if (string.IsNullOrEmpty(platform.LocalApplicationDataFolderPath)) throw new DirectoryNotFoundException($"This system has no place for the photo library, so {LibrarySetting} has to name its file in {SettingsPath}.");
+                return Path.Combine(platform.LocalApplicationDataFolderPath, "FDR", LibraryDatabase.FileName);
             }
-            return filePath;
         }
 
         // The configurations are copied to a new place without a file, under both files' locks, so the copy is a whole saved
@@ -170,7 +189,7 @@ namespace FDR.Tools.Library
                 string? oldPath;
                 try
                 {
-                    oldPath = PathOfSetting(FileSettingOf(settings, settingsPath));
+                    oldPath = PathOfSetting(PathSettingOf(settings, settingsPath, FileSetting));
                 }
                 catch (ArgumentException)
                 {

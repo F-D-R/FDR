@@ -1275,6 +1275,34 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void TheLibrarysPlaceIsAsSetOrTheComputersOwn()
+        {
+            string PathWith(string settings)
+            {
+                WriteAppSettings(settings);
+                return new ConfigService(TestPlatform, AppFolderPath, null).LibraryPath;
+            }
+
+            var ownPlace = Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "library.db");
+            foreach (var settings in new[] { "{ }", """{ "LibraryFile": "" }""", """{ "LibraryFile": " " }""", """{ "LibraryFile": null }""" }) PathWith(settings).Should().Be(ownPlace, settings);
+            PathWith("""{ "libraryfile": "data/mine.db" }""").Should().Be(Path.Combine(AppFolderPath, "data", "mine.db"));
+            PathWith($$"""{ "LibraryFile": {{JsonConvert.ToString(Path.Combine(PlacePath, "mine.db"))}} }""").Should().Be(Path.Combine(PlacePath, "mine.db"));
+            FluentActions.Invoking(() => PathWith("""{ "LibraryFile": 5 }""")).Should().Throw<InvalidDataException>().WithMessage($"The settings file {AppSettingsPath} has an error: LibraryFile has to be a path in quotes.");
+            FluentActions.Invoking(() => PathWith("""{ "LibraryFile": "." }""")).Should().Throw<InvalidDataException>()
+                .WithMessage($"The settings file {AppSettingsPath} has an error in LibraryFile: {AppFolderPath} is a folder, but it has to be the photo library's file itself, e.g. {Path.Combine(AppFolderPath, "library.db")}.");
+        }
+
+        [Test]
+        public void WithoutAPlaceForItTheLibrarysFileHasToBeSet()
+        {
+            WriteAppSettings("{ }");
+            var withoutThePlace = new Platform(TestPlatform.IsWindows, TestPlatform.ApplicationDataFolderPath, "");
+
+            FluentActions.Invoking(() => new ConfigService(withoutThePlace, AppFolderPath, null).LibraryPath).Should().Throw<DirectoryNotFoundException>()
+                .WithMessage($"This system has no place for the photo library, so LibraryFile has to name its file in {AppSettingsPath}.");
+        }
+
+        [Test]
         public void TheConfigurationsFileSettingIsFoundInAnyLetterCase()
         {
             WriteAppSettings("""{ "configurationsfile": "settings/mine.json" }""");

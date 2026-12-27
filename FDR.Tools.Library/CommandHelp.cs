@@ -96,6 +96,15 @@ namespace FDR.Tools.Library
                     "- the imports that didn't finish.",
                     "It changes nothing. With verbose output, the files of the status are named."
                 ],
+                Operation.Library =>
+                [
+                    $"Updates the photo library, a list of all your photos ({RawContent.Names}, JPG and HEIC) with their shooting info, kept on this computer. The photos themselves are only read, never changed. It works only on Windows so far.",
+                    "Given a folder, it updates that folder with its subfolders, and adds it to the library if it isn't in it yet. Without one, it updates every folder of the library. Hidden files and folders are left out, and so are videos.",
+                    "Every folder is listed, but only the new photos, and the ones with another size or modify date than before, are read. So the first update can take hours, and the later ones only minutes. It can be stopped at any time: what was read is saved, and the next update goes on from there.",
+                    "- A photo renamed or moved is found again by its hash file, or by its size, modify date and shooting time.",
+                    "- A photo that's gone stays in the library, marked as missing. It's found again when it's back.",
+                    "- A folder that can't be reached, e.g. as the NAS is turned off, is left out with a warning, and none of its photos is marked as missing."
+                ],
                 Operation.Help =>
                 [
                     "Shows this help: the commands and their options, or for a given command its own help, with what it does and the settings of its configurations."

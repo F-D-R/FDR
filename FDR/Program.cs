@@ -290,6 +290,12 @@ namespace FDR
                         new Raw(reporter, ConfigurationsOf(settings)).PrintFolderInfo(new DirectoryInfo(Path.GetFullPath(folder)), token);
                         break;
 
+                    case Operation.Library:
+                        ShowTitle("Library", settings);
+                        if (!string.IsNullOrWhiteSpace(folder) && !IsFolderValid(folder)) return;
+                        new LibraryUpdate(reporter, ConfigurationsOf(settings), settings.LibraryPath).Update(string.IsNullOrWhiteSpace(folder) ? null : new DirectoryInfo(Path.GetFullPath(folder)), token);
+                        break;
+
                     default:
                         DisplayHelp(version, function, settings);
                         break;
