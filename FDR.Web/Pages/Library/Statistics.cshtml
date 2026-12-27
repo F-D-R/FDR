@@ -73,27 +73,24 @@ else
             <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(Model.To is { } to ? Model.TextOf(to) : "")">
         </div>
         <div class="col-auto">
-            <button type="submit" class="btn btn-sm btn-primary">Show</button>
+            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
         </div>
     </form>
-    <p class="mb-2"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
     @if (Model.Chosen.Count == 0)
     {
-        <p class="form-text mt-0">Choose a value to see only the pictures with it, then another one, for any combination.</p>
+        <p class="form-text mt-0">Choose a value below to see only the pictures with it, then another one, for any combination.</p>
     }
-    else
+    @if (Model.IsAnythingChosen)
     {
-        <p>
+        <p class="mb-2">
             @foreach (var (property, value) in Model.Chosen)
             {
                 <a class="btn btn-sm btn-outline-primary mb-1 text-break" asp-page="/Library/Statistics" asp-all-route-data="Model.With(property, null)" title="Show the pictures with any other value too">@property.GetDisplayName(): @value <span class="fa fa-xmark"></span></a>
             }
+            <a class="btn btn-sm btn-outline-secondary mb-1" href="/Library/Statistics">Clear all filters</a>
         </p>
     }
-    @if (Model.IsAnythingChosen)
-    {
-        <p><a class="btn btn-sm btn-outline-secondary" href="/Library/Statistics">Show all pictures</a></p>
-    }
+    <p class="mb-0"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
     @if (statistics.All.Pictures > 0)
     {
         <div class="row">

@@ -1761,6 +1761,11 @@ Steps, each with its own review and commit:
         - Measured on a scratch database with the pictures of the tool's list: about 1 second to read them, once after each change, then 0.4 seconds for the whole page and 0.02 to 0.3 with a value or a trip's days chosen.
         - Compared with the tool's list on four real folders, 8,857 files, 2,971 pictures with a RAW and a JPG: the same but for 12. In 11 the user turned only the JPG, and the library follows it. The other is a RAW whose three JPGs have another number after the first one (`240517_306_1.jpg`), so by the rule for panoramas they're pictures of their own.
         - Tests: the statistics' own moved along with them, and 38 are new, for the reading, the rule for the scans, the days in the names, the groups of the sizes and the cache. Of 62 deliberate breaks of the code all but one were noticed in the end; that one only matters if the file is made and deleted at the same moment. The page itself has none yet, as the user hasn't reviewed it.
+    - Improvements of the statistics page (the user, 2026-12-27), each with its own commit:
+        - [x] The names and the filters' order: everything that filters comes first, the days, then the chosen values, then "Clear all filters" (it was "Show all pictures"), and how many pictures that gives comes last, right above the groups. The button of the days is "Filter" instead of "Show"; not "Update", as that will be the library's update. The menu says "Statistics", as the library will have more pages; the page's title stays "Library statistics".
+        - [ ] A folder as a filter too, beside the days, optional.
+        - [ ] The ranges' fine-tuning.
+        - [ ] The menu's rework for the library's more pages. With 12 items it's too long for one line between 1200 and 1399 pixels of window width too, where its icons are above the names since the statistics page was added.
     - [ ] The update, on a page of its own, as running it or adding a folder needs none of the statistics' queries and groups (the user). It's started like the other commands, and its progress is on the Output page.
     - [ ] The lists of the problems and of the missing files.
 - [ ] 4. The backup copy.
