@@ -1,0 +1,32 @@
+namespace FDR.Web
+{
+    // A page in the menu, with its icon's style (Font Awesome)
+    public sealed record MenuItem(string Page, string Name, string Icon, bool IsInBar);
+
+    // The button's list has every page, in sections with a line between them. The most used ones are in the bar too, which has room
+    // for no more than these.
+    public static class Menu
+    {
+        public static IReadOnlyList<IReadOnlyList<MenuItem>> Sections { get; } =
+        [
+            [
+                new("/Import", "Import", "fa-file-import", true),
+                new("/Convert", "Convert", "fa-file-image", true),
+                new("/Rename", "Rename", "fa-tag fa-flip-horizontal", true),
+                new("/Resize", "Resize", "fa-up-right-and-down-left-from-center", true),
+                new("/Rate", "Rate", "fa-star", true),
+                new("/Hash", "Hash", "fa-key", false),
+                new("/Verify", "Verify", "fa-check", true),
+                new("/Diff", "Diff", "fa-not-equal", false),
+                new("/Cleanup", "Cleanup", "fa-trash-can", true)
+            ],
+            [
+                new("/Library/Statistics", "Statistics", "fa-chart-column", false)
+            ],
+            [
+                new("/Output", "Output", "fa-message", true),
+                new("/Settings", "Settings", "fa-gears fa-flip-horizontal", true)
+            ]
+        ];
+    }
+}

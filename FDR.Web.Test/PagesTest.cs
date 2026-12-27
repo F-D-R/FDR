@@ -72,14 +72,14 @@ namespace FDR.Web.Test
             page.QuerySelectorAll("link[rel=stylesheet]").Select(link => link.GetAttribute("href")!.Split('?')[0]).Should().EndWith(["/css/site.css", "/FDR.Web.styles.css"]);
         }
 
-        // Every command with a page, in the help's order (the menu is written by hand), so a command added to one has its place in
-        // the other too
+        // Every command with a page, in the help's order (the menu's list is written by hand), so a command added to one has its
+        // place in the other too
         [Test]
         public async Task TheMenuListsTheCommandsInTheHelpsOrder()
         {
             var page = await OpenPage("/");
 
-            var inMenu = page.QuerySelectorAll("nav a.nav-link").Select(link => link.GetAttribute("href")!.TrimStart('/'))
+            var inMenu = page.QuerySelectorAll("nav a.dropdown-item").Select(link => link.GetAttribute("href")!.TrimStart('/'))
                 .Select(address => Enum.TryParse(address, false, out Operation command) ? command : (Operation?)null).OfType<Operation>().ToList();
             inMenu.Should().Equal(CommandLine.GetHelpList<Operation>().Keys.Select(CommandOf).Where(CommandsWithPages().Contains));
 
