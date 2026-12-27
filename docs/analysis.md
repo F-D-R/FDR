@@ -1710,6 +1710,10 @@ create table info (
 - If the old file is still there, the new one is a copy with a row of its own.
 - A new base name whose picture isn't known yet takes over the old picture's texts, and the old picture's row goes when it has no file left. So the RAWs can be renamed first and the JPGs later.
 - A file gone without a match stays with its texts, marked as missing, until the user removes it on the list of the missing ones.
+- A file whose name can't tell its picture, e.g. one published under another name, can have its base name corrected by hand (the user, 2026-12-27; it's rare). Finding a renamed file isn't affected, as that goes by its content, or its size and dates, but the picture it belongs to is. The rules:
+    1. A corrected file keeps its picture when it's edited, moved or renamed.
+    2. If its new name has a date and a number, it goes by its name again.
+    3. If the original is renamed, the corrected files go with it. When 001 became 002 and 002 became 003, the one corrected to 001 belongs to 002.
 
 **Keeping it up to date.**
 - An update is started by the user, on a page or on the command line, for the whole library (`-library`) or for a folder (`-library <folder>`); never by itself. A folder that isn't in the library yet is added, as updating and adding are the same (the user). If it's above one that's in already, it takes that one's place, and the files keep their rows and texts. Every folder is listed, and only the new files and those with another size or modify date are read.
@@ -1726,11 +1730,11 @@ create table info (
 
 **A newer program.** The database holds the version of its structure. A newer program renews the backup copy first, then changes the structure by itself; an older one doesn't open a newer database, and says so.
 
-**Problems it lists,** for the user to resolve; the program changes nothing by itself:
-1. A base name with different shots: the files that have a shooting time of their own.
-2. Another day in the name than the day of the shooting, without the hours after midnight.
-3. Numbers against the order of time in a folder, e.g. of two cameras or two days mixed.
-4. The same shot under two base names, by the camera and the shooting time.
+**Problems it lists,** for the user to resolve; the program changes nothing by itself. Settled with the user on 2026-12-27:
+1. A base name with different shots: the files that have a shooting time of their own. The base name has to be unique (the user), so one of them is to be renamed, before texts are typed that would belong to both.
+2. Another day in the name than the day of the shooting, without the hours after midnight and without the photos whose camera isn't known. Few are left, but it shows the next folder with two days mixed.
+3. Dropped: numbers against the order of time in a folder. The names are unique and have the right day, so nothing goes wrong with them, and the viewer can sort by the time.
+4. The same shot under two base names: the same hash, or the same camera and shooting time to the hundredth of a second, without the panoramas, which have the time of their first photo. A time without a fraction isn't enough, as the photos of a burst have the same. A button, "Same picture", corrects the base name by the rules above; an exact copy that isn't needed is deleted by the user. A list of photos to leave out isn't needed.
 
 A wrong name is resolved by renaming. A camera's wrong clock isn't, as the name may be right and the EXIF wrong: that's for a correction of the time of a camera's photos in a folder, a feature of its own. The picture can then have the right time and the file keep the one in its EXIF.
 
@@ -1787,13 +1791,21 @@ Steps, each with its own review and commit:
         - The code: `LibraryFolders` has what the update knew of the library's folders, for the page too: the list, the ones that can be reached, and where a folder is among them. The time is in the table `info`, so the structure of the database is the same and a library made before has no date until its next full update ("not known"). The page is `Library.cshtml`. An empty library's Statistics page links to it, and the command's line in the help says that a folder is added.
         - Tried in the browser on a scratch library with the NAS's test folders: adding a folder, one above it, an empty field with and without folders, the folder selector, a second run while one is working, a configurations file with an error, and the phone's width. The answer about a folder takes about 0.01 seconds.
         - Tests: 15 new, for the list, a folder's place and the date. 19 deliberate breaks of the code were all noticed; two only after a case was added to the tests, one of them missing since step 1 (a folder given by its share while the library has its drive letter). The two web tests that go through every command's page know now that Library's folder can be empty and that it needs the configurations file. No new page tests yet, as the user hasn't reviewed it.
-    - [ ] The lists of the problems and of the missing files.
+    - [ ] The filters for all pages of the library, not only the statistics (the user, 2026-12-27): the page for the texts and the viewer will have pages of their own, but can be opened from the Statistics page with its filters, e.g. to type the texts of a trip's photos. So the filters are to be one part, in the code and on the pages, that finds the pictures for any of them. They're in the page's address already, so a link can hand them over.
+    - [ ] A RAW and its JPG one second apart are the same shot. The drone often writes its JPG's time a second later than its RAW's, for 120 of the 203 photos looked at, and the library takes those for different shots (problem 1). Allowed only if one of the times has no fraction of a second. The times stored already are corrected without reading the photos again.
+    - [ ] The three rules for a corrected base name in the update. Tried on made-up files (2026-12-27), today's update keeps the correction only while the file is unchanged or edited, and after an edit it adds an empty picture of the file's own name. A moved or renamed file goes back to its name, with a copy of the texts, and when the original is renamed, the corrected file stays behind under the old base name.
+    - [ ] The lists of the problems and of the missing files, on one page with a tab for each, like the settings page (the user, 2026-12-27). It's called "Problems", with the icon "triangle-exclamation" (the user), the one the warnings have on the other pages. It comes after Statistics in the menu's list.
 - [ ] 4. The backup copy.
 - [ ] 5. The page for typing the texts, after the backup, as they can't be made again: a grid as in the old tool, with any filter, the thumbnail or a larger picture in the first column, editing in place and one Save. It's for the pictures: only they are edited by hand so far, while the files' rows are made by the program 99% of the time (the user, 2026-12-27). For the rare changes of a file a list of its own, grouped by the picture and showing a part of its data too.
 - [ ] 6. Import, Rename, Convert and Cleanup update the library themselves.
 
 Checked on the list of the user's library:
 - The names (2026-12-25; the list has one entry for a RAW and its JPGs): about 207,000 of the 211,269 photos are named by date and number. 680 of these names are in more than one folder: 451 copies and selections, 271 of them with a picture without a shooting time to compare, 218 panoramas with their photos, and 11 that belonged to two different photos, of two folders of one day, both numbered from 1, which the user has renamed since. Of the other 4,315 photos, 2,560 were in temporary folders, which the user has moved out; one name of the rest belongs to two different shots.
+- The problems (2026-12-27), on the tool's list of 2026-12-23, and in the folders with cases read again:
+    - 1: 283 names, most of them with a photo in a temporary folder that's gone since, or renamed by the user. In the folders read again two are left, and 120 pairs of the drone that are one second apart.
+    - 2: 235 photos of three days. The user has renamed all but one since, a photo without a camera in its EXIF.
+    - 3: 8 places in 5 folders, e.g. where the photos of two cameras were numbered one after the other.
+    - 4: 170 groups with the same time to the hundredth, without the panoramas, mostly a photo and a JPG of it with another name. In 28 both are named by date and number: 17 are exact copies, 10 a RAW and a damaged copy of it, and one is a phone's photo with two JPGs of different file sizes. Without a fraction there were 220 groups named by date and number, and in none of them were the files of the same size.
 - The structure (2026-12-26), tried in scratch databases with made-up texts: about 400,000 files of 208,000 pictures. One table and two were both fast enough (every query under 0.7 seconds), and so were keywords as strings, so the speed didn't decide. A database with 1.2 million keywords has 164 MB. The tables as written above were tried in memory (2026-12-27): the same place twice, a file without a picture and deleting a picture that has files are refused, and a second language's fields can be added later.
 - The additional shooting info (2026-12-27), from up to 40 JPGs each of the 11 cameras with the most photos: the exposure compensation is there from all, the time zone from the R5, the R5 II and the iPhone, the GPS place from the drone and once from the R5 II, the focus distance from none in EXIF's usual field; it's only known from the RAWs, of the R5, the R5 II, the 6D and the 70D.
 - The times on the NAS (2026-12-26): 2,000 to 2,800 files a second listed, 5 to 7 minutes for the whole library with its hash files; 621 hash files a second read with 24 at once, about 11 minutes the first time; the start of 69 JPGs a second, about 45 minutes the first time. The start of 47 to 58 RAWs a second (2026-12-27), 55 to 70 minutes for 190,000. So the first time takes about 2 hours in all. Everything is read then (the user), as the tuning tool's list doesn't have the additional shooting info.
