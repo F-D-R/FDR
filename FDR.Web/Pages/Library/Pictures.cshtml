@@ -56,10 +56,6 @@
         max-width: none;
     }
 
-    .picture-row .small-photo {
-        cursor: zoom-in;
-    }
-
     .picture-row {
         padding: 0.5rem 0.25rem;
         border-bottom: 1px solid var(--bs-border-color);
@@ -187,62 +183,6 @@
         max-height: 8rem;
     }
 
-    /* A photo as large as the window. The page's scrollbar is hidden meanwhile, but its room stays (see site.css). */
-    html:has(#LargePhoto.show) {
-        background-color: var(--bs-black);
-    }
-
-    #LargePhoto .modal-content {
-        background-color: var(--bs-black);
-    }
-
-    .large-photo-about {
-        display: flex;
-        align-items: center;
-        gap: 0 1rem;
-        padding: 0.25rem 0.75rem;
-        font-size: 0.875rem;
-    }
-
-    .large-photo-picture {
-        position: relative;
-        flex: 1 1 0;
-        min-height: 0;
-        cursor: zoom-out;
-    }
-
-    .large-photo-picture > * {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-    }
-
-    .large-photo-picture > div {
-        display: grid;
-        place-content: center;
-    }
-
-    .large-photo-step {
-        position: absolute;
-        top: 50%;
-        translate: 0 -50%;
-        padding: 1.5rem 0.75rem;
-        border: 0;
-        color: var(--bs-white);
-        background-color: rgba(0, 0, 0, 0.35);
-        opacity: 0.6;
-    }
-
-    .large-photo-step:is(:hover, :focus-visible) {
-        opacity: 1;
-    }
-
-    .large-photo-step[data-step="1"] {
-        right: 0;
-    }
-
     /* The buttons, the columns' names and the row for the selected photos stay on the screen */
     .pictures-bar {
         max-height: 60vh;
@@ -316,7 +256,7 @@ else
         <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next photo. Shift+Enter starts a new line.</p>
         <p class="mb-1">To type a text for several photos, select them, and a row for all of them appears on top. Shift+click selects all photos between two.</p>
         <p class="mb-1">Ctrl+K, or the button in the keywords' field, opens the list of the page <a asp-page="/Library/Keywords">Keywords</a>, to choose them by their letters. The words of each language are added at once.</p>
-        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back.</p>
+        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back. A picture's name opens a page with all its files.</p>
     </div>
     if (Model.IsBeingUpdated)
     {
@@ -383,7 +323,7 @@ else
         <div class="picture-about text-break">
             <div class="d-flex gap-2 mb-1">
                 <input type="checkbox" class="form-check-input select-picture" tabindex="-1">
-                <div class="picture-name"></div>
+                <a class="picture-name text-decoration-none" tabindex="-1" title="All files of this picture. Ctrl+click opens them in a new tab, so the selected photos and the steps for Undo stay here."></a>
             </div>
             <a class="small-photo" target="_blank" tabindex="-1"></a>
             <div class="picture-time text-secondary"></div>
@@ -391,21 +331,7 @@ else
         </div>
         @{ Fields(); }
     </template>
-    <div id="LargePhoto" class="modal" tabindex="-1" role="dialog" aria-label="Large photo" data-bs-theme="dark">
-        <div class="modal-dialog modal-fullscreen">
-            <div class="modal-content">
-                <div class="large-photo-about">
-                    <div class="me-auto text-break"><span id="LargePhotoName" class="fw-semibold me-3"></span><span id="LargePhotoAbout" class="text-secondary"></span></div>
-                    <div id="LargePhotoPlace" class="text-nowrap text-secondary"></div>
-                    <a id="LargePhotoFile" class="text-nowrap text-decoration-none" target="_blank">Full size</a>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="large-photo-picture"></div>
-                <button type="button" class="large-photo-step" data-step="-1" title="Previous photo" aria-label="Previous photo"><span class="fa fa-chevron-left"></span></button>
-                <button type="button" class="large-photo-step" data-step="1" title="Next photo" aria-label="Next photo"><span class="fa fa-chevron-right"></span></button>
-            </div>
-        </div>
-    </div>
+    <partial name="_LargePhoto" />
     <div id="KeywordsPopup" class="modal" tabindex="-1" role="dialog" aria-labelledby="KeywordsTitle">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
@@ -468,6 +394,7 @@ else
         <script>
             (() => {
                 const pictures = @Json.Serialize(Model.Rows);
+                const pictureAddress = @Json.Serialize(Url.Page("/Library/Picture"));
                 const list = document.getElementById('Pictures');
                 const bar = document.querySelector('.pictures-bar');
                 const undo = document.getElementById('UndoChange');
@@ -519,8 +446,10 @@ else
                     if (row.firstChild) return;
                     const picture = pictures[row.dataset.n];
                     const parts = template.cloneNode(true);
-                    parts.querySelector('a').href = picture.photo;
-                    parts.querySelector('.picture-name').textContent = picture.baseName;
+                    parts.querySelector('.small-photo').href = picture.photo;
+                    const name = parts.querySelector('.picture-name');
+                    name.textContent = picture.baseName;
+                    name.href = `${pictureAddress}?name=${encodeURIComponent(picture.baseName)}`;
                     const box = parts.querySelector('.select-picture');
                     box.checked = selected.has(Number(row.dataset.n));
                     box.setAttribute('aria-label', `Select ${picture.baseName}`);
@@ -588,12 +517,6 @@ else
                     return ahead > 0 ? ahead > 2 ? null : 10 + ahead : ahead < -1 ? null : 20 - ahead;
                 }
 
-                function smallAddressOf(n) {
-                    const address = new URL(pictures[n].photo, location.href);
-                    address.searchParams.set('small', 'true');
-                    return address;
-                }
-
                 function loadPhotos() {
                     for (const [row, photo] of loading)
                         if (!near.has(row) || placeOf(row) === null) {
@@ -616,7 +539,7 @@ else
                         photo.alt = pictures[row.dataset.n].baseName;
                         loading.set(row, photo);
                         row.querySelector('.small-photo').append(photo);
-                        photo.src = smallAddressOf(row.dataset.n);
+                        photo.src = SmallPhotoOf(pictures[row.dataset.n].photo);
                     }
                 }
 
@@ -848,152 +771,17 @@ else
                     if (hidden > 0) scrollBy({ top: -hidden, behavior: 'instant' });
                 });
 
-                // A photo as large as the window: its small copy at once, then the photo itself. The two next ones in the direction of
-                // the steps and the one behind are loaded ahead, one after the other, and more of the small copies, for a key held down.
-                const large = document.getElementById('LargePhoto');
-                const largePicture = large.querySelector('.large-photo-picture');
-                const loadedAhead = new Map();
-                const smallAhead = new Map();
-                const mostSmallAhead = 10;
-                let opened = null;
-                let shown = null;
-                let direction = 1;
-                let lastStep = 0;
-                let isKeyHeld = false;
-                let waiting = null;
-
-                function besideOf(n, step) {
-                    do n += step;
-                    while (rows[n] && !rows[n].isConnected);
-                    return rows[n] ? n : null;
-                }
-
-                function putLarge(n) {
-                    const { photo, isFailed } = loadedAhead.get(n);
-                    largePicture.replaceChildren(photo);
-                    if (isFailed) ShowWhyNoPicture(photo);
-                }
-
-                function dropLarge(isNeeded) {
-                    for (const [n, { photo }] of loadedAhead)
-                        if (!isNeeded(n)) {
-                            loadedAhead.delete(n);
-                            photo.removeAttribute('src');
-                        }
-                }
-
-                function loadSmall(needed) {
-                    for (const [n, photo] of smallAhead)
-                        if (!needed.includes(n)) {
-                            smallAhead.delete(n);
-                            photo.removeAttribute('src');
-                        }
-                    for (const n of needed) {
-                        if (smallAhead.has(n)) continue;
-                        const photo = new Image();
-                        // Without it the browser shows its sign for a broken picture
-                        photo.alt = '';
-                        photo.src = smallAddressOf(n);
-                        smallAhead.set(n, photo);
+                MakePhotosLarge(list, {
+                    photoOf: n => pictures[n],
+                    numbersOf: allNumbers,
+                    // The list goes on from the photo seen last
+                    closed(shown, opened) {
+                        const row = rows[shown];
+                        fill(row);
+                        const box = row.getBoundingClientRect();
+                        if (shown !== opened && (box.top < bar.getBoundingClientRect().bottom || box.bottom > innerHeight)) row.scrollIntoView({ block: 'center', behavior: 'instant' });
+                        return row.querySelector('.small-photo');
                     }
-                }
-
-                function loadLarge() {
-                    const next = besideOf(shown, direction);
-                    const needed = [shown, next, next === null ? null : besideOf(next, direction), besideOf(shown, -direction)].filter(n => n !== null);
-                    dropLarge(n => needed.includes(n));
-                    const n = needed.find(one => !loadedAhead.get(one)?.isReady);
-                    if (n === undefined || loadedAhead.has(n)) return;
-                    const photo = new Image();
-                    const one = { photo, isReady: false, isFailed: false };
-                    const finish = isFailed => {
-                        if (loadedAhead.get(n) !== one) return;
-                        one.isReady = true;
-                        one.isFailed = isFailed;
-                        if (n === shown) putLarge(n);
-                        loadLarge();
-                    };
-                    loadedAhead.set(n, one);
-                    photo.alt = pictures[n].baseName;
-                    photo.src = pictures[n].photo;
-                    // Decoded too, so it's there at once
-                    photo.decode().then(() => finish(false), () => finish(true));
-                }
-
-                function showLarge(n, isHeld = false) {
-                    const { baseName, time, folder, photo } = pictures[n];
-                    const all = allNumbers();
-                    shown = n;
-                    document.getElementById('LargePhotoName').textContent = baseName;
-                    document.getElementById('LargePhotoAbout').textContent = [time, folder].filter(text => text !== '').join(', ');
-                    document.getElementById('LargePhotoPlace').textContent = `${(all.indexOf(n) + 1).toLocaleString('en-US')} of ${all.length.toLocaleString('en-US')}`;
-                    document.getElementById('LargePhotoFile').href = photo;
-                    for (const button of large.querySelectorAll('.large-photo-step')) {
-                        const isLast = besideOf(n, Number(button.dataset.step)) === null;
-                        // The keys go to what has the focus
-                        if (isLast && button === document.activeElement) large.focus();
-                        button.classList.toggle('d-none', isLast);
-                    }
-                    // Only the small copies while the steps are quick, as the program would go on with each photo asked for
-                    const isQuick = performance.now() - lastStep < 150;
-                    lastStep = performance.now();
-                    clearTimeout(waiting);
-                    if (isHeld || isQuick) waiting = setTimeout(loadLarge, isHeld ? 500 : 150);
-                    else loadLarge();
-                    const needed = [n];
-                    while (needed.length <= mostSmallAhead && besideOf(needed.at(-1), direction) !== null) needed.push(besideOf(needed.at(-1), direction));
-                    loadSmall(needed);
-                    if (loadedAhead.get(n)?.isReady) putLarge(n);
-                    else largePicture.replaceChildren(smallAhead.get(n));
-                }
-
-                function goLarge(step, isHeld = false) {
-                    const n = besideOf(shown, step);
-                    if (n === null) return;
-                    direction = step;
-                    showLarge(n, isHeld);
-                }
-
-                list.addEventListener('click', event => {
-                    const link = event.target.closest('.small-photo');
-                    // With a key held the browser opens it in a new tab or window
-                    if (!link || event.ctrlKey || event.shiftKey || event.metaKey) return;
-                    event.preventDefault();
-                    opened = Number(link.closest('.picture-row').dataset.n);
-                    direction = 1;
-                    showLarge(opened);
-                    bootstrap.Modal.getOrCreateInstance(large).show();
-                });
-                large.addEventListener('keydown', event => {
-                    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-                    if (!step || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
-                    event.preventDefault();
-                    isKeyHeld = event.repeat;
-                    // A key held down waits for the next photo, or the window would be black between them
-                    const next = besideOf(shown, step);
-                    if (isKeyHeld && !loadedAhead.get(next)?.isReady && !smallAhead.get(next)?.complete) return;
-                    goLarge(step, isKeyHeld);
-                });
-                large.addEventListener('keyup', () => {
-                    if (!isKeyHeld || shown === null) return;
-                    isKeyHeld = false;
-                    clearTimeout(waiting);
-                    loadLarge();
-                });
-                for (const button of large.querySelectorAll('.large-photo-step')) button.addEventListener('click', () => goLarge(Number(button.dataset.step)));
-                largePicture.addEventListener('click', () => bootstrap.Modal.getInstance(large).hide());
-                // The list goes on from the photo seen last
-                large.addEventListener('hidden.bs.modal', () => {
-                    const row = rows[shown];
-                    clearTimeout(waiting);
-                    dropLarge(() => false);
-                    loadSmall([]);
-                    largePicture.replaceChildren();
-                    fill(row);
-                    const box = row.getBoundingClientRect();
-                    if (shown !== opened && (box.top < bar.getBoundingClientRect().bottom || box.bottom > innerHeight)) row.scrollIntoView({ block: 'center', behavior: 'instant' });
-                    row.querySelector('.small-photo').focus({ preventScroll: true });
-                    shown = null;
                 });
 
                 // The list of the keywords. Each step has the code of the line that's open and the codes of the ones that were taken, so
@@ -1134,7 +922,7 @@ else
                         photo.alt = pictures[row.dataset.n].baseName;
                         photo.addEventListener('error', () => ShowWhyNoPicture(photo));
                         place.append(photo);
-                        photo.src = smallAddressOf(row.dataset.n);
+                        photo.src = SmallPhotoOf(pictures[row.dataset.n].photo);
                     }
                     showChoice();
                     bootstrap.Modal.getOrCreateInstance(keywordsPopup).show();

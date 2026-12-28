@@ -102,8 +102,7 @@ namespace FDR.Web.Pages.Library
 
         public string CountOf(int count, string name) => $"{NumberOf(count)} {name}{(count == 1 ? "" : "s")}";
 
-        // The root only if there are more, or for the root itself
-        public string TextOf(PictureFolder folder) => folder.Path.Length == 0 ? folder.Root : Problems!.Roots.Count > 1 ? $"{folder.Root}/{folder.Path}" : folder.Path;
+        public string TextOf(PictureFolder folder) => folder.TextAmong(Problems!.Roots.Count);
 
         public string TextOf(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

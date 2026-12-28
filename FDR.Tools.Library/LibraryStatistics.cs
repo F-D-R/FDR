@@ -65,6 +65,9 @@ namespace FDR.Tools.Library
     // A folder by its root, as the library has it, and its place below that, with "/" between the names
     public sealed record PictureFolder(string Root, string Path)
     {
+        // With the root only if the library has more of them, or for the root itself
+        public string TextAmong(int roots) => Path.Length == 0 ? Root : roots > 1 ? $"{Root}/{Path}" : Path;
+
         // Whether it's in the root and its path has the text, both only if given. A "/" in the text is where a name starts or ends,
         // so the path is looked at with one at both of its ends too.
         internal bool Fits(string? root, string? text) => (root == null || Root == root) && (text == null || $"/{Path}/".Contains(text, StringComparison.OrdinalIgnoreCase));

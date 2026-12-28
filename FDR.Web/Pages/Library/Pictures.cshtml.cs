@@ -66,7 +66,7 @@ namespace FDR.Web.Pages.Library
                 Languages = texts.Languages;
                 Keywords = LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? [];
                 var folders = JpgAndRawFolders.Of(configService.Current);
-                Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", TextOf(folders.PhotoFolderOf(picture.File.Folder), pictures.Roots.Count),
+                Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", folders.PhotoFolderOf(picture.File.Folder).TextAmong(pictures.Roots.Count),
                     PhotoModel.AddressOf(Url, picture.File, false), picture.Texts)).ToList();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
@@ -126,8 +126,5 @@ namespace FDR.Web.Pages.Library
         }
 
         public string NumberOf(int number) => number.ToString("N0", CultureInfo.InvariantCulture);
-
-        // The root only if there are more, or for the root itself
-        private static string TextOf(PictureFolder folder, int roots) => folder.Path.Length == 0 ? folder.Root : roots > 1 ? $"{folder.Root}/{folder.Path}" : folder.Path;
     }
 }
