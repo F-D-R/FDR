@@ -11,17 +11,26 @@
     {
         <input type="hidden" class="chosen-value" name="@property" value="@value">
     }
-    <div class="col-auto">
-        <label class="form-label mb-0 small" for="From">First day</label>
-        <input type="date" class="form-control form-control-sm" id="From" name="From" value="@(filter.From is { } from ? LibraryFilters.TextOf(from) : "")">
-    </div>
-    <div class="col-auto">
-        <label class="form-label mb-0 small" for="To">Last day</label>
-        <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(filter.To is { } to ? LibraryFilters.TextOf(to) : "")">
+    @if (Model.AreAwaited)
+    {
+        <input type="hidden" name="@LibraryFilters.All" value="true">
+    }
+    @* The two days share a column, except on a phone, where each has one *@
+    <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+        <div class="row g-2">
+            <div class="col-6">
+                <label class="form-label mb-0 small" for="From">First day</label>
+                <input type="date" class="form-control form-control-sm pe-1" id="From" name="From" value="@(filter.From is { } from ? LibraryFilters.TextOf(from) : "")">
+            </div>
+            <div class="col-6">
+                <label class="form-label mb-0 small" for="To">Last day</label>
+                <input type="date" class="form-control form-control-sm pe-1" id="To" name="To" value="@(filter.To is { } to ? LibraryFilters.TextOf(to) : "")">
+            </div>
+        </div>
     </div>
     @if (Model.Roots.Count > 0)
     {
-        <div class="col-auto">
+        <div class="col-6 col-md-4 col-lg-3">
             <label class="form-label mb-0 small" for="Root">Root</label>
             <select class="form-select form-select-sm" id="Root" name="Root">
                 <option value="">All</option>
@@ -32,20 +41,20 @@
             </select>
         </div>
     }
-    <div class="col-auto">
+    <div class="col-6 col-md-4 col-lg-3">
         <label class="form-label mb-0 small" for="Folder">Folder</label>
         <input type="text" class="form-control form-control-sm" id="Folder" name="Folder" value="@filter.Folder" placeholder="Any part of its path" data-bs-toggle="tooltip" data-bs-title="The pictures in the folders with this in their path, and in their subfolders, such as a year or a place. A / marks where a folder's name starts or ends: 2024/240517_Place/">
     </div>
-    <div class="col-auto">
+    <div class="col-6 col-md-4 col-lg-3">
         <label class="form-label mb-0 small" for="Text">Text</label>
         <input type="text" class="form-control form-control-sm" id="Text" name="Text" value="@filter.Text" placeholder="In names and texts" data-bs-toggle="tooltip" data-bs-title="The pictures with this in their name, title, description, location or keywords, in any language. Of several words each has to be in one of them. Capital letters and accents don't matter.">
     </div>
-    <div class="col-auto">
-        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+    <div id="FilterButtons" class="col-auto">
         @if (Model.HasMore)
         {
-            <button type="button" id="MoreFilters" class="btn btn-sm btn-outline-secondary" aria-expanded="false">More filters <span class="fa fa-caret-down small"></span></button>
+            <button type="button" id="MoreFilters" class="btn btn-sm btn-link text-decoration-none ps-0" aria-expanded="false">More filters</button>
         }
+        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
     </div>
 </form>
 <script>
@@ -53,9 +62,12 @@
         const form = document.getElementById('LibraryFilters');
         // The page's address has only what's given. Back in the browser gives the page with its fields as they were left.
         form.addEventListener('submit', () => {
-            const empty = [...form.elements].filter(field => field.name && !field.value && !field.disabled);
-            for (const field of empty) field.disabled = true;
-            setTimeout(() => empty.forEach(field => field.disabled = false));
+            const fields = [...form.elements].filter(field => field.name && !field.disabled);
+            const isGiven = field => field.value.trim() !== '';
+            const hasFilter = fields.some(field => isGiven(field) && (field.type !== 'hidden' || field.matches('.chosen-value')));
+            const unneeded = fields.filter(field => !isGiven(field) || (hasFilter && field.name === '@LibraryFilters.All'));
+            for (const field of unneeded) field.disabled = true;
+            setTimeout(() => unneeded.forEach(field => field.disabled = false));
         });
 
         // Loaded when they're opened, as counting them in a large library takes a while
@@ -66,26 +78,25 @@
             more.setAttribute('aria-expanded', !isOpen);
             if (!isLoaded && !isOpen) {
                 isLoaded = true;
-                const sign = more.querySelector('span');
-                const caret = sign.className;
-                sign.className = 'spinner-border spinner-border-sm';
+                more.insertAdjacentHTML('beforeend', ' <span class="spinner-border spinner-border-sm"></span>');
                 more.disabled = true;
                 const address = new URL(location.href);
                 address.searchParams.set('handler', 'Choices');
                 try {
                     const answer = await fetch(address);
                     if (!answer.ok) throw new Error(answer.statusText);
-                    form.insertAdjacentHTML('beforeend', await answer.text());
+                    document.getElementById('FilterButtons').insertAdjacentHTML('beforebegin', await answer.text());
                     // The lists have the chosen values now
                     form.querySelectorAll('.chosen-value').forEach(field => field.remove());
                 } catch {
                     isLoaded = false;
                     more.setAttribute('aria-expanded', false);
                 }
-                sign.className = caret;
                 more.disabled = false;
             }
-            form.querySelectorAll('.more-filter').forEach(field => field.classList.toggle('d-none', more.getAttribute('aria-expanded') !== 'true'));
+            const isOpenNow = more.getAttribute('aria-expanded') === 'true';
+            more.textContent = isOpenNow ? 'Fewer filters' : 'More filters';
+            form.querySelectorAll('.more-filter').forEach(field => field.classList.toggle('d-none', !isOpenNow));
         });
     })();
 </script>

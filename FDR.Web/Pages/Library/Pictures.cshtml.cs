@@ -38,6 +38,8 @@ namespace FDR.Web.Pages.Library
         // Null while the library is empty
         public LibraryFilters? Filters { get; private set; }
 
+        public bool HasList => Error == null && Filters is { AreGiven: true };
+
         // The ones the filters find
         public int Found { get; private set; }
 
@@ -54,8 +56,8 @@ namespace FDR.Web.Pages.Library
             try
             {
                 IsBeingUpdated = LibraryChanges.IsBeingUpdated(configService.LibraryPath);
-                if (LoadWithFilters() is not { } pictures) return;
-                var found = pictures.Find(Filters!.Filter, NewestFirst);
+                if (LoadWithFilters() is not { } pictures || !Filters!.AreGiven) return;
+                var found = pictures.Find(Filters.Filter, NewestFirst);
                 Found = found.Count;
                 if (LibraryTexts.Read(configService.LibraryPath, found.Take(MostListed).Select(picture => picture.ID)) is not { } texts) return;
                 Languages = texts.Languages;
@@ -102,7 +104,7 @@ namespace FDR.Web.Pages.Library
         private LibraryPictures? LoadWithFilters()
         {
             if (library.Load(configService.LibraryPath) is not { All.Count: > 0 } pictures) return null;
-            Filters = new LibraryFilters("/Library/Pictures", Request.Query, pictures.Roots, nameof(NewestFirst)) { HasMore = true };
+            Filters = new LibraryFilters("/Library/Pictures", Request.Query, pictures.Roots, nameof(NewestFirst)) { HasMore = true, AreAwaited = true };
             return pictures;
         }
 

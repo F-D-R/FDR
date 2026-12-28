@@ -64,9 +64,11 @@ else
     {
         <p class="form-text mt-0">Choose a value below to see only the pictures with it, then another one, for any combination.</p>
     }
+    @* The page Pictures has the ones without shooting info too, and waits for a filter if it gets none *@
+    var filtersOfTheTexts = Model.Filters.Filter.IsEmpty ? [] : Model.Filters.With(LibraryProperty.ShootingInfo, Model.WithoutInfo > 0 ? LibraryStatistics.Given : null);
     <p class="mb-0"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")@if (statistics.All.Pictures > 0)
         {
-            <a class="text-decoration-none ms-3" asp-page="/Library/Pictures" asp-all-route-data="Model.Filters.With(LibraryProperty.ShootingInfo, Model.WithoutInfo > 0 ? LibraryStatistics.Given : null)"><span class="fa fa-pen-to-square"></span> Edit their texts</a>
+            <a class="text-decoration-none ms-3" asp-page="/Library/Pictures" asp-all-route-data="filtersOfTheTexts"><span class="fa fa-pen-to-square"></span> Edit their texts</a>
         }</p>
     @if (statistics.All.Pictures > 0)
     {

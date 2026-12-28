@@ -100,6 +100,13 @@ else
         <p class="text-warning-emphasis">The library is being updated, so nothing can be saved here until that's done.</p>
     }
     <partial name="_LibraryFilters" model="Model.Filters" />
+    if (!Model.HasList)
+    {
+        <p>Choose which pictures you want to see, then click Filter. Without any filter it shows all of them, up to @Model.NumberOf(PicturesModel.MostListed).</p>
+    }
+}
+@if (Model.HasList)
+{
     @Html.AntiForgeryToken()
     <div class="pictures @(manyLanguages ? "many-languages" : "")">
         <div class="pictures-bar">
@@ -121,7 +128,7 @@ else
                 <div class="btn-group btn-group-sm">
                     @foreach (var newestFirst in new[] { false, true })
                     {
-                        var address = Model.Filters.With(nameof(Model.NewestFirst), newestFirst ? "true" : null);
+                        var address = Model.Filters!.With(nameof(Model.NewestFirst), newestFirst ? "true" : null);
                         <a class="btn btn-outline-secondary @(newestFirst == Model.NewestFirst ? "active" : "")" asp-page="/Library/Pictures" asp-all-route-data="address">@(newestFirst ? "Newest first" : "By name")</a>
                     }
                 </div>
@@ -191,7 +198,7 @@ else
 
 @section Scripts{
     <partial name="_PopoverScriptsPartial" />
-    @if (Model.Filters != null)
+    @if (Model.HasList)
     {
         <script>
             (() => {
