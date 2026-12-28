@@ -5,6 +5,9 @@ using System.Linq;
 
 namespace FDR.Tools.Library
 {
+    // One of the texts of a picture, in one language
+    internal readonly record struct PictureText(LibraryProperty Property, LibraryLanguage Language, string Value);
+
     // A language of the photo library's texts, with its standard code of two letters. The name is in the language itself, as a website
     // shows it, e.g. "magyar" for "hu".
     public sealed record LibraryLanguage(string Code, string Name, bool IsDeleted = false)

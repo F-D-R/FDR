@@ -6,10 +6,10 @@ namespace FDR.Tuning
     internal static class LibraryCounts
     {
         // Only the ones that can be samples
-        public static LibraryStatistics Of(PhotoLibrary library, IReadOnlyDictionary<LibraryProperty, string> chosen, DateOnly? from, DateOnly? to)
+        public static LibraryStatistics Of(PhotoLibrary library, LibraryFilter filter)
         {
             ArgumentNullException.ThrowIfNull(library);
-            return LibraryStatistics.Of(PicturesOf(library.WithRawAndJpg()), chosen, from, to);
+            return LibraryStatistics.Of(PicturesOf(library.WithRawAndJpg()), filter);
         }
 
         // The values of a property, the most photos first, to choose from

@@ -1,0 +1,52 @@
+@model LibraryFilters
+@{
+    var filter = Model.Filter;
+}
+<form method="get" class="row g-2 align-items-end mb-3">
+    @foreach (var (property, value) in filter.Values)
+    {
+        <input type="hidden" name="@property" value="@value">
+    }
+    <div class="col-auto">
+        <label class="form-label mb-0 small" for="From">First day</label>
+        <input type="date" class="form-control form-control-sm" id="From" name="From" value="@(filter.From is { } from ? LibraryFilters.TextOf(from) : "")">
+    </div>
+    <div class="col-auto">
+        <label class="form-label mb-0 small" for="To">Last day</label>
+        <input type="date" class="form-control form-control-sm" id="To" name="To" value="@(filter.To is { } to ? LibraryFilters.TextOf(to) : "")">
+    </div>
+    @if (Model.Roots.Count > 0)
+    {
+        <div class="col-auto">
+            <label class="form-label mb-0 small" for="Root">Root</label>
+            <select class="form-select form-select-sm" id="Root" name="Root">
+                <option value="">All</option>
+                @foreach (var root in Model.Roots)
+                {
+                    <option value="@root" selected="@(root == filter.Root)">@root</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="col-auto">
+        <label class="form-label mb-0 small" for="Folder">Folder</label>
+        <input type="text" class="form-control form-control-sm" id="Folder" name="Folder" value="@filter.Folder" placeholder="Any part of its path" data-bs-toggle="tooltip" data-bs-title="The pictures in the folders with this in their path, and in their subfolders, such as a year or a place. A / marks where a folder's name starts or ends: 2024/240517_Place/">
+    </div>
+    <div class="col-auto">
+        <label class="form-label mb-0 small" for="Text">Text</label>
+        <input type="text" class="form-control form-control-sm" id="Text" name="Text" value="@filter.Text" placeholder="In names and texts" data-bs-toggle="tooltip" data-bs-title="The pictures with this in their name, title, description, location or keywords, in any language. Of several words each has to be in one of them. Capital letters and accents don't matter.">
+    </div>
+    <div class="col-auto">
+        <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+    </div>
+</form>
+@if (!filter.IsEmpty)
+{
+    <p class="mb-2">
+        @foreach (var (property, value) in filter.Values)
+        {
+            <a class="btn btn-sm btn-outline-primary mb-1 text-break" asp-page="@Model.Page" asp-all-route-data="Model.With(property, null)" title="Show the pictures with any other value too">@property.GetDisplayName(): @value <span class="fa fa-xmark"></span></a>
+        }
+        <a class="btn btn-sm btn-outline-secondary mb-1" asp-page="@Model.Page">Clear all filters</a>
+    </p>
+}

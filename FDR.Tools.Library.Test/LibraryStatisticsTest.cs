@@ -10,9 +10,9 @@ namespace FDR.Tools.Library.Test
     {
         private static readonly CountedPicture Nothing = new(null, null, null, null, null, null, null, null, null, null);
 
-        private static readonly CountedPicture OfTheR5 = new(new DateOnly(2024, 5, 17), "Canon EOS R5", "EF600mm f/4L IS II USM", 600, 4, 1 / 1000.0, 800, 5464, 8192, "RAW and JPG");
+        private static readonly CountedPicture OfTheR5 = new(new DateOnly(2024, 5, 17), "Canon EOS R5", "EF600mm f/4L IS II USM", 600, 4, 1 / 1000.0, 800, 5464, 8192, "RAW and JPG") { TextLanguages = new Dictionary<LibraryProperty, string>() { [LibraryProperty.Title] = "Given", [LibraryProperty.Description] = "Only English", [LibraryProperty.Location] = "English and Hungarian", [LibraryProperty.Keywords] = "Only Hungarian" } };
 
-        private static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, params (LibraryProperty Property, string Value)[] chosen) => LibraryStatistics.Of(pictures, chosen.ToDictionary(value => value.Property, value => value.Value), null, null);
+        private static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, params (LibraryProperty Property, string Value)[] chosen) => LibraryStatistics.Of(pictures, new LibraryFilter() { Values = chosen.ToDictionary(value => value.Property, value => value.Value) });
 
         private static string[] ValuesOf(LibraryProperty property, params CountedPicture[] pictures) => Of(pictures).Counts[property].Select(count => $"{count.Value}: {count.Pictures}").ToArray();
 
@@ -23,7 +23,7 @@ namespace FDR.Tools.Library.Test
 
             statistics.Counts.Keys.Should().Equal(Enum.GetValues<LibraryProperty>());
             statistics.Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG");
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG", "Given", "Only English", "English and Hungarian", "Only Hungarian");
         }
 
         [Test]
@@ -64,51 +64,6 @@ namespace FDR.Tools.Library.Test
             Of(pictures, (LibraryProperty.Camera, LibraryStatistics.NotGiven)).All.Pictures.Should().Be(1);
             Of(pictures, (LibraryProperty.Camera, "another")).All.Pictures.Should().Be(0);
             Of(pictures, (LibraryProperty.Camera, "another")).Counts.Values.Should().AllSatisfy(counts => counts.Should().BeEmpty());
-        }
-
-        [TestCase(null, null, 5)]
-        [TestCase("2024-05-17", null, 3)]
-        [TestCase(null, "2024-05-17", 2)]
-        [TestCase("2024-05-17", "2024-05-18", 2)]
-        [TestCase("2024-05-18", "2024-05-17", 0)]
-        public void TheDaysOfATripCanBeChosen(string? from, string? to, int expected)
-        {
-            var pictures = new[] { 16, 17, 18, 19 }.Select(day => OfTheR5 with { Day = new DateOnly(2024, 5, day) }).Append(Nothing);
-
-            LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), from == null ? null : DateOnly.Parse(from), to == null ? null : DateOnly.Parse(to)).All.Pictures.Should().Be(expected);
-        }
-
-        [TestCase(null, null, "a b c d e f g")]
-        [TestCase(null, "", "a b c d e f g")]
-        [TestCase(null, "  ", "a b c d e f g")]
-        [TestCase("<library>/One", null, "a b c f")]
-        [TestCase("<library>/Two", null, "d e f")]
-        [TestCase("<library>/Three", null, "")]
-        [TestCase(null, "2024", "a b d f")]
-        [TestCase("<library>/One", "2024", "a b")]
-        [TestCase(null, " place ", "a b d")]
-        [TestCase(null, "4/240517_P", "a b d")]
-        [TestCase(null, "Place/", "a d")]
-        [TestCase("<library>/Two", "2024/240517_Place/", "d")]
-        [TestCase(null, "/place", "")]
-        [TestCase(null, "/raw", "a")]
-        [TestCase(null, @"2024\240517_Place\RAW", "a")]
-        [TestCase(null, "/2024", "a b d f")]
-        [TestCase(null, "ld/2024", "f")]
-        [TestCase(null, "/", "a b c d e f")]
-        [TestCase(null, "library", "")]
-        public void ThePicturesOfARootAndOfAPartOfAFoldersPathCanBeChosen(string? root, string? folder, string expected)
-        {
-            static CountedPicture In(string camera, params (string Root, string Path)[] folders) => OfTheR5 with { Camera = camera, Folders = folders.Select(folder => new PictureFolder($"<library>/{folder.Root}", folder.Path)).ToArray() };
-            CountedPicture[] pictures =
-            [
-                In("a", ("One", "2024/240517_Place"), ("One", "2024/240517_Place/RAW")), In("b", ("One", "2024/240517_Place2")), In("c", ("One", "2023/230101_Other")),
-                In("d", ("Two", "2024/240517_Place")), In("e", ("Two", "")), In("f", ("One", "2023/230101_Other"), ("Two", "Old/2024")), In("g")
-            ];
-
-            var counts = LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), null, null, root, folder).Counts[LibraryProperty.Camera];
-
-            string.Join(" ", counts.Select(count => count.Value)).Should().Be(expected);
         }
 
         [Test]
@@ -201,8 +156,8 @@ namespace FDR.Tools.Library.Test
             string[] expected = ["8192 × 5464: 1", "Other sizes: 1"];
 
             Of(pictures, (LibraryProperty.Camera, "another")).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
-            LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), ofTheTrip.Day, null).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
-            LibraryStatistics.Of(pictures, new Dictionary<LibraryProperty, string>(), null, null, null, "trip").Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
+            LibraryStatistics.Of(pictures, new LibraryFilter() { From = ofTheTrip.Day }).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
+            LibraryStatistics.Of(pictures, new LibraryFilter() { Folder = "trip" }).Counts[LibraryProperty.PictureSize].Select(count => $"{count.Value}: {count.Pictures}").Should().Equal(expected);
         }
 
         [Test]

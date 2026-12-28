@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
@@ -87,9 +88,73 @@ namespace FDR.Tools.Library.Test
             var pictures = LibraryPictures.Read(LibraryPath)!;
 
             pictures.Pictures.Should().BeEquivalentTo([
-                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG") { Folders = [new PictureFolder("<library>/Photos", "2024/RAW"), new PictureFolder("<library>/Photos", "2024")] },
-                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG") { Folders = [new PictureFolder("<library>/Photos", "")] }]);
+                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG") { Folders = [new PictureFolder("<library>/Photos", "2024/RAW"), new PictureFolder("<library>/Photos", "2024")], Searched = ["240517_001.CR3/240517_001.jpg/240517_001c.jpg"] },
+                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG") { Folders = [new PictureFolder("<library>/Photos", "")], Searched = ["Family.jpg"] }]);
             pictures.Unreadable.Should().BeEmpty();
+        }
+
+        private void Type(string picture, params (string Field, string Text)[] texts) =>
+            TestFastStone.Execute(LibraryPath, $"update picture set {string.Join(", ", texts.Select(text => $"{text.Field} = '{text.Text}'"))} where id = '{picture}'");
+
+        [Test]
+        public void ThePicturesTextsAreCountedByTheirLanguages()
+        {
+            using (var database = NewLibrary())
+            {
+                database.InTransaction(() => database.Save([new("hu", "magyar"), new("en", "English"), new("fr", "français", true)]));
+                foreach (var number in Enumerable.Range(1, 6)) Add(database, $"240517_{number}", SomeInfo, FileOf($"240517_{number}", "", $"240517_{number}.jpg"));
+            }
+            Type("240517_1", ("title_en", "Heron"), ("title_hu", "Gém"), ("location_hu", "Tó"), ("keywords_en", "bird"));
+            Type("240517_2", ("title_fr", "Héron"), ("description_en", "By the lake"));
+            Type("240517_4", ("title_hu", "Gólya"));
+            Type("240517_5", ("title_hu", "Réce"));
+            Type("240517_6", ("title_en", "Duck"));
+
+            var pictures = LibraryPictures.Read(LibraryPath)!.Pictures;
+
+            string Of(int number) => string.Join("; ", pictures[number - 1].TextLanguages.Select(text => $"{text.Key}: {text.Value}").Order());
+            Of(1).Should().Be("Keywords: Only English; Location: Only Hungarian; Title: Hungarian and English");
+            Of(2).Should().Be("Description: Only English", "a deleted language isn't used anymore");
+            Of(3).Should().BeEmpty();
+            Of(4).Should().Be("Title: Only Hungarian");
+            Of(6).Should().Be("Title: Only English");
+            pictures[4].TextLanguages.Should().BeSameAs(pictures[3].TextLanguages, "hundreds of thousands of pictures can have the same few");
+            pictures[1].Searched.Should().Equal("240517_2.jpg", "By the lake");
+        }
+
+        [Test]
+        public void ATextIsOnlyGivenInALibraryOfOneLanguage()
+        {
+            using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));
+            Type("240517_001", ("title_en", "Heron"));
+
+            LibraryPictures.Read(LibraryPath)!.Pictures.Single().TextLanguages.Should().Equal(new Dictionary<LibraryProperty, string>() { [LibraryProperty.Title] = "Given" });
+        }
+
+        [TestCase("Given", 1, "en")]
+        [TestCase("Only English", 2, "en")]
+        [TestCase("Hungarian and English", 2, "hu", "en")]
+        [TestCase("English and Hungarian", 3, "en", "hu")]
+        [TestCase("English, Hungarian and French", 3, "en", "hu", "fr")]
+        public void TheLanguagesOfATextAreNamedTogether(string expected, int all, params string[] codes)
+        {
+            LibraryPictures.NameOf(codes.Select(code => new LibraryLanguage(code, "")).ToList(), all).Should().Be(expected);
+        }
+
+        [Test]
+        public void APictureIsSearchedInItsNameItsFilesAndItsTexts()
+        {
+            using (var database = NewLibrary())
+            {
+                Add(database, "240517_001", SomeInfo, FileOf("240517_001", "RAW", "240517_001.CR3"), FileOf("240517_001", "", "240517_001c.jpg"), FileOf("240517_001", "", "240517_001p.jpg", isMissing: true));
+                Add(database, "240517_002", SomeInfo, FileOf("240517_002", "", "Lake.jpg"));
+                Add(database, "IMG_1", SomeInfo, FileOf("IMG_1", "", "img_1.JPG"));
+            }
+            Type("240517_001", ("title_en", "Heron"), ("description_en", "By the lake"), ("location_en", "Lake"), ("keywords_en", "bird, water"));
+
+            var pictures = LibraryPictures.Read(LibraryPath)!.Pictures;
+
+            pictures.Select(picture => string.Join(" | ", picture.Searched)).Should().Equal("240517_001.CR3/240517_001c.jpg | Heron | By the lake | Lake | bird, water", "Lake.jpg | 240517_002", "img_1.JPG");
         }
 
         [Test]

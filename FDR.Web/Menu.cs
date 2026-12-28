@@ -27,11 +27,11 @@ namespace FDR.Web
             [
                 new("/Library", "Library", "fa-images", false),
                 new("/Library/Problems", "Problems", "fa-triangle-exclamation", false),
+                new("/Library/Statistics", "Statistics", "fa-chart-column", false),
                 new("", "Data", "fa-database", false)
                 {
                     Items = [new("/Library/Languages", "Languages", "fa-language", false)]
-                },
-                new("/Library/Statistics", "Statistics", "fa-chart-column", false)
+                }
             ],
             [
                 new("/Output", "Output", "fa-message", true),

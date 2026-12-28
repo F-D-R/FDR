@@ -59,7 +59,7 @@ namespace FDR.Tuning.Pages
                 ListFilePath = list.FilePath;
                 Library = list.Load();
                 if (Library.Folders.Count == 0) return;
-                Statistics = LibraryCounts.Of(Library, Chosen, From, To);
+                Statistics = LibraryCounts.Of(Library, new LibraryFilter() { From = From, To = To, Values = Chosen });
                 Unreadable = Library.Folders.Values.SelectMany(folder => folder.Photos.Where(photo => photo.Error != null).Select(photo => $"{folder.Folder}/{photo.Name}: {photo.Error}")).Order(StringComparer.Ordinal).ToList();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

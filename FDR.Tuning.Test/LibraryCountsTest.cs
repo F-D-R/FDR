@@ -17,13 +17,13 @@ namespace FDR.Tuning.Test
         private static PhotoLibrary LibraryOf(params (string Folder, LibraryPhoto[] Photos)[] folders) =>
             PhotoLibrary.None with { Folders = PhotoLibrary.None.Folders.AddRange(folders.Select(folder => KeyValuePair.Create(folder.Folder, new LibraryFolder(folder.Folder, default, folder.Photos)))) };
 
-        private static LibraryStatistics Of(PhotoLibrary library, params (LibraryProperty Property, string Value)[] chosen) => LibraryCounts.Of(library, chosen.ToDictionary(value => value.Property, value => value.Value), null, null);
+        private static LibraryStatistics Of(PhotoLibrary library, params (LibraryProperty Property, string Value)[] chosen) => LibraryCounts.Of(library, new LibraryFilter() { Values = chosen.ToDictionary(value => value.Property, value => value.Value) });
 
         [Test]
         public void EachOfAPhotosValuesIsCounted()
         {
             Of(LibraryOf(("folder", Enumerable.Repeat(OfTheR5, 10).ToArray()))).Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", LibraryStatistics.NotGiven);
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven);
         }
 
         [Test]
@@ -43,8 +43,8 @@ namespace FDR.Tuning.Test
             var library = LibraryOf(("folder", [OfTheR5, OfTheR5 with { Orientation = 1 }, OfTheR5 with { Taken = new DateTime(2024, 5, 19) }]));
 
             Of(library, (LibraryProperty.Orientation, LibraryStatistics.Portrait)).All.Pictures.Should().Be(2);
-            LibraryCounts.Of(library, new Dictionary<LibraryProperty, string>(), new DateOnly(2024, 5, 18), null).All.Pictures.Should().Be(1);
-            LibraryCounts.Of(library, new Dictionary<LibraryProperty, string>(), null, new DateOnly(2024, 5, 18)).All.Pictures.Should().Be(2);
+            LibraryCounts.Of(library, new LibraryFilter() { From = new DateOnly(2024, 5, 18) }).All.Pictures.Should().Be(1);
+            LibraryCounts.Of(library, new LibraryFilter() { To = new DateOnly(2024, 5, 18) }).All.Pictures.Should().Be(2);
         }
 
         [TestCase(8192, 5464, 1, "Landscape")]

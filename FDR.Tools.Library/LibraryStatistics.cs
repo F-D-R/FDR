@@ -28,7 +28,15 @@ namespace FDR.Tools.Library
         [Display(Name = "Picture size")]
         PictureSize,
         [Display(Name = "File types")]
-        FileTypes
+        FileTypes,
+        [Display(Name = "Title")]
+        Title,
+        [Display(Name = "Description")]
+        Description,
+        [Display(Name = "Location")]
+        Location,
+        [Display(Name = "Keywords")]
+        Keywords
     }
 
     // What a picture is counted by, null where it isn't known. Its size is upright.
@@ -36,6 +44,12 @@ namespace FDR.Tools.Library
     {
         // The ones its files are in
         public IReadOnlyList<PictureFolder> Folders { get; init; } = [];
+
+        // The languages of each of its texts that isn't empty, together
+        public IReadOnlyDictionary<LibraryProperty, string> TextLanguages { get; init; } = new Dictionary<LibraryProperty, string>();
+
+        // What the words of a filter are looked for in: the names and the texts
+        public IReadOnlyList<string> Searched { get; init; } = [];
     }
 
     // A folder by its root, as the library has it, and its place below that, with "/" between the names
@@ -49,8 +63,7 @@ namespace FDR.Tools.Library
     // The pictures with one value of a property, and the days they were taken on, as far as that's known
     public sealed record LibraryCount(string Value, int Pictures, int Days, DateOnly? First, DateOnly? Last);
 
-    // The pictures counted by each property, all of them or the ones with the chosen values, of the days from one to the other, in a
-    // root and in the folders with a text in their path
+    // The pictures counted by each property, the ones that a filter finds
     public sealed record LibraryStatistics(LibraryCount All, IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>> Counts)
     {
         // A value like any other, so the pictures without one can be chosen too
@@ -82,11 +95,10 @@ namespace FDR.Tools.Library
             (1 / 4.0, "1/4–1/6 s"), (0.42, "0.3–0.4 s"), (0.85, "0.5–0.8 s"), (double.PositiveInfinity, "1 s and longer")
         ];
 
-        public static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, IReadOnlyDictionary<LibraryProperty, string> chosen, DateOnly? from, DateOnly? to, string? root = null, string? folder = null)
+        public static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, LibraryFilter filter)
         {
             ArgumentNullException.ThrowIfNull(pictures);
-            ArgumentNullException.ThrowIfNull(chosen);
-            folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim().Replace('\\', '/');
+            ArgumentNullException.ThrowIfNull(filter);
             var all = pictures as IReadOnlyCollection<CountedPicture> ?? pictures.ToList();
             // Counted in the whole library, so the few pictures of a trip keep their camera's size
             var rareSizes = all.Select(picture => SizeOf(picture.Width, picture.Height)).OfType<(int Longer, int Shorter)>().CountBy(size => size).Where(size => size.Value < FewestOfASize).Select(size => size.Key).ToHashSet();
@@ -95,7 +107,7 @@ namespace FDR.Tools.Library
                 : IsPanorama(picture.Width, picture.Height) ? (1, Panoramas)
                 : rareSizes.Contains(size) ? (2, OtherSizes)
                 : ValueOf(property, picture);
-            var counted = all.Where(picture => (from == null || picture.Day >= from) && (to == null || picture.Day <= to) && (root == null && folder == null || picture.Folders.Any(one => one.Fits(root, folder))) && chosen.All(value => GroupOf(value.Key, picture).Text == value.Value)).ToList();
+            var counted = filter.Find(all, (property, picture) => GroupOf(property, picture).Text);
 
             static LibraryCount CountOf(string value, IReadOnlyCollection<CountedPicture> counted)
             {
@@ -141,6 +153,7 @@ namespace FDR.Tools.Library
                 LibraryProperty.Orientation => (0, OrientationOf(picture.Width, picture.Height)),
                 LibraryProperty.PictureSize => (0, PictureSizeOf(picture.Width, picture.Height)),
                 LibraryProperty.FileTypes => (0, picture.FileTypes ?? NotGiven),
+                LibraryProperty.Title or LibraryProperty.Description or LibraryProperty.Location or LibraryProperty.Keywords => (0, picture.TextLanguages.GetValueOrDefault(property, NotGiven)),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, null)
             };
         }

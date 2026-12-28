@@ -136,7 +136,8 @@ else
         @if (statistics.All.Pictures > 0)
         {
             <div class="row">
-                @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key != LibraryProperty.FileTypes && !Model.Chosen.ContainsKey(count.Key)))
+                @* The list doesn't have the file types and the texts, which are the last ones *@
+                @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key < LibraryProperty.FileTypes && !Model.Chosen.ContainsKey(count.Key)))
                 {
                     var shown = ShownAtOnce(property);
                     <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">
