@@ -102,7 +102,7 @@ else
                         </div>
                         @if (file.MissingSince is { } missing)
                         {
-                            <div class="text-warning-emphasis">Missing since @Model.DayOf(missing)</div>
+                            <div class="text-warning-emphasis">Missing since @Model.DayOf(missing)<button type="button" class="btn btn-link btn-sm link-secondary align-baseline p-0 ms-1 remove-file" tabindex="-1" title="Remove from the library" aria-label="Remove from the library" disabled="@Model.IsBeingUpdated"><i class="fas fa-fw fa-trash-can"></i></button></div>
                         }
                     </div>
                     <partial name="_TextFields" model="languages" />
@@ -111,6 +111,7 @@ else
         </div>
     </div>
     <partial name="_LargePhoto" />
+    <partial name="_LibraryRemoval" />
 }
 
 @section Scripts{
@@ -125,7 +126,7 @@ else
                 const names = items.map(item => item.name);
                 for (const item of items) if (names.filter(name => name === item.name).length > 1) item.name = `${item.folder}/${item.name}`;
 
-                const { keyOf, partsOf, textOf, fillFields } = MakeTextsEditable(list, {
+                const { keyOf, partsOf, textOf, isChanged, fillFields, takeOut } = MakeTextsEditable(list, {
                     items,
                     rows,
                     fields: rows[0],
@@ -135,7 +136,7 @@ else
                     marked: keys => showPicturesTexts(keys.filter(key => Number(partsOf(key).n) === 0).map(key => partsOf(key).field)),
                     removed(goneRows) {
                         // Without the picture there's nothing to show
-                        if (goneRows.includes(rows[0])) location.reload();
+                        if (goneRows.includes(rows[0])) return location.reload();
                         const count = list.children.length - 1;
                         document.getElementById('FilesCount').textContent = `${count} file${count === 1 ? '' : 's'}`;
                     }
@@ -159,6 +160,17 @@ else
                 for (const row of rows) fillFields(row);
                 showPicturesTexts(allFields);
                 isNarrow.addEventListener('change', () => showPicturesTexts(allFields));
+
+                for (const button of list.querySelectorAll('.remove-file'))
+                    button.addEventListener('click', async () => {
+                        const row = button.closest('.picture-row');
+                        // The library doesn't keep a picture without files
+                        const goneRows = list.children.length > 2 ? [row] : [rows[0], row];
+                        const isUnsaved = goneRows.some(one => allFields.map(field => keyOf(one.dataset.n, field)).some(key => isChanged(key) && textOf(key).trim() !== ''));
+                        const { baseName, name } = items[goneRows[0].dataset.n];
+                        if (isUnsaved && !await IsRemovalWanted(`What you typed for ${name ?? baseName} and didn't save yet would be lost.`)) return;
+                        if (await RemoveFromLibrary(button.closest('.picture-about'), button, 'RemoveFile', [['file', items[row.dataset.n].fileID]])) takeOut(new Set(goneRows));
+                    });
 
                 for (const picture of list.querySelectorAll('.small-photo img')) {
                     if (picture.complete && picture.naturalWidth === 0) ShowWhyNoPicture(picture);

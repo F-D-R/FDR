@@ -349,6 +349,20 @@
             else goTo(row, field);
         });
 
+        function keepSteps(isKept) {
+            const stepsLeft = steps.map(step => step.filter(one => isKept(one.key))).filter(step => step.length > 0);
+            steps.splice(0, steps.length, ...stepsLeft);
+        }
+
+        // What isn't in the library anymore, with what's typed for it
+        function takeOut(goneRows) {
+            for (const key of [...typed.keys()]) if (goneRows.has(partsOf(key).row)) typed.delete(key);
+            keepSteps(key => !goneRows.has(partsOf(key).row));
+            for (const row of goneRows) row.remove();
+            removed([...goneRows]);
+            mark([]);
+        }
+
         // The list of the keywords. Each step has the code of the line that's open and the codes of the ones that were taken, so
         // Backspace can go back to the one before it.
         const keywordsPopup = document.getElementById('KeywordsPopup');
@@ -610,9 +624,7 @@
             const goOn = isKept => {
                 bootstrap.Modal.getInstance(popup).hide();
                 const goneRows = new Set(gone.map(conflict => partsOf(keyOfConflict(conflict)).row));
-                for (const key of [...typed.keys()]) if (goneRows.has(partsOf(key).row)) typed.delete(key);
-                for (const row of goneRows) row.remove();
-                removed([...goneRows]);
+                takeOut(goneRows);
                 const changedElsewhere = new Set();
                 for (const { key, text } of others) {
                     const now = typed.get(key);
@@ -624,8 +636,7 @@
                     put(key, inField(text));
                     changedElsewhere.add(key);
                 }
-                const stepsLeft = steps.map(step => step.filter(one => !goneRows.has(partsOf(one.key).row) && !changedElsewhere.has(one.key))).filter(step => step.length > 0);
-                steps.splice(0, steps.length, ...stepsLeft);
+                keepSteps(key => !changedElsewhere.has(key));
                 mark(others.map(one => one.key));
                 if (typed.size > 0) saveChanges();
             };
@@ -639,6 +650,6 @@
         });
 
         new ResizeObserver(() => list.style.setProperty('--bar-height', `${bar.offsetHeight + 8}px`)).observe(bar);
-        return { keywordFields, wordsOf, hasWord, keyOf, partsOf, textOf, lastOf, isChanged, change, type, fillFields, goTo };
+        return { keywordFields, wordsOf, hasWord, keyOf, partsOf, textOf, lastOf, isChanged, change, type, fillFields, goTo, takeOut };
     }
 </script>

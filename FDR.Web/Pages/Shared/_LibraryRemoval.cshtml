@@ -1,0 +1,62 @@
+@* Changes of the library through the page Problems, for the pages that can remove what's missing. They need the token for posting. *@
+<div id="RemovePopup" class="modal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-5">Remove from the library</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-break"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="RemoveSubmit">Remove</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    // Shows at the end of the box why it didn't work. Returns the answer, or null.
+    async function ChangeLibrary(box, button, handler, fields) {
+        box.querySelector('.change-error')?.remove();
+        const body = new FormData();
+        body.append('__RequestVerificationToken', document.querySelector('[name="__RequestVerificationToken"]').value);
+        for (const [name, value] of fields) body.append(name, value);
+        button.disabled = true;
+        let answer;
+        try {
+            const response = await fetch(`${@Json.Serialize(Url.Page("/Library/Problems"))}?handler=${handler}`, { method: 'POST', body });
+            answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+        } catch {
+            answer = { error: 'The program isn\'t running' };
+        }
+        button.disabled = false;
+        if (!answer.error) return answer;
+        const text = document.createElement('div');
+        text.className = 'change-error small text-danger text-break';
+        text.textContent = answer.error;
+        box.append(text);
+        return null;
+    }
+
+    function IsRemovalWanted(question) {
+        const popup = document.getElementById('RemovePopup');
+        popup.querySelector('.modal-body').textContent = question;
+        const modal = bootstrap.Modal.getOrCreateInstance(popup);
+        return new Promise(answered => {
+            let wanted = false;
+            document.getElementById('RemoveSubmit').onclick = () => {
+                wanted = true;
+                modal.hide();
+            };
+            popup.addEventListener('hidden.bs.modal', () => answered(wanted), { once: true });
+            modal.show();
+        });
+    }
+
+    // Asks first if texts would be lost
+    async function RemoveFromLibrary(box, button, handler, fields) {
+        const answer = await ChangeLibrary(box, button, handler, fields);
+        if (!answer?.question) return answer !== null;
+        return await IsRemovalWanted(answer.question) && await ChangeLibrary(box, button, handler, [...fields, ['withTexts', true]]) !== null;
+    }
+</script>
