@@ -48,6 +48,9 @@ namespace FDR.Web.Pages.Library
 
         public IReadOnlyList<LibraryLanguage> Languages { get; private set; } = [];
 
+        // The list for "Add keywords", each line followed by the ones below it
+        public IReadOnlyList<KeywordLine> Keywords { get; private set; } = [];
+
         // Only for "More filters"
         public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>>? Choices { get; private set; }
 
@@ -61,6 +64,7 @@ namespace FDR.Web.Pages.Library
                 Found = found.Count;
                 if (LibraryTexts.Read(configService.LibraryPath, found.Take(MostListed).Select(picture => picture.ID)) is not { } texts) return;
                 Languages = texts.Languages;
+                Keywords = LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? [];
                 var folders = JpgAndRawFolders.Of(configService.Current);
                 Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", TextOf(folders.PhotoFolderOf(picture.File.Folder), pictures.Roots.Count),
                     PhotoModel.AddressOf(Url, picture.File, false), picture.Texts)).ToList();
@@ -79,6 +83,19 @@ namespace FDR.Web.Pages.Library
                 if (LoadWithFilters() is not { } pictures) return NotFound();
                 Choices = pictures.ChoicesOf(Filters!.Filter);
                 return Partial("_LibraryChoices", this);
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        // The list again, as it may have been changed in another tab
+        public IActionResult OnGetKeywords()
+        {
+            try
+            {
+                return new JsonResult(LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? []);
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
