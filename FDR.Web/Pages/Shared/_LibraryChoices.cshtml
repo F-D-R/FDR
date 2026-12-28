@@ -1,0 +1,22 @@
+@model FDR.Web.Pages.Library.PicturesModel
+@{
+    var chosen = Model.Filters!.Filter.Values;
+}
+@foreach (var (property, counts) in Model.Choices!)
+{
+    var value = chosen.GetValueOrDefault(property);
+    <div class="col-6 col-md-4 col-lg-3 more-filter">
+        <label class="form-label mb-0 small" for="@property">@property.GetDisplayName()</label>
+        <select class="form-select form-select-sm" id="@property" name="@property">
+            <option value="">All</option>
+            @if (value != null && counts.All(count => count.Value != value))
+            {
+                <option value="@value" selected>@value (0)</option>
+            }
+            @foreach (var count in counts)
+            {
+                <option value="@count.Value" selected="@(count.Value == value)">@count.Value (@Model.NumberOf(count.Pictures))</option>
+            }
+        </select>
+    </div>
+}

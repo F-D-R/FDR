@@ -23,7 +23,7 @@ namespace FDR.Tools.Library.Test
 
             statistics.Counts.Keys.Should().Equal(Enum.GetValues<LibraryProperty>());
             statistics.Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG", "Given", "Only English", "English and Hungarian", "Only Hungarian");
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG", "Given", "Given", "Only English", "English and Hungarian", "Only Hungarian");
         }
 
         [Test]

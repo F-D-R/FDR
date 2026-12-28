@@ -5,10 +5,15 @@ using System.Linq;
 
 namespace FDR.Tools.Library
 {
-    // The library as the statistics need it, without the missing files: the pictures with shooting info, how many have none, and
-    // the photos that couldn't be read, each with its place and why
-    public sealed record LibraryPictures(IReadOnlyList<CountedPicture> Pictures, int WithoutInfo, IReadOnlyList<string> Unreadable)
+    // The library without the missing files: the pictures, in the order of their names, and the photos that couldn't be read, each
+    // with its place and why
+    public sealed record LibraryPictures(IReadOnlyList<CountedPicture> All, IReadOnlyList<string> Unreadable)
     {
+        // With shooting info, which the statistics are of
+        public IReadOnlyList<CountedPicture> Pictures { get; } = All.Where(picture => picture.HasShootingInfo).ToList();
+
+        public int WithoutInfo => All.Count - Pictures.Count;
+
         // As the library has them, with their variables
         public IReadOnlyList<string> Roots { get; init; } = [];
 
@@ -16,14 +21,12 @@ namespace FDR.Tools.Library
         public static LibraryPictures? Read(string libraryPath) => LibraryDatabase.Read(libraryPath, database =>
         {
             var pictures = new List<CountedPicture>();
-            var withoutInfo = 0;
             var languages = database.Languages().Where(language => !language.IsDeleted).ToList();
             // Few of them are different
             var textLanguages = new Dictionary<string, IReadOnlyDictionary<LibraryProperty, string>>();
             foreach (var (picture, fileNames, folders, texts) in database.PicturesToCount(languages))
-                if (HasShootingInfo(picture.Info)) pictures.Add(CountedOf(picture, fileNames, folders) with { TextLanguages = LanguagesOf(texts), Searched = SearchedOf(picture, fileNames, texts) });
-                else withoutInfo++;
-            return new LibraryPictures(pictures, withoutInfo, database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
+                pictures.Add(CountedOf(picture, fileNames, folders) with { TextLanguages = LanguagesOf(texts), Searched = SearchedOf(picture, fileNames, texts) });
+            return new LibraryPictures(pictures.OrderBy(picture => picture.ID, StringComparer.OrdinalIgnoreCase).ToList(), database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
 
             IReadOnlyDictionary<LibraryProperty, string> LanguagesOf(IReadOnlyList<PictureText> texts)
             {
@@ -33,24 +36,43 @@ namespace FDR.Tools.Library
             }
         });
 
+        // The ones a filter finds, in the order of their names, or the newest first and the ones without a day last
+        public IReadOnlyList<CountedPicture> Find(LibraryFilter filter, bool newestFirst)
+        {
+            var found = LibraryStatistics.Find(CountedFor(filter), filter);
+            return newestFirst ? found.OrderByDescending(picture => picture.Captured ?? picture.Day?.ToDateTime(TimeOnly.MinValue)).ThenByDescending(picture => picture.ID, StringComparer.OrdinalIgnoreCase).ToList() : found;
+        }
+
+        // The values to choose from by each property, with the filter. For a chosen one the others are there too.
+        public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>> ChoicesOf(LibraryFilter filter)
+        {
+            var choices = LibraryStatistics.Of(CountedFor(filter), filter).Counts.ToDictionary();
+            foreach (var property in filter.Values.Keys)
+            {
+                var others = filter with { Values = filter.Values.Where(value => value.Key != property).ToDictionary() };
+                choices[property] = LibraryStatistics.Of(CountedFor(others), others).Counts[property];
+            }
+            return choices;
+        }
+
+        // Without the scans of film where the filter leaves them out, so the sizes are grouped as in the statistics
+        private IReadOnlyList<CountedPicture> CountedFor(LibraryFilter filter) => filter.Values.GetValueOrDefault(LibraryProperty.ShootingInfo) == LibraryStatistics.Given ? Pictures : All;
+
         // The languages that one of a picture's texts is in, in their order, of all that the library has
         internal static string NameOf(IReadOnlyList<LibraryLanguage> languages, int all)
         {
             var names = languages.Select(language => language.EnglishName).ToList();
-            return all == 1 ? "Given" : names.Count == 1 ? $"Only {names[0]}" : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
+            return all == 1 ? LibraryStatistics.Given : names.Count == 1 ? $"Only {names[0]}" : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
         }
 
         // A file corrected by hand isn't named as its picture
         private static string[] SearchedOf(LibraryPicture picture, string fileNames, IReadOnlyList<PictureText> texts) =>
             [.. fileNames.Contains(picture.ID, StringComparison.OrdinalIgnoreCase) ? (string[])[fileNames] : [fileNames, picture.ID], .. texts.Select(text => text.Value)];
 
-        // A scan of film has none, though its scanner may name its maker as the camera. A CRW doesn't tell its exposure, but its lens.
-        private static bool HasShootingInfo(PhotoInfo info) => info.Lens != null || info.Iso != null || info.Aperture != null || info.ShutterSpeed != null || info.FocalLength != null;
-
         private static CountedPicture CountedOf(LibraryPicture picture, string fileNames, IReadOnlyList<PictureFolder> folders)
         {
             var info = picture.Info;
-            return new CountedPicture(info.Captured is { } captured ? DateOnly.FromDateTime(captured) : BaseName.DayOf(picture.ID), info.Camera, info.Lens, info.FocalLength, info.Aperture, info.ShutterSpeed, info.Iso, info.Width, info.Height, FileTypesOf(fileNames.Split('/'))) { Folders = folders };
+            return new CountedPicture(info.Captured is { } captured ? DateOnly.FromDateTime(captured) : BaseName.DayOf(picture.ID), info.Camera, info.Lens, info.FocalLength, info.Aperture, info.ShutterSpeed, info.Iso, info.Width, info.Height, FileTypesOf(fileNames.Split('/'))) { ID = picture.ID, Captured = info.Captured, Folders = folders };
         }
 
         // A JPG beside a RAW is the usual, so a phone's HEIC isn't named beside the two

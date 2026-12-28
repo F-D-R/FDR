@@ -90,8 +90,8 @@ namespace FDR.Tools.Library.Test
             var modified = new DateTime(2024, 5, 18, 8, 0, 0, DateTimeKind.Utc);
             var folder = new PictureFolder("<library>/Photos", "2024");
 
-            new ProblemFile(1, folder, "240517_001.jpg", 1000, modified).Version.Should().Be(LibraryPhoto.VersionOf(1000, modified));
-            new ProblemFile(1, folder, "240517_001.jpg", null, modified).Version.Should().BeNull();
+            new PhotoFile(1, folder, "240517_001.jpg", 1000, modified).Version.Should().Be(LibraryPhoto.VersionOf(1000, modified));
+            new PhotoFile(1, folder, "240517_001.jpg", null, modified).Version.Should().BeNull();
             Add("240517_001", "10:11:12.34", "a/240517_001.jpg|modified 2024-05-18", "b/240517_001.jpg|10:12:00.10|size 2000|modified 2024-05-19");
             Problems().SameName.Single().Shots.Select(shot => shot.Files.Single().Version).Should().Equal(LibraryPhoto.VersionOf(1000, new DateTime(2024, 5, 18)), LibraryPhoto.VersionOf(2000, new DateTime(2024, 5, 19)));
         }

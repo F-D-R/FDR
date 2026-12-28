@@ -59,6 +59,19 @@ function SetUpResizeFields(fields) {
     clearMetadataChanged();
 }
 
+// In place of a picture that can't be shown, why, which the web tells only when it's asked for it as a text
+async function ShowWhyNoPicture(picture) {
+    const text = document.createElement('div');
+    text.className = 'small text-secondary text-center text-break p-2';
+    picture.replaceWith(text);
+    try {
+        const answer = await fetch(picture.src);
+        text.textContent = answer.ok ? "It can't be shown" : await answer.text();
+    } catch {
+        text.textContent = "The program isn't running";
+    }
+}
+
 // A table whose rows move up or down by their grip (.row-grip, see site.css): dragged with the pointer, a row moves as the
 // pointer passes the middle of another row; with its grip focused, the arrow keys move it by one. The moves are followed on the
 // whole page, as moving the row in the page takes the pointer from its grip. shownRowsOf gives the rows it moves among (not the

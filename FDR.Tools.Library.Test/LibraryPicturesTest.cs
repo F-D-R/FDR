@@ -88,9 +88,61 @@ namespace FDR.Tools.Library.Test
             var pictures = LibraryPictures.Read(LibraryPath)!;
 
             pictures.Pictures.Should().BeEquivalentTo([
-                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG") { Folders = [new PictureFolder("<library>/Photos", "2024/RAW"), new PictureFolder("<library>/Photos", "2024")], Searched = ["240517_001.CR3/240517_001.jpg/240517_001c.jpg"] },
-                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG") { Folders = [new PictureFolder("<library>/Photos", "")], Searched = ["Family.jpg"] }]);
+                new CountedPicture(new DateOnly(2024, 5, 18), "Canon EOS R5", "RF600mm F4 L IS USM", 600, 5.6, 0.0005, 400, 5464, 8192, "RAW and JPG") { ID = "240517_001", Captured = new DateTime(2024, 5, 18, 1, 2, 3), Folders = [new PictureFolder("<library>/Photos", "2024/RAW"), new PictureFolder("<library>/Photos", "2024")], Searched = ["240517_001.CR3/240517_001.jpg/240517_001c.jpg"] },
+                new CountedPicture(null, null, null, null, null, null, 100, null, null, "Only JPG") { ID = "Family", Folders = [new PictureFolder("<library>/Photos", "")], Searched = ["Family.jpg"] }]);
             pictures.Unreadable.Should().BeEmpty();
+        }
+
+        // The scans of film too
+        [TestCase(false, null, "010101_1 240517_1 240517_2 240517_3 980510_1 980510_2 Family")]
+        [TestCase(true, null, "240517_2 240517_1 240517_3 010101_1 980510_2 980510_1 Family")]
+        [TestCase(false, "Given", "240517_1 240517_2 240517_3")]
+        [TestCase(true, "Not given", "010101_1 980510_2 980510_1 Family")]
+        public void AFiltersPicturesAreInTheOrderOfTheirNamesOrTheNewestFirst(bool newestFirst, string? shootingInfo, string expected)
+        {
+            using (var database = NewLibrary())
+                foreach (var (name, info) in new (string, PhotoInfo)[]
+                    {
+                        ("Family", new()), ("980510_1", new()), ("980510_2", new()), ("240517_3", SomeInfo), ("240517_2", SomeInfo with { Captured = new DateTime(2024, 5, 17, 12, 0, 0) }), ("240517_1", SomeInfo with { Captured = new DateTime(2024, 5, 17, 11, 0, 0) }), ("010101_1", new())
+                    })
+                    Add(database, name, info, FileOf(name, "", $"{name}.jpg"));
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            var filter = new LibraryFilter() { Values = shootingInfo == null ? new Dictionary<LibraryProperty, string>() : new() { [LibraryProperty.ShootingInfo] = shootingInfo } };
+            string.Join(" ", pictures.Find(filter, newestFirst).Select(picture => picture.ID)).Should().Be(expected);
+        }
+
+        // A size that only scans have more often than the few of a camera
+        [TestCase("Given", "Other sizes")]
+        [TestCase(null, "6000 × 4000")]
+        public void TheSizesAreGroupedAsInTheStatisticsWithoutTheScans(string? shootingInfo, string expected)
+        {
+            using (var database = NewLibrary())
+                foreach (var number in Enumerable.Range(1, 10)) Add(database, $"240517_{number}", new PhotoInfo() { Iso = number == 1 ? 100 : null, Width = 6000, Height = 4000 }, FileOf($"240517_{number}", "", $"240517_{number}.jpg"));
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+            var values = new Dictionary<LibraryProperty, string>() { [LibraryProperty.Iso] = "Up to 100" };
+            if (shootingInfo != null) values.Add(LibraryProperty.ShootingInfo, shootingInfo);
+
+            pictures.ChoicesOf(new LibraryFilter() { Values = values })[LibraryProperty.PictureSize].Select(count => count.Value).Should().Equal(expected);
+
+            values.Add(LibraryProperty.PictureSize, expected);
+            pictures.Find(new LibraryFilter() { Values = values }, false).Should().ContainSingle();
+        }
+
+        [Test]
+        public void TheOtherValuesOfAChosenOneCanBeChosenToo()
+        {
+            using (var database = NewLibrary())
+                foreach (var (name, camera, iso) in new[] { ("a", "Canon EOS R5", (int?)100), ("b", "Canon EOS R5", 200), ("c", "Canon EOS 40D", 100), ("d", "Canon EOS 40D", 100), ("e", "Canon EOS 30D", 200), ("f", null, null) })
+                    Add(database, name, new PhotoInfo() { Camera = camera, Iso = iso }, FileOf(name, "", $"{name}.jpg"));
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            string Of(LibraryProperty property, params (LibraryProperty, string)[] chosen) =>
+                string.Join(", ", pictures.ChoicesOf(new LibraryFilter() { Values = chosen.ToDictionary() })[property].Select(count => $"{count.Value} {count.Pictures}"));
+            Of(LibraryProperty.Camera).Should().Be("Canon EOS 40D 2, Canon EOS R5 2, Canon EOS 30D 1, Not given 1");
+            Of(LibraryProperty.Camera, (LibraryProperty.Camera, "Canon EOS R5"), (LibraryProperty.Iso, "Up to 100")).Should().Be("Canon EOS 40D 2, Canon EOS R5 1");
+            Of(LibraryProperty.Iso, (LibraryProperty.Camera, "Canon EOS R5"), (LibraryProperty.Iso, "Up to 100")).Should().Be("Up to 100 1, 101–200 1");
+            Of(LibraryProperty.ShootingInfo, (LibraryProperty.ShootingInfo, "Given")).Should().Be("Given 5, Not given 1");
         }
 
         private void Type(string picture, params (string Field, string Text)[] texts) =>

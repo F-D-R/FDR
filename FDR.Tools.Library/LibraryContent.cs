@@ -104,6 +104,8 @@ namespace FDR.Tools.Library
         // A file named as the picture tells more of it than an edited one, and a RAW more than a JPG
         public static int RankOf(LibraryFile file) => (IsNamedAsItsPicture(file) ? 2 : 0) + (RawContent.CanRead(file.Name) ? 1 : 0);
 
+        public static IOrderedEnumerable<LibraryFile> BestFirst(IEnumerable<LibraryFile> files) => files.OrderByDescending(RankOf).ThenBy(file => file.Folder, StringComparer.Ordinal).ThenBy(file => file.Name, StringComparer.Ordinal);
+
         // The picture gets the info of its files read now, given with them. What it had is from its other files, which aren't
         // read again, so it has the place of the best of them. Returns the files to save beside the picture.
         public IReadOnlyList<LibraryFile> SetInfo(LibraryPicture picture, IReadOnlyList<(LibraryFile File, PhotoInfo Info)> read)

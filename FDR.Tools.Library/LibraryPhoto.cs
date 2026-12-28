@@ -8,6 +8,15 @@ using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tools.Library
 {
+    // A file of the library that can be shown, or named
+    public sealed record PhotoFile(long ID, PictureFolder Folder, string Name, long? Size, DateTime? Modified)
+    {
+        // As it was at the last update (see LibraryPhoto)
+        public string? Version => Size is { } size && Modified is { } modified ? LibraryPhoto.VersionOf(size, modified) : null;
+
+        internal static PhotoFile Of(LibraryFile file, string root) => new(file.ID, new PictureFolder(root, file.Folder), file.Name, file.Size, file.Modified);
+    }
+
     // A photo of the library as the web shows it: a JPG, or the JPG that Convert would make of a RAW
     public sealed class LibraryPhoto
     {

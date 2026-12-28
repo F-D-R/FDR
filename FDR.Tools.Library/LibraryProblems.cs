@@ -19,17 +19,11 @@ namespace FDR.Tools.Library
         MissingFiles
     }
 
-    public sealed record ProblemFile(long ID, PictureFolder Folder, string Name, long? Size, DateTime? Modified)
-    {
-        // As it was at the last update (see LibraryPhoto)
-        public string? Version => Size is { } size && Modified is { } modified ? LibraryPhoto.VersionOf(size, modified) : null;
-    }
-
     // The files of one shot with the same base name
-    public sealed record ProblemShot(string BaseName, DateTime? Captured, IReadOnlyList<ProblemFile> Files)
+    public sealed record ProblemShot(string BaseName, DateTime? Captured, IReadOnlyList<PhotoFile> Files)
     {
         // The best of its files that has a picture to show, or null
-        public ProblemFile? Shown => Files.FirstOrDefault(file => LibraryPhoto.CanBeShown(file.Name));
+        public PhotoFile? Shown => Files.FirstOrDefault(file => LibraryPhoto.CanBeShown(file.Name));
     }
 
     // Different shots with the same base name
@@ -46,7 +40,7 @@ namespace FDR.Tools.Library
     public sealed record AnotherDayCase(PictureFolder Folder, DateOnly FirstNamed, DateOnly LastNamed, DateTime FirstCaptured, DateTime LastCaptured, IReadOnlyList<ProblemShot> Pictures);
 
     // The files of a folder that aren't at their places anymore, found out from the first time to the last, in UTC
-    public sealed record MissingFilesCase(PictureFolder Folder, DateTime First, DateTime Last, IReadOnlyList<ProblemFile> Files);
+    public sealed record MissingFilesCase(PictureFolder Folder, DateTime First, DateTime Last, IReadOnlyList<PhotoFile> Files);
 
     // The problems in the library that the user has to resolve (see docs/analysis.md, The photo library with keywords)
     public sealed class LibraryProblems
@@ -130,9 +124,9 @@ namespace FDR.Tools.Library
 
         // The copies first, so they're the ones shown
         private ProblemShot ShownOf(Shot shot, IReadOnlyCollection<(string? Hash, long? Size)> copies) =>
-            new(shot.Picture.ID, shot.Time, shot.Files.OrderByDescending(file => copies.Contains((file.Hash, file.Size))).ThenByDescending(LibraryContent.RankOf).ThenBy(file => file.Folder, StringComparer.Ordinal).ThenBy(file => file.Name, StringComparer.Ordinal).Select(ShownOf).ToList());
+            new(shot.Picture.ID, shot.Time, LibraryContent.BestFirst(shot.Files).OrderByDescending(file => copies.Contains((file.Hash, file.Size))).Select(ShownOf).ToList());
 
-        private ProblemFile ShownOf(LibraryFile file) => new(file.ID, new PictureFolder(roots[file.RootID], file.Folder), file.Name, file.Size, file.Modified);
+        private PhotoFile ShownOf(LibraryFile file) => PhotoFile.Of(file, roots[file.RootID]);
 
         // By the content of their files, or by the camera and the time to the hundredth: photos of a burst have the same second. A
         // panorama has the time of its first photo.
@@ -176,7 +170,7 @@ namespace FDR.Tools.Library
             var found = new List<(Shot Shot, DateOnly Named, DateTime Captured)>();
             foreach (var shot in shots)
                 if (shot.Picture.Info is { Camera: not null } && shot.Time is { } captured && BaseName.DayOf(shot.Picture.ID) is { } named && !IsOfTheDay(captured, named)) found.Add((shot, named, captured));
-            return found.GroupBy(one => PhotoFolderOf(one.Shot.Files.MaxBy(LibraryContent.RankOf)!, folders))
+            return found.GroupBy(one => folders.PhotoFolderOf(ShownOf(one.Shot.Files.MaxBy(LibraryContent.RankOf)!).Folder))
                 .Select(ofFolder => new AnotherDayCase(ofFolder.Key, ofFolder.Min(one => one.Named), ofFolder.Max(one => one.Named), ofFolder.Min(one => one.Captured), ofFolder.Max(one => one.Captured),
                     ofFolder.OrderBy(one => one.Shot.Picture.ID, StringComparer.OrdinalIgnoreCase).Select(one => ShownOf(one.Shot)).ToList()))
                 .OrderBy(one => one.Folder.Root, StringComparer.Ordinal).ThenBy(one => one.Folder.Path, StringComparer.Ordinal).ToList();
@@ -186,15 +180,6 @@ namespace FDR.Tools.Library
         {
             var days = DateOnly.FromDateTime(captured).DayNumber - named.DayNumber;
             return days == 0 || days == 1 && captured.Hour < NightEndsAt;
-        }
-
-        // The one above its RAW or its JPG folder, as the two are one folder of photos
-        private PictureFolder PhotoFolderOf(LibraryFile file, JpgAndRawFolders folders)
-        {
-            var above = file.Folder.LastIndexOf('/');
-            var name = file.Folder[(above + 1)..];
-            var isPartOfOne = name.Equals(folders.RawFolder, StringComparison.OrdinalIgnoreCase) || name.Equals(folders.JpgFolder, StringComparison.OrdinalIgnoreCase);
-            return new PictureFolder(roots[file.RootID], !isPartOfOne ? file.Folder : above < 0 ? "" : file.Folder[..above]);
         }
 
         private IReadOnlyList<MissingFilesCase> MissingIn(LibraryContent content) =>

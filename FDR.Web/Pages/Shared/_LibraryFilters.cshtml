@@ -2,10 +2,14 @@
 @{
     var filter = Model.Filter;
 }
-<form method="get" class="row g-2 align-items-end mb-3">
+<form id="LibraryFilters" method="get" class="row g-2 align-items-end mb-3">
+    @foreach (var (name, value) in Model.Others)
+    {
+        <input type="hidden" name="@name" value="@value">
+    }
     @foreach (var (property, value) in filter.Values)
     {
-        <input type="hidden" name="@property" value="@value">
+        <input type="hidden" class="chosen-value" name="@property" value="@value">
     }
     <div class="col-auto">
         <label class="form-label mb-0 small" for="From">First day</label>
@@ -38,8 +42,53 @@
     </div>
     <div class="col-auto">
         <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+        @if (Model.HasMore)
+        {
+            <button type="button" id="MoreFilters" class="btn btn-sm btn-outline-secondary" aria-expanded="false">More filters <span class="fa fa-caret-down small"></span></button>
+        }
     </div>
 </form>
+<script>
+    (() => {
+        const form = document.getElementById('LibraryFilters');
+        // The page's address has only what's given. Back in the browser gives the page with its fields as they were left.
+        form.addEventListener('submit', () => {
+            const empty = [...form.elements].filter(field => field.name && !field.value && !field.disabled);
+            for (const field of empty) field.disabled = true;
+            setTimeout(() => empty.forEach(field => field.disabled = false));
+        });
+
+        // Loaded when they're opened, as counting them in a large library takes a while
+        const more = document.getElementById('MoreFilters');
+        let isLoaded = false;
+        more?.addEventListener('click', async () => {
+            const isOpen = more.getAttribute('aria-expanded') === 'true';
+            more.setAttribute('aria-expanded', !isOpen);
+            if (!isLoaded && !isOpen) {
+                isLoaded = true;
+                const sign = more.querySelector('span');
+                const caret = sign.className;
+                sign.className = 'spinner-border spinner-border-sm';
+                more.disabled = true;
+                const address = new URL(location.href);
+                address.searchParams.set('handler', 'Choices');
+                try {
+                    const answer = await fetch(address);
+                    if (!answer.ok) throw new Error(answer.statusText);
+                    form.insertAdjacentHTML('beforeend', await answer.text());
+                    // The lists have the chosen values now
+                    form.querySelectorAll('.chosen-value').forEach(field => field.remove());
+                } catch {
+                    isLoaded = false;
+                    more.setAttribute('aria-expanded', false);
+                }
+                sign.className = caret;
+                more.disabled = false;
+            }
+            form.querySelectorAll('.more-filter').forEach(field => field.classList.toggle('d-none', more.getAttribute('aria-expanded') !== 'true'));
+        });
+    })();
+</script>
 @if (!filter.IsEmpty)
 {
     <p class="mb-2">
@@ -47,6 +96,6 @@
         {
             <a class="btn btn-sm btn-outline-primary mb-1 text-break" asp-page="@Model.Page" asp-all-route-data="Model.With(property, null)" title="Show the pictures with any other value too">@property.GetDisplayName(): @value <span class="fa fa-xmark"></span></a>
         }
-        <a class="btn btn-sm btn-outline-secondary mb-1" asp-page="@Model.Page">Clear all filters</a>
+        <a class="btn btn-sm btn-outline-secondary mb-1" asp-page="@Model.Page" asp-all-route-data="Model.Others.ToDictionary()">Clear all filters</a>
     </p>
 }

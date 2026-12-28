@@ -17,6 +17,12 @@ namespace FDR.Web.Pages.Library
             this.configService = configService;
         }
 
+        public static string? AddressOf(IUrlHelper url, PhotoFile file, bool small)
+        {
+            ArgumentNullException.ThrowIfNull(file);
+            return url.Page("/Library/Photo", new { id = file.ID, name = file.Name, small = small ? "true" : null, version = file.Version });
+        }
+
         // The version is the file's at the last update, which the browser keeps the picture for
         public async Task<IActionResult> OnGetAsync(long id, string name, bool small, string? version)
         {

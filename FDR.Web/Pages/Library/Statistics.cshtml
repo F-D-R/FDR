@@ -64,11 +64,14 @@ else
     {
         <p class="form-text mt-0">Choose a value below to see only the pictures with it, then another one, for any combination.</p>
     }
-    <p class="mb-0"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")</p>
+    <p class="mb-0"><strong>@Model.CountOf(statistics.All.Pictures, "picture")</strong>@(statistics.All.Days > 0 ? $" of {Model.CountOf(statistics.All.Days, "day")}, {DaysOf(statistics.All)}" : "")@if (statistics.All.Pictures > 0)
+        {
+            <a class="text-decoration-none ms-3" asp-page="/Library/Pictures" asp-all-route-data="Model.Filters.With(LibraryProperty.ShootingInfo, Model.WithoutInfo > 0 ? LibraryStatistics.Given : null)"><span class="fa fa-pen-to-square"></span> Edit their texts</a>
+        }</p>
     @if (statistics.All.Pictures > 0)
     {
         <div class="row">
-            @foreach (var (property, counts) in statistics.Counts.Where(count => !Model.Filters.Filter.Values.ContainsKey(count.Key)))
+            @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key != LibraryProperty.ShootingInfo && !Model.Filters.Filter.Values.ContainsKey(count.Key)))
             {
                 var shown = ShownAtOnce(property);
                 <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">

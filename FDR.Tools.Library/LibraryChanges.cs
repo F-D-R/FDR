@@ -124,6 +124,29 @@ namespace FDR.Tools.Library
             });
         }
 
+        // Texts of the pictures, all of them or none: if some aren't in the library as they were before, nothing is saved and those
+        // are returned. A text that's there already as it's typed is none of them.
+        public IReadOnlyList<TextConflict> SaveTexts(string libraryPath, IReadOnlyList<TextChange> texts)
+        {
+            ArgumentNullException.ThrowIfNull(texts);
+            static string? NullIfEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+            return Change(libraryPath, database =>
+            {
+                var languages = database.Languages().SelectMany(language => LibraryTexts.Properties.Select(property => (Field: LibraryTexts.FieldOf(property, language), Language: language))).ToDictionary(one => one.Field, one => one.Language);
+                foreach (var field in texts.Select(text => text.Field).Distinct())
+                    if (!languages.TryGetValue(field, out var language)) throw new ArgumentException($"The library has no texts named {field}.");
+                    else if (language.IsDeleted) throw new InvalidDataException($"{language.EnglishName} was deleted on the page Languages. Restore it there, then save again.");
+
+                var conflicts = new List<TextConflict>();
+                foreach (var text in texts)
+                    if (database.TextsOf(text.BaseName, [text.Field]) is not { } found) conflicts.Add(new TextConflict(text.BaseName, text.Field, null) { IsPictureGone = true });
+                    else if (NullIfEmpty(found.Texts.GetValueOrDefault(text.Field)) is var now && now != NullIfEmpty(text.Before) && now != NullIfEmpty(text.After)?.Trim()) conflicts.Add(new TextConflict(text.BaseName, text.Field, now));
+                if (conflicts.Count == 0)
+                    foreach (var text in texts) database.SaveText(text.BaseName, text.Field, NullIfEmpty(text.After)?.Trim());
+                return conflicts;
+            });
+        }
+
         // All of it is saved, or nothing
         private T Change<T>(string libraryPath, Func<LibraryDatabase, T> change)
         {

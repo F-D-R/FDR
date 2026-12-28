@@ -192,21 +192,9 @@ else
 
 @section Scripts{
     <script>
-        // In place of a picture that can't be shown, why, which the web tells only when it's asked for it as a text
-        async function showWhy(picture) {
-            const text = document.createElement('div');
-            text.className = 'small text-secondary text-center text-break p-2';
-            picture.replaceWith(text);
-            try {
-                const answer = await fetch(picture.src);
-                text.textContent = answer.ok ? "It can't be shown" : await answer.text();
-            } catch {
-                text.textContent = "The program isn't running";
-            }
-        }
         document.querySelectorAll('.small-photo img').forEach(picture => {
-            if (picture.complete && picture.naturalWidth === 0) showWhy(picture);
-            else picture.addEventListener('error', () => showWhy(picture));
+            if (picture.complete && picture.naturalWidth === 0) ShowWhyNoPicture(picture);
+            else picture.addEventListener('error', () => ShowWhyNoPicture(picture));
         });
         document.querySelectorAll('[data-bs-toggle="tab"]').forEach(button => button.addEventListener('shown.bs.tab', () => history.replaceState(null, '', `?tab=${button.dataset.tab}`)));
 

@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FDR.Tools.Library
+{
+    // A picture with its texts by their fields, without the empty ones. The file is the best one that's there.
+    public sealed record PictureWithTexts(string BaseName, DateTime? Captured, PhotoFile File, IReadOnlyDictionary<string, string> Texts);
+
+    // A text typed for a picture, null for an empty one, and what it was before
+    public sealed record TextChange(string BaseName, string Field, string? Before, string? After);
+
+    // A text that isn't in the library as it was before the change of it. Null if it's empty there.
+    public sealed record TextConflict(string BaseName, string Field, string? Text)
+    {
+        public bool IsPictureGone { get; init; }
+    }
+
+    // The texts the user gives the pictures, in the languages in use
+    public sealed record LibraryTexts(IReadOnlyList<LibraryLanguage> Languages, IReadOnlyList<PictureWithTexts> Pictures)
+    {
+        public static IReadOnlyList<LibraryProperty> Properties { get; } = [LibraryProperty.Title, LibraryProperty.Description, LibraryProperty.Location, LibraryProperty.Keywords];
+
+        // As the library names it: title_hu
+        public static string FieldOf(LibraryProperty property, LibraryLanguage language)
+        {
+            ArgumentNullException.ThrowIfNull(language);
+            return $"{property.ToString().ToLowerInvariant()}_{language.Code}";
+        }
+
+        // Of the pictures with these base names, in their order, without the ones that have no file anymore. Null if there's no
+        // library yet.
+        public static LibraryTexts? Read(string libraryPath, IEnumerable<string> baseNames)
+        {
+            ArgumentNullException.ThrowIfNull(baseNames);
+            return LibraryDatabase.Read(libraryPath, database =>
+            {
+                var languages = new List<LibraryLanguage>();
+                var pictures = new List<PictureWithTexts>();
+                database.InTransaction(() =>
+                {
+                    languages.AddRange(database.Languages().Where(language => !language.IsDeleted));
+                    var fields = languages.SelectMany(language => Properties.Select(property => FieldOf(property, language))).ToList();
+                    var roots = database.Roots().ToDictionary(root => root.ID, root => root.Path);
+                    foreach (var baseName in baseNames)
+                        if (database.TextsOf(baseName, fields) is { } found && LibraryContent.BestFirst(database.FilesOf(baseName).Where(file => file.MissingSince == null)).FirstOrDefault() is { } file)
+                            pictures.Add(new PictureWithTexts(baseName, found.Captured, PhotoFile.Of(file, roots[file.RootID]), found.Texts));
+                }, true);
+                return new LibraryTexts(languages, pictures);
+            });
+        }
+    }
+}

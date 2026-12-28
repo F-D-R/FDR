@@ -23,7 +23,7 @@ namespace FDR.Tuning.Test
         public void EachOfAPhotosValuesIsCounted()
         {
             Of(LibraryOf(("folder", Enumerable.Repeat(OfTheR5, 10).ToArray()))).Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven);
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", LibraryStatistics.NotGiven, LibraryStatistics.Given, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven, LibraryStatistics.NotGiven);
         }
 
         [Test]

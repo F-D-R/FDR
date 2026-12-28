@@ -29,6 +29,8 @@ namespace FDR.Tools.Library
         PictureSize,
         [Display(Name = "File types")]
         FileTypes,
+        [Display(Name = "Shooting info")]
+        ShootingInfo,
         [Display(Name = "Title")]
         Title,
         [Display(Name = "Description")]
@@ -42,6 +44,14 @@ namespace FDR.Tools.Library
     // What a picture is counted by, null where it isn't known. Its size is upright.
     public sealed record CountedPicture(DateOnly? Day, string? Camera, string? Lens, double? FocalLength, double? Aperture, double? ShutterSpeed, int? Iso, int? Width, int? Height, string? FileTypes)
     {
+        // Its base name
+        public string ID { get; init; } = "";
+
+        public DateTime? Captured { get; init; }
+
+        // A scan of film has none, though its scanner may name its maker as the camera. A CRW doesn't tell its exposure, but its lens.
+        public bool HasShootingInfo => Lens != null || Iso != null || Aperture != null || ShutterSpeed != null || FocalLength != null;
+
         // The ones its files are in
         public IReadOnlyList<PictureFolder> Folders { get; init; } = [];
 
@@ -68,6 +78,9 @@ namespace FDR.Tools.Library
     {
         // A value like any other, so the pictures without one can be chosen too
         public const string NotGiven = "Not given";
+
+        // Of what a picture has or hasn't
+        public const string Given = "Given";
 
         // How a picture is held
         public const string Landscape = "Landscape";
@@ -100,29 +113,45 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(pictures);
             ArgumentNullException.ThrowIfNull(filter);
             var all = pictures as IReadOnlyCollection<CountedPicture> ?? pictures.ToList();
-            // Counted in the whole library, so the few pictures of a trip keep their camera's size
+            var groupOf = GroupsIn(all);
+            var counted = Find(all, filter, groupOf);
+            return new LibraryStatistics(CountOf("", counted), Enum.GetValues<LibraryProperty>().ToDictionary(property => property, property => CountsBy(property, counted, groupOf)));
+        }
+
+        // The ones that a filter finds, in the order they're given in
+        public static IReadOnlyList<CountedPicture> Find(IReadOnlyCollection<CountedPicture> pictures, LibraryFilter filter)
+        {
+            ArgumentNullException.ThrowIfNull(pictures);
+            ArgumentNullException.ThrowIfNull(filter);
+            return Find(pictures, filter, GroupsIn(pictures));
+        }
+
+        private static IReadOnlyList<CountedPicture> Find(IEnumerable<CountedPicture> pictures, LibraryFilter filter, Func<LibraryProperty, CountedPicture, (double Order, string Text)> groupOf) =>
+            filter.Find(pictures, (property, picture) => groupOf(property, picture).Text);
+
+        // What a picture is counted with, and its place in the order. The sizes are counted in the whole library, so the few pictures
+        // of a trip keep their camera's size.
+        private static Func<LibraryProperty, CountedPicture, (double Order, string Text)> GroupsIn(IEnumerable<CountedPicture> all)
+        {
             var rareSizes = all.Select(picture => SizeOf(picture.Width, picture.Height)).OfType<(int Longer, int Shorter)>().CountBy(size => size).Where(size => size.Value < FewestOfASize).Select(size => size.Key).ToHashSet();
-            (double Order, string Text) GroupOf(LibraryProperty property, CountedPicture picture) =>
+            return (property, picture) =>
                 property != LibraryProperty.PictureSize || SizeOf(picture.Width, picture.Height) is not { } size ? ValueOf(property, picture)
                 : IsPanorama(picture.Width, picture.Height) ? (1, Panoramas)
                 : rareSizes.Contains(size) ? (2, OtherSizes)
                 : ValueOf(property, picture);
-            var counted = filter.Find(all, (property, picture) => GroupOf(property, picture).Text);
-
-            static LibraryCount CountOf(string value, IReadOnlyCollection<CountedPicture> counted)
-            {
-                var days = counted.Select(picture => picture.Day).OfType<DateOnly>().ToHashSet();
-                return new LibraryCount(value, counted.Count, days.Count, days.Count > 0 ? days.Min() : null, days.Count > 0 ? days.Max() : null);
-            }
-            IReadOnlyList<LibraryCount> CountsBy(LibraryProperty property)
-            {
-                var counts = counted.GroupBy(picture => GroupOf(property, picture)).Select(group => (group.Key.Order, Count: CountOf(group.Key.Text, group.ToList())));
-                // The ones without an order of their own, the most pictures first
-                return counts.OrderBy(count => count.Count.Value == NotGiven).ThenBy(count => count.Order).ThenByDescending(count => count.Count.Pictures).ThenBy(count => count.Count.Value, StringComparer.Ordinal)
-                    .Select(count => count.Count).ToList();
-            }
-            return new LibraryStatistics(CountOf("", counted), Enum.GetValues<LibraryProperty>().ToDictionary(property => property, CountsBy));
         }
+
+        private static LibraryCount CountOf(string value, IReadOnlyCollection<CountedPicture> counted)
+        {
+            var days = counted.Select(picture => picture.Day).OfType<DateOnly>().ToHashSet();
+            return new LibraryCount(value, counted.Count, days.Count, days.Count > 0 ? days.Min() : null, days.Count > 0 ? days.Max() : null);
+        }
+
+        // The ones without an order of their own, the most pictures first
+        private static IReadOnlyList<LibraryCount> CountsBy(LibraryProperty property, IEnumerable<CountedPicture> counted, Func<LibraryProperty, CountedPicture, (double Order, string Text)> groupOf) =>
+            counted.GroupBy(picture => groupOf(property, picture)).Select(group => (group.Key.Order, Count: CountOf(group.Key.Text, group.ToList())))
+                .OrderBy(count => count.Count.Value == NotGiven).ThenBy(count => count.Order).ThenByDescending(count => count.Count.Pictures).ThenBy(count => count.Count.Value, StringComparer.Ordinal)
+                .Select(count => count.Count).ToList();
 
         // The values of a property, the most pictures first, to choose from
         public static IReadOnlyList<LibraryCount> ValuesOf(IEnumerable<CountedPicture> pictures, LibraryProperty property) => CountsOf(pictures.Select(picture => ValueOf(property, picture).Text));
@@ -153,6 +182,7 @@ namespace FDR.Tools.Library
                 LibraryProperty.Orientation => (0, OrientationOf(picture.Width, picture.Height)),
                 LibraryProperty.PictureSize => (0, PictureSizeOf(picture.Width, picture.Height)),
                 LibraryProperty.FileTypes => (0, picture.FileTypes ?? NotGiven),
+                LibraryProperty.ShootingInfo => (0, picture.HasShootingInfo ? Given : NotGiven),
                 LibraryProperty.Title or LibraryProperty.Description or LibraryProperty.Location or LibraryProperty.Keywords => (0, picture.TextLanguages.GetValueOrDefault(property, NotGiven)),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, null)
             };

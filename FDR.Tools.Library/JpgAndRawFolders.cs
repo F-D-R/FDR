@@ -31,6 +31,16 @@ namespace FDR.Tools.Library
 
         public bool AreOneFolder => string.Equals(JpgFolder, RawFolder, StringComparison.OrdinalIgnoreCase);
 
+        // In the library, the folder of photos that a folder is, or is the JPG or the RAW folder of
+        public PictureFolder PhotoFolderOf(PictureFolder folder)
+        {
+            ArgumentNullException.ThrowIfNull(folder);
+            var above = folder.Path.LastIndexOf('/');
+            var name = folder.Path[(above + 1)..];
+            var isPartOfOne = name.Equals(RawFolder, StringComparison.OrdinalIgnoreCase) || name.Equals(JpgFolder, StringComparison.OrdinalIgnoreCase);
+            return !isPartOfOne ? folder : folder with { Path = above < 0 ? "" : folder.Path[..above] };
+        }
+
         public static bool IsNamed(DirectoryInfo folder, string name)
         {
             ArgumentNullException.ThrowIfNull(folder);

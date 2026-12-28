@@ -113,7 +113,7 @@ namespace FDR.Web.Pages.Library
         // One day, or the first and the last
         public string DaysOf(DateOnly first, DateOnly last) => first == last ? TextOf(first) : $"{TextOf(first)} – {TextOf(last)}";
 
-        public string? AddressOf(ProblemFile file, bool small) => Url.Page("/Library/Photo", new { id = file.ID, name = file.Name, small = small ? "true" : null, version = file.Version });
+        public string? AddressOf(PhotoFile file, bool small) => PhotoModel.AddressOf(Url, file, small);
 
         public IEnumerable<ProblemShot> PicturesOf(AnotherDayCase one) =>
             one.Pictures.Count <= MostPictures ? one.Pictures : Enumerable.Range(0, MostPictures).Select(n => one.Pictures[n * (one.Pictures.Count - 1) / (MostPictures - 1)]);

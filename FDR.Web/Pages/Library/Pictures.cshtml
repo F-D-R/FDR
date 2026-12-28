@@ -1,0 +1,497 @@
+@page
+@model FDR.Web.Pages.Library.PicturesModel
+@{
+    ViewData["Title"] = "Pictures";
+    var manyLanguages = Model.Languages.Count > 1;
+}
+<style>
+    /* A photo with its texts in a row, a language below the other. The rows far from the screen are empty (see the script). */
+    .picture-row, .picture-names {
+        display: grid;
+        grid-template-columns: 9rem repeat(4, minmax(0, 1fr));
+        gap: 0.25rem 0.5rem;
+    }
+
+    .many-languages :is(.picture-row, .picture-names) {
+        grid-template-columns: 9rem auto repeat(4, minmax(0, 1fr));
+    }
+
+    .picture-row {
+        padding: 0.5rem 0.25rem;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .picture-row:empty {
+        height: var(--row-height, 11rem);
+    }
+
+    .picture-about {
+        grid-row: 1 / span @Math.Max(Model.Languages.Count, 1);
+        font-size: 0.8rem;
+    }
+
+    .picture-row textarea {
+        height: 100%;
+        min-height: 2.6rem;
+        resize: none;
+        field-sizing: content;
+    }
+
+    .picture-row textarea.text-changed {
+        background-color: var(--bs-warning-bg-subtle);
+        border-color: var(--bs-warning);
+    }
+
+    /* The buttons and the columns' names stay on the screen */
+    .pictures-bar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        padding: 0.5rem 0.25rem 0.25rem;
+        border-bottom: 1px solid var(--bs-border-color);
+        background: var(--bs-body-bg);
+    }
+
+    @@media (min-width: 768px) {
+        .picture-row textarea::placeholder {
+            color: transparent;
+        }
+    }
+
+    /* Too narrow for the columns, so each field has its name in it while it's empty */
+    @@media (max-width: 767.98px) {
+        .pictures .picture-row {
+            grid-template-columns: auto minmax(0, 1fr);
+        }
+
+        .picture-row textarea {
+            grid-column: 2;
+        }
+
+        .picture-about {
+            grid-area: auto / 1 / auto / -1;
+        }
+
+        .pictures .picture-names {
+            display: none;
+        }
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Filters == null)
+{
+    <p>The library has no photos yet. Add a folder with photos on the page <a asp-page="/Library">Library</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">The texts of your photos. They're kept in the library, and no photo file is changed.</p>
+        <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next photo. Shift+Enter starts a new line.</p>
+    </div>
+    if (Model.IsBeingUpdated)
+    {
+        <p class="text-warning-emphasis">The library is being updated, so nothing can be saved here until that's done.</p>
+    }
+    <partial name="_LibraryFilters" model="Model.Filters" />
+    @Html.AntiForgeryToken()
+    <div class="pictures @(manyLanguages ? "many-languages" : "")">
+        <div class="pictures-bar">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="me-auto">
+                    @if (Model.Found > PicturesModel.MostListed)
+                    {
+                        <text>The first <strong>@Model.NumberOf(PicturesModel.MostListed)</strong> of @Model.NumberOf(Model.Found) pictures. Use the filters to see the others.</text>
+                    }
+                    else
+                    {
+                        <strong>@Model.NumberOf(Model.Found) picture@(Model.Found == 1 ? "" : "s")</strong>
+                    }
+                </div>
+                <span id="Saved" class="small text-success d-none" role="status">Saved the changes.</span>
+                <span id="ChangedCount" class="small text-secondary"></span>
+                <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary invisible" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
+                <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible"><span class="fa fa-floppy-disk"></span> Save</button>
+                <div class="btn-group btn-group-sm">
+                    @foreach (var newestFirst in new[] { false, true })
+                    {
+                        var address = Model.Filters.With(nameof(Model.NewestFirst), newestFirst ? "true" : null);
+                        <a class="btn btn-outline-secondary @(newestFirst == Model.NewestFirst ? "active" : "")" asp-page="/Library/Pictures" asp-all-route-data="address">@(newestFirst ? "Newest first" : "By name")</a>
+                    }
+                </div>
+            </div>
+            <div id="SaveError" class="text-danger small text-break" role="alert"></div>
+            <div class="picture-names small fw-semibold mt-1">
+                <div></div>
+                @if (manyLanguages)
+                {
+                    <div class="invisible font-monospace">@Model.Languages[0].Code</div>
+                }
+                @foreach (var property in LibraryTexts.Properties)
+                {
+                    <div>@property.GetDisplayName()</div>
+                }
+            </div>
+        </div>
+        <div id="Pictures"></div>
+    </div>
+    <template id="PictureTemplate">
+        <div class="picture-about text-break">
+            <a class="small-photo" target="_blank" tabindex="-1"></a>
+            <div class="picture-name"></div>
+            <div class="picture-time text-secondary"></div>
+            <div class="picture-folder text-secondary"></div>
+        </div>
+        @foreach (var language in Model.Languages)
+        {
+            if (manyLanguages)
+            {
+                <div class="small text-secondary font-monospace pt-1" title="@language.EnglishName">@language.Code</div>
+            }
+            foreach (var property in LibraryTexts.Properties)
+            {
+                <textarea class="form-control form-control-sm" rows="1" data-field="@LibraryTexts.FieldOf(property, language)" placeholder="@property.GetDisplayName()" aria-label="@property.GetDisplayName()@(manyLanguages ? $" ({language.EnglishName})" : "")"></textarea>
+            }
+        }
+    </template>
+    <div id="ConflictPopup" class="modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-5">Nothing was saved yet</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-break">
+                    <div id="GonePictures">
+                        <p class="mb-1">These pictures aren't in the library anymore, so their texts can't be saved:</p>
+                        <ul></ul>
+                    </div>
+                    <div id="ChangedTexts">
+                        <p class="mb-1">These texts were changed somewhere else since you opened this page. This is what they are now:</p>
+                        <ul></ul>
+                        <p class="mb-1">You can keep them, or save your own texts over them.</p>
+                    </div>
+                    <p class="mb-0">Your other changes are saved too.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-primary" id="KeepThem">Keep them</button>
+                    <button type="button" class="btn btn-primary" id="SaveMine">Save mine</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts{
+    <partial name="_PopoverScriptsPartial" />
+    @if (Model.Filters != null)
+    {
+        <script>
+            (() => {
+                const pictures = @Json.Serialize(Model.Rows);
+                const list = document.getElementById('Pictures');
+                const bar = document.querySelector('.pictures-bar');
+                const undo = document.getElementById('UndoChange');
+                const save = document.getElementById('SaveChanges');
+                const saved = document.getElementById('Saved');
+                const saveError = document.getElementById('SaveError');
+
+                // What's typed and not saved yet, and what a field had after its last step, both by keyOf
+                const typed = new Map();
+                const last = new Map();
+                // For Undo, each with all the fields it changed
+                const steps = [];
+
+                const keyOf = (n, field) => `${n} ${field}`;
+                const keyOfArea = area => keyOf(area.closest('.picture-row').dataset.n, area.dataset.field);
+                const partsOf = key => {
+                    const [n, field] = key.split(' ');
+                    return { n, field, picture: pictures[n], row: rows[n], area: rows[n].querySelector(`[data-field="${field}"]`) };
+                };
+                // As a field gives it back
+                const inField = text => text.replace(/\r\n?/g, '\n');
+                const savedOf = key => {
+                    const { picture, field } = partsOf(key);
+                    return inField(picture.texts[field] ?? '');
+                };
+                const lastOf = key => last.get(key) ?? savedOf(key);
+
+                // Only the rows near the screen have their fields. With all of them the page would have tens of thousands, and anything
+                // that looks through them, such as a password manager, would stop it for long.
+                const template = document.getElementById('PictureTemplate').content;
+                const rows = pictures.map((_, n) => {
+                    const row = document.createElement('div');
+                    row.className = 'picture-row';
+                    row.dataset.n = n;
+                    return row;
+                });
+                list.append(...rows);
+
+                function fill(row) {
+                    if (row.firstChild) return;
+                    const picture = pictures[row.dataset.n];
+                    const parts = template.cloneNode(true);
+                    const link = parts.querySelector('a');
+                    if (picture.photo) link.href = picture.photo;
+                    else link.innerHTML = '<div class="small text-secondary text-center"><i class="fas fa-image fs-3"></i><div>A HEIC can\'t be shown</div></div>';
+                    parts.querySelector('.picture-name').textContent = picture.baseName;
+                    parts.querySelector('.picture-time').textContent = picture.time;
+                    parts.querySelector('.picture-folder').textContent = picture.folder;
+                    for (const area of parts.querySelectorAll('textarea')) {
+                        const key = keyOf(row.dataset.n, area.dataset.field);
+                        area.value = typed.get(key) ?? savedOf(key);
+                        area.classList.toggle('text-changed', typed.has(key));
+                    }
+                    row.append(parts);
+                    row.style.height = '';
+                }
+
+                // The row that's being typed in and the ones beside it, which always have their fields, so Tab finds the next one
+                let beside = [];
+
+                function empty(row) {
+                    if (!row.firstChild || beside.includes(row)) return;
+                    row.style.height = `${row.getBoundingClientRect().height}px`;
+                    row.replaceChildren();
+                }
+
+                if (rows.length > 0) {
+                    fill(rows[0]);
+                    list.style.setProperty('--row-height', `${rows[0].getBoundingClientRect().height}px`);
+                }
+                // A field reached with Tab or Enter doesn't stop behind the bar
+                new ResizeObserver(() => document.documentElement.style.scrollPaddingTop = `${bar.offsetHeight + 8}px`).observe(bar);
+
+                // The photos: the ones on the screen first, then two screens ahead in the direction of the scrolling, then one behind.
+                // Each scroll makes the order anew, so after a jump the ones that were waiting, or on their way, are left out.
+                const mostAtOnce = 8;
+                const loading = new Map();
+                const near = new Set();
+                let isGoingDown = true;
+                let top = scrollY;
+
+                // Null if it isn't needed yet
+                function placeOf(row) {
+                    const box = row.getBoundingClientRect();
+                    const screens = box.bottom < 0 ? box.bottom / innerHeight : box.top > innerHeight ? box.top / innerHeight - 1 : 0;
+                    if (screens === 0) return box.top / innerHeight;
+                    const ahead = isGoingDown ? screens : -screens;
+                    return ahead > 0 ? ahead > 2 ? null : 10 + ahead : ahead < -1 ? null : 20 - ahead;
+                }
+
+                function loadPhotos() {
+                    for (const [row, photo] of loading)
+                        if (!near.has(row) || placeOf(row) === null) {
+                            loading.delete(row);
+                            photo.remove();
+                            photo.removeAttribute('src');
+                        }
+                    const waiting = [...near].filter(row => pictures[row.dataset.n].photo && !loading.has(row) && !row.querySelector('.small-photo').firstChild).map(row => ({ row, place: placeOf(row) })).filter(one => one.place !== null);
+                    waiting.sort((one, other) => one.place - other.place);
+                    for (const { row } of waiting.slice(0, mostAtOnce - loading.size)) {
+                        const photo = new Image();
+                        const finish = event => {
+                            if (loading.get(row) !== photo) return;
+                            loading.delete(row);
+                            if (event.type === 'error') ShowWhyNoPicture(photo);
+                            loadPhotos();
+                        };
+                        photo.addEventListener('load', finish);
+                        photo.addEventListener('error', finish);
+                        photo.alt = pictures[row.dataset.n].baseName;
+                        const address = new URL(pictures[row.dataset.n].photo, location.href);
+                        address.searchParams.set('small', 'true');
+                        loading.set(row, photo);
+                        row.querySelector('.small-photo').append(photo);
+                        photo.src = address;
+                    }
+                }
+
+                const watcher = new IntersectionObserver(changes => {
+                    for (const change of changes)
+                        if (change.isIntersecting) {
+                            near.add(change.target);
+                            fill(change.target);
+                        } else {
+                            near.delete(change.target);
+                            empty(change.target);
+                        }
+                    loadPhotos();
+                }, { rootMargin: '200% 0px' });
+                for (const row of rows) watcher.observe(row);
+                list.addEventListener('focusin', event => {
+                    const row = event.target.closest('.picture-row');
+                    const before = beside;
+                    beside = [row.previousElementSibling, row, row.nextElementSibling].filter(one => one !== null);
+                    for (const one of beside) fill(one);
+                    for (const one of before) if (!near.has(one)) empty(one);
+                });
+                let isPlanned = false;
+                addEventListener('scroll', () => {
+                    if (scrollY !== top) isGoingDown = scrollY > top;
+                    top = scrollY;
+                    if (isPlanned) return;
+                    isPlanned = true;
+                    requestAnimationFrame(() => {
+                        isPlanned = false;
+                        loadPhotos();
+                    });
+                }, { passive: true });
+
+                function mark(keys) {
+                    for (const key of keys) partsOf(key).area?.classList.toggle('text-changed', typed.has(key));
+                    const count = new Set([...typed.keys()].map(key => partsOf(key).n)).size;
+                    document.getElementById('ChangedCount').textContent = count === 0 ? '' : `${count.toLocaleString('en-US')} picture${count === 1 ? '' : 's'} changed`;
+                    save.classList.toggle('invisible', count === 0);
+                    undo.classList.toggle('invisible', steps.length === 0);
+                    if (count > 0) saved.classList.add('d-none');
+                }
+
+                // It's a change only if it isn't as in the library
+                function remember(key, text) {
+                    if (text.trim() === savedOf(key).trim()) typed.delete(key);
+                    else typed.set(key, text);
+                }
+
+                function put(key, text) {
+                    remember(key, text);
+                    last.set(key, text);
+                    const { area } = partsOf(key);
+                    if (area) area.value = text;
+                }
+
+                list.addEventListener('input', event => {
+                    const key = keyOfArea(event.target);
+                    remember(key, event.target.value);
+                    mark([key]);
+                });
+                // When the field is left
+                list.addEventListener('change', event => {
+                    const key = keyOfArea(event.target);
+                    const before = lastOf(key);
+                    if (event.target.value === before) return;
+                    steps.push([{ key, before }]);
+                    last.set(key, event.target.value);
+                    remember(key, event.target.value);
+                    mark([key]);
+                });
+
+                function goTo(row, field) {
+                    fill(row);
+                    row.querySelector(`[data-field="${field}"]`).focus();
+                }
+
+                list.addEventListener('keydown', event => {
+                    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !event.target.matches('textarea')) return;
+                    event.preventDefault();
+                    const next = event.target.closest('.picture-row').nextElementSibling;
+                    if (next) goTo(next, event.target.dataset.field);
+                });
+                undo.addEventListener('click', () => {
+                    const step = steps.pop();
+                    for (const { key, before } of step) put(key, before);
+                    mark(step.map(one => one.key));
+                    const { row, field } = partsOf(step[0].key);
+                    goTo(row, field);
+                });
+
+                async function saveChanges() {
+                    const texts = [...typed].map(([key, text]) => ({ key, after: text.trim() || null }));
+                    const stepCount = steps.length;
+                    saveError.textContent = '';
+                    save.disabled = true;
+                    let answer;
+                    try {
+                        const response = await fetch('?handler=Save', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('[name="__RequestVerificationToken"]').value },
+                            body: JSON.stringify({ texts: texts.map(({ key, after }) => ({ baseName: partsOf(key).picture.baseName, field: partsOf(key).field, before: partsOf(key).picture.texts[partsOf(key).field] || null, after })) })
+                        });
+                        answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+                    } catch {
+                        answer = { error: 'The program isn\'t running.' };
+                    }
+                    save.disabled = false;
+                    if (answer.error) saveError.textContent = `Nothing was saved. ${answer.error}`;
+                    else if (answer.conflicts.length > 0) showConflicts(answer.conflicts, texts.map(text => text.key));
+                    else {
+                        // What was typed meanwhile stays a change
+                        for (const { key, after } of texts) {
+                            const { picture, field } = partsOf(key);
+                            const now = typed.get(key) ?? savedOf(key);
+                            picture.texts[field] = after ?? '';
+                            if (now.trim() === (after ?? '')) put(key, inField(after ?? ''));
+                            else remember(key, now);
+                        }
+                        steps.splice(0, stepCount);
+                        saved.classList.remove('d-none');
+                        mark(texts.map(text => text.key));
+                    }
+                }
+                save.addEventListener('click', saveChanges);
+
+                const popup = document.getElementById('ConflictPopup');
+                function showConflicts(conflicts, keys) {
+                    const mostNamed = 20;
+                    const keyOfConflict = conflict => keys.find(key => partsOf(key).field === conflict.field && partsOf(key).picture.baseName === conflict.baseName);
+                    const fill = (id, lines) => {
+                        const part = document.getElementById(id);
+                        part.classList.toggle('d-none', lines.length === 0);
+                        const shownLines = lines.length > mostNamed ? [...lines.slice(0, mostNamed), `${(lines.length - mostNamed).toLocaleString('en-US')} more`] : lines;
+                        part.querySelector('ul').replaceChildren(...shownLines.map(line => {
+                            const item = document.createElement('li');
+                            item.textContent = line;
+                            return item;
+                        }));
+                    };
+                    const gone = conflicts.filter(conflict => conflict.isPictureGone);
+                    const others = conflicts.filter(conflict => !conflict.isPictureGone).map(conflict => ({ key: keyOfConflict(conflict), text: conflict.text ?? '' }));
+                    fill('GonePictures', [...new Set(gone.map(conflict => conflict.baseName))]);
+                    fill('ChangedTexts', others.map(({ key, text }) => `${partsOf(key).picture.baseName}, ${template.querySelector(`[data-field="${partsOf(key).field}"]`).getAttribute('aria-label')}: ${text || 'empty'}`));
+                    const keep = document.getElementById('KeepThem');
+                    const mine = document.getElementById('SaveMine');
+                    keep.classList.toggle('d-none', others.length === 0);
+                    mine.textContent = others.length === 0 ? 'Save the others' : 'Save mine';
+
+                    const goOn = isKept => {
+                        bootstrap.Modal.getInstance(popup).hide();
+                        for (const row of new Set(gone.map(conflict => partsOf(keyOfConflict(conflict)).row))) {
+                            for (const key of [...typed.keys()]) if (partsOf(key).row === row) typed.delete(key);
+                            for (const step of steps) step.splice(0, step.length, ...step.filter(one => partsOf(one.key).row !== row));
+                            watcher.unobserve(row);
+                            near.delete(row);
+                            row.remove();
+                        }
+                        for (const { key, text } of others) {
+                            const now = typed.get(key);
+                            partsOf(key).picture.texts[partsOf(key).field] = text;
+                            if (!isKept) {
+                                remember(key, now);
+                                continue;
+                            }
+                            put(key, inField(text));
+                            for (const step of steps) step.splice(0, step.length, ...step.filter(one => one.key !== key));
+                        }
+                        steps.splice(0, steps.length, ...steps.filter(step => step.length > 0));
+                        mark(others.map(one => one.key));
+                        if (typed.size > 0) saveChanges();
+                    };
+                    keep.onclick = () => goOn(true);
+                    mine.onclick = () => goOn(false);
+                    bootstrap.Modal.getOrCreateInstance(popup).show();
+                }
+
+                window.addEventListener('beforeunload', event => {
+                    if (typed.size > 0) event.preventDefault();
+                });
+            })();
+        </script>
+    }
+}

@@ -85,8 +85,6 @@ namespace FDR.Tools.Library
         // A date and time, to the fraction it has: 2024-05-17T10:11:12.34
         private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF";
 
-        private static readonly string[] Texts = ["title", "description", "location", "keywords"];
-
         private const string LanguageStructure = """
             create table language (
                 code text primary key,                    -- en
@@ -494,7 +492,7 @@ namespace FDR.Tools.Library
                 return found;
             }
             const int FirstText = 12;
-            var texts = languages.SelectMany(language => Texts.Select(text => (Property: Enum.Parse<LibraryProperty>(text, true), Language: language, Field: $", picture.\"{text}_{language.Code}\""))).ToList();
+            var texts = languages.SelectMany(language => LibraryTexts.Properties.Select(property => (Property: property, Language: language, Field: $", picture.\"{LibraryTexts.FieldOf(property, language)}\""))).ToList();
             IReadOnlyList<PictureText> TextsOf(SqliteDataReader row)
             {
                 List<PictureText>? found = null;
@@ -586,13 +584,20 @@ namespace FDR.Tools.Library
                     """, ("code", language.Code), ("name", language.Name), ("position", n + 1), ("is_deleted", language.IsDeleted)).ExecuteNonQuery();
                 if (known.Contains(language.Code)) continue;
                 foreach (var table in new[] { "picture", "file" })
-                    foreach (var text in Texts) Command($"alter table {table} add column {text}_{language.Code} text").ExecuteNonQuery();
+                    foreach (var property in LibraryTexts.Properties) Command($"alter table {table} add column {LibraryTexts.FieldOf(property, language)} text").ExecuteNonQuery();
             }
             textFields = null;
         }
 
         // The fields of the texts in every language, the deleted ones too
-        private List<string> TextFields => textFields ??= Rows("select code from language order by position").Select(row => row.GetString(0)).ToList().SelectMany(code => Texts.Select(text => $"\"{text}_{code}\"")).ToList();
+        private List<string> TextFields => textFields ??= Languages().SelectMany(language => LibraryTexts.Properties.Select(property => $"\"{LibraryTexts.FieldOf(property, language)}\"")).ToList();
+
+        // When a picture was taken and its texts in these fields, without the empty ones. Null if it isn't in the library.
+        public (DateTime? Captured, IReadOnlyDictionary<string, string> Texts)? TextsOf(string pictureID, IReadOnlyList<string> fields) =>
+            Rows($"select captured{string.Concat(fields.Select(field => $", \"{field}\""))} from picture where id = $id", ("id", pictureID))
+                .Select(row => ((DateTime?, IReadOnlyDictionary<string, string>)?)(TimeOf(row[0]), fields.Index().Where(field => !row.IsDBNull(field.Index + 1)).ToDictionary(field => field.Item, field => row.GetString(field.Index + 1)))).SingleOrDefault();
+
+        public void SaveText(string pictureID, string field, string? text) => Command($"update picture set \"{field}\" = $text where id = $id", ("text", text), ("id", pictureID)).ExecuteNonQuery();
 
         public bool HasTexts(LibraryPicture picture) => HasTexts("picture", picture.ID);
 
