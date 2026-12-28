@@ -164,6 +164,11 @@
         background: var(--bs-body-bg);
     }
 
+    /* Empty, it would still take a gap */
+    #ChangedCount:empty {
+        display: none;
+    }
+
     @@media (min-width: 768px) {
         .picture-row textarea:not(.different-texts)::placeholder {
             color: transparent;
@@ -241,8 +246,8 @@ else
                 </div>
                 <span id="Saved" class="small text-success d-none" role="status">Saved the changes.</span>
                 <span id="ChangedCount" class="small text-secondary"></span>
-                <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary invisible" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
-                <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible"><span class="fa fa-floppy-disk"></span> Save</button>
+                <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary d-none" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
+                <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible d-none"><span class="fa fa-floppy-disk"></span> Save</button>
                 <button id="LargePhotos" type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false">Large photos</button>
                 <div class="btn-group btn-group-sm">
                     @foreach (var newestFirst in new[] { false, true })
@@ -349,6 +354,8 @@ else
                 const last = new Map();
                 // For Undo, each with all the fields it changed
                 const steps = [];
+                // The fields that are being typed in, until they're left
+                let typedIn = [];
 
                 const keyOf = (n, field) => `${n} ${field}`;
                 const keyOfArea = area => keyOf(area.closest('.picture-row').dataset.n, area.dataset.field);
@@ -523,8 +530,12 @@ else
                     showCommonTexts(new Set(keys.map(key => partsOf(key).field)));
                     const count = new Set([...typed.keys()].map(key => partsOf(key).n)).size;
                     document.getElementById('ChangedCount').textContent = count === 0 ? '' : `${count.toLocaleString('en-US')} picture${count === 1 ? '' : 's'} changed`;
+                    // What's being typed is a step too when the field is left
+                    const canUndo = steps.length > 0 || typedIn.some(key => textOf(key).trim() !== lastOf(key).trim());
+                    undo.classList.toggle('d-none', !canUndo);
+                    // It keeps its place beside Undo, so that Undo never gets under the mouse where Save was
                     save.classList.toggle('invisible', count === 0);
-                    undo.classList.toggle('invisible', steps.length === 0);
+                    save.classList.toggle('d-none', count === 0 && !canUndo);
                     if (count > 0) saved.classList.add('d-none');
                 }
 
@@ -545,8 +556,10 @@ else
                     if (!event.target.matches('textarea')) return;
                     const key = keyOfArea(event.target);
                     remember(key, event.target.value);
-                    mark([key]);
+                    typedIn = [key];
+                    mark(typedIn);
                 });
+                list.parentElement.addEventListener('focusout', () => typedIn = []);
                 // When the field is left
                 list.addEventListener('change', event => {
                     if (!event.target.matches('textarea')) return;
@@ -572,6 +585,7 @@ else
                 });
                 undo.addEventListener('click', () => {
                     const step = steps.pop();
+                    if (!step) return;
                     for (const { key, before } of step) put(key, before);
                     mark(step.map(one => one.key));
                     const { row, field } = partsOf(step[0].key);
@@ -634,6 +648,7 @@ else
                         const { area } = partsOf(key);
                         if (area) area.value = text;
                     }
+                    typedIn = keys;
                     mark(keys);
                 });
                 // One step for all of them
