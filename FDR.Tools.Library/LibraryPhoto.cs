@@ -17,7 +17,8 @@ namespace FDR.Tools.Library
         internal static PhotoFile Of(LibraryFile file, string root) => new(file.ID, new PictureFolder(root, file.Folder), file.Name, file.Size, file.Modified);
     }
 
-    // A photo of the library as the web shows it: a JPG, or the JPG that Convert would make of a RAW
+    // A photo of the library as the web shows it: a JPG, the JPG that Convert would make of a RAW, or one made of a phone's HEIC,
+    // which most browsers can't show
     public sealed class LibraryPhoto
     {
         // The longest side of a small copy, in pixels
@@ -39,13 +40,6 @@ namespace FDR.Tools.Library
         // Another one after an edit, so a browser can keep the picture of each
         public static string VersionOf(long size, DateTime modified) => $"{size:x}-{modified.Ticks:x}";
 
-        // Not a phone's HEIC, which ImageSharp can't open
-        public static bool CanBeShown(string fileName)
-        {
-            ArgumentNullException.ThrowIfNull(fileName);
-            return Raw.IsJpg(fileName) || RawContent.CanRead(fileName);
-        }
-
         // By its number in the library, and its name, as the number may be another file's by now
         public static LibraryPhoto Find(string libraryPath, AppConfig configurations, long id, string name)
         {
@@ -59,29 +53,48 @@ namespace FDR.Tools.Library
         }
 
         // In its own size
-        public Stream Open() => Raw.IsJpg(file.Name) ? OpenFile() : new MemoryStream(JpgOfRaw(int.MaxValue));
+        public Stream Open() => Raw.IsJpg(file.Name) ? OpenFile() : new MemoryStream(HeicContent.CanRead(file.Name) ? JpgOfHeic() : JpgOfRaw(int.MaxValue));
 
         // Upright, and without its EXIF, as that can have the place it was taken at
         public byte[] SmallCopy()
         {
+            if (HeicContent.CanRead(file.Name))
+            {
+                using var ofHeic = HeicContent.SmallPictureOf(ReadFile());
+                if (!IsLarge(ofHeic.Size)) return JpgOf(ofHeic, 80);
+                using var smaller = ofHeic.Clone(context => context.Resize(new ResizeOptions() { Size = new Size(SmallSide, SmallSide), Mode = ResizeMode.Max }));
+                return JpgOf(smaller, 80);
+            }
             var jpg = Raw.IsJpg(file.Name) ? ReadFile() : JpgOfRaw(SmallSide);
             try
             {
-                var size = Image.Identify(jpg).Size;
-                var options = Math.Max(size.Width, size.Height) > SmallSide ? new DecoderOptions() { TargetSize = new Size(SmallSide, SmallSide) } : new DecoderOptions();
+                var options = IsLarge(Image.Identify(jpg).Size) ? new DecoderOptions() { TargetSize = new Size(SmallSide, SmallSide) } : new DecoderOptions();
                 using var picture = Image.Load<Rgb24>(options, jpg);
                 picture.Mutate(context => context.AutoOrient());
                 picture.Metadata.ExifProfile = null;
                 picture.Metadata.XmpProfile = null;
                 picture.Metadata.IptcProfile = null;
-                using var small = new MemoryStream();
-                picture.SaveAsJpeg(small, new JpegEncoder() { Quality = 80 });
-                return small.ToArray();
+                return JpgOf(picture, 80);
             }
             catch (ImageFormatException exception)
             {
                 throw new InvalidDataException(exception.Message, exception);
             }
+        }
+
+        private static bool IsLarge(Size size) => Math.Max(size.Width, size.Height) > SmallSide;
+
+        private static byte[] JpgOf(Image picture, int quality)
+        {
+            using var jpg = new MemoryStream();
+            picture.SaveAsJpeg(jpg, new JpegEncoder() { Quality = quality });
+            return jpg.ToArray();
+        }
+
+        private byte[] JpgOfHeic()
+        {
+            using var picture = HeicContent.PictureOf(ReadFile());
+            return JpgOf(picture, 90);
         }
 
         private FileStream OpenFile() => new(file.FullName, FileMode.Open, FileAccess.Read, Sharing);

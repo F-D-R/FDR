@@ -238,9 +238,7 @@ else
                     if (row.firstChild) return;
                     const picture = pictures[row.dataset.n];
                     const parts = template.cloneNode(true);
-                    const link = parts.querySelector('a');
-                    if (picture.photo) link.href = picture.photo;
-                    else link.innerHTML = '<div class="small text-secondary text-center"><i class="fas fa-image fs-3"></i><div>A HEIC can\'t be shown</div></div>';
+                    parts.querySelector('a').href = picture.photo;
                     parts.querySelector('.picture-name').textContent = picture.baseName;
                     parts.querySelector('.picture-time').textContent = picture.time;
                     parts.querySelector('.picture-folder').textContent = picture.folder;
@@ -293,7 +291,7 @@ else
                             photo.remove();
                             photo.removeAttribute('src');
                         }
-                    const waiting = [...near].filter(row => pictures[row.dataset.n].photo && !loading.has(row) && !row.querySelector('.small-photo').firstChild).map(row => ({ row, place: placeOf(row) })).filter(one => one.place !== null);
+                    const waiting = [...near].filter(row => !loading.has(row) && !row.querySelector('.small-photo').firstChild).map(row => ({ row, place: placeOf(row) })).filter(one => one.place !== null);
                     waiting.sort((one, other) => one.place - other.place);
                     for (const { row } of waiting.slice(0, mostAtOnce - loading.size)) {
                         const photo = new Image();

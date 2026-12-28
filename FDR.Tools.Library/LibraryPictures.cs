@@ -81,7 +81,7 @@ namespace FDR.Tools.Library
             var hasRaw = fileNames.Any(RawContent.CanRead);
             var hasJpg = fileNames.Any(Raw.IsJpg);
             if (hasRaw && hasJpg) return "RAW and JPG";
-            var hasHeic = fileNames.Any(name => !RawContent.CanRead(name) && !Raw.IsJpg(name));
+            var hasHeic = fileNames.Any(HeicContent.CanRead);
             return hasRaw ? hasHeic ? "RAW and HEIC" : "Only RAW" : hasJpg ? hasHeic ? "HEIC and JPG" : "Only JPG" : "Only HEIC";
         }
     }

@@ -22,8 +22,8 @@ namespace FDR.Tools.Library
     // The files of one shot with the same base name
     public sealed record ProblemShot(string BaseName, DateTime? Captured, IReadOnlyList<PhotoFile> Files)
     {
-        // The best of its files that has a picture to show, or null
-        public PhotoFile? Shown => Files.FirstOrDefault(file => LibraryPhoto.CanBeShown(file.Name));
+        // The best of its files
+        public PhotoFile Shown => Files[0];
     }
 
     // Different shots with the same base name

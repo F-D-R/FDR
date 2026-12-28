@@ -151,14 +151,52 @@ namespace FDR.Tools.Library.Test
             small.Metadata.ExifProfile.Should().BeNull();
         }
 
-        [TestCase("240517_001.jpg", true)]
-        [TestCase("240517_001.JPEG", true)]
-        [TestCase("240517_001.CR3", true)]
-        [TestCase("240517_001.dng", true)]
-        [TestCase("240517_001.heic", false)]
-        public void AHeicCantBeShown(string name, bool canBeShown)
+        [TestCase("240517_001.heic", 64, 48, 0, 64, 48)]
+        [TestCase("240517_001.HEIC", 64, 48, 1, 48, 64)]
+        [TestCase("240517_001.heic", 640, 160, 0, 480, 120)]
+        public void AHeicsSmallCopyIsMadeOfItsSmallPicture(string name, int width, int height, byte turns, int expectedWidth, int expectedHeight)
         {
-            LibraryPhoto.CanBeShown(name).Should().Be(canBeShown);
+            var heic = TestHeics.Heic(new(1280, 960, TestHeics.Green, TestHeics.Green), new(width, height, TestHeics.Red, TestHeics.Blue), turns, AdobeRgbProfile.Bytes);
+
+            using var small = Image.Load<Rgb24>(PhotoOf(name, heic).SmallCopy());
+
+            RedAndBlueShouldBe(small, expectedWidth, expectedHeight, turns);
+        }
+
+        // Some of a phone's have none
+        [TestCase(640, 480, 0, 480, 360)]
+        [TestCase(640, 480, 1, 360, 480)]
+        [TestCase(320, 240, 0, 320, 240)]
+        public void AHeicWithoutASmallPictureHasASmallCopyToo(int width, int height, byte turns, int expectedWidth, int expectedHeight)
+        {
+            var heic = TestHeics.Heic(new(width, height, TestHeics.Red, TestHeics.Blue), null, turns, AdobeRgbProfile.Bytes);
+
+            using var small = Image.Load<Rgb24>(PhotoOf("240517_001.heic", heic).SmallCopy());
+
+            RedAndBlueShouldBe(small, expectedWidth, expectedHeight, turns);
+        }
+
+        [TestCase(0, 640, 480)]
+        [TestCase(1, 480, 640)]
+        public void AHeicIsShownInItsOwnSizeUpright(byte turns, int expectedWidth, int expectedHeight)
+        {
+            var heic = TestHeics.Heic(new(640, 480, TestHeics.Red, TestHeics.Blue), new(64, 48, TestHeics.Green, TestHeics.Green), turns, AdobeRgbProfile.Bytes);
+
+            using var shown = Image.Load<Rgb24>(AllOf(PhotoOf("240517_001.heic", heic)));
+
+            shown.Metadata.DecodedImageFormat!.Name.Should().Be("JPEG");
+            RedAndBlueShouldBe(shown, expectedWidth, expectedHeight, turns);
+        }
+
+        // As it is, with the red on its left, or turned left once, with the blue on its top
+        private static void RedAndBlueShouldBe(Image<Rgb24> picture, int width, int height, int turns)
+        {
+            (picture.Width, picture.Height).Should().Be((width, height));
+            var (red, blue) = turns == 1 ? (picture[width / 2, height - 5], picture[width / 2, 5]) : (picture[5, height / 2], picture[width - 5, height / 2]);
+            Is(red, Red).Should().BeTrue("but was {0}", red);
+            Is(blue, Blue).Should().BeTrue("but was {0}", blue);
+            picture.Metadata.ExifProfile.Should().BeNull("it's upright already");
+            picture.Metadata.IccProfile!.ToByteArray().Should().Equal(AdobeRgbProfile.Bytes, "a phone's colors would be too dull without it");
         }
 
         [Test]
@@ -235,11 +273,22 @@ namespace FDR.Tools.Library.Test
 
         [TestCase("240517_001.jpg")]
         [TestCase("240517_001.CR3")]
+        [TestCase("240517_001.heic")]
         public void OneThatCantBeReadIsAnError(string name)
         {
             var photo = PhotoOf(name, new byte[2000]);
 
             FluentActions.Invoking(() => photo.SmallCopy()).Should().Throw<InvalidDataException>();
+        }
+
+        [Test]
+        public void AHeicThatEndsTooEarlyIsAnError()
+        {
+            var heic = TestHeics.Heic(new(640, 480, TestHeics.Red, TestHeics.Blue), null, 0, AdobeRgbProfile.Bytes);
+            var photo = PhotoOf("240517_001.heic", heic[..^2000]);
+
+            FluentActions.Invoking(() => photo.SmallCopy()).Should().Throw<InvalidDataException>().WithMessage("*box*");
+            FluentActions.Invoking(photo.Open).Should().Throw<InvalidDataException>().WithMessage("*box*");
         }
 
         [Test]

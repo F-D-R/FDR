@@ -46,16 +46,16 @@ namespace FDR.Tools.Library.Test
             Enum.GetValues<LibraryProblemType>().Should().AllSatisfy(type => problems.CountOf(type).Should().Be(0));
         }
 
-        // Its RAW first, as it has the best place, and never the phone's HEIC
+        // Its RAW first, and a phone's HEIC before a JPG edited from it
         [TestCase("a/240517_001.jpg b/240517_001.CR3", "240517_001.CR3")]
-        [TestCase("a/240517_001.heic b/240517_001c.jpg", "240517_001c.jpg")]
-        [TestCase("a/240517_001.heic", null)]
-        public void AShotIsShownByItsBestFile(string files, string? shown)
+        [TestCase("a/240517_001.heic b/240517_001c.jpg", "240517_001.heic")]
+        [TestCase("a/240517_001.heic", "240517_001.heic")]
+        public void AShotIsShownByItsBestFile(string files, string shown)
         {
             Add("240517_001", "10:11:12.34", files.Split(' '));
             Add("240517_002", "10:11:12.34", "a/240517_002.jpg");
 
-            Problems().SameShot.Single().Names[0].Shown?.Name.Should().Be(shown);
+            Problems().SameShot.Single().Names[0].Shown.Name.Should().Be(shown);
         }
 
         // Its RAW's picture has other colors, which don't look like a copy
@@ -67,7 +67,7 @@ namespace FDR.Tools.Library.Test
 
             var copies = Problems().SameShot.Single();
 
-            copies.Names.Select(name => name.Shown?.Name).Should().Equal("240517_001p.jpg", "Lake.jpg");
+            copies.Names.Select(name => name.Shown.Name).Should().Equal("240517_001p.jpg", "Lake.jpg");
             copies.Names[0].Files.Select(file => file.Name).Should().Equal("240517_001p.jpg", "240517_001.CR3", "240517_001.jpg");
         }
 

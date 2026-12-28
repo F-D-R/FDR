@@ -13,6 +13,7 @@
 		<!-- ONNX Runtime's .NET part only: its native library comes with the AI model, in the model folder -->
 		<PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" Version="1.32.0" />
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+		<PackageReference Include="Sdcb.SimdCodecs.Heif" Version="2.1.0" />
 		<PackageReference Include="SixLabors.ImageSharp" Version="4.1.4" />
 		<PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.11" />
 	</ItemGroup>

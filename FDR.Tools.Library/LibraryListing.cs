@@ -53,7 +53,7 @@ namespace FDR.Tools.Library
         // A hash file of version 1 is an MD5 in base64, 24 characters and maybe a line end, and has no hash of the content
         private const int LongestOfVersion1 = 26;
 
-        public static bool IsPhoto(string fileName) => RawContent.CanRead(fileName) || Raw.IsJpg(fileName) || Path.GetExtension(fileName).Equals(".heic", StringComparison.OrdinalIgnoreCase);
+        public static bool IsPhoto(string fileName) => RawContent.CanRead(fileName) || Raw.IsJpg(fileName) || HeicContent.CanRead(fileName);
 
         // The photos from the folder given down, and the folders that couldn't be listed, with why
         public static (IReadOnlyList<ListedFile> Files, int Folders, IReadOnlyList<(string Folder, string Problem)> NotListed) In(LibraryRootFolder root, string start, CancellationToken token)

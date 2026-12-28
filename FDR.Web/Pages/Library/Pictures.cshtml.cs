@@ -61,7 +61,7 @@ namespace FDR.Web.Pages.Library
                 Languages = texts.Languages;
                 var folders = JpgAndRawFolders.Of(configService.Current);
                 Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", TextOf(folders.PhotoFolderOf(picture.File.Folder), pictures.Roots.Count),
-                    LibraryPhoto.CanBeShown(picture.File.Name) ? PhotoModel.AddressOf(Url, picture.File, false) : null, picture.Texts)).ToList();
+                    PhotoModel.AddressOf(Url, picture.File, false), picture.Texts)).ToList();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {

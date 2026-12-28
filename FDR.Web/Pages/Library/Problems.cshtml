@@ -31,14 +31,7 @@
 
     void PictureOf(ProblemShot shot)
     {
-        if (shot.Shown is { } file)
-        {
-            <a class="small-photo" href="@Model.AddressOf(file, false)" target="_blank"><img src="@Model.AddressOf(file, true)" alt="@file.Name" loading="lazy"></a>
-        }
-        else
-        {
-            <div class="small-photo"><div class="small text-secondary text-center"><i class="fas fa-image fs-3"></i><div>A HEIC can't be shown</div></div></div>
-        }
+        <a class="small-photo" href="@Model.AddressOf(shot.Shown, false)" target="_blank"><img src="@Model.AddressOf(shot.Shown, true)" alt="@shot.Shown.Name" loading="lazy"></a>
     }
 
     void FilesOf(ProblemShot shot)
