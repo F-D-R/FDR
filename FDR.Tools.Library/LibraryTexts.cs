@@ -5,7 +5,13 @@ using System.Linq;
 namespace FDR.Tools.Library
 {
     // A picture with its texts by their fields, without the empty ones. The file is the best one that's there.
-    public sealed record PictureWithTexts(string BaseName, DateTime? Captured, PhotoFile File, IReadOnlyDictionary<string, string> Texts);
+    public sealed record PictureWithTexts(string BaseName, DateTime? Captured, PhotoFile File, IReadOnlyDictionary<string, string> Texts)
+    {
+        // With the missing ones
+        public int Files { get; init; }
+
+        public int MissingFiles { get; init; }
+    }
 
     // A text typed for a picture, null for an empty one, and what it was before
     public sealed record TextChange(string BaseName, string Field, string? Before, string? After);
@@ -43,8 +49,14 @@ namespace FDR.Tools.Library
                     var fields = languages.SelectMany(language => Properties.Select(property => FieldOf(property, language))).ToList();
                     var roots = database.Roots().ToDictionary(root => root.ID, root => root.Path);
                     foreach (var baseName in baseNames)
-                        if (database.TextsOf(baseName, fields) is { } found && LibraryContent.BestFirst(database.FilesOf(baseName).Where(file => file.MissingSince == null)).FirstOrDefault() is { } file)
-                            pictures.Add(new PictureWithTexts(baseName, found.Captured, PhotoFile.Of(file, roots[file.RootID]), found.Texts));
+                    {
+                        if (database.TextsOf(baseName, fields) is not { } found) continue;
+                        var files = database.FilesOf(baseName);
+                        var there = files.Where(file => file.MissingSince == null).ToList();
+                        if (there.Count == 0) continue;
+                        var best = LibraryContent.BestFirst(there).First();
+                        pictures.Add(new PictureWithTexts(baseName, found.Captured, PhotoFile.Of(best, roots[best.RootID]), found.Texts) { Files = files.Count, MissingFiles = files.Count - there.Count });
+                    }
                 }, true);
                 return new LibraryTexts(languages, pictures);
             });

@@ -323,7 +323,7 @@ else
         <div class="picture-about text-break">
             <div class="d-flex gap-2 mb-1">
                 <input type="checkbox" class="form-check-input select-picture" tabindex="-1">
-                <a class="picture-name text-decoration-none" tabindex="-1" title="All files of this picture. Ctrl+click opens them in a new tab, so the selected photos and the steps for Undo stay here."></a>
+                <div><a class="picture-name text-decoration-none" tabindex="-1" title="All files of this picture. Ctrl+click opens them in a new tab, so the selected photos and the steps for Undo stay here."></a> <span class="picture-files text-secondary"></span></div>
             </div>
             <a class="small-photo" target="_blank" tabindex="-1"></a>
             <div class="picture-time text-secondary"></div>
@@ -450,6 +450,9 @@ else
                     const name = parts.querySelector('.picture-name');
                     name.textContent = picture.baseName;
                     name.href = `${pictureAddress}?name=${encodeURIComponent(picture.baseName)}`;
+                    const files = parts.querySelector('.picture-files');
+                    files.textContent = `(${picture.files})`;
+                    files.title = `${picture.files} file${picture.files === 1 ? '' : 's'}${picture.missingFiles === 0 ? '' : `, ${picture.missingFiles} missing`}`;
                     const box = parts.querySelector('.select-picture');
                     box.checked = selected.has(Number(row.dataset.n));
                     box.setAttribute('aria-label', `Select ${picture.baseName}`);

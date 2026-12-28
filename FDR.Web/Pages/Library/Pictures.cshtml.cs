@@ -14,7 +14,7 @@ namespace FDR.Web.Pages.Library
         public sealed record Changes(IReadOnlyList<TextChange> Texts);
 
         // A picture as the page's script needs it
-        public sealed record Row(string BaseName, string Time, string Folder, string? Photo, IReadOnlyDictionary<string, string> Texts);
+        public sealed record Row(string BaseName, string Time, string Folder, string? Photo, int Files, int MissingFiles, IReadOnlyDictionary<string, string> Texts);
 
         private readonly ConfigService configService;
         private readonly LibraryCache library;
@@ -67,7 +67,7 @@ namespace FDR.Web.Pages.Library
                 Keywords = LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? [];
                 var folders = JpgAndRawFolders.Of(configService.Current);
                 Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", folders.PhotoFolderOf(picture.File.Folder).TextAmong(pictures.Roots.Count),
-                    PhotoModel.AddressOf(Url, picture.File, false), picture.Texts)).ToList();
+                    PhotoModel.AddressOf(Url, picture.File, false), picture.Files, picture.MissingFiles, picture.Texts)).ToList();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {

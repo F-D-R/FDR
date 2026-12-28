@@ -56,6 +56,15 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ThePicturesFilesAreCountedWithTheMissingOnes()
+        {
+            Add("240517_001", null, "2024/240517_001.jpg", "2024/RAW/240517_001.CR3", "2024/240517_001c.jpg|missing 2024-06-01");
+            Add("240517_002", null, "2024/240517_002.jpg");
+
+            LibraryTexts.Read(LibraryPath, ["240517_001", "240517_002"])!.Pictures.Select(picture => (picture.Files, picture.MissingFiles)).Should().Equal((3, 1), (1, 0));
+        }
+
+        [Test]
         public void WithoutALibraryThereAreNoTexts()
         {
             LibraryTexts.Read(Path.Combine(tempFolderPath, "place", "library.db"), ["240517_001"]).Should().BeNull();
