@@ -39,6 +39,33 @@ namespace FDR.Web.Pages.Library
             }
         }
 
+        // The list as it's saved. The page itself shows why there's none.
+        public IActionResult OnGetExport()
+        {
+            try
+            {
+                if (LibraryKeywords.Read(configService.LibraryPath) is { } keywords) return File(KeywordsWorkbook.ContentOf(keywords), KeywordsWorkbook.ContentType, KeywordsWorkbook.FileName);
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings()) { }
+            return RedirectToPage();
+        }
+
+        // Answers with a workbook's lines, or with why it can't be read. Nothing is saved here: the page adds them to its own ones.
+        public JsonResult OnPostImport(IFormFile? file)
+        {
+            if (file == null) return new JsonResult(new { error = "It couldn't be read." });
+            try
+            {
+                if (LibraryKeywords.Read(configService.LibraryPath) is not { } keywords) return new JsonResult(new { error = "The library has no photos yet." });
+                using var content = file.OpenReadStream();
+                return new JsonResult(KeywordsWorkbook.Read(content, keywords.Languages));
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return new JsonResult(new { error = ex.Message });
+            }
+        }
+
         // Answers with the lines as they're now, or with the error, which the page shows with the user's changes kept
         public JsonResult OnPostSave([FromBody] Changes? sent)
         {

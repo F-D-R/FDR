@@ -103,6 +103,7 @@ else
         <p class="mb-1">The keywords for your photos, as a tree: under "animal" there can be "mammal", and under that "bear". A photo of a bear then gets all three.</p>
         <p class="mb-1">The code of a line has a letter or a digit for each level, so with A for "animal", M for "mammal" and B for "bear" it's AMB. If you change a code, the line goes to its new place with all the lines below it.</p>
         <p class="mb-1">The lines with an order come first on their level, and the others follow by their letters. The text is what you see in the list, in any language. A line without a keyword is only a step in the list.</p>
+        <p class="mb-1">Import adds the lines of an Excel workbook to the list, and Export gives you the list as one, to change it there or to give it to others.</p>
         <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next line. Ctrl+Enter adds a line on the level of the one you're in. What you change here doesn't change the keywords your photos already have.</p>
     </div>
     if (Model.IsBeingUpdated)
@@ -119,8 +120,12 @@ else
             <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary d-none" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
             <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible d-none"><span class="fa fa-floppy-disk"></span> Save</button>
             <button id="AddLine" type="button" class="btn btn-sm btn-outline-secondary" title="Ctrl+Enter"><span class="fa fa-plus"></span> Add a line</button>
+            <button id="ImportLines" type="button" class="btn btn-sm btn-outline-secondary" title="Add the lines of an Excel workbook"><span class="fa fa-file-import"></span> Import</button>
+            <button id="ExportLines" type="button" class="btn btn-sm btn-outline-secondary" disabled><span class="fa fa-file-export"></span> Export</button>
+            <input id="ImportedFile" type="file" class="d-none" accept=".xlsx">
         </div>
         <div id="SaveError" class="text-danger small text-break px-1" role="alert"></div>
+        <div id="ImportNote" class="small text-secondary text-break px-1" role="status"></div>
         <div class="keyword-names small fw-semibold mt-1">
             <div>Code</div>
             <div>Order</div>
@@ -175,6 +180,32 @@ else
             </div>
         </div>
     </div>
+    <div id="ImportPopup" class="modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-5 text-break"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="NewLines"></p>
+                    @foreach (var choice in new[] { "OverwriteLines", "DeleteLines" })
+                    {
+                        <div class="form-check mb-3">
+                            <input type="checkbox" class="form-check-input" id="@choice" autocomplete="off">
+                            <label class="form-check-label" for="@choice"></label>
+                            <ul class="small text-secondary text-break ps-3 mb-0"></ul>
+                        </div>
+                    }
+                    <p id="LeftOutColumns" class="small text-secondary text-break mb-0"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="TakeLines">Import</button>
+                </div>
+            </div>
+        </div>
+    </div>
 }
 
 @section Scripts{
@@ -183,6 +214,7 @@ else
         <script>
             (() => {
                 const languages = @Json.Serialize(Model.Keywords.Languages.Select(language => language.Code));
+                const languageNames = @Json.Serialize(Model.Keywords.Languages.ToDictionary(language => language.Code, language => language.EnglishName));
                 const list = document.getElementById('Lines');
                 const bar = document.querySelector('.keywords-bar');
                 const undo = document.getElementById('UndoChange');
@@ -190,6 +222,8 @@ else
                 const saved = document.getElementById('Saved');
                 const saveError = document.getElementById('SaveError');
                 const nextMistake = document.getElementById('NextMistake');
+                const importNote = document.getElementById('ImportNote');
+                const exportLines = document.getElementById('ExportLines');
                 const template = document.getElementById('LineTemplate').content.firstElementChild;
 
                 // The lines by a number each has on this page: { parent, letter, position, text, keywords }, and in "typed" a code that
@@ -237,8 +271,18 @@ else
                     return found;
                 }
 
+                // The lines by their codes, the first of the ones with the same code
+                function numbersOf(map) {
+                    const numbers = new Map();
+                    for (const [number, line] of map) {
+                        const code = line.letter === '' ? null : codeOf(map, number);
+                        if (code !== null && !numbers.has(code)) numbers.set(code, number);
+                    }
+                    return numbers;
+                }
+
                 // The line above and the letter a typed code means for a line, or why it can't be its code
-                function placeOf(map, number, typed) {
+                function placeOf(map, number, typed, numbers = numbersOf(map)) {
                     const code = large(typed);
                     const { parent } = map.get(number);
                     if (code === codeOf(map, parent)) return { mistake: 'The letter is missing.' };
@@ -248,23 +292,30 @@ else
                     const above = letters.join('');
                     if (above === codeOf(map, parent)) return { parent, letter };
                     if (above === '') return { parent: null, letter };
-                    const found = [...map.keys()].find(other => map.get(other).letter !== '' && codeOf(map, other) === above);
+                    const found = numbers.get(above);
                     if (found === undefined) return { mistake: `There's no ${above}.`, isWaiting: true };
                     for (let one = found; one !== null; one = map.get(one).parent) if (one === number) return { mistake: 'It can\'t be below itself.' };
                     return { parent: found, letter };
                 }
 
-                // On another level an order means something else
-                function withCode(map, number, typed) {
-                    const { mistake, isWaiting, parent, letter } = placeOf(map, number, typed);
+                // On another level an order means something else, except a new line's, which had none yet
+                function withCode(map, number, typed, numbers) {
+                    const { mistake, isWaiting, parent, letter } = placeOf(map, number, typed, numbers);
+                    const line = map.get(number);
                     // A new line's code is only the one above it, until it gets its letter
                     if (mistake) return withChanges(map, number, { typed: large(typed) === codeOf(map, number) ? null : typed, isWaiting });
-                    return withChanges(map, number, { typed: null, isWaiting: false, parent, letter, position: parent === map.get(number).parent ? map.get(number).position : null });
+                    return withChanges(map, number, { typed: null, isWaiting: false, parent, letter, position: parent === line.parent || line.letter === '' ? line.position : null });
                 }
 
-                // A code that couldn't be used may have got its place by another change
+                // A code that couldn't be used may have got its place by another change. The shorter ones first, as the others can be below them.
                 function withPlaces(map) {
-                    for (const [number, line] of map) if (line.typed !== null && line.isWaiting && !placeOf(map, number, line.typed).mistake) return withPlaces(withCode(map, number, line.typed));
+                    const waiting = [...map].filter(([, line]) => line.typed !== null && line.isWaiting).sort(([, one], [, other]) => one.typed.length - other.typed.length);
+                    let numbers = waiting.length === 0 ? null : numbersOf(map);
+                    for (const [number, line] of waiting) {
+                        if (placeOf(map, number, line.typed, numbers).mistake) continue;
+                        map = withCode(map, number, line.typed, numbers);
+                        numbers = numbersOf(map);
+                    }
                     return map;
                 }
 
@@ -286,11 +337,12 @@ else
                 // What can't be saved, by the lines and their fields
                 function mistakesIn(map) {
                     const mistakes = new Map([...map.keys()].map(number => [number, {}]));
+                    let numbers = null;
                     for (const same of Map.groupBy([...map].filter(([, line]) => line.letter !== '' && line.typed === null), ([, line]) => `${line.parent} ${line.letter}`).values())
                         if (same.length > 1) for (const [number] of same) mistakes.get(number).code = 'It\'s there twice.';
                     for (const [number, line] of map) {
                         const found = mistakes.get(number);
-                        if (line.typed !== null) found.code = placeOf(map, number, line.typed).mistake ?? 'Type it again.';
+                        if (line.typed !== null) found.code = placeOf(map, number, line.typed, numbers ??= numbersOf(map)).mistake ?? 'Type it again.';
                         else if (line.letter === '') found.code = 'The letter is missing.';
                         if (typeof line.position === 'string') found.position = 'Only a number.';
                         if (line.text.trim() === '') found.text = 'The text is missing.';
@@ -302,6 +354,8 @@ else
                 const isSameField = (map, number, field) => savedLines.has(number)
                     && (field === 'code' ? map.get(number).typed === null && map.get(number).parent === savedLines.get(number).parent && map.get(number).letter === savedLines.get(number).letter
                         : valueOf(map, number, field).trim() === valueOf(savedLines, number, field).trim());
+
+                const count = (number, name) => `${number.toLocaleString('en-US')} ${name}${number === 1 ? '' : 's'}`;
 
                 function mark(map) {
                     const mistakes = mistakesIn(map);
@@ -321,7 +375,6 @@ else
                         row.querySelector('.keyword-add').disabled = line.letter === '' || line.typed !== null;
                         if (isChanged) changed++;
                     }
-                    const count = (number, name) => `${number.toLocaleString('en-US')} ${name}${number === 1 ? '' : 's'}`;
                     const withMistakes = [...mistakes.values()].filter(found => Object.keys(found).length > 0).length;
                     document.getElementById('LineCount').textContent = map.size === 0 ? 'No lines yet' : count(map.size, 'line');
                     document.getElementById('ChangedCount').textContent = changed === 0 ? '' : `${count(changed, 'line')} changed`;
@@ -336,6 +389,8 @@ else
                     save.classList.toggle('invisible', changed === 0);
                     save.classList.toggle('d-none', changed === 0 && !canUndo);
                     if (changed > 0) saved.classList.add('d-none');
+                    exportLines.disabled = changed > 0 || savedLines.size === 0;
+                    exportLines.title = changed > 0 ? 'Save or undo the changes first' : 'Get the list as an Excel workbook';
                 }
 
                 function rowOf(number) {
@@ -383,6 +438,7 @@ else
                 }
 
                 function change(map) {
+                    importNote.textContent = '';
                     steps.push(lines);
                     lines = withPlaces(map);
                     show();
@@ -474,6 +530,7 @@ else
                 undo.addEventListener('click', () => {
                     takeLeft();
                     if (steps.length === 0) return;
+                    importNote.textContent = '';
                     const now = lines;
                     lines = steps.pop();
                     show();
@@ -491,6 +548,146 @@ else
                     lastMistake = wrong[(wrong.indexOf(lastMistake) + 1) % wrong.length];
                     goTo(lastMistake);
                 });
+
+                const token = document.querySelector('[name="__RequestVerificationToken"]').value;
+                async function post(handler, headers, body) {
+                    try {
+                        const response = await fetch(`?handler=${handler}`, { method: 'POST', headers: { ...headers, RequestVerificationToken: token }, body });
+                        return response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+                    } catch {
+                        return { error: 'The program isn\'t running.' };
+                    }
+                }
+
+                const importPopup = document.getElementById('ImportPopup');
+                const importedFile = document.getElementById('ImportedFile');
+                const oneSpace = text => text.trim().replace(/\s+/g, ' ');
+
+                // What a line of the file would change in a line of the list. What the file has no column for is null or undefined.
+                function changesOf(line, row) {
+                    const changes = {};
+                    if (row.position !== null && positionOf(row.position) !== line.position) changes.position = positionOf(row.position);
+                    if (row.listText !== null && row.listText !== oneSpace(line.text)) changes.text = row.listText;
+                    const others = Object.entries(row.keywords).filter(([language, keyword]) => keyword !== oneSpace(line.keywords[language] ?? ''));
+                    if (others.length > 0) changes.keywords = Object.fromEntries(others);
+                    return changes;
+                }
+
+                function textOf(changes) {
+                    const parts = [];
+                    if ('position' in changes) parts.push(changes.position === null ? 'no order' : `order ${changes.position}`);
+                    if ('text' in changes) parts.push(changes.text === '' ? 'no text' : `text "${changes.text}"`);
+                    for (const [language, keyword] of Object.entries(changes.keywords ?? {})) parts.push(keyword === '' ? `no keyword (${languageNames[language]})` : `keyword (${languageNames[language]}) "${keyword}"`);
+                    return parts.join(', ');
+                }
+
+                // The file's lines that are new, the ones that are different, and the list's that aren't in the file. A line above one of
+                // the file's is needed, so it isn't missing.
+                function compare(rows) {
+                    const numbers = numbersOf(lines);
+                    const inFile = new Set();
+                    const needed = new Set();
+                    const [added, different] = [[], []];
+                    for (const row of rows) {
+                        const code = large(row.code);
+                        const number = inFile.has(code) ? undefined : numbers.get(code);
+                        inFile.add(code);
+                        for (let above = code; above !== ''; above = above.slice(0, -1)) needed.add(above);
+                        const changes = number === undefined ? null : changesOf(lines.get(number), row);
+                        if (changes === null) added.push(row);
+                        else if (Object.keys(changes).length > 0) different.push({ number, changes });
+                    }
+                    const missing = sorted(lines).map(({ number }) => number).filter(number => lines.get(number).letter !== '' && !needed.has(codeOf(lines, number)));
+                    return { added, different, missing };
+                }
+
+                // With the new ones of a file. The shorter codes first, as the others can be below them.
+                function withRows(map, rows) {
+                    const after = new Map(map);
+                    const numbers = numbersOf(map);
+                    for (const row of rows.map(row => ({ ...row, code: large(row.code) })).sort((one, other) => one.code.length - other.code.length)) {
+                        const number = ++lastNumber;
+                        const line = { parent: null, letter: '', position: positionOf(row.position ?? ''), text: row.listText ?? '', keywords: row.keywords, typed: null, isWaiting: false };
+                        after.set(number, line);
+                        const { mistake, isWaiting, parent, letter } = placeOf(after, number, row.code, numbers);
+                        after.set(number, mistake ? { ...line, typed: row.code || null, isWaiting } : { ...line, parent, letter });
+                        if (!mistake && !numbers.has(row.code)) numbers.set(row.code, number);
+                    }
+                    return after;
+                }
+
+                function takeRows({ added, different, missing }, isOverwritten, isDeleted) {
+                    const after = new Map(lines);
+                    if (isOverwritten) for (const { number, changes } of different) after.set(number, { ...lines.get(number), ...changes, keywords: { ...lines.get(number).keywords, ...changes.keywords } });
+                    // With what's below them, such as a new line that has no letter yet
+                    const deleted = new Set(isDeleted ? missing : []);
+                    for (const { number } of sorted(lines)) if (deleted.has(number) || deleted.has(lines.get(number).parent)) deleted.add(number);
+                    for (const number of deleted) after.delete(number);
+                    change(withRows(after, added));
+                }
+
+                const mostNamed = 20;
+                function showChoice(id, found, name, textOfOne) {
+                    const box = document.getElementById(id);
+                    box.checked = false;
+                    box.parentElement.classList.toggle('d-none', found.length === 0);
+                    box.labels[0].textContent = name;
+                    const texts = found.slice(0, mostNamed).map(textOfOne);
+                    if (found.length > mostNamed) texts.push(`${(found.length - mostNamed).toLocaleString('en-US')} more`);
+                    box.parentElement.querySelector('ul').replaceChildren(...texts.map(text => {
+                        const item = document.createElement('li');
+                        item.textContent = text;
+                        return item;
+                    }));
+                    return box;
+                }
+
+                async function importLines(file) {
+                    takeLeft();
+                    saveError.textContent = importNote.textContent = '';
+                    const answer = await file.arrayBuffer().then(content => {
+                        const form = new FormData();
+                        form.append('file', new Blob([content]), file.name);
+                        return post('Import', {}, form);
+                    }, () => ({ error: 'It couldn\'t be read. Close it if it\'s open, e.g. in Excel.' }));
+                    if (answer.error) {
+                        saveError.textContent = `${file.name} can't be imported. ${answer.error}`;
+                        return;
+                    }
+                    const names = answer.leftOut.slice(0, 5).map(name => `"${name}"`).join(', ') + (answer.leftOut.length > 5 ? ` and ${answer.leftOut.length - 5} more` : '');
+                    const leftOut = answer.leftOut.length === 0 ? '' : answer.leftOut.length === 1 ? `The column ${names} is left out, as the list doesn't have it.` : `The columns ${names} are left out, as the list doesn't have them.`;
+                    takeLeft();
+                    const found = compare(answer.rows);
+                    const { added, different, missing } = found;
+                    if (answer.rows.length === 0) importNote.textContent = `${file.name} has no lines.`;
+                    else if (different.length + missing.length > 0) {
+                        importPopup.querySelector('.modal-title').textContent = `Import ${file.name}`;
+                        document.getElementById('NewLines').textContent = added.length === 0 ? 'It has no new lines.' : `${count(added.length, 'new line')} will be added.`;
+                        const nameOf = number => `${codeOf(lines, number)} ${lines.get(number).text}`;
+                        const overwrite = showChoice('OverwriteLines', different, `Overwrite ${count(different.length, 'line')} that ${different.length === 1 ? 'is' : 'are'} different in the file`, ({ number, changes }) => `${nameOf(number)}: ${textOf(changes)}`);
+                        const remove = showChoice('DeleteLines', missing, `Delete ${count(missing.length, 'line')} that ${missing.length === 1 ? 'isn\'t' : 'aren\'t'} in the file`, nameOf);
+                        document.getElementById('LeftOutColumns').textContent = leftOut;
+                        const take = document.getElementById('TakeLines');
+                        overwrite.onchange = remove.onchange = () => take.disabled = added.length === 0 && !overwrite.checked && !remove.checked;
+                        overwrite.onchange();
+                        take.onclick = () => {
+                            bootstrap.Modal.getInstance(importPopup).hide();
+                            takeRows(found, overwrite.checked, remove.checked);
+                        };
+                        bootstrap.Modal.getOrCreateInstance(importPopup).show();
+                    } else if (added.length > 0) {
+                        takeRows(found, false, false);
+                        importNote.textContent = leftOut;
+                    } else importNote.textContent = `The list has all the lines of ${file.name} already. ${leftOut}`;
+                }
+                document.getElementById('ImportLines').addEventListener('click', () => importedFile.click());
+                importedFile.addEventListener('change', () => {
+                    const [file] = importedFile.files;
+                    if (file) importLines(file);
+                    // So the same file can be chosen again
+                    importedFile.value = '';
+                });
+                exportLines.addEventListener('click', () => location.href = '?handler=Export');
 
                 const sent = map => sorted(map).map(({ number }) => {
                     const line = map.get(number);
@@ -514,21 +711,11 @@ else
                 save.addEventListener('click', async () => {
                     takeLeft();
                     if (save.disabled) return;
-                    saveError.textContent = '';
+                    saveError.textContent = importNote.textContent = '';
                     isSaving = true;
                     save.disabled = true;
                     const [map, stepCount] = [lines, steps.length];
-                    let answer;
-                    try {
-                        const response = await fetch('?handler=Save', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('[name="__RequestVerificationToken"]').value },
-                            body: JSON.stringify({ loaded, lines: sent(map) })
-                        });
-                        answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
-                    } catch {
-                        answer = { error: 'The program isn\'t running' };
-                    }
+                    const answer = await post('Save', { 'Content-Type': 'application/json' }, JSON.stringify({ loaded, lines: sent(map) }));
                     isSaving = false;
                     if (answer.error) saveError.textContent = `Nothing was saved. ${answer.error}`;
                     else {
