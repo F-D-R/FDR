@@ -60,7 +60,7 @@ namespace FDR.Tools.Library.Test
             Setting.Should().Be(NewPath);
             service.LibraryPath.Should().Be(NewPath);
             TitlesIn(NewPath).Should().Be("240517_001 Heron");
-            TestFastStone.Scalar(NewPath, "select name || user_version from file, pragma_user_version").Should().Be("240517_001.jpg2");
+            TestFastStone.Scalar(NewPath, "select name || user_version from file, pragma_user_version").Should().Be($"240517_001.jpg{LibraryDatabase.Version}");
             Directory.GetFileSystemEntries(Path.GetDirectoryName(NewPath)!).Should().Equal(NewPath);
             TitlesIn(LibraryPath).Should().Be("240517_001 Heron", "the old one stays");
             LibraryLock.IsTaken(LibraryPath).Should().BeFalse();

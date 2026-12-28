@@ -124,6 +124,21 @@ namespace FDR.Tools.Library
             });
         }
 
+        // The whole list, the loaded one as it was when the user began, so another's changes aren't overwritten
+        public void SaveKeywords(string libraryPath, IReadOnlyList<KeywordLine> loaded, IReadOnlyList<KeywordLine> lines)
+        {
+            ArgumentNullException.ThrowIfNull(loaded);
+            ArgumentNullException.ThrowIfNull(lines);
+            Change(libraryPath, database =>
+            {
+                var before = database.Keywords();
+                if (!before.SequenceEqual(loaded)) throw new InvalidDataException(ChangedSince);
+                var after = LibraryKeywords.Checked(lines, database.Languages());
+                if (!after.SequenceEqual(before)) database.SaveKeywords(after);
+                return true;
+            });
+        }
+
         // Texts of the pictures, all of them or none: if some aren't in the library as they were before, nothing is saved and those
         // are returned. A text that's there already as it's typed is none of them.
         public IReadOnlyList<TextConflict> SaveTexts(string libraryPath, IReadOnlyList<TextChange> texts)

@@ -292,7 +292,7 @@ namespace FDR.Tools.Library.Test
         public void ABackupOfAnEarlierVersionIsConvertedOnlyInTheLibrary()
         {
             TestFastStone.Execute(BackupPath, """
-                alter table language rename to before; create table language (code text primary key, position integer not null);
+                drop table keyword; alter table language rename to before; create table language (code text primary key, position integer not null);
                 insert into language select code, position from before; drop table before; pragma user_version = 1
                 """);
             var before = File.ReadAllBytes(BackupPath);
@@ -314,6 +314,20 @@ namespace FDR.Tools.Library.Test
             Backup.Find().Should().Be(new LibraryBackupFile(BackupPath));
             File.Delete(BackupPath);
             Backup.Find().Should().BeNull();
+        }
+
+        [Test]
+        public void AnUpdateOfAnEarlierVersionsLibraryRenewsTheBackupFirst()
+        {
+            File.Delete(BackupPath);
+            File.Delete(LibraryPath + ".backup.json");
+            TestFastStone.Execute(LibraryPath, "drop table keyword; pragma user_version = 2");
+
+            Start.CheckBeforeAnUpdate();
+
+            TestFastStone.Scalar(BackupPath, "pragma user_version").Should().Be(2L);
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(3L);
+            TitlesIn(BackupPath).Should().Be(Heron);
         }
 
         [Test]

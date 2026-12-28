@@ -1688,6 +1688,17 @@ create table file (
 create index file_picture on file (picture_id);
 create index file_hash on file (hash);
 
+create table keyword (                        -- the list the keywords are chosen from (step 9)
+    id integer primary key,
+    parent_id integer references keyword (id),
+    letter text not null,                     -- what chooses it on its level; with the ones above it it's its code
+    position integer,                         -- the lines with one come first on their level, then the others by their letters
+    list_text text not null,
+    keyword_en text                           -- what a picture gets from it, if anything
+);
+
+create unique index keyword_letter on keyword (coalesce(parent_id, 0), letter);
+
 create table info (
     name text primary key,
     value text
@@ -1879,7 +1890,7 @@ The order from here, settled with the user (2026-12-27): the languages (step 7),
         - Whose backup it is (settled with the user): a library gets a number of its own with its first backup, which carries it with the computer's name and the time. A copy of a library, made by the Settings page or later of the backup (part 3), gets a new number and remembers the one it came from. A library replaces its own backup, made on the same computer, or the one of the library it came from. So of the copies of one library only the first goes on with the backup, and the original can't replace it anymore. The page Library then tells whose backup it is, and "Replace it" replaces it.
         - Tried in the browser on a scratch library of 152 MB: the notes for each kind of folder, the first backup, a change, a missed backup made at the next start, the refused backup of another library and its replacing. On the NAS a backup took 14 seconds in all, with the computer busy. Quitting was tried with a temporary test.
         - Tests: 28 new cases. 59 deliberate breaks of the code: 54 were noticed at once, three after tests were added (the pause after the user replaced a backup, the same folder typed with a separator at its end, and nothing else saved when the folder was changed meanwhile), and one showed an unneeded step, taken out since. The comparison of the rows and texts can't be made to fail by a test, as SQLite's copy is exact. The page's tests wait for the user's review.
-        - Not built: renewing the backup before a newer program changes the structure, as there's no such change yet. It belongs to the next one.
+        - Renewing the backup before a newer program changes the structure came with the next change of it, in step 9.
     - [x] Part 3: if the library is missing or damaged, the program offers the copy.
         - The page Library says what's wrong, and has "Start from the backup" and "Start an empty library" in place of the update. It tells on which computer the backup was made and when, or why it can't be used: the folder can't be reached, or the file is damaged, of a newer program or no library. Without a backup, a missing library is started by the first update as before.
         - Nothing is deleted: the damaged file is kept beside the library as `library.db.replaced-<date>-<time>`, and the page says so. A journal of SQLite's that's still there goes with it, as SQLite would write it into the new library.
@@ -1957,9 +1968,33 @@ The order from here, settled with the user (2026-12-27): the languages (step 7),
     - One folder's 218 photos have another day in their name since they were published, as theirs was wrong. The tool knows the two dates. The photos kept their numbers, checked by their shooting times, the same to the hundredth of a second.
     - Tried with made-up texts and the site's names on a scratch library: 28,421 texts of 4,737 pictures written in 2 seconds. Those of 4,733 pictures were checked against the export, no text that was there before had changed, and a second run wrote nothing.
     - Done by the user (2026-12-27): of the 4,941 photos in the export 4,730 were found, and 13,771 texts of 4,573 pictures written into the library, the same numbers as in a trial with the export on a scratch library, where every text was checked. No keywords were there in English. The descriptions, all but a few of two words, are the same in both languages. 124 photos weren't found, 118 of them of one folder. When they're in the library, the tool can be run again for them.
-- [ ] 9. The list of the keywords and a popup to add them, right after the page for the texts (the user, 2026-12-28); the details are to be refined then.
-    - The list is a page of its own in the sub-menu "Data": each word in every language, with its broader word, so it's a tree, and its letter. Until then the keywords are typed as plain text.
-    - "Add keywords" at the field, with a hotkey, opens a popup with the first level of the tree, each word with its letter, as in a program the user made for categorizing the items of a shop: a letter opens the next level, about ten words each, always shown, so the letters needn't be learned. Unlike there, a photo gets several words: the end of a branch adds its word and the first level comes back. Enter takes the word it's at, on any level (the user), and writes the words into the field, added at the end without the ones that are there already. Escape changes nothing.
+- [ ] 9. The list of the keywords and a popup to add them, right after the page for the texts (the user, 2026-12-28); the details were settled then.
+    - The model is a program the user made for categorizing the items of a shop: 235 categories on up to five levels, at most 14 in a list. A category's code has a letter for each level, and each letter opens the next list beside the last one, so the letters needn't be learned.
+    - What the site's photos have: 2,262 of 4,941 have Hungarian keywords, 213 different words, and none have English ones. Mostly the whole branch was typed, from the narrowest word: "medve, emlős, állat" (bear, mammal, animal) on 93 photos. So a choice adds the words of all its levels, and not only the last one as it was planned first.
+    - The list, settled with the user (2026-12-28):
+        1. A line has a letter or a digit, an optional order, its text in the list, and one keyword for each language, `keyword_hu` like the pictures' own fields. The letter and the list's text are the user's own, in any language or in both, e.g. "Medve (Bear)".
+        2. Any of the keywords can be empty (the user): in all languages for a step that's only in the list, e.g. "vertebrates", or in one, e.g. "wildlife", which isn't used in Hungarian. So nothing warns of an empty one, and a mark for the lines that aren't added isn't needed.
+        3. The same word can be on several lines, e.g. "mammal" under the wild and the domestic animals.
+        4. The parent is stored, and the code, e.g. AGEM, is made of the letters on the way down. With a stored code, as in the shop's program, a change of one line's letter would have to be made in all the codes below it (the user). The code is typed as a whole on the page, and is meant for the import and export too, which the user wants to keep easy.
+        5. The lines of a level with an order come first, then the others by their letters (the user). A line that gets to another level loses its order.
+        6. The same letter twice on a level is shown at once while it's typed, and isn't saved (the user).
+        7. The photos keep only the words, neither the code nor a line's number, so a deleted line is really deleted (the user), without `is_deleted`. If it has others below it, the page asks whether to delete them too or to move them up a level. A word corrected in the list stays as it was in the photos.
+    - In three parts, each with its own review and commit:
+        - [x] Part 1: the page "Keywords" in the sub-menu "Data", with one Save and Undo.
+            - The whole list is a tree on one page, each line indented by its level, with its fields always open. A line gets its new place when its code or order field is left, and the field in use stays where it is on the screen. "+" adds a line below another one with the start of its code, and "Add a line" one whose whole code is typed.
+            - Ctrl+Enter adds a line on the level of the one it's pressed in, with the start of its code, so one more letter makes the line below it. Elsewhere it does what "Add a line" does (the user asked for a key). Not Ctrl and "+", which is the browser's zoom, and needs Shift on some keyboards.
+            - A line's buttons show under the mouse or while it has the focus, as on the other pages (the user).
+            - The number of changed lines and "Saved the changes." are at the right side, beside the buttons (the user). Undo and Save take place only while they show, so the message is where they were. Undo shows from the first letter typed, as there would be a gap before Save otherwise (the user), and takes back what's typed. If only Undo shows, Save keeps its place, so Undo is never where Save was.
+            - What can't be saved is red while it's typed: a letter that's there twice (both lines), a code without the line above it or below its own line, something else than letters and digits, a missing letter or text, an order that's no number, and a comma in a keyword. The number of these lines is on top, and a click on it goes from one to the next. Saving checks the same again, but for the order, which arrives there as a number.
+            - A code whose line above isn't there yet stays in its field, and the line goes to its place when that one is added.
+            - A line whose keywords are all empty has its text in grey.
+            - The keywords of a deleted language are kept with each save, like the texts of the photos.
+            - The structure's version is 3. A library of an earlier version gets the table with a keyword field for each of its languages. Before that its backup is renewed, in the old structure, so the program of an earlier version can open it: when the web starts, which waits for it, and before an update on the command line. Without a backup folder, or if it can't be reached, the library is converted all the same, as that's done as a whole or not at all, and the page Library tells about the backup.
+            - No backup changes the structure of the library or of its copy anymore.
+            - Tried on a scratch library of version 1 with 210,346 pictures, with real clicks and key presses, in two languages, with 1,010 lines (20 ms for a letter typed, 0.3 seconds when a whole branch moves, 0.2 seconds for saving), typing while a save was running, a change made elsewhere meanwhile, and a phone's width.
+            - Tests: 30 new cases. 47 deliberate breaks of the code: 46 were noticed at once, and one after a test was added (the library's own rule for the letters of the first level). The page's tests wait for the user's review.
+        - [ ] Part 2: the import and export of the list or a branch of it, in a file for a spreadsheet.
+        - [ ] Part 3: the popup on the page Pictures. "Add keywords" at the field, with a hotkey, opens it with the first level. The end of a branch adds its words, and the first level comes back, as a photo gets several keywords. Enter takes the line it's at, on any level (the user), Backspace goes a step back, and Escape changes nothing. The words are added at the end of the field, without the ones that are there already. Not decided yet, until it can be tried with the real list: whether Enter always closes the popup, or only when nothing is chosen.
     - Then keywords from a model that knows pictures and words together. The site doesn't show the keywords, it only searches in them, so a wrong one does little harm (the user), and the model can add them by itself. The user chooses whether it appends to the words that are there or overwrites them; proposed: the program remembers which words the model added, so they can be replaced alone.
     - The tuning tool's categories could be chosen the same way once there are more than nine.
 

@@ -30,7 +30,12 @@ namespace FDR.Web
                 new("/Library/Statistics", "Statistics", "fa-chart-column", false),
                 new("", "Data", "fa-database", false)
                 {
-                    Items = [new("/Library/Pictures", "Pictures", "fa-pen-to-square", false), new("/Library/Languages", "Languages", "fa-language", false)]
+                    Items =
+                    [
+                        new("/Library/Pictures", "Pictures", "fa-pen-to-square", false),
+                        new("/Library/Keywords", "Keywords", "fa-sitemap", false),
+                        new("/Library/Languages", "Languages", "fa-language", false)
+                    ]
                 }
             ],
             [

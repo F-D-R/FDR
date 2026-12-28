@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 
 namespace FDR.Tools.Library
 {
@@ -41,6 +42,7 @@ namespace FDR.Tools.Library
         // An update makes a library if there's none, and the user could notice only later that the texts aren't in it
         public void CheckBeforeAnUpdate()
         {
+            backup?.MakeBeforeTheStructureChanges(_ => true, CancellationToken.None);
             using (var library = LibraryDatabase.OpenToRead(libraryPath))
                 if (library != null) return;
             if (backup?.Find() is not { } found) return;

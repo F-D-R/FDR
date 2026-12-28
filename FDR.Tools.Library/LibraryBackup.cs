@@ -159,9 +159,21 @@ namespace FDR.Tools.Library
         public void Make(Predicate<LibraryBackupState> isDue, bool withReplacingAnother, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(isDue);
-            LibraryDatabase.Read(libraryPath, library =>
+            LibraryDatabase.ReadAsItIs(libraryPath, library =>
             {
                 if (library.HasPictures) Make(library, isDue, withReplacingAnother, token);
+                return true;
+            });
+        }
+
+        // A library of an earlier version gets a new structure when it's opened the next time. Its backup should have all that's in it
+        // before that.
+        public void MakeBeforeTheStructureChanges(Predicate<LibraryBackupState> isDue, CancellationToken token)
+        {
+            ArgumentNullException.ThrowIfNull(isDue);
+            LibraryDatabase.ReadAsItIs(libraryPath, library =>
+            {
+                if (library.IsOfAnEarlierVersion && library.HasPictures) Make(library, isDue, false, token);
                 return true;
             });
         }
@@ -222,8 +234,7 @@ namespace FDR.Tools.Library
             {
                 File.Delete(copyPath);
                 if (!library.CopyTo(copyPath, [(LibraryDatabase.BackupComputer, Computer), (LibraryDatabase.BackupTime, LibraryDatabase.TextOf(Now))])) throw new DamagedLibraryException("The library is damaged.");
-                long changes;
-                using (var copy = LibraryDatabase.OpenToRead(copyPath)!) changes = copy.ChangesOfTheUser;
+                var changes = LibraryDatabase.ReadAsItIs(copyPath, copy => copy.ChangesOfTheUser);
 
                 var hash = Write(copyPath, writtenPath, token);
                 Written?.Invoke(writtenPath);

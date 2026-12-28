@@ -37,6 +37,8 @@ namespace FDR.Web
         public Task StartAsync(CancellationToken cancellationToken)
         {
             changes.Changed += MakeAfterASave;
+            // Waited for, as any page would open the library
+            Make(backup => backup.MakeBeforeTheStructureChanges(Tell, stopping.Token));
             Make();
             return Task.CompletedTask;
         }
@@ -44,11 +46,7 @@ namespace FDR.Web
         public async Task StopAsync(CancellationToken cancellationToken)
         {
             changes.Changed -= MakeAfterASave;
-            var last = Start(_ =>
-            {
-                logger.LogInformation("Making the backup of the photo library...");
-                return true;
-            }, false);
+            var last = Start(Tell, false);
             using var giveUp = cancellationToken.Register(stopping.Cancel);
             try
             {
@@ -60,19 +58,26 @@ namespace FDR.Web
             }
         }
 
+        // The user waits for it
+        private bool Tell(LibraryBackupState state)
+        {
+            logger.LogInformation("Making the backup of the photo library...");
+            return true;
+        }
+
         private void MakeAfterASave() => Start(LibraryBackup.IsDueAfterASave, false);
 
         // One after the other
         private Task Start(Predicate<LibraryBackupState> isDue, bool withReplacingAnother)
         {
-            lock (sync) return making = making.ContinueWith(_ => Make(isDue, withReplacingAnother), CancellationToken.None, TaskContinuationOptions.LongRunning, TaskScheduler.Default);
+            lock (sync) return making = making.ContinueWith(_ => Make(backup => backup.Make(isDue, withReplacingAnother, stopping.Token)), CancellationToken.None, TaskContinuationOptions.LongRunning, TaskScheduler.Default);
         }
 
-        private void Make(Predicate<LibraryBackupState> isDue, bool withReplacingAnother)
+        private void Make(Action<LibraryBackup> make)
         {
             try
             {
-                configService.LibraryBackup?.Make(isDue, withReplacingAnother, stopping.Token);
+                if (configService.LibraryBackup is { } backup) make(backup);
             }
             // The pages show it too
             catch (Exception exception) when (exception.IsOfTheLibraryOrTheSettings())

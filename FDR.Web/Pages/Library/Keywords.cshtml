@@ -1,0 +1,555 @@
+@page
+@model FDR.Web.Pages.Library.KeywordsModel
+@{
+    ViewData["Title"] = "Keywords";
+}
+<style>
+    /* A line of the list in a row, its code as far from the left as its level */
+    .keyword-row, .keyword-names {
+        display: grid;
+        grid-template-columns: 13rem 4.5rem repeat(@((Model.Keywords?.Languages.Count ?? 0) + 1), minmax(0, 1fr)) 5rem;
+        gap: 0.25rem 0.5rem;
+        padding: 0.125rem 0.25rem;
+    }
+
+    .keyword-code {
+        padding-left: calc(min(var(--level), 6) * 1.25rem);
+    }
+
+    .keyword-row .form-control {
+        scroll-margin-top: calc(var(--bar-height, 0px) + 0.5rem);
+        scroll-margin-bottom: 1rem;
+    }
+
+    .keyword-row .form-control.changed:not(.is-invalid) {
+        background-color: var(--bs-warning-bg-subtle);
+        border-color: var(--bs-warning);
+    }
+
+    /* The script keeps the lines at their places on the screen */
+    #Lines {
+        overflow-anchor: none;
+    }
+
+    /* A line without a keyword is only a step in the list */
+    .keyword-step [data-field="text"]:not(:focus) {
+        color: var(--bs-secondary-color);
+    }
+
+    /* As on the other pages, a line's buttons show under the mouse or while it has the focus, and a touch screen shows them always */
+    @@media (hover: hover) {
+        .keyword-row:not(:hover, :focus-within) .keyword-tools {
+            opacity: 0;
+        }
+    }
+
+    /* The buttons and the columns' names stay on the screen */
+    .keywords-bar {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        padding: 0.5rem 0 0.25rem;
+        border-bottom: 1px solid var(--bs-border-color);
+        background: var(--bs-body-bg);
+    }
+
+    /* Empty, it would still take a gap */
+    #ChangedCount:empty {
+        display: none;
+    }
+
+    @@media (min-width: 768px) {
+        .keyword-row .form-control::placeholder {
+            color: transparent;
+        }
+    }
+
+    /* Too narrow for the columns, so each field has its name in it while it's empty */
+    @@media (max-width: 767.98px) {
+        .keyword-row {
+            grid-template-columns: minmax(0, 1fr) 5rem auto;
+            padding: 0.5rem 0.25rem;
+            border-bottom: 1px solid var(--bs-border-color);
+        }
+
+        .keyword-row > .keyword-text {
+            grid-column: 1 / -1;
+        }
+
+        .keyword-row > .keyword-tools {
+            grid-area: 1 / 3;
+        }
+
+        .keyword-names {
+            display: none;
+        }
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The library can't be shown: @Model.Error</p>
+}
+else if (Model.Keywords == null)
+{
+    <p>The library has no photos yet. Add a folder with photos on the page <a asp-page="/Library">Library</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">The keywords for your photos, as a tree: under "animal" there can be "mammal", and under that "bear". A photo of a bear then gets all three.</p>
+        <p class="mb-1">The code of a line has a letter or a digit for each level, so with A for "animal", M for "mammal" and B for "bear" it's AMB. If you change a code, the line goes to its new place with all the lines below it.</p>
+        <p class="mb-1">The lines with an order come first on their level, and the others follow by their letters. The text is what you see in the list, in any language. A line without a keyword is only a step in the list.</p>
+        <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next line. Ctrl+Enter adds a line on the level of the one you're in. What you change here doesn't change the keywords your photos already have.</p>
+    </div>
+    if (Model.IsBeingUpdated)
+    {
+        <p class="text-warning-emphasis">The library is being updated, so nothing can be saved here until that's done.</p>
+    }
+    @Html.AntiForgeryToken()
+    <div class="keywords-bar">
+        <div class="d-flex flex-wrap align-items-center gap-2 px-1">
+            <strong id="LineCount" class="me-auto"></strong>
+            <span id="Saved" class="small text-success d-none" role="status">Saved the changes.</span>
+            <span id="ChangedCount" class="small text-secondary"></span>
+            <button id="NextMistake" type="button" class="btn btn-sm btn-link link-danger text-decoration-none p-0 d-none" title="Go to the next one"></button>
+            <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary d-none" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
+            <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible d-none"><span class="fa fa-floppy-disk"></span> Save</button>
+            <button id="AddLine" type="button" class="btn btn-sm btn-outline-secondary" title="Ctrl+Enter"><span class="fa fa-plus"></span> Add a line</button>
+        </div>
+        <div id="SaveError" class="text-danger small text-break px-1" role="alert"></div>
+        <div class="keyword-names small fw-semibold mt-1">
+            <div>Code</div>
+            <div>Order</div>
+            <div>Text in the list</div>
+            @foreach (var language in Model.Keywords.Languages)
+            {
+                <div>Keyword (@language.EnglishName)</div>
+            }
+        </div>
+    </div>
+    <div id="Lines" class="pt-1"></div>
+    <template id="LineTemplate">
+        <div class="keyword-row">
+            <div class="keyword-code">
+                <input class="form-control form-control-sm font-monospace text-uppercase" data-field="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Code">
+                <div class="small text-danger"></div>
+            </div>
+            <div>
+                <input class="form-control form-control-sm" data-field="position" inputmode="numeric" autocomplete="off" placeholder="Order" aria-label="Order">
+                <div class="small text-danger"></div>
+            </div>
+            <div class="keyword-text">
+                <input class="form-control form-control-sm" data-field="text" autocomplete="off" placeholder="Text in the list" aria-label="Text in the list">
+                <div class="small text-danger"></div>
+            </div>
+            @foreach (var language in Model.Keywords.Languages)
+            {
+                <div class="keyword-text">
+                    <input class="form-control form-control-sm" data-field="@language.Code" lang="@language.Code" autocomplete="off" placeholder="Keyword (@language.EnglishName)" aria-label="Keyword (@language.EnglishName)">
+                    <div class="small text-danger"></div>
+                </div>
+            }
+            <div class="keyword-tools text-nowrap text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary keyword-add" title="Add a line below it" aria-label="Add a line below it"><span class="fa fa-plus"></span></button>
+                <button type="button" class="btn btn-sm btn-outline-danger keyword-delete" title="Delete" aria-label="Delete"><span class="fa fa-trash-can"></span></button>
+            </div>
+        </div>
+    </template>
+    <div id="DeletePopup" class="modal" tabindex="-1" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-5 text-break"></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-primary" id="MoveThemUp">Move them up a level</button>
+                    <button type="button" class="btn btn-danger" id="DeleteThemToo">Delete them too</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts{
+    @if (Model.Keywords != null)
+    {
+        <script>
+            (() => {
+                const languages = @Json.Serialize(Model.Keywords.Languages.Select(language => language.Code));
+                const list = document.getElementById('Lines');
+                const bar = document.querySelector('.keywords-bar');
+                const undo = document.getElementById('UndoChange');
+                const save = document.getElementById('SaveChanges');
+                const saved = document.getElementById('Saved');
+                const saveError = document.getElementById('SaveError');
+                const nextMistake = document.getElementById('NextMistake');
+                const template = document.getElementById('LineTemplate').content.firstElementChild;
+
+                // The lines by a number each has on this page: { parent, letter, position, text, keywords }, and in "typed" a code that
+                // can't be its own, which "isWaiting" for the line above it. Neither a line nor the map is changed after it was made, so Undo needs only the map before.
+                let lines = new Map();
+                // As they're in the library, and the same as the program sent them
+                let savedLines = lines;
+                let loaded = [];
+                const steps = [];
+                const rows = new Map();
+                let lastNumber = 0;
+
+                const inOrder = new Intl.Collator('en');
+                // Not "SS" for "ß"
+                const large = text => [...text.trim().normalize()].map(letter => letter.toUpperCase().length === letter.length ? letter.toUpperCase() : letter).join('');
+                const withChanges = (map, number, changes) => new Map(map).set(number, { ...map.get(number), ...changes });
+
+                function codeOf(map, number) {
+                    let code = '';
+                    for (let line = map.get(number); line; line = map.get(line.parent)) code = line.letter + code;
+                    return code;
+                }
+
+                // Each followed by the ones below it, a new one without a letter first
+                function sorted(map) {
+                    const levels = Map.groupBy(map.keys(), number => map.get(number).parent);
+                    const found = [];
+                    const add = (parent, level) => {
+                        const compare = (a, b) => {
+                            const [one, other] = [map.get(a), map.get(b)];
+                            return (one.letter !== '') - (other.letter !== '') || (one.position === null) - (other.position === null) || one.position - other.position || inOrder.compare(one.letter, other.letter) || a - b;
+                        };
+                        for (const number of (levels.get(parent) ?? []).sort(compare)) {
+                            found.push({ number, level });
+                            add(number, level + 1);
+                        }
+                    };
+                    add(null, 0);
+                    return found;
+                }
+
+                function linesBelow(map, number) {
+                    const found = [];
+                    for (const [other, line] of map) if (line.parent === number) found.push(other, ...linesBelow(map, other));
+                    return found;
+                }
+
+                // The line above and the letter a typed code means for a line, or why it can't be its code
+                function placeOf(map, number, typed) {
+                    const code = large(typed);
+                    const { parent } = map.get(number);
+                    if (code === codeOf(map, parent)) return { mistake: 'The letter is missing.' };
+                    const letters = [...code];
+                    if (!letters.every(letter => letter.length === 1 && /[\p{L}\p{Nd}]/u.test(letter))) return { mistake: 'Only letters and digits.' };
+                    const letter = letters.pop();
+                    const above = letters.join('');
+                    if (above === codeOf(map, parent)) return { parent, letter };
+                    if (above === '') return { parent: null, letter };
+                    const found = [...map.keys()].find(other => map.get(other).letter !== '' && codeOf(map, other) === above);
+                    if (found === undefined) return { mistake: `There's no ${above}.`, isWaiting: true };
+                    for (let one = found; one !== null; one = map.get(one).parent) if (one === number) return { mistake: 'It can\'t be below itself.' };
+                    return { parent: found, letter };
+                }
+
+                // On another level an order means something else
+                function withCode(map, number, typed) {
+                    const { mistake, isWaiting, parent, letter } = placeOf(map, number, typed);
+                    // A new line's code is only the one above it, until it gets its letter
+                    if (mistake) return withChanges(map, number, { typed: large(typed) === codeOf(map, number) ? null : typed, isWaiting });
+                    return withChanges(map, number, { typed: null, isWaiting: false, parent, letter, position: parent === map.get(number).parent ? map.get(number).position : null });
+                }
+
+                // A code that couldn't be used may have got its place by another change
+                function withPlaces(map) {
+                    for (const [number, line] of map) if (line.typed !== null && line.isWaiting && !placeOf(map, number, line.typed).mistake) return withPlaces(withCode(map, number, line.typed));
+                    return map;
+                }
+
+                const positionOf = typed => typed.trim() === '' ? null : /^\d{1,9}$/.test(typed.trim()) ? Number(typed) : typed;
+
+                function withField(map, number, field, value) {
+                    if (field === 'code') return withCode(map, number, value);
+                    if (field === 'position') return withChanges(map, number, { position: positionOf(value) });
+                    if (field === 'text') return withChanges(map, number, { text: value });
+                    return withChanges(map, number, { keywords: { ...map.get(number).keywords, [field]: value } });
+                }
+
+                const valueOf = (map, number, field) => {
+                    const line = map.get(number);
+                    if (field === 'code') return line.typed ?? codeOf(map, number);
+                    return field === 'position' ? String(line.position ?? '') : field === 'text' ? line.text : line.keywords[field] ?? '';
+                };
+
+                // What can't be saved, by the lines and their fields
+                function mistakesIn(map) {
+                    const mistakes = new Map([...map.keys()].map(number => [number, {}]));
+                    for (const same of Map.groupBy([...map].filter(([, line]) => line.letter !== '' && line.typed === null), ([, line]) => `${line.parent} ${line.letter}`).values())
+                        if (same.length > 1) for (const [number] of same) mistakes.get(number).code = 'It\'s there twice.';
+                    for (const [number, line] of map) {
+                        const found = mistakes.get(number);
+                        if (line.typed !== null) found.code = placeOf(map, number, line.typed).mistake ?? 'Type it again.';
+                        else if (line.letter === '') found.code = 'The letter is missing.';
+                        if (typeof line.position === 'string') found.position = 'Only a number.';
+                        if (line.text.trim() === '') found.text = 'The text is missing.';
+                        for (const language of languages) if (line.keywords[language]?.includes(',')) found[language] = 'Only one keyword.';
+                    }
+                    return mistakes;
+                }
+
+                const isSameField = (map, number, field) => savedLines.has(number)
+                    && (field === 'code' ? map.get(number).typed === null && map.get(number).parent === savedLines.get(number).parent && map.get(number).letter === savedLines.get(number).letter
+                        : valueOf(map, number, field).trim() === valueOf(savedLines, number, field).trim());
+
+                function mark(map) {
+                    const mistakes = mistakesIn(map);
+                    let changed = [...savedLines.keys()].filter(number => !map.has(number)).length;
+                    for (const [number, line] of map) {
+                        const row = rows.get(number);
+                        let isChanged = !savedLines.has(number);
+                        for (const field of row.querySelectorAll('[data-field]')) {
+                            const mistake = mistakes.get(number)[field.dataset.field] ?? '';
+                            const isSame = isSameField(map, number, field.dataset.field);
+                            isChanged ||= !isSame;
+                            field.classList.toggle('changed', !isSame && (savedLines.has(number) || field.value !== ''));
+                            field.classList.toggle('is-invalid', mistake !== '');
+                            if (field.nextElementSibling.textContent !== mistake) field.nextElementSibling.textContent = mistake;
+                        }
+                        row.classList.toggle('keyword-step', languages.every(language => !line.keywords[language]?.trim()));
+                        row.querySelector('.keyword-add').disabled = line.letter === '' || line.typed !== null;
+                        if (isChanged) changed++;
+                    }
+                    const count = (number, name) => `${number.toLocaleString('en-US')} ${name}${number === 1 ? '' : 's'}`;
+                    const withMistakes = [...mistakes.values()].filter(found => Object.keys(found).length > 0).length;
+                    document.getElementById('LineCount').textContent = map.size === 0 ? 'No lines yet' : count(map.size, 'line');
+                    document.getElementById('ChangedCount').textContent = changed === 0 ? '' : `${count(changed, 'line')} changed`;
+                    nextMistake.textContent = `${count(withMistakes, 'line')} to correct`;
+                    nextMistake.classList.toggle('d-none', withMistakes === 0);
+                    save.disabled = withMistakes > 0 || isSaving;
+                    // What's being typed is a step too when the field is left
+                    const isTyped = typedIn !== null && map.has(numberOf(typedIn)) && valueOf(map, numberOf(typedIn), typedIn.dataset.field) !== valueOf(lines, numberOf(typedIn), typedIn.dataset.field);
+                    const canUndo = steps.length > 0 || isTyped;
+                    undo.classList.toggle('d-none', !canUndo);
+                    // It keeps its place beside Undo, so that Undo never gets under the mouse where Save was
+                    save.classList.toggle('invisible', changed === 0);
+                    save.classList.toggle('d-none', changed === 0 && !canUndo);
+                    if (changed > 0) saved.classList.add('d-none');
+                }
+
+                function rowOf(number) {
+                    let row = rows.get(number);
+                    if (!row) {
+                        row = template.cloneNode(true);
+                        row.dataset.number = number;
+                        rows.set(number, row);
+                    }
+                    return row;
+                }
+
+                // The field that's being typed in, until it's left
+                let typedIn = null;
+                const fieldOf = (number, field) => rows.get(number).querySelector(`[data-field="${field}"]`);
+                const numberOf = element => Number(element.closest('.keyword-row').dataset.number);
+                const withTyped = () => typedIn && lines.has(numberOf(typedIn)) ? withPlaces(withField(lines, numberOf(typedIn), typedIn.dataset.field, typedIn.value)) : lines;
+
+                // The field or button in use stays where it is on the screen, also if its line gets another place. So the others are
+                // moved around its row, which would lose the focus if it was moved.
+                function show() {
+                    const active = list.contains(document.activeElement) ? document.activeElement : null;
+                    const activeRow = active?.closest('.keyword-row');
+                    const top = active?.getBoundingClientRect().top;
+                    const wanted = sorted(lines);
+                    for (const [number, row] of rows)
+                        if (!lines.has(number)) {
+                            row.remove();
+                            rows.delete(number);
+                        }
+                    let place = list.firstElementChild;
+                    for (const { number, level } of wanted) {
+                        const row = rowOf(number);
+                        row.style.setProperty('--level', level);
+                        for (const field of row.querySelectorAll('[data-field]')) {
+                            const value = valueOf(lines, number, field.dataset.field);
+                            if (field !== typedIn && field.value !== value) field.value = value;
+                        }
+                        if (row === activeRow) place = row.nextElementSibling;
+                        else if (row === place) place = place.nextElementSibling;
+                        else list.insertBefore(row, place);
+                    }
+                    mark(withTyped());
+                    if (active?.isConnected) scrollBy({ top: active.getBoundingClientRect().top - top, behavior: 'instant' });
+                }
+
+                function change(map) {
+                    steps.push(lines);
+                    lines = withPlaces(map);
+                    show();
+                }
+
+                function goTo(field) {
+                    field.focus();
+                    field.scrollIntoView({ block: 'nearest' });
+                    field.setSelectionRange(field.value.length, field.value.length);
+                }
+
+                // While it's typed only the marks change, and the lines get their places when the field is left
+                list.addEventListener('input', event => {
+                    typedIn = event.target;
+                    mark(withTyped());
+                });
+                list.addEventListener('focusout', () => typedIn = null);
+                let left = null;
+                function takeLeft() {
+                    if (!left) return;
+                    const { number, field, value } = left;
+                    left = null;
+                    if (!lines.has(number)) return;
+                    const after = withField(lines, number, field, value);
+                    if (valueOf(after, number, field) !== valueOf(lines, number, field)) change(after);
+                    else show();
+                }
+                list.addEventListener('change', event => {
+                    takeLeft();
+                    left = { number: numberOf(event.target), field: event.target.dataset.field, value: event.target.value };
+                    // After the next field got the focus
+                    setTimeout(takeLeft);
+                });
+                list.addEventListener('keydown', event => {
+                    if (event.key !== 'Enter' || event.ctrlKey || event.isComposing || !event.target.matches('input')) return;
+                    event.preventDefault();
+                    const next = event.target.closest('.keyword-row').nextElementSibling;
+                    // A new line goes to its place now
+                    if (event.target.dataset.field === 'code' && lines.get(numberOf(event.target)).letter === '') goTo(fieldOf(numberOf(event.target), 'text'));
+                    else if (next) goTo(next.querySelector(`[data-field="${event.target.dataset.field}"]`));
+                    else event.target.blur();
+                });
+
+                function add(parent) {
+                    takeLeft();
+                    const number = ++lastNumber;
+                    change(new Map(lines).set(number, { parent, letter: '', position: null, text: '', keywords: {}, typed: null, isWaiting: false }));
+                    goTo(fieldOf(number, 'code'));
+                }
+                document.getElementById('AddLine').addEventListener('click', () => add(null));
+                document.addEventListener('keydown', event => {
+                    // With a link it opens a new tab
+                    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey || event.shiftKey || event.isComposing || event.target.closest('a, .modal')) return;
+                    event.preventDefault();
+                    if (event.repeat) return;
+                    const row = event.target.closest('.keyword-row');
+                    // What's typed is taken first, as the code can be another one by it
+                    if (row) event.target.blur();
+                    takeLeft();
+                    add(row ? lines.get(numberOf(row)).parent : null);
+                });
+
+                const popup = document.getElementById('DeletePopup');
+                list.addEventListener('click', event => {
+                    const button = event.target.closest('button');
+                    if (!button) return;
+                    takeLeft();
+                    const number = numberOf(button);
+                    if (button.matches('.keyword-add')) return add(number);
+                    const below = linesBelow(lines, number);
+                    const without = (map, numbers) => new Map([...map].filter(([one]) => !numbers.includes(one)));
+                    if (below.length === 0) return change(without(lines, [number]));
+
+                    const line = lines.get(number);
+                    popup.querySelector('.modal-title').textContent = `Delete ${line.text.trim() || codeOf(lines, number)}`;
+                    popup.querySelector('.modal-body').textContent = `It has ${below.length === 1 ? 'a line' : `${below.length.toLocaleString('en-US')} lines`} below it.`;
+                    const isOne = below.length === 1;
+                    document.getElementById('MoveThemUp').textContent = isOne ? 'Move it up a level' : 'Move them up a level';
+                    document.getElementById('DeleteThemToo').textContent = isOne ? 'Delete it too' : 'Delete them too';
+                    const goOn = map => {
+                        bootstrap.Modal.getInstance(popup).hide();
+                        change(map);
+                    };
+                    document.getElementById('DeleteThemToo').onclick = () => goOn(without(lines, [number, ...below]));
+                    document.getElementById('MoveThemUp').onclick = () => goOn(new Map([...without(lines, [number])].map(([one, other]) => [one, other.parent === number ? { ...other, parent: line.parent, position: null } : other])));
+                    bootstrap.Modal.getOrCreateInstance(popup).show();
+                });
+
+                undo.addEventListener('click', () => {
+                    takeLeft();
+                    if (steps.length === 0) return;
+                    const now = lines;
+                    lines = steps.pop();
+                    show();
+                    const changed = [...lines.keys()].find(number => lines.get(number) !== now.get(number));
+                    if (changed === undefined) return;
+                    const field = ['code', 'position', 'text', ...languages].find(field => now.has(changed) && valueOf(now, changed, field) !== valueOf(lines, changed, field));
+                    goTo(fieldOf(changed, field ?? 'code'));
+                });
+
+                let lastMistake = null;
+                nextMistake.addEventListener('click', () => {
+                    takeLeft();
+                    const wrong = [...list.querySelectorAll('.is-invalid')];
+                    if (wrong.length === 0) return;
+                    lastMistake = wrong[(wrong.indexOf(lastMistake) + 1) % wrong.length];
+                    goTo(lastMistake);
+                });
+
+                const sent = map => sorted(map).map(({ number }) => {
+                    const line = map.get(number);
+                    return { code: codeOf(map, number), position: line.position, listText: line.text, keywords: line.keywords };
+                });
+
+                // The lines the program sent, with the numbers the ones with the same codes have already
+                function linesOf(program, before) {
+                    const numbers = new Map([...before.keys()].map(number => [codeOf(before, number), number]));
+                    const map = new Map();
+                    for (const { code } of program) if (!numbers.has(code)) numbers.set(code, ++lastNumber);
+                    for (const { code, position, listText, keywords } of program) {
+                        const letters = [...code];
+                        const letter = letters.pop();
+                        map.set(numbers.get(code), { parent: numbers.get(letters.join('')) ?? null, letter, position, text: listText, keywords, typed: null, isWaiting: false });
+                    }
+                    return map;
+                }
+
+                let isSaving = false;
+                save.addEventListener('click', async () => {
+                    takeLeft();
+                    if (save.disabled) return;
+                    saveError.textContent = '';
+                    isSaving = true;
+                    save.disabled = true;
+                    const [map, stepCount] = [lines, steps.length];
+                    let answer;
+                    try {
+                        const response = await fetch('?handler=Save', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('[name="__RequestVerificationToken"]').value },
+                            body: JSON.stringify({ loaded, lines: sent(map) })
+                        });
+                        answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
+                    } catch {
+                        answer = { error: 'The program isn\'t running' };
+                    }
+                    isSaving = false;
+                    if (answer.error) saveError.textContent = `Nothing was saved. ${answer.error}`;
+                    else {
+                        loaded = answer.lines;
+                        savedLines = linesOf(loaded, map);
+                        // Unless something was typed meanwhile
+                        if (lines === map) lines = savedLines;
+                        steps.splice(0, stepCount);
+                        saved.classList.remove('d-none');
+                    }
+                    show();
+                });
+                window.addEventListener('beforeunload', event => {
+                    if (!save.classList.contains('invisible')) event.preventDefault();
+                });
+                new ResizeObserver(() => list.style.setProperty('--bar-height', `${bar.offsetHeight}px`)).observe(bar);
+
+                loaded = @Json.Serialize(Model.Keywords.Lines);
+                savedLines = lines = linesOf(loaded, lines);
+                show();
+            })();
+        </script>
+    }
+}

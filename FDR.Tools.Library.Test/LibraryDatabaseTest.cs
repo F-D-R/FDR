@@ -25,8 +25,8 @@ namespace FDR.Tools.Library.Test
         {
             using (var database = LibraryDatabase.Open(LibraryPath)) database.Roots().Should().BeEmpty();
 
-            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(2L);
-            TestFastStone.Scalar(LibraryPath, "select group_concat(name, ' ') from (select name from sqlite_master where type = 'table' order by name)").Should().Be("file info language picture root");
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(3L);
+            TestFastStone.Scalar(LibraryPath, "select group_concat(name, ' ') from (select name from sqlite_master where type = 'table' order by name)").Should().Be("file info keyword language picture root");
             TestFastStone.Scalar(LibraryPath, "select code || name || position || is_deleted from language").Should().Be("enEnglish10");
         }
 
@@ -189,7 +189,7 @@ namespace FDR.Tools.Library.Test
                     database.Save(new LibraryPicture("240517_001") { Info = WholeInfo });
                     database.Save(NewFile("240517_001", database.AddRoot("a").ID, "", "240517_001.jpg"));
                 });
-            TestFastStone.Execute(LibraryPath, "drop table language; create table language (code text primary key, position integer not null); insert into language values ('en', 1); update picture set title_en = 'Heron'; pragma user_version = 1");
+            TestFastStone.Execute(LibraryPath, "drop table keyword; drop table language; create table language (code text primary key, position integer not null); insert into language values ('en', 1); update picture set title_en = 'Heron'; pragma user_version = 1");
         }
 
         // Opened by an update, or by a page
@@ -204,7 +204,7 @@ namespace FDR.Tools.Library.Test
 
             using var database = isOnlyRead ? LibraryDatabase.OpenToRead(LibraryPath)! : LibraryDatabase.Open(LibraryPath);
 
-            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(2L);
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(3L);
             TestFastStone.Scalar(LibraryPath, AllTables).Should().Be(tables);
             database.Languages().Should().Equal(new LibraryLanguage("en", "English"));
             database.Pictures().Single().Info.Should().Be(WholeInfo);
@@ -212,12 +212,30 @@ namespace FDR.Tools.Library.Test
             TestFastStone.Scalar(LibraryPath, "select title_en from picture").Should().Be("Heron");
         }
 
+        // As a new one that got the same languages
         [Test]
-        public void AConversionThatFailsChangesNothing()
+        public void TheVersionBeforeTheKeywordsListGetsItInItsLanguages()
+        {
+            LibraryLanguage[] languages = [new("hu", "magyar"), new("en", "English"), new("de", "Deutsch", true)];
+            using (var made = LibraryDatabase.Open(LibraryPath)) made.InTransaction(() => made.Save(languages));
+            var tables = TestFastStone.Scalar(LibraryPath, AllTables);
+            TestFastStone.Execute(LibraryPath, "drop table keyword; pragma user_version = 2");
+
+            using var database = LibraryDatabase.OpenToRead(LibraryPath)!;
+
+            TestFastStone.Scalar(LibraryPath, "pragma user_version").Should().Be(3L);
+            TestFastStone.Scalar(LibraryPath, AllTables).Should().Be(tables);
+            database.Languages().Should().Equal(languages);
+            database.Keywords().Should().BeEmpty();
+        }
+
+        // In the middle of the first step, or of the second one after the first worked
+        [TestCase("alter table language rename column position to something")]
+        [TestCase("create table keyword (id integer)")]
+        public void AConversionThatFailsChangesNothing(string obstacle)
         {
             MakeOneOfVersion1();
-            // Its first steps work
-            TestFastStone.Execute(LibraryPath, "alter table language rename column position to something");
+            TestFastStone.Execute(LibraryPath, obstacle);
             var tables = TestFastStone.Scalar(LibraryPath, AllTables);
 
             FluentActions.Invoking(() => LibraryDatabase.Open(LibraryPath)).Should().Throw<InvalidDataException>().WithMessage("The library * can't be opened: *");

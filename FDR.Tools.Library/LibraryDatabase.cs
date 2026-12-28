@@ -80,7 +80,7 @@ namespace FDR.Tools.Library
         public const string FileName = "library.db";
 
         // The structure's version, SQLite's user_version. One higher with each change of the tables.
-        internal const int Version = 2;
+        internal const int Version = 3;
 
         // A date and time, to the fraction it has: 2024-05-17T10:11:12.34
         private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF";
@@ -94,15 +94,33 @@ namespace FDR.Tools.Library
             );
             """;
 
+        // The list the user chooses keywords from
+        private const string KeywordStructure = """
+            create table keyword (
+                id integer primary key,
+                parent_id integer references keyword (id),  -- null on the first level
+                letter text not null,                     -- what chooses it on its level; with the ones above it it's its code
+                position integer,                         -- the lines with one come first on their level, then the others by their letters
+                list_text text not null,
+                keyword_en text                           -- what a picture gets from it, if anything
+            );
+            create unique index keyword_letter on keyword (coalesce(parent_id, 0), letter);
+            """;
+
         // What changes the tables of each earlier version into the next one's, the first's first
-        private static readonly string[] Conversions =
+        private static readonly System.Action<LibraryDatabase>[] Conversions =
         [
-            $"""
-            alter table language rename to language_before;
-            {LanguageStructure}
-            insert into language (code, name, position) select code, case code when 'en' then 'English' else code end, position from language_before;
-            drop table language_before;
-            """
+            database => database.Command($"""
+                alter table language rename to language_before;
+                {LanguageStructure}
+                insert into language (code, name, position) select code, case code when 'en' then 'English' else code end, position from language_before;
+                drop table language_before;
+                """).ExecuteNonQuery(),
+            database =>
+            {
+                database.Command(KeywordStructure).ExecuteNonQuery();
+                foreach (var language in database.Languages().Where(language => language.Code != "en")) database.AddKeywordField(language);
+            }
         ];
 
         private const string Structure = $"""
@@ -156,6 +174,7 @@ namespace FDR.Tools.Library
             );
             create index file_picture on file (picture_id);
             create index file_hash on file (hash);
+            {KeywordStructure}
             create table info (
                 name text primary key,
                 value text
@@ -195,7 +214,9 @@ namespace FDR.Tools.Library
 
         // Null if there's none yet, as none is made. It isn't opened as read-only, or one whose update was cut off couldn't be read
         // until the next update, nor one of an earlier version.
-        public static LibraryDatabase? OpenToRead(string path)
+        public static LibraryDatabase? OpenToRead(string path) => OpenToRead(path, true);
+
+        private static LibraryDatabase? OpenToRead(string path, bool isConverted)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
             CheckSystem();
@@ -204,7 +225,7 @@ namespace FDR.Tools.Library
             var database = Open(path, SqliteOpenMode.ReadWrite, database =>
             {
                 isMade = database.HasItsTables(path);
-                if (isMade && database.StructureVersion < Version) database.InTransaction(database.Convert);
+                if (isMade && isConverted && database.IsOfAnEarlierVersion) database.InTransaction(database.Convert);
             });
             if (isMade) return database;
             database.Dispose();
@@ -212,9 +233,14 @@ namespace FDR.Tools.Library
         }
 
         // Null, or the type's own nothing, if there's no library yet
-        public static T? Read<T>(string path, Func<LibraryDatabase, T> read)
+        public static T? Read<T>(string path, Func<LibraryDatabase, T> read) => Read(path, read, true);
+
+        // One of an earlier version isn't converted by it
+        public static T? ReadAsItIs<T>(string path, Func<LibraryDatabase, T> read) => Read(path, read, false);
+
+        private static T? Read<T>(string path, Func<LibraryDatabase, T> read, bool isConverted)
         {
-            using var database = OpenToRead(path);
+            using var database = OpenToRead(path, isConverted);
             if (database == null) return default;
             try
             {
@@ -292,9 +318,9 @@ namespace FDR.Tools.Library
         // SQLite's quick_check takes less than half of the time of integrity_check, as it doesn't compare the indexes with the rows
         public bool IsDamagedBy(string check) => Command($"pragma {check}(1)").ExecuteScalar() is not "ok";
 
-        // The rows and the texts
-        private List<long> Counts() => new[] { "root", "language", "picture", "file" }
-            .SelectMany(table => Rows($"select {string.Join(", ", (table is "picture" or "file" ? TextFields : []).Prepend("*").Select(field => $"count({field})"))} from {table}").SelectMany(row => Enumerable.Range(0, row.FieldCount).Select(row.GetInt64)).ToList()).ToList();
+        // The rows of each table and what they have in each field, also of an earlier version's
+        private List<long> Counts() => Rows("select name from sqlite_master where type = 'table' and name <> 'info' order by name").Select(row => row.GetString(0)).ToList()
+            .SelectMany(table => Rows($"select count(*), {string.Join(", ", Rows($"select name from pragma_table_info('{table}')").Select(row => $"count({row.GetString(0)})"))} from {table}").SelectMany(row => Enumerable.Range(0, row.FieldCount).Select(row.GetInt64)).ToList()).ToList();
 
         // Null for a file that isn't a library. Only read, as an earlier version's backup stays as it is.
         public static LibraryStamp? StampOf(string path)
@@ -322,12 +348,14 @@ namespace FDR.Tools.Library
 
         private long StructureVersion => (long)Command("pragma user_version").ExecuteScalar()!;
 
+        public bool IsOfAnEarlierVersion => StructureVersion < Version;
+
         // Another program may have done it meanwhile
         private void Convert()
         {
             for (var version = StructureVersion; version < Version; version++)
             {
-                Command(Conversions[version - 1]).ExecuteNonQuery();
+                Conversions[version - 1](this);
                 Command($"pragma user_version = {version + 1}").ExecuteNonQuery();
             }
         }
@@ -585,8 +613,41 @@ namespace FDR.Tools.Library
                 if (known.Contains(language.Code)) continue;
                 foreach (var table in new[] { "picture", "file" })
                     foreach (var property in LibraryTexts.Properties) Command($"alter table {table} add column {LibraryTexts.FieldOf(property, language)} text").ExecuteNonQuery();
+                AddKeywordField(language);
             }
             textFields = null;
+        }
+
+        private void AddKeywordField(LibraryLanguage language) => Command($"alter table keyword add column {LibraryKeywords.FieldOf(language)} text").ExecuteNonQuery();
+
+        // In their order, with the keywords in the deleted languages too
+        public IReadOnlyList<KeywordLine> Keywords()
+        {
+            var languages = Languages();
+            return LibraryKeywords.InOrder(Rows($"""
+                with recursive line (id, code) as (
+                    select id, letter from keyword where coalesce(parent_id, 0) = 0
+                    union all
+                    select keyword.id, code || letter from line join keyword on coalesce(parent_id, 0) = line.id
+                )
+                select code, position, list_text{string.Concat(languages.Select(language => $", {LibraryKeywords.FieldOf(language)}"))} from line join keyword on keyword.id = line.id
+                """).Select(row => new KeywordLine(row.GetString(0), row.IsDBNull(1) ? null : row.GetInt32(1), row.GetString(2),
+                    languages.Index().Where(language => !row.IsDBNull(language.Index + 3)).ToDictionary(language => language.Item.Code, language => row.GetString(language.Index + 3)))));
+        }
+
+        // Instead of all that are there. Nothing refers to a line but the ones below it, so each can get a new id.
+        public void SaveKeywords(IReadOnlyList<KeywordLine> lines)
+        {
+            Command("delete from keyword").ExecuteNonQuery();
+            var languages = Languages();
+            var fields = languages.Select(LibraryKeywords.FieldOf).ToList();
+            var ids = new Dictionary<string, long>();
+            foreach (var line in lines.OrderBy(line => line.Code.Length))
+                ids[line.Code] = Insert($"""
+                    insert into keyword (parent_id, letter, position, list_text{string.Concat(fields.Select(field => ", " + field))})
+                    values ($parent_id, $letter, $position, $list_text{string.Concat(fields.Select(field => ", $" + field))})
+                    """, [("parent_id", line.Code.Length == 1 ? null : ids[line.Code[..^1]]), ("letter", line.Code[^1..]), ("position", line.Position), ("list_text", line.ListText),
+                        .. languages.Select(language => (LibraryKeywords.FieldOf(language), (object?)line.Keywords.GetValueOrDefault(language.Code)))]);
         }
 
         // The fields of the texts in every language, the deleted ones too

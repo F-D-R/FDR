@@ -114,6 +114,57 @@ namespace FDR.Tools.Library.Test
             ShouldHaveNoLeftovers();
         }
 
+        private const string Version2 = "drop table keyword; pragma user_version = 2";
+        private const string Version1 = "drop table keyword; drop table language; create table language (code text primary key, position integer not null); insert into language values ('en', 1); pragma user_version = 1";
+
+        private static object? VersionOf(string path) => TestFastStone.Scalar(path, "pragma user_version");
+
+        // An older program can still open the backup then
+        [TestCase(Version1, 1L)]
+        [TestCase(Version2, 2L)]
+        public void AnEarlierVersionsIsMadeBeforeItsStructureChanges(string conversion, long version)
+        {
+            Make();
+            ChangeTheLibrary();
+            SetTitle(LibraryPath, "Grebe");
+            TestFastStone.Execute(LibraryPath, conversion);
+
+            BackupOf(LibraryPath).MakeBeforeTheStructureChanges(_ => true, CancellationToken.None);
+
+            TitlesIn(BackupPath).Should().Be("240517_001 Grebe");
+            (VersionOf(BackupPath), VersionOf(LibraryPath)).Should().Be((version, version));
+            ShouldHaveNoLeftovers();
+
+            // Everything is in it already
+            var made = File.GetLastWriteTimeUtc(BackupPath);
+            BackupOf(LibraryPath).MakeBeforeTheStructureChanges(_ => true, CancellationToken.None);
+            File.GetLastWriteTimeUtc(BackupPath).Should().Be(made);
+
+            BackupOf(LibraryPath).State()!.IsNeeded.Should().BeFalse();
+            VersionOf(LibraryPath).Should().Be(3L);
+        }
+
+        [TestCase("select 1")]
+        [TestCase("delete from file; delete from picture; " + Version2)]
+        public void NoneIsMadeWithoutAChangeOfTheStructureOrWithoutPictures(string change)
+        {
+            TestFastStone.Execute(LibraryPath, change);
+            BackupOf(LibraryPath).MakeBeforeTheStructureChanges(_ => true, CancellationToken.None);
+            File.Exists(BackupPath).Should().BeFalse();
+        }
+
+        // E.g. of a library at the place the user has just chosen
+        [Test]
+        public void AnyOtherBackupDoesntChangeTheStructureEither()
+        {
+            TestFastStone.Execute(LibraryPath, Version2);
+
+            BackupOf(LibraryPath).Make(_ => true, false, CancellationToken.None);
+
+            (VersionOf(BackupPath), VersionOf(LibraryPath)).Should().Be((2L, 2L));
+            TitlesIn(BackupPath).Should().Be(Heron);
+        }
+
         [Test]
         public void ItWaitsUntilItsDue()
         {
