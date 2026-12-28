@@ -14,12 +14,19 @@ namespace FDR.Tools.Library
     }
 
     // A text typed for a picture, null for an empty one, and what it was before
-    public sealed record TextChange(string BaseName, string Field, string? Before, string? After);
+    public sealed record TextChange(string BaseName, string Field, string? Before, string? After)
+    {
+        // The number of its file that the text is for, null if it's the picture's
+        public long? FileID { get; init; }
+    }
 
     // A text that isn't in the library as it was before the change of it. Null if it's empty there.
     public sealed record TextConflict(string BaseName, string Field, string? Text)
     {
-        public bool IsPictureGone { get; init; }
+        public long? FileID { get; init; }
+
+        // The picture isn't in the library anymore, or the file isn't one of its files
+        public bool IsGone { get; init; }
     }
 
     // The texts the user gives the pictures, in the languages in use
@@ -34,6 +41,8 @@ namespace FDR.Tools.Library
             return $"{property.ToString().ToLowerInvariant()}_{language.Code}";
         }
 
+        internal static IReadOnlyList<string> FieldsOf(IEnumerable<LibraryLanguage> languages) => languages.SelectMany(language => Properties.Select(property => FieldOf(property, language))).ToList();
+
         // Of the pictures with these base names, in their order, without the ones that have no file anymore. Null if there's no
         // library yet.
         public static LibraryTexts? Read(string libraryPath, IEnumerable<string> baseNames)
@@ -46,7 +55,7 @@ namespace FDR.Tools.Library
                 database.InTransaction(() =>
                 {
                     languages.AddRange(database.Languages().Where(language => !language.IsDeleted));
-                    var fields = languages.SelectMany(language => Properties.Select(property => FieldOf(property, language))).ToList();
+                    var fields = FieldsOf(languages);
                     var roots = database.Roots().ToDictionary(root => root.ID, root => root.Path);
                     foreach (var baseName in baseNames)
                     {

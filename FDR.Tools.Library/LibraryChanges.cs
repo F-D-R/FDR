@@ -139,8 +139,8 @@ namespace FDR.Tools.Library
             });
         }
 
-        // Texts of the pictures, all of them or none: if some aren't in the library as they were before, nothing is saved and those
-        // are returned. A text that's there already as it's typed is none of them.
+        // Texts of the pictures and of their files, all of them or none: if some aren't in the library as they were before, nothing is
+        // saved and those are returned. A text that's there already as it's typed is none of them.
         public IReadOnlyList<TextConflict> SaveTexts(string libraryPath, IReadOnlyList<TextChange> texts)
         {
             ArgumentNullException.ThrowIfNull(texts);
@@ -154,10 +154,15 @@ namespace FDR.Tools.Library
 
                 var conflicts = new List<TextConflict>();
                 foreach (var text in texts)
-                    if (database.TextsOf(text.BaseName, [text.Field]) is not { } found) conflicts.Add(new TextConflict(text.BaseName, text.Field, null) { IsPictureGone = true });
-                    else if (NullIfEmpty(found.Texts.GetValueOrDefault(text.Field)) is var now && now != NullIfEmpty(text.Before) && now != NullIfEmpty(text.After)?.Trim()) conflicts.Add(new TextConflict(text.BaseName, text.Field, now));
+                {
+                    var found = text.FileID is { } fileID ? database.TextsOf(fileID, text.BaseName, [text.Field]) : database.TextsOf(text.BaseName, [text.Field])?.Texts;
+                    if (found == null) conflicts.Add(new TextConflict(text.BaseName, text.Field, null) { FileID = text.FileID, IsGone = true });
+                    else if (NullIfEmpty(found.GetValueOrDefault(text.Field)) is var now && now != NullIfEmpty(text.Before) && now != NullIfEmpty(text.After)?.Trim()) conflicts.Add(new TextConflict(text.BaseName, text.Field, now) { FileID = text.FileID });
+                }
                 if (conflicts.Count == 0)
-                    foreach (var text in texts) database.SaveText(text.BaseName, text.Field, NullIfEmpty(text.After)?.Trim());
+                    foreach (var text in texts)
+                        if (text.FileID is { } fileID) database.SaveText(fileID, text.Field, NullIfEmpty(text.After)?.Trim());
+                        else database.SaveText(text.BaseName, text.Field, NullIfEmpty(text.After)?.Trim());
                 return conflicts;
             });
         }

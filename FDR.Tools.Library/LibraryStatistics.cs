@@ -38,7 +38,9 @@ namespace FDR.Tools.Library
         [Display(Name = "Location")]
         Location,
         [Display(Name = "Keywords")]
-        Keywords
+        Keywords,
+        [Display(Name = "Files' own texts")]
+        TextsOfFiles
     }
 
     // What a picture is counted by, null where it isn't known. Its size is upright.
@@ -57,6 +59,9 @@ namespace FDR.Tools.Library
 
         // The languages of each of its texts that isn't empty, together
         public IReadOnlyDictionary<LibraryProperty, string> TextLanguages { get; init; } = new Dictionary<LibraryProperty, string>();
+
+        // Whether one of its files has a text of its own
+        public bool HasTextsOfFiles { get; init; }
 
         // What the words of a filter are looked for in: the names and the texts
         public IReadOnlyList<string> Searched { get; init; } = [];
@@ -187,6 +192,7 @@ namespace FDR.Tools.Library
                 LibraryProperty.FileTypes => (0, picture.FileTypes ?? NotGiven),
                 LibraryProperty.ShootingInfo => (0, picture.HasShootingInfo ? Given : NotGiven),
                 LibraryProperty.Title or LibraryProperty.Description or LibraryProperty.Location or LibraryProperty.Keywords => (0, picture.TextLanguages.GetValueOrDefault(property, NotGiven)),
+                LibraryProperty.TextsOfFiles => (0, picture.HasTextsOfFiles ? Given : NotGiven),
                 _ => throw new ArgumentOutOfRangeException(nameof(property), property, null)
             };
         }

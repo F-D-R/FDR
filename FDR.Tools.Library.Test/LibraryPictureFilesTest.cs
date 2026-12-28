@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
@@ -41,6 +42,22 @@ namespace FDR.Tools.Library.Test
             var files = Read("240517_001").Files;
 
             files.Select(file => (file.File.Size, file.File.Modified, file.Width, file.Height)).Should().Equal((45000000, new DateTime(2024, 5, 18), 8192, 5464), (2000000, null, null, null));
+        }
+
+        [Test]
+        public void TheTextsAreThePicturesAndTheOwnOnesOfItsFiles()
+        {
+            database.InTransaction(() => database.Save([new("hu", "magyar"), new("en", "English"), new("fr", "français", true)]));
+            Add("240517_001", null, "240517_001.CR3", "240517_001c.jpg", "240517_001s.jpg|missing 2024-06-01");
+            TestFastStone.Execute(LibraryPath, "update picture set title_en = 'Heron', title_hu = 'Gém', title_fr = 'Héron'");
+            TestFastStone.Execute(LibraryPath, "update file set title_en = 'Grey heron', title_fr = 'Héron cendré' where name = '240517_001c.jpg'");
+            TestFastStone.Execute(LibraryPath, "update file set keywords_hu = 'madár' where name = '240517_001s.jpg'");
+
+            var picture = Read("240517_001");
+
+            picture.Languages.Select(language => language.Code).Should().Equal("hu", "en");
+            picture.Texts.Should().Equal(new Dictionary<string, string>() { ["title_hu"] = "Gém", ["title_en"] = "Heron" });
+            picture.Files.Select(file => string.Join(", ", file.Texts.Select(text => $"{text.Key}={text.Value}"))).Should().Equal("", "title_en=Grey heron", "keywords_hu=madár");
         }
 
         [Test]

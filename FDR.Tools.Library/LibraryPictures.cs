@@ -22,10 +22,11 @@ namespace FDR.Tools.Library
         {
             var pictures = new List<CountedPicture>();
             var languages = database.Languages().Where(language => !language.IsDeleted).ToList();
+            var withTextsOfFiles = database.PicturesWithTextsOfFiles(LibraryTexts.FieldsOf(languages)).ToHashSet(LibraryContent.IDComparer.Instance);
             // Few of them are different
             var textLanguages = new Dictionary<string, IReadOnlyDictionary<LibraryProperty, string>>();
             foreach (var (picture, fileNames, folders, texts) in database.PicturesToCount(languages))
-                pictures.Add(CountedOf(picture, fileNames, folders) with { TextLanguages = LanguagesOf(texts), Searched = SearchedOf(picture, fileNames, texts) });
+                pictures.Add(CountedOf(picture, fileNames, folders) with { TextLanguages = LanguagesOf(texts), HasTextsOfFiles = withTextsOfFiles.Contains(picture.ID), Searched = SearchedOf(picture, fileNames, texts) });
             return new LibraryPictures(pictures.OrderBy(picture => picture.ID, StringComparer.OrdinalIgnoreCase).ToList(), database.Unreadable().Select(photo => $"{photo.Path}: {photo.Error}").ToList()) { Roots = database.Roots().Select(root => root.Path).ToList() };
 
             IReadOnlyDictionary<LibraryProperty, string> LanguagesOf(IReadOnlyList<PictureText> texts)

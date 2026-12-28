@@ -656,9 +656,23 @@ namespace FDR.Tools.Library
         // When a picture was taken and its texts in these fields, without the empty ones. Null if it isn't in the library.
         public (DateTime? Captured, IReadOnlyDictionary<string, string> Texts)? TextsOf(string pictureID, IReadOnlyList<string> fields) =>
             Rows($"select captured{string.Concat(fields.Select(field => $", \"{field}\""))} from picture where id = $id", ("id", pictureID))
-                .Select(row => ((DateTime?, IReadOnlyDictionary<string, string>)?)(TimeOf(row[0]), fields.Index().Where(field => !row.IsDBNull(field.Index + 1)).ToDictionary(field => field.Item, field => row.GetString(field.Index + 1)))).SingleOrDefault();
+                .Select(row => ((DateTime?, IReadOnlyDictionary<string, string>)?)(TimeOf(row[0]), TextsIn(row, fields))).SingleOrDefault();
+
+        // A file's own ones. Null if it isn't a file of the picture.
+        public IReadOnlyDictionary<string, string>? TextsOf(long fileID, string pictureID, IReadOnlyList<string> fields) =>
+            Rows($"select id{string.Concat(fields.Select(field => $", \"{field}\""))} from file where id = $id and picture_id = $picture", ("id", fileID), ("picture", pictureID)).Select(row => TextsIn(row, fields)).SingleOrDefault();
+
+        // From the second column on
+        private static IReadOnlyDictionary<string, string> TextsIn(SqliteDataReader row, IReadOnlyList<string> fields) =>
+            fields.Index().Where(field => !row.IsDBNull(field.Index + 1)).ToDictionary(field => field.Item, field => row.GetString(field.Index + 1));
+
+        // The pictures with a file that has one of these texts, also if it's missing
+        public IEnumerable<string> PicturesWithTextsOfFiles(IReadOnlyList<string> fields) =>
+            Rows($"select distinct picture_id from file where {string.Join(" or ", fields.Select(field => $"\"{field}\" is not null"))}").Select(row => row.GetString(0));
 
         public void SaveText(string pictureID, string field, string? text) => Command($"update picture set \"{field}\" = $text where id = $id", ("text", text), ("id", pictureID)).ExecuteNonQuery();
+
+        public void SaveText(long fileID, string field, string? text) => Command($"update file set \"{field}\" = $text where id = $id", ("text", text), ("id", fileID)).ExecuteNonQuery();
 
         public bool HasTexts(LibraryPicture picture) => HasTexts("picture", picture.ID);
 

@@ -1,0 +1,32 @@
+@model IReadOnlyList<LibraryLanguage>
+@{
+    // The fields of a row, a language below the other (see _PictureTexts)
+    var manyLanguages = Model.Count > 1;
+
+    void Field(LibraryProperty property, LibraryLanguage language)
+    {
+        <textarea class="form-control form-control-sm" rows="1" autocomplete="off" data-field="@LibraryTexts.FieldOf(property, language)" placeholder="@property.GetDisplayName()" aria-label="@property.GetDisplayName()@(manyLanguages ? $" ({language.EnglishName})" : "")"></textarea>
+    }
+}
+@foreach (var language in Model)
+{
+    if (manyLanguages)
+    {
+        <div class="small text-secondary font-monospace pt-1" title="@language.EnglishName">@language.Code</div>
+    }
+    foreach (var property in LibraryTexts.Properties)
+    {
+        // One button for all the languages, as a line of the list has a keyword for each
+        if (property == LibraryProperty.Keywords && language == Model[0])
+        {
+            <div class="keywords-field">
+                @{ Field(property, language); }
+                <button type="button" class="btn btn-sm btn-outline-secondary add-keywords" tabindex="-1" title="Add keywords from the list (Ctrl+K)" aria-label="Add keywords"><span class="fa fa-sitemap"></span></button>
+            </div>
+        }
+        else
+        {
+            Field(property, language);
+        }
+    }
+}

@@ -73,7 +73,7 @@ else
     @if (statistics.All.Pictures > 0)
     {
         <div class="row">
-            @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key != LibraryProperty.ShootingInfo && !Model.Filters.Filter.Values.ContainsKey(count.Key)))
+            @foreach (var (property, counts) in statistics.Counts.Where(count => count.Key is not (LibraryProperty.ShootingInfo or LibraryProperty.TextsOfFiles) && !Model.Filters.Filter.Values.ContainsKey(count.Key)))
             {
                 var shown = ShownAtOnce(property);
                 <div class="@(property is LibraryProperty.Camera or LibraryProperty.Lens ? "col-12 col-xl-6" : "col-12 col-md-6 col-xl-4")">

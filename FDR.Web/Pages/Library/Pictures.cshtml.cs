@@ -46,10 +46,7 @@ namespace FDR.Web.Pages.Library
         // The first of them
         public IReadOnlyList<Row> Rows { get; private set; } = [];
 
-        public IReadOnlyList<LibraryLanguage> Languages { get; private set; } = [];
-
-        // The list for "Add keywords", each line followed by the ones below it
-        public IReadOnlyList<KeywordLine> Keywords { get; private set; } = [];
+        public TextEditing Editing { get; private set; } = new([], []);
 
         // Only for "More filters"
         public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>>? Choices { get; private set; }
@@ -63,8 +60,7 @@ namespace FDR.Web.Pages.Library
                 var found = pictures.Find(Filters.Filter, NewestFirst);
                 Found = found.Count;
                 if (LibraryTexts.Read(configService.LibraryPath, found.Take(MostListed).Select(picture => picture.ID)) is not { } texts) return;
-                Languages = texts.Languages;
-                Keywords = LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? [];
+                Editing = new TextEditing(texts.Languages, LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? []);
                 var folders = JpgAndRawFolders.Of(configService.Current);
                 Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", folders.PhotoFolderOf(picture.File.Folder).TextAmong(pictures.Roots.Count),
                     PhotoModel.AddressOf(Url, picture.File, false), picture.Files, picture.MissingFiles, picture.Texts)).ToList();

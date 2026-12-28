@@ -5,13 +5,13 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace FDR.Web.Pages.Library
 {
-    // A picture with all its files
+    // A picture with all its files, and the texts of each. The page Pictures saves them.
     public class PictureModel : PageModel
     {
         private const double Megabyte = 1024 * 1024;
 
-        // A file as the larger view shows it (_LargePhoto)
-        public sealed record Row(string BaseName, string Time, string Folder, string? Photo);
+        // The picture, or a file of it, as the page's script needs it. The photo is null if it can't be shown.
+        public sealed record Row(string BaseName, long? FileID, string? Name, string Sizes, string Folder, string? Photo, IReadOnlyDictionary<string, string> Texts);
 
         private readonly ConfigService configService;
 
@@ -26,15 +26,22 @@ namespace FDR.Web.Pages.Library
 
         public string? Error { get; private set; }
 
+        // Nothing can be saved then
+        public bool IsBeingUpdated { get; private set; }
+
         // Null if it isn't in the library
         public LibraryPictureFiles? Picture { get; private set; }
+
+        public TextEditing Editing { get; private set; } = new([], []);
 
         public void OnGet()
         {
             if (string.IsNullOrEmpty(Name)) return;
             try
             {
+                IsBeingUpdated = LibraryChanges.IsBeingUpdated(configService.LibraryPath);
                 Picture = LibraryPictureFiles.Read(configService.LibraryPath, Name);
+                if (Picture != null) Editing = new TextEditing(Picture.Languages, LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? []);
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
@@ -62,7 +69,11 @@ namespace FDR.Web.Pages.Library
 
         public string? AddressOf(PhotoFile file, bool small) => PhotoModel.AddressOf(Url, file, small);
 
-        // By the numbers of the page's lines
-        public IReadOnlyList<Row> Rows => Picture!.Files.Select(file => new Row(file.File.Name, SizesOf(file), FolderOf(file), AddressOf(file.File, false))).ToList();
+        // The picture first, then its files. The picture has the photo of its best file.
+        public IReadOnlyList<Row> Rows =>
+        [
+            new(Picture!.BaseName, null, null, "", "", Picture.Files.Where(file => file.MissingSince == null).Select(file => AddressOf(file.File, false)).FirstOrDefault(), Picture.Texts),
+            .. Picture.Files.Select(file => new Row(Picture.BaseName, file.File.ID, file.File.Name, SizesOf(file), FolderOf(file), file.MissingSince == null ? AddressOf(file.File, false) : null, file.Texts))
+        ];
     }
 }

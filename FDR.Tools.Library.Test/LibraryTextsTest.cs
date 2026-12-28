@@ -118,9 +118,61 @@ namespace FDR.Tools.Library.Test
         {
             Add("240517_001", "10:11:12.34", "240517_001.jpg");
 
-            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, "Heron"), new("Lake", "title_en", null, "Heron")]).Should().Equal(new TextConflict("Lake", "title_en", null) { IsPictureGone = true });
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, "Heron"), new("Lake", "title_en", null, "Heron")]).Should().Equal(new TextConflict("Lake", "title_en", null) { IsGone = true });
 
             Read("240517_001").Should().Equal("240517_001: ");
+        }
+
+        private long FileIDOf(string name) => database.Files().Single(file => file.Name == name).ID;
+
+        private object? TextOfFile(string field, string name) => TestFastStone.Scalar(LibraryPath, $"select {field} from file where name = $name", ("$name", name));
+
+        [Test]
+        public void ATextOfAFileIsSavedOnlyForThatFile()
+        {
+            Add("240517_001", "10:11:12.34", "240517_001.CR3", "240517_001.jpg", "240517_001c.jpg");
+            SetText("title_en", "240517_001", "Heron");
+            var fileID = FileIDOf("240517_001.jpg");
+
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, " Grey heron ") { FileID = fileID }, new("240517_001", "title_hu", null, "Gém")]).Should().BeEmpty();
+
+            TextOfFile("title_en", "240517_001.jpg").Should().Be("Grey heron");
+            TextOfFile("title_hu", "240517_001.jpg").Should().Be(DBNull.Value);
+            foreach (var other in new[] { "240517_001.CR3", "240517_001c.jpg" }) TextOfFile("title_en", other).Should().Be(DBNull.Value);
+            Read("240517_001").Should().Equal("240517_001: title_hu=Gém, title_en=Heron");
+
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", "Grey heron", " ") { FileID = fileID }]).Should().BeEmpty();
+
+            TextOfFile("title_en", "240517_001.jpg").Should().Be(DBNull.Value, "the picture's text is used again");
+            database.ChangesOfTheUser.Should().Be(2);
+        }
+
+        [Test]
+        public void NothingIsSavedOverATextOfAFileThatWasChangedMeanwhile()
+        {
+            Add("240517_001", "10:11:12.34", "240517_001.jpg");
+            var fileID = FileIDOf("240517_001.jpg");
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, "Stork") { FileID = fileID }]);
+
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, "Duck"), new("240517_001", "title_en", null, "Heron") { FileID = fileID }])
+                .Should().Equal(new TextConflict("240517_001", "title_en", "Stork") { FileID = fileID });
+
+            TextOfFile("title_en", "240517_001.jpg").Should().Be("Stork");
+            Read("240517_001").Should().Equal("240517_001: ");
+        }
+
+        // The number can be another file's by now
+        [TestCase("240517_002.jpg")]
+        [TestCase(null)]
+        public void AFileThatsNotThePicturesAnymoreIsTold(string? other)
+        {
+            Add("240517_001", "10:11:12.34", "240517_001.jpg");
+            Add("240517_002", "10:11:13", "240517_002.jpg");
+            var fileID = other == null ? 1000 : FileIDOf(other);
+
+            changes.SaveTexts(LibraryPath, [new("240517_001", "title_en", null, "Heron") { FileID = fileID }]).Should().Equal(new TextConflict("240517_001", "title_en", null) { FileID = fileID, IsGone = true });
+
+            TextOfFile("title_en", "240517_002.jpg").Should().Be(DBNull.Value);
         }
 
         [Test]

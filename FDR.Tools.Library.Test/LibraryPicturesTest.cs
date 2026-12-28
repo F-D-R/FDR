@@ -175,6 +175,29 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void ThePicturesWithAFileThatHasATextOfItsOwnAreFound()
+        {
+            using (var database = NewLibrary())
+            {
+                database.InTransaction(() => database.Save([new("hu", "magyar"), new("en", "English"), new("fr", "français", true)]));
+                foreach (var number in Enumerable.Range(1, 5)) Add(database, $"240517_{number}", SomeInfo, FileOf($"240517_{number}", "", $"240517_{number}.CR3"), FileOf($"240517_{number}", "", $"240517_{number}.jpg"));
+            }
+            Type("240517_1", ("title_en", "Heron"));
+            void TypeOfFile(string name, string field) => TestFastStone.Execute(LibraryPath, $"update file set {field} = 'Duck' where name = '{name}'");
+            TypeOfFile("240517_2.jpg", "title_hu");
+            TypeOfFile("240517_3.CR3", "keywords_en");
+            TypeOfFile("240517_4.jpg", "title_fr");
+            TypeOfFile("240517_5.jpg", "location_en");
+            TestFastStone.Execute(LibraryPath, "update file set missing_since = '2024-06-01T00:00:00' where name = '240517_5.jpg'");
+
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+
+            string Find(string value) => string.Join(" ", pictures.Find(new LibraryFilter() { Values = new Dictionary<LibraryProperty, string>() { [LibraryProperty.TextsOfFiles] = value } }, false).Select(picture => picture.ID));
+            Find("Given").Should().Be("240517_2 240517_3 240517_5", "a missing file keeps its texts");
+            Find("Not given").Should().Be("240517_1 240517_4", "a deleted language isn't used anymore");
+        }
+
+        [Test]
         public void ATextIsOnlyGivenInALibraryOfOneLanguage()
         {
             using (var database = NewLibrary()) Add(database, "240517_001", SomeInfo, FileOf("240517_001", "", "240517_001.jpg"));

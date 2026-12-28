@@ -2,50 +2,13 @@
 @model FDR.Web.Pages.Library.PicturesModel
 @{
     ViewData["Title"] = "Pictures";
-    var manyLanguages = Model.Languages.Count > 1;
-
-    // A photo's fields, and the ones on top for all the selected photos
-    void Fields()
-    {
-        foreach (var language in Model.Languages)
-        {
-            if (manyLanguages)
-            {
-                <div class="small text-secondary font-monospace pt-1" title="@language.EnglishName">@language.Code</div>
-            }
-            foreach (var property in LibraryTexts.Properties)
-            {
-                // One button for all the languages, as a line of the list has a keyword for each
-                if (property == LibraryProperty.Keywords && language == Model.Languages[0])
-                {
-                    <div class="keywords-field">
-                        @{ Field(property, language); }
-                        <button type="button" class="btn btn-sm btn-outline-secondary add-keywords" tabindex="-1" title="Add keywords from the list (Ctrl+K)" aria-label="Add keywords"><span class="fa fa-sitemap"></span></button>
-                    </div>
-                }
-                else
-                {
-                    Field(property, language);
-                }
-            }
-        }
-    }
-
-    void Field(LibraryProperty property, LibraryLanguage language)
-    {
-        <textarea class="form-control form-control-sm" rows="1" data-field="@LibraryTexts.FieldOf(property, language)" placeholder="@property.GetDisplayName()" aria-label="@property.GetDisplayName()@(manyLanguages ? $" ({language.EnglishName})" : "")"></textarea>
-    }
+    var languages = Model.Editing.Languages;
+    var manyLanguages = languages.Count > 1;
 }
 <style>
-    /* A photo with its texts in a row, a language below the other. The rows far from the screen are empty (see the script). */
-    .picture-row, .picture-names {
-        display: grid;
-        grid-template-columns: var(--photo-width, 9rem) repeat(4, minmax(0, 1fr));
-        gap: 0.25rem 0.5rem;
-    }
-
-    .many-languages :is(.picture-row, .picture-names) {
-        grid-template-columns: var(--photo-width, 9rem) auto repeat(4, minmax(0, 1fr));
+    /* The rows far from the screen are empty (see the script) */
+    .picture-row:empty {
+        height: var(--row-height, 11rem);
     }
 
     .large-photos {
@@ -54,113 +17,6 @@
 
     .large-photos .small-photo {
         max-width: none;
-    }
-
-    .picture-row {
-        padding: 0.5rem 0.25rem;
-        border-bottom: 1px solid var(--bs-border-color);
-    }
-
-    .picture-row:empty {
-        height: var(--row-height, 11rem);
-    }
-
-    .picture-about {
-        grid-row: 1 / span @Math.Max(Model.Languages.Count, 1);
-        font-size: 0.8rem;
-    }
-
-    .picture-row textarea {
-        height: 100%;
-        min-height: 2.6rem;
-        resize: none;
-        field-sizing: content;
-    }
-
-    /* A field reached with Tab or Enter doesn't stop behind the bar. As the page's scroll-padding it would count for the fields on
-       the bar too, and each letter typed there would scroll the page. */
-    #Pictures textarea {
-        scroll-margin-top: var(--bar-height, 0);
-    }
-
-    .picture-row textarea.text-changed {
-        background-color: var(--bs-warning-bg-subtle);
-        border-color: var(--bs-warning);
-    }
-
-    .keywords-field {
-        display: flex;
-        position: relative;
-    }
-
-    .picture-row .keywords-field textarea {
-        height: auto;
-        padding-right: 2.25rem;
-    }
-
-    .add-keywords {
-        position: absolute;
-        top: 0.25rem;
-        right: 0.25rem;
-        padding: 0 0.3rem;
-    }
-
-    @@media (hover: hover) {
-        .picture-row:not(:hover, :focus-within) .add-keywords {
-            opacity: 0;
-        }
-    }
-
-    /* The list of the keywords, a level beside the other, with the photo at the side as the popup covers it */
-    .keywords-choice {
-        display: grid;
-        grid-template-columns: 14rem minmax(0, 1fr);
-        gap: 1rem;
-    }
-
-    #KeywordsPhoto:empty {
-        display: none;
-    }
-
-    #KeywordsPhoto img {
-        max-width: 100%;
-        max-height: 14rem;
-    }
-
-    #KeywordLevels {
-        display: flex;
-        height: min(28rem, 55vh);
-        overflow-x: auto;
-    }
-
-    .keyword-level {
-        flex: 1 0 10rem;
-        max-width: 18rem;
-        padding: 0 0.25rem;
-        overflow-y: auto;
-        border-right: 1px solid var(--bs-border-color);
-    }
-
-    .keyword-line {
-        display: flex;
-        align-items: baseline;
-        gap: 0.5rem;
-        width: 100%;
-        padding: 0.2rem 0.4rem;
-        border: 0;
-        border-radius: var(--bs-border-radius-sm);
-        color: inherit;
-        background: none;
-        font-size: 0.875rem;
-        text-align: start;
-    }
-
-    .keyword-line:hover {
-        background-color: var(--bs-tertiary-bg);
-    }
-
-    .keyword-line.open {
-        background-color: var(--bs-primary-bg-subtle);
     }
 
     .picture-row.selected, .selected-pictures {
@@ -182,60 +38,6 @@
     .selected-pictures textarea {
         max-height: 8rem;
     }
-
-    /* The buttons, the columns' names and the row for the selected photos stay on the screen */
-    .pictures-bar {
-        max-height: 60vh;
-        overflow-y: auto;
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        padding: 0.5rem 0.25rem 0.25rem;
-        border-bottom: 1px solid var(--bs-border-color);
-        background: var(--bs-body-bg);
-    }
-
-    /* Empty, it would still take a gap */
-    #ChangedCount:empty {
-        display: none;
-    }
-
-    @@media (min-width: 768px) {
-        .picture-row textarea:not(.different-texts)::placeholder {
-            color: transparent;
-        }
-    }
-
-    /* Too narrow for the columns, so each field has its name in it while it's empty */
-    @@media (max-width: 767.98px) {
-        .pictures .picture-row {
-            grid-template-columns: auto minmax(0, 1fr);
-        }
-
-        .picture-row :is(textarea, .keywords-field) {
-            grid-column: 2;
-        }
-
-        .keywords-choice {
-            grid-template-columns: minmax(0, 1fr);
-        }
-
-        #KeywordsPhoto img {
-            max-height: 7rem;
-        }
-
-        .picture-about {
-            grid-area: auto / 1 / auto / -1;
-        }
-
-        .picture-names > :not(:first-child) {
-            display: none;
-        }
-
-        .pictures-bar {
-            max-height: 45vh;
-        }
-    }
 </style>
 
 <h1 class="page-title">@ViewData["Title"]</h1>
@@ -256,7 +58,7 @@ else
         <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next photo. Shift+Enter starts a new line.</p>
         <p class="mb-1">To type a text for several photos, select them, and a row for all of them appears on top. Shift+click selects all photos between two.</p>
         <p class="mb-1">Ctrl+K, or the button in the keywords' field, opens the list of the page <a asp-page="/Library/Keywords">Keywords</a>, to choose them by their letters. The words of each language are added at once.</p>
-        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back. A picture's name opens a page with all its files.</p>
+        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back. A picture's name opens a page with all its files, where each can have texts of its own.</p>
     </div>
     if (Model.IsBeingUpdated)
     {
@@ -270,7 +72,7 @@ else
 }
 @if (Model.HasList)
 {
-    @Html.AntiForgeryToken()
+    <partial name="_PictureTexts" model="Model.Editing" />
     <div class="pictures @(manyLanguages ? "many-languages" : "")">
         <div class="pictures-bar">
             <div class="d-flex flex-wrap align-items-center gap-2">
@@ -284,10 +86,7 @@ else
                         <strong>@Model.NumberOf(Model.Found) picture@(Model.Found == 1 ? "" : "s")</strong>
                     }
                 </div>
-                <span id="Saved" class="small text-success d-none" role="status">Saved the changes.</span>
-                <span id="ChangedCount" class="small text-secondary"></span>
-                <button id="UndoChange" type="button" class="btn btn-sm btn-outline-secondary d-none" title="Take back the last change"><span class="fa fa-rotate-left"></span> Undo</button>
-                <button id="SaveChanges" type="button" class="btn btn-sm btn-primary invisible d-none"><span class="fa fa-floppy-disk"></span> Save</button>
+                <partial name="_TextButtons" />
                 <button id="LargePhotos" type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false">Large photos</button>
                 <div class="btn-group btn-group-sm">
                     @foreach (var newestFirst in new[] { false, true })
@@ -305,7 +104,7 @@ else
                 </div>
                 @if (manyLanguages)
                 {
-                    <div class="invisible font-monospace">@Model.Languages[0].Code</div>
+                    <div class="invisible font-monospace">@languages[0].Code</div>
                 }
                 @foreach (var property in LibraryTexts.Properties)
                 {
@@ -314,10 +113,10 @@ else
             </div>
             <div id="SelectedPictures" class="picture-row selected-pictures d-none">
                 <div id="SelectedCount" class="picture-about fw-semibold"></div>
-                @{ Fields(); }
+                <partial name="_TextFields" model="languages" />
             </div>
         </div>
-        <div id="Pictures"></div>
+        <div id="Pictures" class="picture-rows"></div>
     </div>
     <template id="PictureTemplate">
         <div class="picture-about text-break">
@@ -329,62 +128,9 @@ else
             <div class="picture-time text-secondary"></div>
             <div class="picture-folder text-secondary"></div>
         </div>
-        @{ Fields(); }
+        <partial name="_TextFields" model="languages" />
     </template>
     <partial name="_LargePhoto" />
-    <div id="KeywordsPopup" class="modal" tabindex="-1" role="dialog" aria-labelledby="KeywordsTitle">
-        <div class="modal-dialog modal-xl">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 id="KeywordsTitle" class="modal-title fs-5 text-break"></h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body keywords-choice">
-                    <div class="text-break">
-                        <div id="KeywordsPhoto" class="mb-2"></div>
-                        <div id="KeywordsToAdd" class="small" role="status"></div>
-                    </div>
-                    <div>
-                        <p id="NoKeywordLines">The list has no lines yet. Fill it on the page <a asp-page="/Library/Keywords" target="_blank">Keywords</a>.</p>
-                        <div id="KeywordLevels"></div>
-                        <p class="form-text mb-0">Type a line's letter, or click the line. The last one of a branch is taken at once, with the words of the lines above it. Enter takes a line that has others below it, and if none is open, it adds the words. Backspace goes a step back, and Esc closes the list without adding anything.</p>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-secondary me-auto" id="KeywordsBack" title="Backspace">Back</button>
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary text-truncate mw-100" id="TakeKeywords" title="Enter"></button>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div id="ConflictPopup" class="modal" tabindex="-1" role="dialog">
-        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fs-5">Nothing was saved yet</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body text-break">
-                    <div id="GonePictures">
-                        <p class="mb-1">These pictures aren't in the library anymore, so their texts can't be saved:</p>
-                        <ul></ul>
-                    </div>
-                    <div id="ChangedTexts">
-                        <p class="mb-1">These texts were changed somewhere else since you opened this page. This is what they are now:</p>
-                        <ul></ul>
-                        <p class="mb-1">You can keep them, or save your own texts over them.</p>
-                    </div>
-                    <p class="mb-0">Your other changes are saved too.</p>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-outline-primary" id="KeepThem">Keep them</button>
-                    <button type="button" class="btn btn-primary" id="SaveMine">Save mine</button>
-                </div>
-            </div>
-        </div>
-    </div>
 }
 
 @section Scripts{
@@ -397,39 +143,10 @@ else
                 const pictureAddress = @Json.Serialize(Url.Page("/Library/Picture"));
                 const list = document.getElementById('Pictures');
                 const bar = document.querySelector('.pictures-bar');
-                const undo = document.getElementById('UndoChange');
-                const save = document.getElementById('SaveChanges');
-                const saved = document.getElementById('Saved');
-                const saveError = document.getElementById('SaveError');
-
-                // What's typed and not saved yet, and what a field had after its last step, both by keyOf
-                const typed = new Map();
-                const last = new Map();
-                // For Undo, each with all the fields it changed
-                const steps = [];
-                // The fields that are being typed in, until they're left
-                let typedIn = [];
-
-                const keyOf = (n, field) => `${n} ${field}`;
-                const keyOfArea = area => keyOf(area.closest('.picture-row').dataset.n, area.dataset.field);
-                const partsOf = key => {
-                    const [n, field] = key.split(' ');
-                    return { n, field, picture: pictures[n], row: rows[n], get area() { return rows[n].querySelector(`[data-field="${field}"]`); } };
-                };
-                // As a field gives it back
-                const inField = text => text.replace(/\r\n?/g, '\n');
-                const savedOf = key => {
-                    const { picture, field } = partsOf(key);
-                    return inField(picture.texts[field] ?? '');
-                };
-                const textOf = key => typed.get(key) ?? savedOf(key);
-                const lastOf = key => last.get(key) ?? savedOf(key);
-
                 // The numbers of the selected photos, and what the row on top shows for all of them, by its fields
                 const selected = new Set();
                 const commonTexts = new Map();
                 const selectedRow = document.getElementById('SelectedPictures');
-                const keywordFields = @Json.Serialize(Model.Languages.Select(language => LibraryTexts.FieldOf(LibraryProperty.Keywords, language)));
 
                 // Only the rows near the screen have their fields. With all of them the page would have tens of thousands, and anything
                 // that looks through them, such as a password manager, would stop it for long.
@@ -441,6 +158,26 @@ else
                     return row;
                 });
                 list.append(...rows);
+                const { keywordFields, wordsOf, hasWord, keyOf, partsOf, textOf, lastOf, isChanged, change, type, fillFields, goTo } = MakeTextsEditable(list, {
+                    items: pictures,
+                    rows,
+                    fields: template,
+                    fill,
+                    selection: { row: selectedRow, numbers: selected },
+                    rowForKeywords: () => selected.size > 0 ? selectedRow : null,
+                    changedOf(numbers) {
+                        const count = new Set(numbers).size;
+                        return `${count.toLocaleString('en-US')} picture${count === 1 ? '' : 's'}`;
+                    },
+                    marked: keys => showCommonTexts(new Set(keys.map(key => partsOf(key).field))),
+                    removed(rows) {
+                        for (const row of rows) {
+                            watcher.unobserve(row);
+                            near.delete(row);
+                        }
+                        select(rows.map(row => Number(row.dataset.n)), false);
+                    }
+                });
 
                 function fill(row) {
                     if (row.firstChild) return;
@@ -458,12 +195,8 @@ else
                     box.setAttribute('aria-label', `Select ${picture.baseName}`);
                     parts.querySelector('.picture-time').textContent = picture.time;
                     parts.querySelector('.picture-folder').textContent = picture.folder;
-                    for (const area of parts.querySelectorAll('textarea')) {
-                        const key = keyOf(row.dataset.n, area.dataset.field);
-                        area.value = textOf(key);
-                        area.classList.toggle('text-changed', typed.has(key));
-                    }
                     row.append(parts);
+                    fillFields(row);
                     row.style.height = '';
                 }
 
@@ -501,7 +234,6 @@ else
                         localStorage.setItem(nameOfLargePhotos, isLarge);
                     } catch { }
                 });
-                new ResizeObserver(() => list.style.setProperty('--bar-height', `${bar.offsetHeight + 8}px`)).observe(bar);
 
                 // The photos: the ones on the screen first, then two screens ahead in the direction of the scrolling, then one behind.
                 // Each scroll makes the order anew, so after a jump the ones that were waiting, or on their way, are left out.
@@ -577,78 +309,7 @@ else
                     });
                 }, { passive: true });
 
-                function mark(keys) {
-                    for (const key of keys) partsOf(key).area?.classList.toggle('text-changed', typed.has(key));
-                    showCommonTexts(new Set(keys.map(key => partsOf(key).field)));
-                    const count = new Set([...typed.keys()].map(key => partsOf(key).n)).size;
-                    document.getElementById('ChangedCount').textContent = count === 0 ? '' : `${count.toLocaleString('en-US')} picture${count === 1 ? '' : 's'} changed`;
-                    // What's being typed is a step too when the field is left
-                    const canUndo = steps.length > 0 || typedIn.some(key => textOf(key).trim() !== lastOf(key).trim());
-                    undo.classList.toggle('d-none', !canUndo);
-                    // It keeps its place beside Undo, so that Undo never gets under the mouse where Save was
-                    save.classList.toggle('invisible', count === 0);
-                    save.classList.toggle('d-none', count === 0 && !canUndo);
-                    if (count > 0) saved.classList.add('d-none');
-                }
-
-                // It's a change only if it isn't as in the library
-                function remember(key, text) {
-                    if (text.trim() === savedOf(key).trim()) typed.delete(key);
-                    else typed.set(key, text);
-                }
-
-                function put(key, text) {
-                    remember(key, text);
-                    last.set(key, text);
-                    const { area } = partsOf(key);
-                    if (area) area.value = text;
-                }
-
-                list.addEventListener('input', event => {
-                    if (!event.target.matches('textarea')) return;
-                    const key = keyOfArea(event.target);
-                    remember(key, event.target.value);
-                    typedIn = [key];
-                    mark(typedIn);
-                });
-                list.parentElement.addEventListener('focusout', () => typedIn = []);
-                // When the field is left
-                list.addEventListener('change', event => {
-                    if (!event.target.matches('textarea')) return;
-                    const key = keyOfArea(event.target);
-                    const before = lastOf(key);
-                    if (event.target.value === before) return;
-                    steps.push([{ key, before }]);
-                    last.set(key, event.target.value);
-                    remember(key, event.target.value);
-                    mark([key]);
-                });
-
-                function goTo(row, field) {
-                    fill(row);
-                    row.querySelector(`[data-field="${field}"]`).focus();
-                }
-
-                list.addEventListener('keydown', event => {
-                    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !event.target.matches('textarea')) return;
-                    event.preventDefault();
-                    const next = event.target.closest('.picture-row').nextElementSibling;
-                    if (next) goTo(next, event.target.dataset.field);
-                });
-                undo.addEventListener('click', () => {
-                    const step = steps.pop();
-                    if (!step) return;
-                    for (const { key, before } of step) put(key, before);
-                    mark(step.map(one => one.key));
-                    const { row, field } = partsOf(step[0].key);
-                    const numbers = new Set(step.map(one => Number(partsOf(one.key).n)));
-                    if (numbers.size > 1 && [...numbers].every(n => selected.has(n))) goTo(selectedRow, field);
-                    else goTo(row, field);
-                });
-
                 const isNarrow = matchMedia('(max-width: 767.98px)');
-                const wordsOf = text => text.split(/[,\n]/).map(word => word.trim()).filter(word => word !== '');
-                const hasWord = (words, word) => words.some(one => one.toLowerCase() === word.toLowerCase());
 
                 // The text that all the selected photos have, and of the keywords the words that all of them have
                 function showCommonTexts(fields) {
@@ -657,7 +318,7 @@ else
                         const field = area.dataset.field;
                         if (!fields.has(field)) continue;
                         const keys = [...selected].map(n => keyOf(n, field));
-                        area.classList.toggle('text-changed', keys.some(key => typed.has(key)));
+                        area.classList.toggle('text-changed', keys.some(isChanged));
                         if (area === document.activeElement) continue;
                         const texts = [...new Set(keys.map(key => textOf(key).trim()))];
                         const isDifferent = texts.length > 1;
@@ -665,7 +326,7 @@ else
                         const name = template.querySelector(`[data-field="${field}"]`).placeholder;
                         commonTexts.set(field, text);
                         area.value = text;
-                        area.classList.toggle('different-texts', isDifferent);
+                        area.classList.toggle('shows-placeholder', isDifferent);
                         area.placeholder = !isDifferent ? name : isNarrow.matches ? `${name}: different texts` : 'Different texts';
                     }
                 }
@@ -694,23 +355,11 @@ else
                 }
 
                 selectedRow.addEventListener('input', event => {
-                    const keys = [...selected].map(n => keyOf(n, event.target.dataset.field));
-                    for (const key of keys) {
-                        const text = textWith(key, event.target.value);
-                        remember(key, text);
-                        const { area } = partsOf(key);
-                        if (area) area.value = text;
-                    }
-                    typedIn = keys;
-                    mark(keys);
+                    type([...selected].map(n => keyOf(n, event.target.dataset.field)).map(key => ({ key, text: textWith(key, event.target.value) })));
                 });
                 // One step for all of them
                 selectedRow.addEventListener('change', event => {
-                    const changed = [...selected].map(n => keyOf(n, event.target.dataset.field)).map(key => ({ key, before: lastOf(key), after: textWith(key, event.target.value) })).filter(one => one.after !== one.before);
-                    if (changed.length === 0) return;
-                    steps.push(changed.map(({ key, before }) => ({ key, before })));
-                    for (const { key, after } of changed) put(key, after);
-                    mark(changed.map(one => one.key));
+                    change([...selected].map(n => keyOf(n, event.target.dataset.field)).map(key => ({ key, after: textWith(key, event.target.value) })));
                 });
                 selectedRow.addEventListener('focusout', event => {
                     if (event.target.matches('textarea')) showCommonTexts(new Set([event.target.dataset.field]));
@@ -785,298 +434,6 @@ else
                         if (shown !== opened && (box.top < bar.getBoundingClientRect().bottom || box.bottom > innerHeight)) row.scrollIntoView({ block: 'center', behavior: 'instant' });
                         return row.querySelector('.small-photo');
                     }
-                });
-
-                // The list of the keywords. Each step has the code of the line that's open and the codes of the ones that were taken, so
-                // Backspace can go back to the one before it.
-                const keywordsPopup = document.getElementById('KeywordsPopup');
-                const keywordLevels = document.getElementById('KeywordLevels');
-                const languages = @Json.Serialize(Model.Languages.Select(language => language.Code));
-                let keywordLines = null;
-                let linesBelow = null;
-                let choice = null;
-
-                function useKeywordLines(lines) {
-                    keywordLines = new Map(lines.map(line => [line.code, line]));
-                    linesBelow = Map.groupBy(lines, line => line.code.slice(0, -1));
-                }
-                useKeywordLines(@Json.Serialize(Model.Keywords));
-
-                // The words of these lines, each after the ones of the lines above it, as they were chosen
-                function wordsOfLines(codes, language) {
-                    const words = [];
-                    for (const code of codes)
-                        for (let level = 1; level <= code.length; level++) {
-                            const word = keywordLines.get(code.slice(0, level)).keywords[language];
-                            if (word && !hasWord(words, word)) words.push(word);
-                        }
-                    return words;
-                }
-
-                function elementOf(name, className, text) {
-                    const element = document.createElement(name);
-                    element.className = className;
-                    element.textContent = text;
-                    return element;
-                }
-
-                function showChoice() {
-                    const { row, steps } = choice;
-                    const { code, taken } = steps.at(-1);
-                    const levels = keywordLines.size === 0 ? [] : [...Array(code.length + 1).keys()].map(level => linesBelow.get(code.slice(0, level)));
-                    document.getElementById('NoKeywordLines').classList.toggle('d-none', levels.length > 0);
-                    keywordLevels.classList.toggle('d-none', levels.length === 0);
-                    keywordLevels.replaceChildren(...levels.map(lines => {
-                        const level = elementOf('div', 'keyword-level', '');
-                        level.append(...lines.map(line => {
-                            const button = elementOf('button', `keyword-line${code.startsWith(line.code) ? ' open' : ''}`, '');
-                            button.type = 'button';
-                            button.tabIndex = -1;
-                            button.dataset.code = line.code;
-                            button.append(elementOf('span', 'font-monospace fw-semibold', line.code.at(-1)), elementOf('span', `flex-grow-1 text-break${languages.some(language => line.keywords[language]) ? '' : ' text-secondary'}`, line.listText));
-                            if (linesBelow.has(line.code)) button.append(elementOf('span', 'fa fa-chevron-right small text-secondary', ''));
-                            return button;
-                        }));
-                        return level;
-                    }));
-                    for (const line of keywordLevels.querySelectorAll('.open')) line.scrollIntoView({ block: 'nearest' });
-                    keywordLevels.scrollLeft = keywordLevels.scrollWidth;
-
-                    const words = languages.map((language, i) => {
-                        const own = wordsOf(row.querySelector(`[data-field="${keywordFields[i]}"]`).value);
-                        const line = elementOf('div', 'mb-1', '');
-                        if (languages.length > 1) line.append(elementOf('span', 'text-secondary font-monospace me-2', language));
-                        for (const [place, word] of wordsOfLines(taken, language).entries()) {
-                            const isThere = hasWord(own, word);
-                            const element = elementOf('span', isThere ? 'text-secondary text-decoration-line-through' : '', word);
-                            if (isThere) element.title = row === selectedRow ? 'All of them have it already' : 'It has it already';
-                            line.append(place > 0 ? ', ' : '', element);
-                        }
-                        return line;
-                    });
-                    const last = taken.at(-1);
-                    const isEmpty = last !== undefined && languages.every(language => wordsOfLines([last], language).length === 0);
-                    document.getElementById('KeywordsToAdd').replaceChildren(elementOf('div', 'fw-semibold', taken.length === 0 ? 'Nothing chosen yet' : 'To add'), ...(taken.length === 0 ? [] : words),
-                        ...(isEmpty ? [elementOf('div', 'text-secondary', `"${keywordLines.get(last).listText}" has no keywords.`)] : []));
-                    document.getElementById('KeywordsBack').disabled = steps.length === 1;
-                    const take = document.getElementById('TakeKeywords');
-                    take.textContent = code === '' ? 'Add' : `Take "${keywordLines.get(code).listText}"`;
-                    take.disabled = code === '' && taken.length === 0;
-                    // The keys go to what has the focus, and a button that's off gets none
-                    if (keywordsPopup.classList.contains('show') && (document.activeElement.disabled || !keywordsPopup.contains(document.activeElement))) keywordsPopup.focus();
-                }
-
-                function goToStep(code, taken) {
-                    choice.steps.push({ code, taken });
-                    showChoice();
-                }
-
-                function openLine(code) {
-                    const now = choice.steps.at(-1);
-                    if (!linesBelow.has(code)) goToStep('', [...now.taken, code]);
-                    else if (code !== now.code) goToStep(code, now.taken);
-                }
-
-                function takeOrAdd() {
-                    const { code, taken } = choice.steps.at(-1);
-                    if (code !== '') goToStep('', [...taken, code]);
-                    else {
-                        addWords(choice.row, taken);
-                        bootstrap.Modal.getInstance(keywordsPopup).hide();
-                    }
-                }
-
-                function goBack() {
-                    if (choice.steps.length === 1) return;
-                    choice.steps.pop();
-                    showChoice();
-                }
-
-                // At the end of what each photo has, without the ones it has already, as one step for Undo
-                function addWords(row, codes) {
-                    const changed = [];
-                    for (const [i, field] of keywordFields.entries()) {
-                        const words = wordsOfLines(codes, languages[i]);
-                        for (const n of row === selectedRow ? selected : [row.dataset.n]) {
-                            const key = keyOf(n, field);
-                            const before = lastOf(key);
-                            const added = words.filter(word => !hasWord(wordsOf(before), word));
-                            if (added.length > 0) changed.push({ key, before, after: [before.replace(/[\s,]+$/, ''), ...added].filter(text => text !== '').join(', ') });
-                        }
-                    }
-                    if (changed.length === 0) return;
-                    steps.push(changed.map(({ key, before }) => ({ key, before })));
-                    for (const { key, after } of changed) put(key, after);
-                    mark(changed.map(one => one.key));
-                }
-
-                function openKeywords(row) {
-                    const isForSelected = row === selectedRow;
-                    // The field to go back to
-                    const field = row.contains(document.activeElement) && document.activeElement.dataset.field || keywordFields[0];
-                    // What's typed in it becomes a step of its own
-                    document.activeElement.blur();
-                    choice = { row, field, steps: [{ code: '', taken: [] }] };
-                    document.getElementById('KeywordsTitle').textContent = `Add keywords to ${isForSelected ? `${selected.size.toLocaleString('en-US')} selected photo${selected.size === 1 ? '' : 's'}` : pictures[row.dataset.n].baseName}`;
-                    const place = document.getElementById('KeywordsPhoto');
-                    place.replaceChildren();
-                    if (!isForSelected) {
-                        const photo = new Image();
-                        photo.alt = pictures[row.dataset.n].baseName;
-                        photo.addEventListener('error', () => ShowWhyNoPicture(photo));
-                        place.append(photo);
-                        photo.src = SmallPhotoOf(pictures[row.dataset.n].photo);
-                    }
-                    showChoice();
-                    bootstrap.Modal.getOrCreateInstance(keywordsPopup).show();
-                }
-
-                list.parentElement.addEventListener('click', event => {
-                    const button = event.target.closest('.add-keywords');
-                    if (button) openKeywords(button.closest('.picture-row'));
-                });
-                addEventListener('keydown', event => {
-                    if (event.key?.toLowerCase() !== 'k' || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing) return;
-                    const row = document.activeElement.closest('.picture-row') ?? (selected.size > 0 ? selectedRow : null);
-                    const isOpen = document.querySelector('.modal.show') !== null;
-                    if (!row && !isOpen) return;
-                    // The browser would go to its address bar
-                    event.preventDefault();
-                    if (!isOpen) openKeywords(row);
-                });
-                keywordsPopup.addEventListener('keydown', event => {
-                    if (event.isComposing || event.metaKey || (event.ctrlKey || event.altKey) && !event.getModifierState('AltGraph')) return;
-                    // A button that was reached with Tab does its own
-                    if (event.key === 'Enter' && event.target.closest('button')) return;
-                    const { code } = choice.steps.at(-1);
-                    const line = linesBelow.get(code)?.find(line => line.code.at(-1) === event.key || line.code.at(-1) === event.key.toUpperCase());
-                    const act = event.key === 'Enter' ? takeOrAdd : event.key === 'Backspace' ? goBack : line ? () => openLine(line.code) : null;
-                    if (!act) return;
-                    event.preventDefault();
-                    if (!event.repeat) act();
-                });
-                // The focus stays on the popup, so Enter does what it says after a click too
-                keywordsPopup.addEventListener('mousedown', event => {
-                    if (event.target.closest('.keyword-line, #KeywordsBack, #TakeKeywords')) event.preventDefault();
-                });
-                keywordLevels.addEventListener('click', event => {
-                    const line = event.target.closest('.keyword-line');
-                    if (line) openLine(line.dataset.code);
-                });
-                document.getElementById('KeywordsBack').addEventListener('click', goBack);
-                document.getElementById('TakeKeywords').addEventListener('click', takeOrAdd);
-                keywordsPopup.addEventListener('hidden.bs.modal', () => {
-                    const { row, field } = choice;
-                    choice = null;
-                    if (row.isConnected) goTo(row, field);
-                });
-                // The list may have been changed in another tab
-                addEventListener('focus', async () => {
-                    try {
-                        const response = await fetch('?handler=Keywords');
-                        if (!response.ok) return;
-                        useKeywordLines(await response.json());
-                    } catch {
-                        return;
-                    }
-                    if (!choice) return;
-                    if (choice.steps.some(({ code, taken }) => [code, ...taken].some(one => one !== '' && !keywordLines.has(one)) || code !== '' && !linesBelow.has(code))) choice.steps = [{ code: '', taken: [] }];
-                    showChoice();
-                });
-
-                async function saveChanges() {
-                    const texts = [...typed].map(([key, text]) => ({ key, after: text.trim() || null }));
-                    const stepCount = steps.length;
-                    saveError.textContent = '';
-                    save.disabled = true;
-                    let answer;
-                    try {
-                        const response = await fetch('?handler=Save', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('[name="__RequestVerificationToken"]').value },
-                            body: JSON.stringify({ texts: texts.map(({ key, after }) => ({ baseName: partsOf(key).picture.baseName, field: partsOf(key).field, before: partsOf(key).picture.texts[partsOf(key).field] || null, after })) })
-                        });
-                        answer = response.ok ? await response.json() : { error: 'It didn\'t work. Reload the page.' };
-                    } catch {
-                        answer = { error: 'The program isn\'t running.' };
-                    }
-                    save.disabled = false;
-                    if (answer.error) saveError.textContent = `Nothing was saved. ${answer.error}`;
-                    else if (answer.conflicts.length > 0) showConflicts(answer.conflicts, texts.map(text => text.key));
-                    else {
-                        // What was typed meanwhile stays a change
-                        for (const { key, after } of texts) {
-                            const { picture, field } = partsOf(key);
-                            const now = textOf(key);
-                            picture.texts[field] = after ?? '';
-                            if (now.trim() === (after ?? '')) put(key, inField(after ?? ''));
-                            else remember(key, now);
-                        }
-                        steps.splice(0, stepCount);
-                        saved.classList.remove('d-none');
-                        mark(texts.map(text => text.key));
-                    }
-                }
-                save.addEventListener('click', saveChanges);
-
-                const popup = document.getElementById('ConflictPopup');
-                function showConflicts(conflicts, keys) {
-                    const mostNamed = 20;
-                    const nameOf = (baseName, field) => `${baseName}/${field}`;
-                    const keysByName = new Map(keys.map(key => [nameOf(partsOf(key).picture.baseName, partsOf(key).field), key]));
-                    const keyOfConflict = conflict => keysByName.get(nameOf(conflict.baseName, conflict.field));
-                    const fill = (id, lines) => {
-                        const part = document.getElementById(id);
-                        part.classList.toggle('d-none', lines.length === 0);
-                        const shownLines = lines.length > mostNamed ? [...lines.slice(0, mostNamed), `${(lines.length - mostNamed).toLocaleString('en-US')} more`] : lines;
-                        part.querySelector('ul').replaceChildren(...shownLines.map(line => {
-                            const item = document.createElement('li');
-                            item.textContent = line;
-                            return item;
-                        }));
-                    };
-                    const gone = conflicts.filter(conflict => conflict.isPictureGone);
-                    const others = conflicts.filter(conflict => !conflict.isPictureGone).map(conflict => ({ key: keyOfConflict(conflict), text: conflict.text ?? '' }));
-                    fill('GonePictures', [...new Set(gone.map(conflict => conflict.baseName))]);
-                    fill('ChangedTexts', others.map(({ key, text }) => `${partsOf(key).picture.baseName}, ${template.querySelector(`[data-field="${partsOf(key).field}"]`).getAttribute('aria-label')}: ${text || 'empty'}`));
-                    const keep = document.getElementById('KeepThem');
-                    const mine = document.getElementById('SaveMine');
-                    keep.classList.toggle('d-none', others.length === 0);
-                    mine.textContent = others.length === 0 ? 'Save the others' : 'Save mine';
-
-                    const goOn = isKept => {
-                        bootstrap.Modal.getInstance(popup).hide();
-                        const goneRows = new Set(gone.map(conflict => partsOf(keyOfConflict(conflict)).row));
-                        for (const key of [...typed.keys()]) if (goneRows.has(partsOf(key).row)) typed.delete(key);
-                        for (const row of goneRows) {
-                            watcher.unobserve(row);
-                            near.delete(row);
-                            row.remove();
-                        }
-                        select([...goneRows].map(row => Number(row.dataset.n)), false);
-                        const changedElsewhere = new Set();
-                        for (const { key, text } of others) {
-                            const now = typed.get(key);
-                            partsOf(key).picture.texts[partsOf(key).field] = text;
-                            if (!isKept) {
-                                remember(key, now);
-                                continue;
-                            }
-                            put(key, inField(text));
-                            changedElsewhere.add(key);
-                        }
-                        const stepsLeft = steps.map(step => step.filter(one => !goneRows.has(partsOf(one.key).row) && !changedElsewhere.has(one.key))).filter(step => step.length > 0);
-                        steps.splice(0, steps.length, ...stepsLeft);
-                        mark(others.map(one => one.key));
-                        if (typed.size > 0) saveChanges();
-                    };
-                    keep.onclick = () => goOn(true);
-                    mine.onclick = () => goOn(false);
-                    bootstrap.Modal.getOrCreateInstance(popup).show();
-                }
-
-                window.addEventListener('beforeunload', event => {
-                    if (typed.size > 0) event.preventDefault();
                 });
             })();
         </script>

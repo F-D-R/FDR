@@ -10,7 +10,7 @@ namespace FDR.Tools.Library.Test
     {
         private static readonly CountedPicture Nothing = new(null, null, null, null, null, null, null, null, null, null);
 
-        private static readonly CountedPicture OfTheR5 = new(new DateOnly(2024, 5, 17), "Canon EOS R5", "EF600mm f/4L IS II USM", 600, 4, 1 / 1000.0, 800, 5464, 8192, "RAW and JPG") { TextLanguages = new Dictionary<LibraryProperty, string>() { [LibraryProperty.Title] = "Given", [LibraryProperty.Description] = "Only English", [LibraryProperty.Location] = "English and Hungarian", [LibraryProperty.Keywords] = "Only Hungarian" } };
+        private static readonly CountedPicture OfTheR5 = new(new DateOnly(2024, 5, 17), "Canon EOS R5", "EF600mm f/4L IS II USM", 600, 4, 1 / 1000.0, 800, 5464, 8192, "RAW and JPG") { TextLanguages = new Dictionary<LibraryProperty, string>() { [LibraryProperty.Title] = "Given", [LibraryProperty.Description] = "Only English", [LibraryProperty.Location] = "English and Hungarian", [LibraryProperty.Keywords] = "Only Hungarian" }, HasTextsOfFiles = true };
 
         private static LibraryStatistics Of(IEnumerable<CountedPicture> pictures, params (LibraryProperty Property, string Value)[] chosen) => LibraryStatistics.Of(pictures, new LibraryFilter() { Values = chosen.ToDictionary(value => value.Property, value => value.Value) });
 
@@ -23,7 +23,7 @@ namespace FDR.Tools.Library.Test
 
             statistics.Counts.Keys.Should().Equal(Enum.GetValues<LibraryProperty>());
             statistics.Counts.Values.Select(counts => counts.Single().Value).Should()
-                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG", "Given", "Given", "Only English", "English and Hungarian", "Only Hungarian");
+                .Equal("2024", "Canon EOS R5", "EF600mm f/4L IS II USM", "401–600 mm", "f/4–5.5", "1/1000–1/1600 s", "401–800", "Portrait", "8192 × 5464", "RAW and JPG", "Given", "Given", "Only English", "English and Hungarian", "Only Hungarian", "Given");
         }
 
         [Test]

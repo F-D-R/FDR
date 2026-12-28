@@ -2,25 +2,8 @@
 @model FDR.Web.Pages.Library.PictureModel
 @{
     ViewData["Title"] = Model.Picture?.BaseName ?? "Picture";
+    var languages = Model.Editing.Languages;
 }
-<style>
-    .picture-file {
-        display: grid;
-        grid-template-columns: clamp(9rem, 35%, 24rem) minmax(0, 1fr);
-        gap: 0.25rem 1rem;
-        padding: 0.75rem 0;
-        border-top: 1px solid var(--bs-border-color);
-    }
-
-    .picture-file .small-photo {
-        max-width: none;
-    }
-
-    .missing-photo {
-        cursor: default;
-    }
-</style>
-
 <h1 class="page-title">@ViewData["Title"]</h1>
 <hr>
 
@@ -42,36 +25,90 @@ else
     {
         <div class="text-break">@string.Join(", ", picture.ShootingInfo)</div>
     }
-    <p class="form-text">All the files of this picture that the library knows. Click a photo to see it large. The arrow keys go to the next or the previous file, and Esc goes back.</p>
-    <div id="Files">
-        @foreach (var (number, file) in picture.Files.Index())
-        {
-            <div class="picture-file" data-n="@number">
-                @if (file.MissingSince == null)
+    <div class="form-text mb-3">
+        <p class="mb-1">All the files of this picture that the library knows, with their texts. The texts are kept in the library, and no photo file is changed.</p>
+        <p class="mb-1">The picture's texts on top are for all its files. If a file needs another text, type it in the file's own field, which shows the picture's text in grey until then.@(languages.Count > 1 ? " Each language counts for itself." : "")</p>
+        <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next file. Shift+Enter starts a new line.</p>
+        <p class="mb-1">Ctrl+K, or the button in the keywords' field, opens the list of the page <a asp-page="/Library/Keywords">Keywords</a>. A file's own keywords replace all of the picture's, so what you choose for a file is added after the picture's words.</p>
+        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous file, and Esc goes back.</p>
+    </div>
+    if (Model.IsBeingUpdated)
+    {
+        <p class="text-warning-emphasis">The library is being updated, so nothing can be saved here until that's done.</p>
+    }
+    <partial name="_PictureTexts" model="Model.Editing" />
+    <style>
+        .picture-files {
+            --photo-width: clamp(9rem, 35%, 24rem);
+        }
+
+        @@media (min-width: 768px) {
+            .picture-files .small-photo {
+                max-width: none;
+            }
+        }
+
+        .missing-photo {
+            cursor: default;
+        }
+    </style>
+    <div class="pictures picture-files @(languages.Count > 1 ? "many-languages" : "")">
+        <div class="pictures-bar">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <strong id="FilesCount" class="me-auto">@picture.Files.Count file@(picture.Files.Count == 1 ? "" : "s")</strong>
+                <partial name="_TextButtons" />
+            </div>
+            <div id="SaveError" class="text-danger small text-break" role="alert"></div>
+            <div class="picture-names small fw-semibold mt-1">
+                <div></div>
+                @if (languages.Count > 1)
                 {
-                    <a class="small-photo" href="@Model.AddressOf(file.File, false)" target="_blank"><img src="@Model.AddressOf(file.File, true)" alt="@file.File.Name"></a>
+                    <div class="invisible font-monospace">@languages[0].Code</div>
                 }
-                else
+                @foreach (var property in LibraryTexts.Properties)
                 {
-                    <div class="small-photo missing-photo small text-secondary">Missing</div>
+                    <div>@property.GetDisplayName()</div>
                 }
-                <div class="text-break">
-                    <div class="fw-semibold">@file.File.Name</div>
-                    <div class="small text-secondary">
-                        <div>@Model.FolderOf(file)</div>
-                        <div>@Model.SizesOf(file)</div>
-                        @if (file.File.Modified is { } modified)
+            </div>
+        </div>
+        <div id="Files" class="picture-rows">
+            <div class="picture-row" data-n="0">
+                <div class="picture-about">
+                    <div class="fw-semibold">The picture</div>
+                    <div class="text-secondary">Its texts are for all its files</div>
+                </div>
+                <partial name="_TextFields" model="languages" />
+            </div>
+            @foreach (var (number, file) in picture.Files.Index())
+            {
+                <div class="picture-row" data-n="@(number + 1)">
+                    <div class="picture-about text-break">
+                        <div class="fw-semibold mb-1">@file.File.Name</div>
+                        @if (file.MissingSince == null)
                         {
-                            <div>Modify date: @Model.TimeOf(modified)</div>
+                            <a class="small-photo" href="@Model.AddressOf(file.File, false)" target="_blank" tabindex="-1"><img src="@Model.AddressOf(file.File, true)" alt="@file.File.Name"></a>
+                        }
+                        else
+                        {
+                            <div class="small-photo missing-photo text-secondary">Missing</div>
+                        }
+                        <div class="text-secondary">
+                            <div>@Model.FolderOf(file)</div>
+                            <div>@Model.SizesOf(file)</div>
+                            @if (file.File.Modified is { } modified)
+                            {
+                                <div>Modify date: @Model.TimeOf(modified)</div>
+                            }
+                        </div>
+                        @if (file.MissingSince is { } missing)
+                        {
+                            <div class="text-warning-emphasis">Missing since @Model.DayOf(missing)</div>
                         }
                     </div>
-                    @if (file.MissingSince is { } missing)
-                    {
-                        <div class="small text-warning-emphasis">Missing since @Model.DayOf(missing)</div>
-                    }
+                    <partial name="_TextFields" model="languages" />
                 </div>
-            </div>
-        }
+            }
+        </div>
     </div>
     <partial name="_LargePhoto" />
 }
@@ -81,19 +118,57 @@ else
     {
         <script>
             (() => {
-                const photos = @Json.Serialize(Model.Rows);
-                const files = document.getElementById('Files');
-                const links = [...files.querySelectorAll('a.small-photo')];
-                const numberOf = link => Number(link.closest('[data-n]').dataset.n);
-                for (const picture of files.querySelectorAll('img')) {
+                const list = document.getElementById('Files');
+                const rows = [...list.querySelectorAll('.picture-row')];
+                // The picture first, then its files. Files with the same name are told apart by their folders.
+                const items = @Json.Serialize(Model.Rows);
+                const names = items.map(item => item.name);
+                for (const item of items) if (names.filter(name => name === item.name).length > 1) item.name = `${item.folder}/${item.name}`;
+
+                const { keyOf, partsOf, textOf, fillFields } = MakeTextsEditable(list, {
+                    items,
+                    rows,
+                    fields: rows[0],
+                    rowForKeywords: () => rows[0],
+                    replacedOf: key => Number(partsOf(key).n) === 0 ? '' : textOf(keyOf(0, partsOf(key).field)),
+                    changedOf: numbers => `${numbers.length} text${numbers.length === 1 ? '' : 's'}`,
+                    marked: keys => showPicturesTexts(keys.filter(key => Number(partsOf(key).n) === 0).map(key => partsOf(key).field)),
+                    removed(goneRows) {
+                        // Without the picture there's nothing to show
+                        if (goneRows.includes(rows[0])) location.reload();
+                        const count = list.children.length - 1;
+                        document.getElementById('FilesCount').textContent = `${count} file${count === 1 ? '' : 's'}`;
+                    }
+                });
+
+                // In grey in the files' empty fields
+                const isNarrow = matchMedia('(max-width: 767.98px)');
+                function showPicturesTexts(fields) {
+                    for (const field of fields) {
+                        const name = rows[0].querySelector(`[data-field="${field}"]`).placeholder;
+                        const text = textOf(keyOf(0, field)).trim();
+                        for (const row of rows.slice(1)) {
+                            const area = row.querySelector(`[data-field="${field}"]`);
+                            area.placeholder = text === '' ? name : isNarrow.matches ? `${name}: ${text}` : text;
+                            area.classList.toggle('shows-placeholder', text !== '');
+                        }
+                    }
+                }
+
+                const allFields = [...rows[0].querySelectorAll('textarea')].map(area => area.dataset.field);
+                for (const row of rows) fillFields(row);
+                showPicturesTexts(allFields);
+                isNarrow.addEventListener('change', () => showPicturesTexts(allFields));
+
+                for (const picture of list.querySelectorAll('.small-photo img')) {
                     if (picture.complete && picture.naturalWidth === 0) ShowWhyNoPicture(picture);
                     else picture.addEventListener('error', () => ShowWhyNoPicture(picture));
                 }
-                MakePhotosLarge(files, {
-                    photoOf: n => photos[n],
-                    numbersOf: () => links.map(numberOf),
+                MakePhotosLarge(list, {
+                    photoOf: n => ({ baseName: names[n], time: items[n].sizes, folder: items[n].folder, photo: items[n].photo }),
+                    numbersOf: () => [...list.querySelectorAll('a.small-photo')].map(link => Number(link.closest('.picture-row').dataset.n)),
                     closed(shown) {
-                        const link = links.find(one => numberOf(one) === shown);
+                        const link = rows[shown].querySelector('.small-photo');
                         link.scrollIntoView({ block: 'nearest', behavior: 'instant' });
                         return link;
                     }
