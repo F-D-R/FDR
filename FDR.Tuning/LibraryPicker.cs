@@ -1,6 +1,8 @@
+using FDR.Tools.Library;
+
 namespace FDR.Tuning
 {
-    // A photo of the library's list, and the folder it's in as the list writes it
+    // A photo of the library, and the folder of photos it's in
     internal sealed record LibraryCandidate(string Folder, LibraryPhoto Photo)
     {
         // With the RAW folder in the folder, as the samples are written
@@ -9,6 +11,8 @@ namespace FDR.Tuning
         public string FileName => Photo.Name[(Photo.Name.LastIndexOf('/') + 1)..];
 
         public DateOnly? Day => Photo.Taken is { } taken ? DateOnly.FromDateTime(taken) : LibraryFolder.DayOf(Folder);
+
+        public string PathOnThisComputer(AppConfig configurations) => Path.GetFullPath(Path.Combine(configurations.FillInVariables(FolderOfFile), FileName));
     }
 
     // Picks photos from the library, at least a step apart in time from each other, and from the samples and the skipped photos

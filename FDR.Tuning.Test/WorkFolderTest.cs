@@ -20,7 +20,6 @@ namespace FDR.Tuning.Test
             WriteConfigurations("""{ "FormatVersion": 1 }""");
 
             NewWorkFolder().Open().Should().BeNull();
-            NewWorkFolder().OpenLibrary().Should().BeNull();
         }
 
         [Test]
@@ -38,26 +37,11 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void TheLibrarysListIsInItToo()
-        {
-            WriteWorkFolder("<library>/work");
-            var workFolder = NewWorkFolder();
-
-            var list = workFolder.OpenLibrary()!;
-
-            list.FilePath.Should().Be(Path.Combine(tempFolderPath, "work", "library.jsonl"));
-            workFolder.OpenLibrary().Should().BeSameAs(list);
-            WriteWorkFolder("<library>/another folder");
-            workFolder.OpenLibrary()!.WorkFolderPath.Should().Be(Path.Combine(tempFolderPath, "another folder"));
-        }
-
-        [Test]
         public void AFolderThatCantBeUsedIsAnError()
         {
             WriteWorkFolder("<library>/missing/work");
 
             FluentActions.Invoking(() => NewWorkFolder().Open()).Should().Throw<InvalidDataException>().WithMessage("The work folder can't be used: *can't be found*");
-            FluentActions.Invoking(() => NewWorkFolder().OpenLibrary()).Should().Throw<InvalidDataException>().WithMessage("The work folder can't be used: *can't be found*");
         }
     }
 }

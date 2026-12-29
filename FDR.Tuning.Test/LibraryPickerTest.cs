@@ -11,9 +11,9 @@ namespace FDR.Tuning.Test
     {
         private static readonly DateTime Morning = new(2024, 5, 17, 6, 0, 0);
 
-        internal static LibraryPhoto Photo(string name, DateTime? taken) => new(name, 1, default, false, taken, null, null, null, null, null, null, null, null, null, null);
+        internal static LibraryPhoto Photo(string name, DateTime? taken) => new(name, "a.jpg", taken, null, null, null, null, null, null, null, null, null, null);
 
-        internal static LibraryFolder Folder(string name, params LibraryPhoto[] photos) => new(name, default, photos);
+        internal static LibraryFolder Folder(string name, params LibraryPhoto[] photos) => new(name, photos);
 
         // Photos a minute apart
         private static LibraryPhoto[] Photos(DateTime from, int count) => Enumerable.Range(0, count).Select(number => Photo($"RAW/{number}.CR3", from.AddMinutes(number))).ToArray();

@@ -25,21 +25,13 @@ namespace FDR.Tuning.Test
               "FormatVersion": 1,
               "Tuning": {
                 "WorkFolder": "<library>/work",
-                "SampleFolders": [
-                  { "Folder": "<library>/2024", "Categories": [ "animal", "something_else" ] },
-                  { "Folder": "C:/other" }
-                ],
                 "SomethingNewer": "kept"
               },
               "RenameConfigs": { "test-rename": { "FilenamePattern": "test_{name}" } }
             }
             """;
 
-        private static TuningSettings SettingsWith(string workFolder, params (string Folder, SampleCategory[] Categories)[] folders) => new()
-        {
-            WorkFolder = workFolder,
-            SampleFolders = folders.Select(folder => new SampleFolder() { Folder = folder.Folder, Categories = folder.Categories.ToList() }).ToList()
-        };
+        private static TuningSettings SettingsWith(string workFolder) => new() { WorkFolder = workFolder };
 
         private TuningSettingsFile NewSettingsFile() => new(NewConfigService());
 
@@ -48,10 +40,7 @@ namespace FDR.Tuning.Test
         {
             WriteConfigurations(WithoutTuning);
 
-            var settings = NewSettingsFile().Load().Settings;
-
-            settings.WorkFolder.Should().BeEmpty();
-            settings.SampleFolders.Should().BeEmpty();
+            NewSettingsFile().Load().Settings.WorkFolder.Should().BeEmpty();
         }
 
         [Test]
@@ -59,28 +48,25 @@ namespace FDR.Tuning.Test
         {
             WriteConfigurations(WithTuning);
 
-            NewSettingsFile().Load().Settings.Should().BeEquivalentTo(SettingsWith("<library>/work", ("<library>/2024", [SampleCategory.Animal, SampleCategory.SomethingElse]), ("C:/other", [])));
+            NewSettingsFile().Load().Settings.Should().BeEquivalentTo(SettingsWith("<library>/work"));
         }
 
-        [TestCase("""{ "WorkFolder": null, "SampleFolders": null }""")]
+        [TestCase("""{ "WorkFolder": null }""")]
         [TestCase("null")]
         public void ANullCountsAsNone(string section)
         {
             WriteConfigurations($$"""{ "FormatVersion": 1, "Tuning": {{section}} }""");
 
-            var settings = NewSettingsFile().Load().Settings;
-
-            settings.WorkFolder.Should().BeEmpty();
-            settings.SampleFolders.Should().BeEmpty();
+            NewSettingsFile().Load().Settings.WorkFolder.Should().BeEmpty();
         }
 
         [Test]
         public void AnErrorInTheSettingsNamesTheFileAndTheSection()
         {
-            WriteConfigurations("""{ "FormatVersion": 1, "Tuning": { "SampleFolders": [ { "Folder": "C:/photos", "Categories": [ "dragon" ] } ] } }""");
+            WriteConfigurations("""{ "FormatVersion": 1, "Tuning": { "WorkFolder": { "Folder": "C:/work" } } }""");
 
             FluentActions.Invoking(() => NewSettingsFile().Load()).Should().Throw<InvalidDataException>()
-                .Which.Message.Should().Contain(ConfigurationsFilePath).And.Contain(TuningSettingsFile.Section).And.Contain("dragon");
+                .Which.Message.Should().Contain(ConfigurationsFilePath).And.Contain($"{TuningSettingsFile.Section}.{nameof(TuningSettings.WorkFolder)}");
         }
 
         [Test]
@@ -89,14 +75,12 @@ namespace FDR.Tuning.Test
             WriteConfigurations(WithoutTuning);
             var before = TheConfigurationsFile;
             var file = NewSettingsFile();
-            var settings = SettingsWith("<library>/work", ("<library>/2024", [SampleCategory.Landscape, SampleCategory.SomethingElse]));
+            var settings = SettingsWith("<library>/work");
 
             file.Save(settings, file.Load().Fingerprint).Should().BeTrue();
 
             var after = TheConfigurationsFile;
-            JToken.DeepEquals(after["Tuning"], JObject.Parse("""
-                { "WorkFolder": "<library>/work", "SampleFolders": [ { "Folder": "<library>/2024", "Categories": [ "landscape", "something_else" ] } ] }
-                """)).Should().BeTrue($"the section should be as expected, not {after["Tuning"]}");
+            JToken.DeepEquals(after["Tuning"], JObject.Parse("""{ "WorkFolder": "<library>/work" }""")).Should().BeTrue($"the section should be as expected, not {after["Tuning"]}");
             after.Remove("Tuning");
             JToken.DeepEquals(after, before).Should().BeTrue("the rest of the file should stay as it was");
             file.Load().Settings.Should().BeEquivalentTo(settings);
@@ -112,7 +96,6 @@ namespace FDR.Tuning.Test
 
             var section = (JObject)TheConfigurationsFile["Tuning"]!;
             ((string)section["WorkFolder"]!).Should().Be("D:/work");
-            section["SampleFolders"].Should().BeEmpty();
             ((string)section["SomethingNewer"]!).Should().Be("kept");
         }
 
@@ -161,7 +144,7 @@ namespace FDR.Tuning.Test
         [Test]
         public void SettingsNotChangedArentWritten()
         {
-            WriteConfigurations(WithTuning.Replace("""{ "Folder": "C:/other" }""", """{ "Folder": "C:/other", "Categories": [] }"""));
+            WriteConfigurations(WithTuning);
             var before = File.ReadAllText(ConfigurationsFilePath);
             var file = NewSettingsFile();
             var loaded = file.Load();
@@ -209,12 +192,6 @@ namespace FDR.Tuning.Test
 
             ((string)TheConfigurationsFile["Variables"]!["library"]!).Should().Be("C:/photos");
             NewSettingsFile().Load().Fingerprint.Should().Be(fingerprint);
-        }
-
-        [Test]
-        public void EveryCategoryHasAName()
-        {
-            SampleCategories.All.Select(SampleCategories.NameOf).Should().Equal("Animal", "Landscape", "People", "Buildings", "Vehicles", "Plants", "Something else");
         }
     }
 }

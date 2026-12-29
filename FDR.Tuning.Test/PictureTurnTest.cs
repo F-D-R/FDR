@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using AwesomeAssertions;
-using FDR.Tools.Library.Test;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Metadata.Profiles.Exif;
@@ -10,11 +9,9 @@ using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tuning.Test
 {
-    // A CRW's turning, told by its JPG as the list's reader reads both. The CRW is 3072 × 2048, its own picture smaller.
+    // A CRW's turning, told by its JPG. The CRW is 3072 × 2048, its own picture smaller.
     public class PictureTurnTest : TuningTestBase
     {
-        private const int Iso = 200;
-
         // Large blots of light and dark, another picture with another seed
         private static Image<Rgb24> Photo(int seed = 1)
         {
@@ -31,11 +28,12 @@ namespace FDR.Tuning.Test
 
         private static byte[] JpegOf(Image<Rgb24> picture, ushort? orientation = null)
         {
-            var exif = new ExifProfile();
-            exif.SetValue(ExifTag.ExposureTime, new Rational(1, 250));
-            exif.SetValue(ExifTag.ISOSpeedRatings, [Iso]);
-            if (orientation is { } given) exif.SetValue(ExifTag.Orientation, given);
-            picture.Metadata.ExifProfile = exif;
+            if (orientation is { } given)
+            {
+                var exif = new ExifProfile();
+                exif.SetValue(ExifTag.Orientation, given);
+                picture.Metadata.ExifProfile = exif;
+            }
             using var stream = new MemoryStream();
             picture.SaveAsJpeg(stream);
             return stream.ToArray();
@@ -48,15 +46,12 @@ namespace FDR.Tuning.Test
             return JpegOf(picture, orientation);
         }
 
-        // Of a CRW with this rotation, in degrees
+        // Of a CRW the camera recorded with this rotation, in degrees
         private int? OrientationOf(int rotation, byte[] jpg, byte[]? rawPicture = null)
         {
-            var (path, jpgPath) = (Path.Combine(tempFolderPath, "photo.CRW"), Path.Combine(tempFolderPath, "photo.jpg"));
-            File.WriteAllBytes(path, TestRaws.Crw(rawPicture ?? JpgOf(context => context.Resize(768, 512)), rotation, new DateTime(2005, 3, 28, 8, 18, 54)));
+            var jpgPath = Path.Combine(tempFolderPath, "photo.jpg");
             File.WriteAllBytes(jpgPath, jpg);
-            var photo = LibraryReader.Read(new LibraryPhoto("photo.CRW", 1, default, true, null, null, null, null, null, null, null, null, null, null, null), path, jpgPath);
-            (photo.Width, photo.Height, photo.Iso).Should().Be((3072, 2048, Iso));
-            return photo.Orientation;
+            return PictureTurn.OfCrw(rawPicture ?? JpgOf(context => context.Resize(768, 512)), new Size(3072, 2048), jpgPath, rotation switch { 90 => 6, 180 => 3, 270 => 8, _ => 1 });
         }
 
         [TestCase(RotateMode.None, 1)]
@@ -147,6 +142,14 @@ namespace FDR.Tuning.Test
             // Now a lossless one, which isn't read as a picture, but its size and its EXIF are
             jpg[jpg.AsSpan().IndexOf(new byte[] { 0xFF, 0xC0 }) + 1] = 0xC3;
             OrientationOf(270, jpg).Should().Be(8);
+            OrientationOf(270, [1, 2, 3, 4]).Should().Be(8);
+        }
+
+        [Test]
+        public void WhatTheCameraRecordedStaysWhenTheJpgIsGone()
+        {
+            PictureTurn.OfCrw(JpgOf(_ => { }), new Size(3072, 2048), Path.Combine(tempFolderPath, "gone.jpg"), 8).Should().Be(8);
+            PictureTurn.OfCrw(JpgOf(_ => { }), new Size(3072, 2048), Path.Combine(tempFolderPath, "gone", "gone.jpg"), null).Should().BeNull();
         }
     }
 }

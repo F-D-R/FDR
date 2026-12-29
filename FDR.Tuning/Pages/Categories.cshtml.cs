@@ -1,5 +1,6 @@
 using System.Globalization;
 using FDR.Tools.Library;
+using FDR.Web.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -9,14 +10,14 @@ namespace FDR.Tuning.Pages
     {
         private const string NotOpen = "This page isn't open any more: load it again.";
 
-        private readonly TuningSettingsFile settingsFile;
         private readonly WorkFolder workFolder;
+        private readonly LibrarySource library;
         private readonly CategoryWizard wizard;
 
-        public CategoriesModel(TuningSettingsFile settingsFile, WorkFolder workFolder, CategoryWizard wizard)
+        public CategoriesModel(WorkFolder workFolder, LibrarySource library, CategoryWizard wizard)
         {
-            this.settingsFile = settingsFile;
             this.workFolder = workFolder;
+            this.library = library;
             this.wizard = wizard;
         }
 
@@ -26,9 +27,6 @@ namespace FDR.Tuning.Pages
 
         [BindProperty(SupportsGet = true)]
         public string? Folder { get; set; }
-
-        [BindProperty(SupportsGet = true)]
-        public SampleCategory? MostlyShows { get; set; }
 
         [BindProperty(SupportsGet = true)]
         public string? Camera { get; set; }
@@ -60,7 +58,8 @@ namespace FDR.Tuning.Pages
 
         public int Checked { get; private set; }
 
-        public PhotoLibrary Library { get; private set; } = PhotoLibrary.None;
+        // Null if there's no library yet
+        public PhotoLibrary? Library { get; private set; }
 
         public IReadOnlyList<LibraryCount> Cameras { get; private set; } = [];
 
@@ -80,9 +79,6 @@ namespace FDR.Tuning.Pages
 
         public IReadOnlyList<string> SampleFolders { get; private set; } = [];
 
-        // The categories a sample folder is marked with in the settings
-        public IReadOnlyList<SampleCategory> Marks { get; private set; } = [];
-
         // The source the page starts with
         public PhotoSource SourceShown => Source ?? (NotChecked > 0 ? PhotoSource.NotChecked : PhotoSource.Library);
 
@@ -96,9 +92,9 @@ namespace FDR.Tuning.Pages
 
         private CategoryChoices Choices => Source switch
         {
-            PhotoSource.Library => new CategoryChoices(PhotoSource.Library, Folder, MostlyShows, Camera, Orientation, PictureSize, IsTracked, Order, Step, null),
-            PhotoSource.Checked => new CategoryChoices(PhotoSource.Checked, Folder, null, Camera, Orientation, PictureSize, null, default, default, Answer),
-            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, null, default, default, null)
+            PhotoSource.Library => new CategoryChoices(PhotoSource.Library, Folder, Camera, Orientation, PictureSize, IsTracked, Order, Step, null),
+            PhotoSource.Checked => new CategoryChoices(PhotoSource.Checked, Folder, Camera, Orientation, PictureSize, null, default, default, Answer),
+            _ => new CategoryChoices(Source!.Value, null, null, null, null, null, default, default, null)
         };
 
         public void OnGet()
@@ -107,31 +103,32 @@ namespace FDR.Tuning.Pages
             {
                 if (workFolder.Open() is not { } store) return;
                 IsSetUp = true;
+                // First, as the samples get their photos' new names with it
+                var all = library.Load();
                 var samples = store.Load();
                 NotChecked = samples.Photos.Values.Count(photo => SampleCounts.IsToCheck(samples, photo));
                 var answered = samples.Photos.Values.Where(photo => SampleCounts.IsAnswered(samples, photo)).ToList();
                 Checked = answered.Count;
                 SampleCameras = LibraryStatistics.CountsOf(answered.Select(photo => photo.Camera ?? LibraryStatistics.NotGiven));
-                SampleOrientations = LibraryStatistics.CountsOf(answered.Select(photo => LibraryCounts.OrientationOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation)));
+                SampleOrientations = LibraryStatistics.CountsOf(answered.Select(photo => LibraryPhoto.OrientationOf(photo.Data?.Width, photo.Data?.Height, photo.Data?.Orientation)));
                 SamplePictureSizes = LibraryStatistics.CountsOf(answered.Select(photo => LibraryStatistics.PictureSizeOf(photo.Data?.Width, photo.Data?.Height)));
-                var all = workFolder.OpenLibrary()!.Load();
                 // Without the folder of the RAWs, as the library's are
-                SampleFolders = WithTheOnesAbove(answered.Select(photo => photo.Folder).OfType<string>().Distinct().Select(folder => AboveOf(folder) is { } above && all.Folders.ContainsKey(above) ? above : folder));
-                Library = all.WithRawAndJpg();
-                Cameras = LibraryCounts.ValuesOf(Library, LibraryProperty.Camera);
-                Orientations = LibraryCounts.ValuesOf(Library, LibraryProperty.Orientation);
-                PictureSizes = LibraryCounts.ValuesOf(Library, LibraryProperty.PictureSize);
-                Folders = WithTheOnesAbove(Library.Folders.Keys);
-                Marks = settingsFile.Load().Settings.SampleFolders.SelectMany(folder => folder.Categories).Distinct().Order().ToList();
+                SampleFolders = WithTheOnesAbove(answered.Select(photo => photo.Folder).OfType<string>().Distinct().Select(folder => AboveOf(folder) is { } above && all?.Folders.ContainsKey(above) == true ? above : folder));
+                Library = all?.WithRawAndJpg();
+                var offered = Library ?? PhotoLibrary.None;
+                Cameras = LibraryCounts.ValuesOf(offered, LibraryProperty.Camera);
+                Orientations = LibraryCounts.ValuesOf(offered, LibraryProperty.Orientation);
+                PictureSizes = LibraryCounts.ValuesOf(offered, LibraryProperty.PictureSize);
+                Folders = WithTheOnesAbove(offered.Folders.Keys);
                 Counts = SampleCounts.Of(samples).Categories.ToDictionary(count => count.Category!.Value.GetDisplayName(), count => count.All.Samples);
-                if (Source != null && (Source != PhotoSource.Library || Library.Folders.Count > 0)) Photos = wizard.Open(Choices);
+                if (Source != null && (Source != PhotoSource.Library || offered.Folders.Count > 0)) Photos = wizard.Open(Choices);
                 if (Source == PhotoSource.Checked && Photos?.Photos.Count > 0)
                 {
                     var (first, last, count) = wizard.PlaceOf(Photos);
                     Place = $"{IndexModel.NumberOf(first)}–{IndexModel.NumberOf(last)} of {IndexModel.NumberOf(count)}";
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 Error = ex.Message;
             }
@@ -144,7 +141,7 @@ namespace FDR.Tuning.Pages
             {
                 await wizard.GoOn(Choices);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
                 // The page shows it
             }
@@ -205,7 +202,6 @@ namespace FDR.Tuning.Pages
         {
             [nameof(Source)] = Source?.ToString(),
             [nameof(Folder)] = Folder,
-            [nameof(MostlyShows)] = MostlyShows?.ToString(),
             [nameof(Camera)] = Camera,
             [nameof(Orientation)] = Orientation,
             [nameof(PictureSize)] = PictureSize,

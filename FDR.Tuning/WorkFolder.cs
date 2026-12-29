@@ -2,15 +2,13 @@ using FDR.Tools.Library;
 
 namespace FDR.Tuning
 {
-    // The samples and the library's list of the work folder the settings name, one of each for the whole tool until they name
-    // another
+    // The samples in the work folder the settings name, one for the whole tool until they name another
     public sealed class WorkFolder
     {
         private readonly object sync = new();
         private readonly ConfigService configService;
         private readonly TuningSettingsFile settingsFile;
         private SampleStore? store;
-        private LibraryList? library;
 
         public WorkFolder(ConfigService configService, TuningSettingsFile settingsFile)
         {
@@ -26,17 +24,6 @@ namespace FDR.Tuning
             {
                 if (store?.WorkFolderPath != path) store = new SampleStore(path);
                 return store!;
-            }
-        }
-
-        // As the samples
-        public LibraryList? OpenLibrary()
-        {
-            if (PathOfIt() is not { } path) return null;
-            lock (sync)
-            {
-                if (library?.WorkFolderPath != path) library = new LibraryList(path);
-                return library!;
             }
         }
 

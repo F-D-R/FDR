@@ -135,7 +135,7 @@
 }
 else if (!Model.IsSetUp)
 {
-    <p>Choose the work folder and the sample folders on the <a asp-page="/Settings">Settings</a> page first.</p>
+    <p>Choose the work folder on the <a asp-page="/Settings">Settings</a> page first.</p>
 }
 @if (Model.IsSetUp)
 {
@@ -152,19 +152,6 @@ else if (!Model.IsSetUp)
         @{
             await FolderChoice(PhotoSource.Library, Model.Folders);
             await FolderChoice(PhotoSource.Checked, Model.SampleFolders);
-        }
-        @if (Model.Marks.Count > 0)
-        {
-            <div class="col-auto" data-source="@PhotoSource.Library">
-                <label class="form-label mb-0 small" for="MostlyShows">Folders marked with</label>
-                <select class="form-select form-select-sm" id="MostlyShows" name="MostlyShows">
-                    <option value="">Any</option>
-                    @foreach (var category in Model.Marks)
-                    {
-                        <option value="@category" selected="@(category == Model.MostlyShows)">@SampleCategories.NameOf(category)</option>
-                    }
-                </select>
-            </div>
         }
         @{
             await Choice(PhotoSource.Library, "Camera", "Camera", Model.Cameras, Model.Camera);
@@ -217,9 +204,9 @@ else if (!Model.IsSetUp)
         </div>
     </form>
 
-    @if (Model.Library.Folders.Count == 0)
+    @if (Model.Library?.Folders.Count is null or 0)
     {
-        <p data-source="@PhotoSource.Library">The list of your photos has none with both a RAW and a JPG yet: start it on the <a asp-page="/Library">Library</a> page first.</p>
+        <p data-source="@PhotoSource.Library">@(Model.Library == null ? "There's no photo library yet: make it in the web, on its page Library." : "The photo library has no photos with both a RAW and a JPG.")</p>
     }
     @if (Model.Photos is not { } offered)
     {

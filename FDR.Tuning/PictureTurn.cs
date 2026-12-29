@@ -1,3 +1,4 @@
+using FDR.Tools.Library;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats;
 using SixLabors.ImageSharp.PixelFormats;
@@ -18,6 +19,20 @@ namespace FDR.Tuning
         private const double MoreAlike = 0.15;
 
         private static readonly (int Orientation, RotateMode Turn)[] Turns = [(1, RotateMode.None), (3, RotateMode.Rotate180), (6, RotateMode.Rotate90), (8, RotateMode.Rotate270)];
+
+        // By its JPG, or as the camera recorded it when the JPG is gone or doesn't tell
+        public static int? OfCrw(byte[] picture, Size photo, string jpgPath, int? recorded)
+        {
+            try
+            {
+                var jpg = File.ReadAllBytes(jpgPath);
+                return Of(picture, photo, jpg, PhotoInfoReader.Read(jpg).Orientation) ?? recorded;
+            }
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException or InvalidDataException or ImageFormatException or NotSupportedException or MetadataExtractor.ImageProcessingException)
+            {
+                return recorded;
+            }
+        }
 
         // The EXIF orientation, or null when the JPG doesn't tell. One the user cut is looked for in the whole photo, as its pixels
         // are the photo's, but straightening can make it a little longer.

@@ -34,11 +34,9 @@ namespace FDR.Tuning
             builder.Services.AddSingleton(settingsFile);
             var workFolder = new WorkFolder(configService, settingsFile);
             builder.Services.AddSingleton(workFolder);
-            var collector = new LibraryCollector(configService, settingsFile, workFolder);
-            builder.Services.AddSingleton(collector);
-            // So that a run saves what it read when the tool is closed
-            builder.Services.AddHostedService(_ => collector);
-            builder.Services.AddSingleton(new CategoryWizard(configService, settingsFile, workFolder, Random.Shared));
+            var library = new LibrarySource(configService, workFolder);
+            builder.Services.AddSingleton(library);
+            builder.Services.AddSingleton(new CategoryWizard(configService, workFolder, library, Random.Shared));
             builder.Services.AddSingleton(new FDR.Web.Shared.SelectedFolder());
 
             beforeBuild?.Invoke(builder);

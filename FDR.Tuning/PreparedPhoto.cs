@@ -1,4 +1,5 @@
 using FDR.Tools.Library;
+using Size = SixLabors.ImageSharp.Size;
 
 namespace FDR.Tuning
 {
@@ -9,29 +10,18 @@ namespace FDR.Tuning
 
         // A photo of the library. Null when what the camera tracked isn't as wanted, which is only seen here; without a wish it's
         // read all the same, as the sample keeps it.
-        public static PreparedPhoto? Of(LibraryCandidate candidate, string path, bool? isTracked)
+        public static PreparedPhoto? Of(LibraryCandidate candidate, AppConfig configurations, bool? isTracked)
         {
             var photo = candidate.Photo;
-            string? tracked = null;
-            string id;
-            byte[] picture;
-            if (photo.IsRaw)
-            {
-                using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-                var file = new FileParts(handle, 256 * 1024);
-                var content = RawContent.Read(file, path, true);
-                tracked = TrackedOf(file, content);
-                if (!Fits(tracked, isTracked)) return null;
-                picture = content.ReadLargestJpeg(file, out _, out _, out _);
-                id = SmallCopy.IdOf(picture);
-            }
-            else
-            {
-                if (!Fits(null, isTracked)) return null;
-                picture = File.ReadAllBytes(path);
-                id = PhotoPicture.IdOfJpg(picture);
-            }
-            return new PreparedPhoto(id, candidate.FileName, candidate.FolderOfFile, photo.Camera, photo.Taken, PhotoData.Of(photo, tracked), PhotoPicture.SmallOf(picture, photo.Orientation), path);
+            var path = candidate.PathOnThisComputer(configurations);
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+            var file = new FileParts(handle, 256 * 1024);
+            var content = RawContent.Read(file, path, true);
+            var tracked = TrackedOf(file, content);
+            if (!Fits(tracked, isTracked)) return null;
+            var picture = content.ReadLargestJpeg(file, out _, out _, out _);
+            if (content.CrwSize is { } size && photo.Jpg != null) photo = photo with { Orientation = PictureTurn.OfCrw(picture, new Size(size.Width, size.Height), configurations.FillInVariables(photo.Jpg), photo.Orientation) };
+            return new PreparedPhoto(SmallCopy.IdOf(picture), candidate.FileName, candidate.FolderOfFile, photo.Camera, photo.Taken, PhotoData.Of(photo, tracked), PhotoPicture.SmallOf(picture, photo.Orientation), path);
         }
 
         // A sample, from its copy. A small copy has all the photo's data, which the ones taken over from before the tool don't
@@ -45,7 +35,7 @@ namespace FDR.Tuning
                 var raw = SmallCopy.Unzip(copyPath);
                 var file = new FileParts(raw);
                 var content = RawContent.Read(file, sample.Name, true);
-                data ??= PhotoData.Of(LibraryReader.ReadWhole(new LibraryPhoto(sample.Name, 0, default, false, null, null, null, null, null, null, null, null, null, null, null), raw), TrackedOf(file, content));
+                data ??= PhotoData.Of(PhotoInfoReader.Read(raw), TrackedOf(file, content));
                 picture = content.ReadLargestJpeg(file, out _, out _, out _);
             }
             else

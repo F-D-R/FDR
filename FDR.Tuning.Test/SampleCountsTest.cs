@@ -62,7 +62,7 @@ namespace FDR.Tuning.Test
             var samples = SamplesOf(photos.SelectMany((photo, number) => new object[] { photo, Given(photo.Id, (CategoryAnswer)(number % 10)) }).ToArray());
             var counts = SampleCounts.Of(samples);
             int Found(CategoryAnswer? answer, string? camera = null, string? orientation = null) =>
-                samples.Photos.Values.Count(new CategoryChoices(PhotoSource.Checked, null, null, camera, orientation, null, null, default, default, answer).FitOf(samples));
+                samples.Photos.Values.Count(new CategoryChoices(PhotoSource.Checked, null, camera, orientation, null, null, default, default, answer).FitOf(samples));
 
             foreach (var category in counts.Categories.Append(counts.All))
             {

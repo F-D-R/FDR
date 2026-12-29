@@ -29,7 +29,7 @@
             </div>
             @if (count.Days > 0)
             {
-                <div class="small text-body-secondary text-nowrap">@LibraryModel.CountOf(count.Days, "day")</div>
+                <div class="small text-body-secondary text-nowrap">@IndexModel.CountOf(count.Days, "day")</div>
             }
         </td>
     }
@@ -121,10 +121,15 @@ else
         }
         <p class="form-text mt-0 text-break">In @Model.WorkFolderPath. The copies kept of the photos take @((totals.CopiesLength / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) GB.</p>
 
+        @if (Model.SamplesMoved > 0)
+        {
+            <p>@IndexModel.CountOf(Model.SamplesMoved, "sample") got the new @(Model.SamplesMoved == 1 ? "name of its photo, which was" : "names of their photos, which were") renamed or moved since.</p>
+        }
+
         var counts = Model.Counts!;
         @if (counts.NotChecked > 0)
         {
-            <p>@LibraryModel.CountOf(counts.NotChecked, "sample") from the earlier rounds @(counts.NotChecked == 1 ? "has" : "have") no category yet. <a asp-page="/Categories" asp-route-Source="@PhotoSource.NotChecked">Say what they show</a></p>
+            <p>@IndexModel.CountOf(counts.NotChecked, "sample") from the earlier rounds @(counts.NotChecked == 1 ? "has" : "have") no category yet. <a asp-page="/Categories" asp-route-Source="@PhotoSource.NotChecked">Say what they show</a></p>
         }
 
         <h2 class="fs-5 mt-4">Samples with a category</h2>
@@ -140,7 +145,7 @@ else
                                 @camera
                                 @if (SampleCounts.FirstPhotos.TryGetValue(camera, out var first))
                                 {
-                                    <div class="small fw-normal text-body-secondary text-nowrap" title="Your first photo with it">from @LibraryModel.TextOf(first)</div>
+                                    <div class="small fw-normal text-body-secondary text-nowrap" title="Your first photo with it">from @IndexModel.TextOf(first)</div>
                                 }
                             </th>
                         }
@@ -168,11 +173,11 @@ else
         </div>
         @if (counts.WithoutRaw > 0)
         {
-            <p class="form-text mt-0">@LibraryModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted or shown, as it has" : "aren't counted or shown, as they have") a JPG only, without a RAW.</p>
+            <p class="form-text mt-0">@IndexModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted or shown, as it has" : "aren't counted or shown, as they have") a JPG only, without a RAW.</p>
         }
         @if (counts.WithoutSize > 0)
         {
-            <p class="form-text mt-0">The picture size of @LibraryModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>
+            <p class="form-text mt-0">The picture size of @IndexModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>
         }
         @if (counts.Tracked.Count > 0)
         {
@@ -201,7 +206,7 @@ else
         }
         @if (counts.Skipped > 0)
         {
-            <p>@LibraryModel.CountOf(counts.Skipped, "photo") skipped.</p>
+            <p>@IndexModel.CountOf(counts.Skipped, "photo") skipped.</p>
         }
         @if (counts.SkippedWithCopy > 0)
         {

@@ -11,11 +11,11 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tuning.Test
 {
-    // On made-up photos and a list of them in the work folder
+    // On made-up photos and a photo library of them
     public class CategoryWizardTest : TuningTestBase
     {
         private static readonly DateTime Morning = new(2024, 5, 17, 6, 0, 0);
-        private static readonly CategoryChoices New = new(PhotoSource.Library, null, null, null, null, null, null, default, PhotoStep.OneMinute, null);
+        private static readonly CategoryChoices New = new(PhotoSource.Library, null, null, null, null, null, default, PhotoStep.OneMinute, null);
         private static readonly CategoryChoices NotChecked = New with { Source = PhotoSource.NotChecked };
         private static readonly CategoryChoices Checked = New with { Source = PhotoSource.Checked };
 
@@ -29,7 +29,7 @@ namespace FDR.Tuning.Test
             pictures = 0;
             WriteConfigurations($$"""
                 { "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}} },
-                  "Tuning": { "WorkFolder": "<library>/work", "SampleFolders": [{ "Folder": "<library>/photos" }, { "Folder": "<library>/photos/240518_b", "Categories": ["buildings"] }] } }
+                  "Tuning": { "WorkFolder": "<library>/work" } }
                 """);
             NewFolder("photos");
             wizard = NewWizard();
@@ -38,9 +38,8 @@ namespace FDR.Tuning.Test
         private CategoryWizard NewWizard()
         {
             var configService = NewConfigService();
-            var settingsFile = new TuningSettingsFile(configService);
-            workFolder = new WorkFolder(configService, settingsFile);
-            return new CategoryWizard(configService, settingsFile, workFolder, new Random(1));
+            workFolder = new WorkFolder(configService, new TuningSettingsFile(configService));
+            return new CategoryWizard(configService, workFolder, new LibrarySource(configService, workFolder), new Random(1));
         }
 
         private Samples TheSamples => new SampleStore(Path.Combine(tempFolderPath, "work")).Load();
@@ -63,18 +62,11 @@ namespace FDR.Tuning.Test
                 ".CR2" => TestRaws.Cr2(picture, TestRaws.Jpeg(16, 12), TestRaws.LosslessJpeg(120, 80)),
                 _ => picture
             });
-            return new LibraryPhoto(name, 1, default, RawContent.CanRead(name), taken, camera, null, 120, 80, null, null, null, null, null, null);
+            return new LibraryPhoto(name, "a.jpg", taken, camera, null, 120, 80, null, null, null, null, null, null);
         }
 
-        private LibraryFolder NewPhotos(string folder, DateTime from, int count, string extension = ".CR2") =>
-            Listed(folder, Enumerable.Range(0, count).Select(number => NewPhoto(folder, number.ToString("00") + extension, from.AddMinutes(number))).ToArray());
-
-        private LibraryFolder Listed(string folder, params LibraryPhoto[] photos)
-        {
-            var listed = new LibraryFolder("<library>/photos/" + folder, default, photos);
-            workFolder.OpenLibrary()!.Save(listed);
-            return listed;
-        }
+        private void NewPhotos(string folder, DateTime from, int count, string extension = ".CR2") =>
+            SaveToLibrary(folder, Enumerable.Range(0, count).Select(number => NewPhoto(folder, number.ToString("00") + extension, from.AddMinutes(number))).ToArray());
 
         private string FileOf(string folder, string name) => Path.Combine([tempFolderPath, "photos", folder, .. name.Split('/')]);
 
@@ -111,7 +103,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task AShorterTimeBetweenPhotosFindsMoreOfAShoot()
         {
-            Listed("240517_a", Enumerable.Range(0, 4).Select(number => NewPhoto("240517_a", $"{number}.CR2", Morning.AddSeconds(number * 10))).ToArray());
+            SaveToLibrary("240517_a", Enumerable.Range(0, 4).Select(number => NewPhoto("240517_a", $"{number}.CR2", Morning.AddSeconds(number * 10))).ToArray());
             async Task<string[]> NamesOf(CategoryPage page) => (await PhotosOf(page)).Select(photo => photo!.Name).ToArray();
 
             var first = wizard.Open(New);
@@ -186,18 +178,9 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public async Task TheMarksOfTheSettingsAreLookedAt()
-        {
-            NewPhotos("240517_a", Morning, 3);
-            NewPhotos("240518_b", Morning.AddDays(1), 2);
-
-            (await PhotosOf(wizard.Open(New with { MostlyShows = SampleCategory.Buildings }))).Should().HaveCount(2).And.OnlyContain(photo => photo!.Folder!.EndsWith("240518_b"));
-        }
-
-        [Test]
         public async Task AnotherPhotoComesInPlaceOfOneThatCantBeShown()
         {
-            Listed("240517_a", NewPhoto("240517_a", "gone.CR2", Morning), NewPhoto("240517_a", "damaged.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "good.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "alone.jpg", Morning.AddMinutes(3)), NewPhoto("240517_a", "alone.CR2", Morning.AddMinutes(4)) with { HasJpg = false });
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "gone.CR2", Morning), NewPhoto("240517_a", "damaged.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "good.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "alone.CR2", Morning.AddMinutes(4)) with { Jpg = null });
             NewPhotos("240518_b", Morning.AddDays(1), 40);
             File.Delete(FileOf("240517_a", "gone.CR2"));
             File.WriteAllBytes(FileOf("240517_a", "damaged.CR3"), new byte[5000]);
@@ -211,7 +194,7 @@ namespace FDR.Tuning.Test
                 page = await wizard.GoOn(choices);
             }
 
-            names.Should().HaveCount(12).And.Contain("good.CR2").And.NotContain(["gone.CR2", "damaged.CR3", "alone.jpg", "alone.CR2", "none"]);
+            names.Should().HaveCount(12).And.Contain("good.CR2").And.NotContain(["gone.CR2", "damaged.CR3", "alone.CR2", "none"]);
         }
 
         [Test]
@@ -229,7 +212,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task OnlyAFewThatCantBeReadAreTriedForAPlace()
         {
-            Listed("240517_a", Enumerable.Range(0, 300).Select(number => LibraryPickerTest.Photo($"{number}.CR2", Morning.AddMinutes(number)) with { HasJpg = true }).ToArray());
+            SaveToLibrary("240517_a", Enumerable.Range(0, 300).Select(number => LibraryPickerTest.Photo($"{number}.CR2", Morning.AddMinutes(number))).ToArray());
 
             var page = wizard.Open(New);
 
@@ -241,7 +224,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task OnlyPhotosWhoseTrackingFitsAreShown()
         {
-            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR2", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)));
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR2", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)));
 
             (await NamesOf(wizard.Open(New with { IsTracked = true }))).Should().Equal("1.CR3");
             (await NamesOf(wizard.Open(New with { IsTracked = false }))).Where(name => name != "none").Should().BeEquivalentTo("2.CR2", "3.CR2");
@@ -252,13 +235,13 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task ASampleUnderAnotherNameIsntOffered()
         {
-            Listed("240517_a", NewPhoto("240517_a", "1.CR2", null));
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "1.CR2", null));
             var page = wizard.Open(New);
             await PhotosOf(page);
             await wizard.Answer(page.Photos[0], CategoryAnswer.Skip);
             Directory.Move(FileOf("240517_a", ""), FileOf("240517_moved", ""));
-            Listed("240517_a");
-            Listed("240517_moved", new LibraryPhoto("1.CR2", 1, default, true, null, null, null, null, null, null, null, null, null, null, null));
+            SaveToLibrary("240517_a");
+            SaveToLibrary("240517_moved", new LibraryPhoto("1.CR2", "1.jpg", null, null, null, null, null, null, null, null, null, null, null));
 
             (await NamesOf(NewWizard().Open(New))).Should().Equal("none");
         }
@@ -267,7 +250,7 @@ namespace FDR.Tuning.Test
         public async Task EachAnswerKeepsWhatItNeedsAndNothingIsWrittenAmongThePhotos()
         {
             var photos = new[] { NewPhoto("240517_a", "RAW/1.CR3", Morning), NewPhoto("240517_a", "RAW/2.CR3", Morning.AddMinutes(1)), NewPhoto("240517_a", "RAW/3.CR2", Morning.AddMinutes(2)), NewPhoto("240517_a", "RAW/4.CR2", Morning.AddMinutes(3)) };
-            Listed("240517_a", photos);
+            SaveToLibrary("240517_a", photos);
             var before = ThePhotosFiles;
             var page = wizard.Open(New with { Folder = "240517_a" });
             var ids = (await PhotosOf(page)).Select(photo => photo!.Id).ToArray();
@@ -290,7 +273,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task AnAnswerCanBeChanged()
         {
-            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
             var photo = wizard.Open(New).Photos[0];
             var id = (await photo.Prepared)!.Id;
 
@@ -316,7 +299,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task ASkippedPhotoCanBeTakenAfterAll()
         {
-            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
             var photo = wizard.Open(New).Photos[0];
             await wizard.Answer(photo, CategoryAnswer.Skip);
             Copies.Should().BeEmpty();
@@ -330,7 +313,7 @@ namespace FDR.Tuning.Test
         [Test]
         public async Task WhatCantBeKeptLeavesNoAnswer()
         {
-            Listed("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
+            SaveToLibrary("240517_a", NewPhoto("240517_a", "RAW/1.CR3", Morning));
             var photo = wizard.Open(New).Photos[0];
             await photo.Prepared;
             File.Delete(FileOf("240517_a", "RAW/1.CR3"));
@@ -468,6 +451,14 @@ namespace FDR.Tuning.Test
             await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(10000));
             tasks.Count(task => task.IsCompletedSuccessfully).Should().Be(1);
             tasks.Single(task => task.IsFaulted).Exception!.InnerException.Should().BeOfType<InvalidDataException>().Which.Message.Should().StartWith("The copy of 0");
+        }
+
+        [Test]
+        public void WithoutALibraryThereAreNoPhotos()
+        {
+            wizard.Open(New).Photos.Should().BeEmpty();
+
+            File.Exists(LibraryPath).Should().BeFalse("it's the web's to make");
         }
 
         [Test]

@@ -55,6 +55,9 @@ namespace FDR.Tuning
     {
         public static PhotoData Of(LibraryPhoto photo, string? tracked) =>
             new(photo.Width, photo.Height, photo.Orientation, photo.Lens, photo.Iso, photo.Aperture, photo.Shutter, photo.FocalLength, tracked);
+
+        internal static PhotoData Of(PhotoInfo info, string? tracked) =>
+            new(info.Width, info.Height, info.Orientation, info.Lens, info.Iso, info.Aperture, info.ShutterSpeed, info.FocalLength, tracked);
     }
 
     // A photo taken for a sample, with its file's name and folder at that time. The category is only what the ones taken over from

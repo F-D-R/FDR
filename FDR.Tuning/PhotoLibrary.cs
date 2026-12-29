@@ -1,30 +1,27 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using FDR.Tools.Library;
-using Newtonsoft.Json;
 
 namespace FDR.Tuning
 {
-    // A photo of the library: a RAW with its JPGs, or a JPG without a RAW. Its name is its file's in its folder of photos, a RAW's
-    // with the RAW folder, e.g. RAW/photo.CR3; the length and the time the file was changed tell whether it has to be read again.
-    // The size is the picture's as it lies in the file, before the orientation (EXIF's, 1 to 8) turns it. What the file doesn't
-    // tell is null, and all of it with an error.
-    public sealed record LibraryPhoto(string Name, long Length, DateTime Changed, [property: JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] bool HasJpg,
-        DateTime? Taken, string? Camera, string? Lens, int? Width, int? Height, int? Orientation, int? Iso, double? Aperture, double? Shutter, double? FocalLength, string? Error)
+    // A RAW of the photo library. Its name is its file's in its folder of photos, with the RAW folder, e.g. RAW/photo.CR3. The size is the picture's as
+    // it lies in the file, before the orientation (EXIF's, 1 to 8) turns it. What isn't known is null. The JPG, if it has one, is written with its folder.
+    public sealed record LibraryPhoto(string Name, string? Jpg, DateTime? Taken, string? Camera, string? Lens, int? Width, int? Height, int? Orientation, int? Iso, double? Aperture, double? Shutter, double? FocalLength, string? Error)
     {
-        [JsonIgnore]
-        public bool IsRaw => RawContent.CanRead(Name);
+        // The user turned only the JPG, which is how the photo is shown: the Canon 10D's RAWs often say it was held lying when it was standing
+        public bool IsTurnedInItsJpg { get; init; }
+
+        public string ShownAs => OrientationOf(IsTurnedInItsJpg ? Height : Width, IsTurnedInItsJpg ? Width : Height, Orientation);
 
         // Whether it's higher than wide as it's shown
         internal static bool? IsPortraitOf(int? width, int? height, int? orientation) => width == null || height == null ? null : orientation is >= 5 ? width > height : height > width;
+
+        internal static string OrientationOf(int? width, int? height, int? orientation) => orientation >= 5 ? LibraryStatistics.OrientationOf(height, width) : LibraryStatistics.OrientationOf(width, height);
     }
 
-    // A folder of photos, written as the settings' folders are, with a variable, and the version of the reader that read it
-    public sealed record LibraryFolder(string Folder, DateTime Read, IReadOnlyList<LibraryPhoto> Photos, [property: JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] int Version = 0)
+    // A folder of photos, written as the samples' folders are, with a variable
+    public sealed record LibraryFolder(string Folder, IReadOnlyList<LibraryPhoto> Photos)
     {
-        [JsonIgnore]
-        public DateOnly? Day => DayOf(Folder);
-
         // As the folders are named, e.g. 2024/240517_Somewhere, or one of a folder in it: its own name's or the closest one's above
         internal static DateOnly? DayOf(string folder)
         {
@@ -35,94 +32,20 @@ namespace FDR.Tuning
         }
     }
 
-    // The library as the list has it
-    public sealed record PhotoLibrary(ImmutableDictionary<string, LibraryFolder> Folders, int UnreadableLines)
+    // The RAWs of the photo library that are there
+    public sealed record PhotoLibrary(ImmutableDictionary<string, LibraryFolder> Folders)
     {
         internal static readonly StringComparer FolderComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-        public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer), 0);
+        public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer));
+
+        internal static PhotoLibrary Of(IEnumerable<LibraryFolder> folders) => new(folders.ToImmutableDictionary(folder => folder.Folder, FolderComparer));
 
         // The photos that can be samples, and the only ones counted. A RAW alone is mostly one whose JPG the user deleted while
-        // culling, a JPG alone a picture that was cut or put together, or a scan of film.
-        public PhotoLibrary WithRawAndJpg() => this with
-        {
-            Folders = Folders.Values.Select(folder => folder with { Photos = folder.Photos.Where(photo => photo.IsRaw && photo.HasJpg).ToList() }).Where(folder => folder.Photos.Count > 0)
-                .ToImmutableDictionary(folder => folder.Folder, FolderComparer)
-        };
-    }
+        // culling.
+        public PhotoLibrary WithRawAndJpg() =>
+            Of(Folders.Values.Select(folder => folder with { Photos = folder.Photos.Where(photo => photo.Jpg != null).ToList() }).Where(folder => folder.Photos.Count > 0));
 
-    // The list of the library's photos in the work folder, a line for each folder, a later one counting over an earlier one; one
-    // without photos says the folder is gone. Unlike the answers it can be made again, so the lines left behind can go.
-    public sealed class LibraryList
-    {
-        public const string FileName = "library.jsonl";
-
-        private readonly object sync = new();
-        private readonly JsonLinesFile file;
-        private PhotoLibrary library = PhotoLibrary.None;
-        private int lines;
-
-        public LibraryList(string workFolderPath)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(workFolderPath);
-            WorkFolderPath = workFolderPath;
-            file = new JsonLinesFile(FilePath);
-        }
-
-        public string WorkFolderPath { get; }
-
-        public string FilePath => Path.Combine(WorkFolderPath, FileName);
-
-        public PhotoLibrary Load()
-        {
-            lock (sync)
-            {
-                if (file.IsAsRead) return library;
-                var folders = PhotoLibrary.None.Folders.ToBuilder();
-                var read = 0;
-                var unreadable = file.Read(line =>
-                {
-                    using var reader = new JsonTextReader(new StringReader(line));
-                    var folder = JsonLinesFile.Serializer.Deserialize<LibraryFolder>(reader);
-                    if (folder?.Folder == null || folder.Photos == null) throw new JsonSerializationException("It isn't a folder of the library.");
-                    if (folder.Photos.Count > 0) folders[folder.Folder] = folder;
-                    else folders.Remove(folder.Folder);
-                    read++;
-                });
-                lines = read + unreadable;
-                return library = new PhotoLibrary(folders.ToImmutable(), unreadable);
-            }
-        }
-
-        public void Save(LibraryFolder folder)
-        {
-            ArgumentNullException.ThrowIfNull(folder);
-            lock (sync)
-            {
-                Load();
-                file.Append(TextOf(folder));
-                lines++;
-                library = library with { Folders = folder.Photos.Count > 0 ? library.Folders.SetItem(folder.Folder, folder) : library.Folders.Remove(folder.Folder) };
-            }
-        }
-
-        // Leaves out the lines a later one counts over, and the ones that can't be read
-        public void Tidy()
-        {
-            lock (sync)
-            {
-                if (Load().Folders.Count == lines) return;
-                file.Replace(library.Folders.Values.OrderByDescending(folder => folder.Folder, StringComparer.Ordinal).Select(TextOf));
-                lines = library.Folders.Count;
-                library = library with { UnreadableLines = 0 };
-            }
-        }
-
-        private static string TextOf(LibraryFolder folder)
-        {
-            using var text = new StringWriter(CultureInfo.InvariantCulture);
-            JsonLinesFile.Serializer.Serialize(text, folder);
-            return text.ToString();
-        }
+        internal IEnumerable<LibraryCandidate> Photos => Folders.Values.SelectMany(folder => folder.Photos.Select(photo => new LibraryCandidate(folder.Folder, photo)));
     }
 }

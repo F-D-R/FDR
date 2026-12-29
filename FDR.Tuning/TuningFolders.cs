@@ -7,7 +7,7 @@ namespace FDR.Tuning
 
     public static class TuningFolders
     {
-        // Under the work folder's field, or a sample folder's; the save compares them with each other too (ErrorsOf)
+        // Under the work folder's field; the save compares it with the library's folders too (ErrorOf)
         public static FolderOnThisComputer WorkFolderOf(AppConfig configurations, string folder)
         {
             var (path, error) = PathOf(configurations, folder);
@@ -19,32 +19,19 @@ namespace FDR.Tuning
                 : new FolderOnThisComputer(path, null, "It isn't there yet: it's made when it's first needed.");
         }
 
-        public static FolderOnThisComputer SampleFolderOf(AppConfig configurations, string folder)
+        // Why a work folder can't be saved, or null. The photo library's folders are given as the library has them.
+        public static string? ErrorOf(AppConfig configurations, string workFolder, IEnumerable<string> libraryFolders)
         {
-            var (path, error) = PathOf(configurations, folder);
-            return new FolderOnThisComputer(path, path != null && !Directory.Exists(path) ? $"{path} can't be found." : error, null);
-        }
-
-        // The settings' errors: the work folder's, and each sample folder's by its place in the list, one each
-        public static (string? WorkFolder, IReadOnlyDictionary<int, string> SampleFolders) ErrorsOf(AppConfig configurations, TuningSettings settings)
-        {
-            var work = string.IsNullOrWhiteSpace(settings.WorkFolder)
-                ? new FolderOnThisComputer(null, "Choose the folder the samples and your answers are kept in.", null)
-                : WorkFolderOf(configurations, settings.WorkFolder);
-            var errors = new Dictionary<int, string>();
-            var before = new List<string>();
-            for (var index = 0; index < settings.SampleFolders.Count; index++)
+            if (string.IsNullOrWhiteSpace(workFolder)) return "Choose the folder the samples and your answers are kept in.";
+            var work = WorkFolderOf(configurations, workFolder);
+            if (work.Error != null) return work.Error;
+            foreach (var path in libraryFolders.Select(folder => PathOf(configurations, folder).Path).OfType<string>())
             {
-                var sample = SampleFolderOf(configurations, settings.SampleFolders[index].Folder);
-                var error = sample.Error;
-                if (error == null && before.Any(path => ConfigService.PathsAreSame(path, sample.Path!))) error = $"{sample.Path} is in the list already.";
-                // The photos are only ever read, and the samples kept aren't offered as photos again
-                if (error == null && work.Path != null && Holds(sample.Path!, work.Path)) error = $"The work folder can't be in a sample folder, and {work.Path} is in {sample.Path}.";
-                if (error == null && work.Path != null && Holds(work.Path, sample.Path!)) error = $"A sample folder can't be in the work folder, and {sample.Path} is in {work.Path}.";
-                if (error != null) errors.Add(index, error);
-                else before.Add(sample.Path!);
+                // Else the samples' copies would get into the library as photos
+                if (Holds(path, work.Path!)) return $"The work folder can't be in a folder of the photo library, and {work.Path} is in {path}.";
+                if (Holds(work.Path!, path)) return $"A folder of the photo library can't be in the work folder, and {path} is in {work.Path}.";
             }
-            return (work.Error, errors);
+            return null;
         }
 
         // Whether a folder is the other one or above it

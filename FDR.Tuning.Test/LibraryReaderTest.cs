@@ -1,118 +1,183 @@
 using System;
 using System.IO;
+using System.Linq;
 using AwesomeAssertions;
+using FDR.Tools.Library;
 using FDR.Tools.Library.Test;
 using NUnit.Framework;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Metadata.Profiles.Exif;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tuning.Test
 {
     public class LibraryReaderTest : TuningTestBase
     {
-        private static LibraryPhoto Listed(string name) => new(name, 1234, new DateTime(2024, 5, 18, 6, 0, 0, DateTimeKind.Utc), false, null, null, null, null, null, null, null, null, null, null, null);
+        private const string Folder = "2024/240517_a";
 
-        private LibraryPhoto Read(string name, byte[] content, byte[]? jpg = null)
+        private static readonly DateTime Taken = new(2024, 5, 17, 6, 12, 34, 560);
+        private static readonly PhotoInfo Info = new() { Captured = Taken, Camera = "a camera", Lens = "a lens", Iso = 400, Aperture = 4, ShutterSpeed = 0.004, FocalLength = 600, Width = 6000, Height = 4000 };
+
+        private LibraryDatabase database = null!;
+
+        [SetUp]
+        public void NewLibrary()
         {
-            var path = Path.Combine(tempFolderPath, name);
-            File.WriteAllBytes(path, content);
-            var jpgPath = jpg == null ? null : Path.Combine(tempFolderPath, "of the raw.jpg");
-            if (jpgPath != null) File.WriteAllBytes(jpgPath, jpg!);
-            return LibraryReader.Read(Listed(name), path, jpgPath);
+            WriteConfigurations("""{ "FormatVersion": 1 }""");
+            database = LibraryDatabase.Open(LibraryPath);
+            database.InTransaction(() => database.AddRoot("<library>/photos"));
         }
 
-        private static byte[] Jpg(int width, int height, Action<ExifProfile>? exif)
+        [TearDown]
+        public void CloseTheLibrary() => database.Dispose();
+
+        private static LibraryFile FileOf(string folder, string name, int? width = 6000, int? height = 4000, int? orientation = null) => new() { PictureID = "", RootID = 1, Folder = folder, Name = name, Width = width, Height = height, Orientation = orientation };
+
+        private void Add(string id, PhotoInfo info, params LibraryFile[] files) => database.InTransaction(() =>
         {
-            using var image = new Image<Rgb24>(width, height);
-            if (exif != null)
+            database.Save(new LibraryPicture(id) { Info = info });
+            foreach (var file in files)
             {
-                var profile = new ExifProfile();
-                exif(profile);
-                image.Metadata.ExifProfile = profile;
+                file.PictureID = id;
+                database.Save(file);
             }
-            using var stream = new MemoryStream();
-            image.SaveAsJpeg(stream);
-            return stream.ToArray();
-        }
+        });
 
-        private static void WholeExif(ExifProfile exif)
-        {
-            exif.SetValue(ExifTag.Make, "Canon");
-            exif.SetValue(ExifTag.Model, "Canon EOS 40D ");
-            exif.SetValue(ExifTag.Orientation, (ushort)8);
-            exif.SetValue(ExifTag.DateTimeOriginal, "2009:07:12 11:35:14");
-            exif.SetValue(ExifTag.SubsecTimeOriginal, "25");
-            exif.SetValue(ExifTag.LensModel, "EF50mm f/1.4 USM");
-            exif.SetValue(ExifTag.ISOSpeedRatings, [(ushort)800]);
-            exif.SetValue(ExifTag.FNumber, new Rational(25, 10));
-            exif.SetValue(ExifTag.ExposureTime, new Rational(1, 640));
-            exif.SetValue(ExifTag.FocalLength, new Rational(50, 1));
-        }
-
-        private static readonly LibraryPhoto WholePhoto = Listed("photo.jpg") with
-        {
-            Taken = new DateTime(2009, 7, 12, 11, 35, 14, 250), Camera = "Canon EOS 40D", Lens = "EF50mm f/1.4 USM", Width = 60, Height = 40, Orientation = 8,
-            Iso = 800, Aperture = 2.5, Shutter = 1 / 640.0, FocalLength = 50
-        };
+        private PhotoLibrary? Read(params (string, string?)[] variables) => LibraryReader.Read(LibraryPath, ConfigurationsWith(variables.Length > 0 ? variables : [("library", tempFolderPath)]));
 
         [Test]
-        public void AJpgTellsAllItsExifHas()
+        public void ARawHasItsOwnSizeAndWhatThePictureTells()
         {
-            Read("photo.jpg", Jpg(60, 40, WholeExif)).Should().Be(WholePhoto);
+            Add("240517_001", Info with { Width = 4000, Height = 6000 }, FileOf(Folder + "/RAW", "240517_001.CR3", 4000, 6000, 8), FileOf(Folder, "240517_001.jpg", 2000, 3000));
+
+            var folder = Read()!.Folders.Values.Single();
+
+            folder.Folder.Should().Be("<library>/photos/2024/240517_a");
+            folder.Photos.Should().Equal(new LibraryPhoto("RAW/240517_001.CR3", "<library>/photos/2024/240517_a/240517_001.jpg", Taken, "a camera", "a lens", 6000, 4000, 8, 400, 4, 0.004, 600, null));
+            folder.Photos[0].ShownAs.Should().Be(LibraryStatistics.Portrait);
         }
 
-        [Test]
-        public void ADamagedFileIsAnError()
+        // As the samples' folders are written
+        [TestCase("", "<library>/photos", "1.CR3")]
+        [TestCase("RAW", "<library>/photos", "RAW/1.CR3")]
+        [TestCase("a", "<library>/photos/a", "1.CR3")]
+        [TestCase("a/b/raw", "<library>/photos/a/b", "raw/1.CR3")]
+        [TestCase("a/RAW/b", "<library>/photos/a/RAW/b", "1.CR3")]
+        public void ARawIsInItsFolderOfPhotos(string folder, string expectedFolder, string expectedName)
         {
-            FluentActions.Invoking(() => Read("photo.jpg", new byte[1000])).Should().Throw<Exception>();
-            FluentActions.Invoking(() => Read("photo.CR3", new byte[1000])).Should().Throw<Exception>();
+            Add("1", Info, FileOf(folder, "1.CR3"));
+
+            var photo = Read()!.Photos.Single();
+
+            (photo.Folder, photo.Photo.Name).Should().Be((expectedFolder, expectedName));
+            photo.PathOnThisComputer(ConfigurationsWith(("library", tempFolderPath))).Should().Be(Path.GetFullPath(Path.Combine(tempFolderPath, "photos", folder, "1.CR3")));
         }
 
         [Test]
-        public void ARawTellsAllItsExifHas()
+        public void OnlyTheRawsThatAreThereAreRead()
         {
-            // Its size and lens beside the exposure; the JPG isn't needed, so one that can't be read is no matter
-            var raw = TestCanonAutofocus.Cr3(TestRaws.Jpeg(120, 80), TestCanonAutofocus.MakerNote(), null,
-                [.. TestCanonAutofocus.Exposure600(), (0xA002, 4, new uint[] { 8192 }), (0xA003, 4, new uint[] { 5464 }), (0xA434, 2, "EF600mm f/4L IS II USM")]);
+            var missing = FileOf(Folder, "1.CR3");
+            var missingJpg = FileOf(Folder, "2.jpg");
+            (missing.MissingSince, missingJpg.MissingSince) = (Taken, Taken);
+            Add("1", Info, missing, FileOf(Folder, "1.jpg"));
+            Add("2", Info, FileOf(Folder, "2.CR3"), missingJpg);
+            Add("3", Info, FileOf(Folder, "3.jpg"));
+            Add("4", Info, FileOf(Folder, "4.CR2"), FileOf(Folder, "4.jpg"));
 
-            var photo = Read("photo.CR3", raw, new byte[10]);
+            var library = Read()!;
 
-            photo.Should().Be(Listed("photo.CR3") with
+            library.Photos.Select(photo => (photo.Photo.Name, photo.Photo.Jpg)).Should().BeEquivalentTo([("2.CR3", null), ("4.CR2", "<library>/photos/2024/240517_a/4.jpg")]);
+            library.WithRawAndJpg().Photos.Select(photo => photo.Photo.Name).Should().Equal("4.CR2");
+        }
+
+        // As a CR2 and a DNG made of it
+        [Test]
+        public void TheRawsOfAPictureAreOnePhoto()
+        {
+            Add("240517_001", Info, FileOf(Folder, "240517_001c.jpg"), FileOf(Folder, "240517_001.jpg"), FileOf(Folder, "240517_001_edited.dng"), FileOf(Folder, "240517_001.CR2"));
+
+            var library = Read()!;
+
+            library.Photos.Should().HaveCount(2);
+            library.WithRawAndJpg().Photos.Select(photo => (photo.Photo.Name, photo.Photo.Jpg)).Should().Equal(("240517_001.CR2", "<library>/photos/2024/240517_a/240517_001.jpg"));
+        }
+
+        [Test]
+        public void AFilesOwnTimeAndErrorCount()
+        {
+            var other = FileOf("another", "1.CR3");
+            (other.Captured, other.Error) = (Taken.AddDays(1), "It's damaged.");
+            Add("1", Info, FileOf(Folder, "1.CR3"), other);
+
+            Read()!.Photos.Select(photo => (photo.Folder[^7..], photo.Photo.Taken, photo.Photo.Error)).Should().BeEquivalentTo([("40517_a", (DateTime?)Taken, null), ("another", (DateTime?)Taken.AddDays(1), "It's damaged.")]);
+        }
+
+        // The user turned only the JPG, as the library's picture tells
+        [TestCase(6000, 4000, 1, 4000, 6000, true, "Portrait")]
+        [TestCase(4000, 6000, 8, 6000, 4000, true, "Landscape")]
+        [TestCase(6000, 4000, 1, 6000, 4000, false, "Landscape")]
+        [TestCase(4000, 4000, 1, 4000, 4000, false, "Square")]
+        [TestCase(6000, 4000, 1, 2000, 4000, false, "Landscape")]
+        [TestCase(6000, 4000, 1, 3000, 6000, false, "Landscape")]
+        [TestCase(4000, 6000, 5, 4000, 6000, false, "Portrait")]
+        [TestCase(null, null, null, 4000, 6000, false, "Not given")]
+        public void APhotoTurnedOnlyInItsJpgIsKnown(int? width, int? height, int? orientation, int shownWidth, int shownHeight, bool isTurned, string shownAs)
+        {
+            Add("1", Info with { Width = shownWidth, Height = shownHeight }, FileOf(Folder, "1.CRW", width, height, orientation));
+
+            var photo = Read()!.Photos.Single().Photo;
+
+            (photo.IsTurnedInItsJpg, photo.ShownAs).Should().Be((isTurned, shownAs));
+        }
+
+        [Test]
+        public void EachOfTheLibrarysFoldersIsWrittenWithAVariableOfThisComputer()
+        {
+            database.InTransaction(() =>
             {
-                Taken = photo.Taken, Camera = TestCanonAutofocus.R5MarkII, Lens = "EF600mm f/4L IS II USM", Width = 8192, Height = 5464, Orientation = 3, Iso = 400, Aperture = 4, Shutter = 1 / 250.0, FocalLength = 600
+                database.AddRoot("<other>");
+                database.AddRoot("<without>/photos");
+                database.AddRoot(Path.Combine(tempFolderPath, "scans"));
             });
-            photo.Taken!.Value.Millisecond.Should().Be(560);
-            photo.IsRaw.Should().BeTrue();
-        }
+            Add("1", Info, FileOf("a", "1.CR3"));
+            var files = Enumerable.Range(2, 3).Select(root => new LibraryFile() { PictureID = "", RootID = root, Folder = "b", Name = $"{root}.CR3" }).ToArray();
+            Add("2", Info, files);
 
-        private static byte[] Crw(ushort shortest = 17)
-        {
-            var settings = new ushort[49];
-            (settings[23], settings[24], settings[25]) = (40, shortest, 1);
-            return TestRaws.Crw(TestRaws.Jpeg(48, 32), 270, new DateTime(2005, 3, 28, 8, 18, 54), settings);
+            Read(("library", tempFolderPath), ("other", Path.Combine(tempFolderPath, "elsewhere")), ("without", null))!.Folders.Keys.Should().BeEquivalentTo("<library>/photos/a", "<other>/b", "<library>/scans/b");
         }
 
         [Test]
-        public void ACrwsExposureIsItsJpgs()
+        public void TheLibrarysFileStaysAsItIs()
         {
-            var photo = Read("photo.CRW", Crw(), Jpg(60, 40, WholeExif));
+            Add("1", Info, FileOf(Folder, "1.CR3"));
+            database.Dispose();
+            var before = File.ReadAllBytes(LibraryPath);
 
-            photo.Should().Be(Listed("photo.CRW") with
-            {
-                Taken = new DateTime(2005, 3, 28, 8, 18, 54), Camera = photo.Camera, Lens = "EF50mm f/1.4 USM", Width = 3072, Height = 2048, Orientation = 8, Iso = 800, Aperture = 2.5, Shutter = 1 / 640.0, FocalLength = 50
-            });
-            photo.Camera.Should().NotBeNull().And.NotBe("Canon EOS 40D");
+            Read().Should().NotBeNull();
+            LibraryReader.FoldersOf(LibraryPath).Should().Equal("<library>/photos");
+
+            File.ReadAllBytes(LibraryPath).Should().Equal(before);
+            Directory.GetFiles(Path.GetDirectoryName(LibraryPath)!).Should().Equal(LibraryPath);
         }
 
         [Test]
-        public void ACrwWithoutAJpgHasNoExposure()
+        public void OneOfAnEarlierVersionIsLeftToTheWeb()
         {
-            var photo = Read("photo.CRW", Crw());
+            database.Dispose();
+            TestFastStone.Execute(LibraryPath, "pragma user_version = 1");
+            var before = File.ReadAllBytes(LibraryPath);
 
-            photo.Should().Be(Listed("photo.CRW") with { Taken = new DateTime(2005, 3, 28, 8, 18, 54), Camera = photo.Camera, Lens = "17-40 mm", Width = 3072, Height = 2048, Orientation = 8 });
-            Read("photo.CRW", Crw(40)).Lens.Should().Be("40 mm");
-            Read("photo.CRW", Crw(), Jpg(60, 40, null)).Lens.Should().Be("17-40 mm");
+            FluentActions.Invoking(() => Read()).Should().Throw<InvalidDataException>().WithMessage($"The photo library {LibraryPath} was made by an earlier version*");
+
+            File.ReadAllBytes(LibraryPath).Should().Equal(before);
+        }
+
+        [Test]
+        public void WithoutALibraryNoneIsMade()
+        {
+            var path = Path.Combine(tempFolderPath, "none", "library.db");
+
+            LibraryReader.Read(path, ConfigurationsWith()).Should().BeNull();
+            LibraryReader.FoldersOf(path).Should().BeEmpty();
+
+            Directory.Exists(Path.GetDirectoryName(path)).Should().BeFalse();
         }
     }
 }

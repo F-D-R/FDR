@@ -1,5 +1,4 @@
 using System.Text;
-using FDR.Tools.Library;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 
@@ -78,25 +77,6 @@ namespace FDR.Tuning
             stream.Write(Encoding.UTF8.GetBytes(separator + line + "\n"));
             stream.Flush(true);
             readLength = isAsRead ? stream.Length : -1;
-        }
-
-        // Every line anew, whole or not at all: only for what can be made again
-        public void Replace(IEnumerable<string> lines)
-        {
-            ArgumentNullException.ThrowIfNull(lines);
-            var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                using (var writer = new StreamWriter(temporaryPath, false, new UTF8Encoding(false)) { NewLine = "\n" })
-                    foreach (var line in lines) writer.WriteLine(line);
-                var length = new FileInfo(temporaryPath).Length;
-                ConfigService.MoveOver(temporaryPath, path);
-                readLength = length;
-            }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
         }
 
         // A NAS refuses the opening now and then, about one in a hundred, for a moment after the file was closed

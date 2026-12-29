@@ -68,8 +68,8 @@ namespace FDR.Tuning
 
         private readonly object sync = new();
         private readonly ConfigService configService;
-        private readonly TuningSettingsFile settingsFile;
         private readonly WorkFolder workFolder;
+        private readonly LibrarySource library;
         private readonly Random random;
         private readonly SemaphoreSlim reads = new(ReadsAtATime);
         private readonly SemaphoreSlim copies = new(CopiesAtATime);
@@ -80,11 +80,11 @@ namespace FDR.Tuning
         // The one before stays, as an answer can still be on its way
         private CategoryPage? before;
 
-        public CategoryWizard(ConfigService configService, TuningSettingsFile settingsFile, WorkFolder workFolder, Random random)
+        public CategoryWizard(ConfigService configService, WorkFolder workFolder, LibrarySource library, Random random)
         {
             this.configService = configService;
-            this.settingsFile = settingsFile;
             this.workFolder = workFolder;
+            this.library = library;
             this.random = random;
         }
 
@@ -192,9 +192,7 @@ namespace FDR.Tuning
         private CategoryPage NewPageOfLibrary(CategoryChoices choices, Samples samples, IReadOnlyCollection<LibraryCandidate> shown, CancellationTokenSource reading)
         {
             var configurations = configService.Current;
-            var sampleFolders = settingsFile.Load().Settings.SampleFolders.Where(folder => TuningFolders.SampleFolderOf(configurations, folder.Folder).Error == null)
-                .Select(folder => (WrittenOf(configurations, TuningFolders.SampleFolderOf(configurations, folder.Folder).Path!), (IReadOnlyCollection<SampleCategory>)folder.Categories)).ToList();
-            var folders = choices.FoldersOf(workFolder.OpenLibrary()!.Load(), sampleFolders);
+            var folders = choices.FoldersOf(library.Load() ?? PhotoLibrary.None);
             var picker = new LibraryPicker(folders, choices.Fits, choices.Order, choices.Step, samples, shown, random);
             var candidates = new System.Collections.Concurrent.ConcurrentBag<LibraryCandidate>();
             LibraryCandidate? Take()
@@ -209,8 +207,6 @@ namespace FDR.Tuning
             return new CategoryPage(choices, photos, candidates, [], reading);
         }
 
-        internal static string WrittenOf(AppConfig configurations, string path) => configurations.FolderWrittenWithVariable(path, null).Replace(Path.DirectorySeparatorChar, '/');
-
         // Another photo in place of one that can't be read, isn't there any more, doesn't fit, or has an answer already under
         // another name
         private static PreparedPhoto? PreparedOf(AppConfig configurations, Samples samples, LibraryCandidate candidate, Func<LibraryCandidate?> take, bool? isTracked, CancellationToken token)
@@ -223,7 +219,7 @@ namespace FDR.Tuning
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    if (PreparedPhoto.Of(one, PathOf(configurations, one.FolderOfFile, one.FileName), isTracked) is { } prepared && !samples.Photos.ContainsKey(prepared.Id)) return prepared;
+                    if (PreparedPhoto.Of(one, configurations, isTracked) is { } prepared && !samples.Photos.ContainsKey(prepared.Id)) return prepared;
                 }
                 catch (Exception exception) when (IsOfOnePhoto(exception))
                 {

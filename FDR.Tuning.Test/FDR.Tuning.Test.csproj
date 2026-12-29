@@ -27,6 +27,8 @@
 		<!-- RAW files of the real structures, as the library's tests make them -->
 		<Compile Include="..\FDR.Tools.Library.Test\TestRaws.cs" Link="TestRaws.cs" />
 		<Compile Include="..\FDR.Tools.Library.Test\TestCanonAutofocus.cs" Link="TestCanonAutofocus.cs" />
+		<!-- Changes a made-up library's file by hand -->
+		<Compile Include="..\FDR.Tools.Library.Test\TestFastStone.cs" Link="TestFastStone.cs" />
 	</ItemGroup>
 
 </Project>
