@@ -1,5 +1,7 @@
 using System.Globalization;
 using FDR.Tools.Library;
+using FDR.Web.Shared;
+using FDR.Web.Shared.Pages.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -48,9 +50,6 @@ namespace FDR.Web.Pages.Library
 
         public TextEditing Editing { get; private set; } = new([], []);
 
-        // Only for "More filters"
-        public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>>? Choices { get; private set; }
-
         public void OnGet()
         {
             try
@@ -77,8 +76,8 @@ namespace FDR.Web.Pages.Library
             try
             {
                 if (LoadWithFilters() is not { } pictures) return NotFound();
-                Choices = pictures.ChoicesOf(Filters!.Filter);
-                return Partial("_LibraryChoices", this);
+                Filters!.Choices = pictures.ChoicesOf(Filters.Filter);
+                return Partial("_LibraryChoices", Filters);
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {

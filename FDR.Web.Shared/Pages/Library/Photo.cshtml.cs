@@ -1,8 +1,9 @@
 using FDR.Tools.Library;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
-namespace FDR.Web.Pages.Library
+namespace FDR.Web.Shared.Pages.Library
 {
     // The picture of a photo in the library, small or in its own size, or why it can't be shown, as a text
     public class PhotoModel : PageModel

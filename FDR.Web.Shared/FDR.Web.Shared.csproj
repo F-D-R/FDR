@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
-  <!-- What the web shares with another app: the pages' frame, the style, the script, the icon font and the folder selector -->
+  <!-- What the web shares with another app: the pages' frame, the style, the script, the icon font, the folder selector,
+       and the library's filters and photos -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

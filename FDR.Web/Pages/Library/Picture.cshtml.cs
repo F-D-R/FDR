@@ -1,5 +1,7 @@
 using System.Globalization;
 using FDR.Tools.Library;
+using FDR.Web.Shared;
+using FDR.Web.Shared.Pages.Library;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 

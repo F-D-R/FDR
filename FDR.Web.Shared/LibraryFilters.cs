@@ -2,7 +2,7 @@ using System.Globalization;
 using FDR.Tools.Library;
 using Microsoft.AspNetCore.Http;
 
-namespace FDR.Web
+namespace FDR.Web.Shared
 {
     // The filters of a page of the library. They're in the page's address, so another page can be opened with the same ones.
     public sealed class LibraryFilters
@@ -52,6 +52,9 @@ namespace FDR.Web
 
         // Whether the page has "More filters", for the values that are clicked on Statistics
         public bool HasMore { get; init; }
+
+        // Only for "More filters", when they're opened
+        public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>>? Choices { get; set; }
 
         public static string TextOf(DateOnly day) => day.ToString(DayFormat, CultureInfo.InvariantCulture);
 

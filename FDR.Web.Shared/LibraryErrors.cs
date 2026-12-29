@@ -1,4 +1,4 @@
-namespace FDR.Web
+namespace FDR.Web.Shared
 {
     public static class LibraryErrors
     {

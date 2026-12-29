@@ -1,6 +1,7 @@
-@model FDR.Web.Pages.Library.PicturesModel
+@using System.Globalization
+@model LibraryFilters
 @{
-    var chosen = Model.Filters!.Filter.Values;
+    var chosen = Model.Filter.Values;
 }
 @foreach (var (property, counts) in Model.Choices!)
 {
@@ -15,7 +16,7 @@
             }
             @foreach (var count in counts)
             {
-                <option value="@count.Value" selected="@(count.Value == value)">@count.Value (@Model.NumberOf(count.Pictures))</option>
+                <option value="@count.Value" selected="@(count.Value == value)">@count.Value (@count.Pictures.ToString("N0", CultureInfo.InvariantCulture))</option>
             }
         </select>
     </div>

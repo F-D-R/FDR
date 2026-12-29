@@ -1,4 +1,5 @@
 using FDR.Tools.Library;
+using FDR.Web.Shared;
 
 namespace FDR.Web
 {
