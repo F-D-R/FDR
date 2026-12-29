@@ -1,0 +1,88 @@
+@page
+@model PhotosModel
+@{
+    ViewData["Title"] = $"Samples: {Model.Subject}";
+
+    async Task Pages()
+    {
+        if (Model.Pages == 1) return;
+        <nav aria-label="Pages" class="d-flex align-items-center gap-3 my-3">
+            <a class="btn btn-sm btn-outline-primary @(Model.Number == 1 ? "disabled" : "")" asp-page="/Photos" asp-all-route-data="Model.AddressOf(Model.Number - 1)"><span class="fa fa-chevron-left"></span> Previous</a>
+            <span>Page @Model.Number of @Model.Pages</span>
+            <a class="btn btn-sm btn-outline-primary @(Model.Number == Model.Pages ? "disabled" : "")" asp-page="/Photos" asp-all-route-data="Model.AddressOf(Model.Number + 1)">Next <span class="fa fa-chevron-right"></span></a>
+        </nav>
+    }
+}
+<style>
+    .samples {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+        gap: 1rem;
+    }
+
+    .samples .small-photo {
+        max-width: none;
+    }
+
+    .sample.is-taken-out .small-photo img {
+        opacity: 0.35;
+    }
+
+    .sample .btn {
+        opacity: 0;
+    }
+
+    .sample:is(:hover, :focus-within, .is-taken-out) .btn {
+        opacity: 1;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The samples can't be shown: @Model.Error</p>
+}
+else
+{
+    if (Model.Outcome != null)
+    {
+        <div class="alert @(Model.IsOutcomeAnError ? "alert-warning" : "alert-success") alert-dismissible text-break" role="alert">
+            @Model.Outcome
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    }
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+        <a class="text-decoration-none" asp-page="/Index"><span class="fa fa-arrow-left"></span> All samples</a>
+        <span>@IndexModel.CountOf(Model.Count.Samples, "sample")@(Model.Count.Days > 0 ? $" of {IndexModel.CountOf(Model.Count.Days, "day")}" : "")</span>
+        @if (Model.Count.More > 0)
+        {
+            <form method="post" asp-page="/Photos" asp-page-handler="Take" asp-all-route-data="Model.AddressOf(1)">
+                <button type="submit" class="btn btn-sm btn-primary take-more">+ Take @Math.Min(Model.Count.More, SampleTaker.MostAtOnce) more</button>
+                <span class="ms-2">The library has @IndexModel.CountOf(Model.Count.More, "other photo") of this kind.</span>
+            </form>
+        }
+    </div>
+    <p class="form-text mt-0">Click a photo to see it large. Take out one that is no use, e.g. as its keywords are wrong: it isn't counted or offered again, and you can put it back until its copy is deleted on the Samples page.</p>
+    <div id="Samples" class="samples">
+        @foreach (var (n, photo) in Model.Photos.Index())
+        {
+            <div class="sample @(Model.TakenOut ? "is-taken-out" : "")" data-n="@n" data-id="@photo.Id" data-name="@photo.Name" data-folder="@photo.Folder" data-time="@photo.Taken?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)">
+                <a class="small-photo" href="@Url.Page("/Photos", "Picture", new { id = photo.Id })" target="_blank"><img src="@Url.Page("/Photos", "Picture", new { id = photo.Id, small = "true" })" alt="@photo.Name" loading="lazy"></a>
+                <div class="d-flex align-items-center gap-2 small">
+                    <span class="me-auto text-truncate" title="@photo.Folder/@photo.Name">@(photo.Taken is { } taken ? taken.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) : photo.Day is { } day ? IndexModel.TextOf(day) : photo.Name)</span>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-nowrap take-out">@(Model.TakenOut ? "Put back" : "Take out")</button>
+                </div>
+                <div class="sample-error small text-danger text-break"></div>
+            </div>
+        }
+    </div>
+    await Pages();
+    <form id="Changes" method="post"></form>
+    <partial name="_LargePhoto" />
+}
+
+@section Scripts {
+    <script src="~/js/photos.js" asp-append-version="true"></script>
+}

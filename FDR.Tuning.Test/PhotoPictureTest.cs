@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
+using FDR.Tools.Library;
 using FDR.Tools.Library.Test;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
@@ -10,7 +11,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace FDR.Tuning.Test
 {
-    public class PhotoPictureTest
+    public class PhotoPictureTest : TuningTestBase
     {
         // Red on its left and blue on its right, with its EXIF
         private static byte[] RedAndBlue(int width, int height, Action<ExifProfile>? more = null)
@@ -30,7 +31,7 @@ namespace FDR.Tuning.Test
             return stream.ToArray();
         }
 
-        private static Image<Rgb24> SmallOf(byte[] jpeg, int? orientation) => Image.Load<Rgb24>(PhotoPicture.SmallOf(jpeg, orientation));
+        private static Image<Rgb24> SmallOf(byte[] jpeg, int? orientation) => Image.Load<Rgb24>(PhotoPicture.SmallOf(jpeg, orientation, 1920));
 
         [Test]
         public void ItsTurnedAsTheListSaysAndSmall()
@@ -59,33 +60,51 @@ namespace FDR.Tuning.Test
             small.Metadata.ExifProfile.Should().BeNull();
         }
 
-        [Test]
-        public void AJpgIsTheSamePhotoWithOtherExif()
+        // The camera's own lies as the camera was held, the small one of before the groups is upright already
+        [TestCase("a.jpg", true, 320, 480)]
+        [TestCase("a.jpg", false, 600, 900)]
+        [TestCase("a.small.jpg", true, 480, 320)]
+        [TestCase("a.small.jpg", false, 900, 600)]
+        public void APictureKeptIsShownUpright(string copyName, bool isSmall, int width, int height)
         {
-            var jpg = RedAndBlue(900, 600);
+            var path = Path.Combine(tempFolderPath, copyName);
+            File.WriteAllBytes(path, RedAndBlue(900, 600));
 
-            PhotoPicture.IdOfJpg(RedAndBlue(900, 600, exif => exif.SetValue(ExifTag.Model, "a camera filled in later"))).Should().Be(PhotoPicture.IdOfJpg(jpg));
-            PhotoPicture.IdOfJpg(jpg).Should().MatchRegex("^[0-9a-f]{16}$");
+            using var picture = Image.Load<Rgb24>(PhotoPicture.Of(SampleOf("1.CR2", copyName), path, isSmall));
+
+            (picture.Width, picture.Height).Should().Be((width, height));
         }
 
         [Test]
-        public void AnotherPictureIsAnotherPhoto()
+        public void ACopyThatLiesRightIsShownAsItIs()
         {
-            var jpg = RedAndBlue(900, 600);
-            var other = (byte[])jpg.Clone();
-            // In the picture's data, before the end's mark
-            other[^20] ^= 1;
+            var path = Path.Combine(tempFolderPath, "a.jpg");
+            File.WriteAllBytes(path, RedAndBlue(900, 600));
+            var sample = SampleOf("1.CR2", "a.jpg");
 
-            PhotoPicture.IdOfJpg(other).Should().NotBe(PhotoPicture.IdOfJpg(jpg));
-            PhotoPicture.IdOfJpg(TestRaws.Jpeg(64, 48)).Should().NotBe(PhotoPicture.IdOfJpg(TestRaws.Jpeg(48, 64)), "the size is in a segment that counts");
+            PhotoPicture.Of(sample with { Data = sample.Data! with { Orientation = 1 } }, path, false).Should().Equal(File.ReadAllBytes(path));
+            PhotoPicture.Of(sample with { Data = null }, path, false).Should().Equal(File.ReadAllBytes(path));
         }
 
+        // By the RAW's own EXIF, which the small copy still has: the test RAWs' pictures lie upside down
         [Test]
-        public void AFileThatIsntAWholeJpgIsRefused()
+        public void ASmallCopyShowsTheRawsPicture()
         {
-            FluentActions.Invoking(() => PhotoPicture.IdOfJpg(new byte[100])).Should().Throw<InvalidDataException>();
-            FluentActions.Invoking(() => PhotoPicture.IdOfJpg([0xFF])).Should().Throw<InvalidDataException>();
-            FluentActions.Invoking(() => PhotoPicture.IdOfJpg(RedAndBlue(900, 600)[..40])).Should().Throw<InvalidDataException>();
+            var raw = Path.Combine(tempFolderPath, "1.CR3");
+            File.WriteAllBytes(raw, TestCanonAutofocus.Cr3(RedAndBlue(1200, 800), TestCanonAutofocus.MakerNote(), null));
+            var path = raw + ".gz";
+            File.WriteAllBytes(path, SmallCopy.Of(new FileInfo(raw)).Zipped);
+
+            using var small = Image.Load<Rgb24>(PhotoPicture.Of(SampleOf("1.CR3", "1.CR3.gz"), path, true));
+            using var whole = Image.Load<Rgb24>(PhotoPicture.Of(SampleOf("1.CR3", "1.CR3.gz"), path, false));
+
+            (small.Width, small.Height, small.Metadata.ExifProfile).Should().Be((480, 320, null));
+            small[400, 160].R.Should().BeGreaterThan(150, "the left side is on the right");
+            (whole.Width, whole.Height).Should().Be((1200, 800));
+            whole.Metadata.ExifProfile!.TryGetValue(ExifTag.Orientation, out var orientation).Should().BeTrue("the browser turns it");
+            orientation!.Value.Should().Be(3);
         }
+
+        private static SamplePhoto SampleOf(string name, string copy) => new("a", null, name, null, null, null, default, copy, new PhotoData(900, 600, 6, null, null, null, null, null, null));
     }
 }

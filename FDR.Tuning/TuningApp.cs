@@ -34,9 +34,9 @@ namespace FDR.Tuning
             builder.Services.AddSingleton(settingsFile);
             var workFolder = new WorkFolder(configService, settingsFile);
             builder.Services.AddSingleton(workFolder);
-            var library = new LibrarySource(configService, workFolder);
+            var library = new LibrarySource(configService, settingsFile, workFolder);
             builder.Services.AddSingleton(library);
-            builder.Services.AddSingleton(new CategoryWizard(configService, workFolder, library, Random.Shared));
+            builder.Services.AddSingleton(new SampleTaker(configService, workFolder, library, Random.Shared));
             builder.Services.AddSingleton(new FDR.Web.Shared.SelectedFolder());
 
             beforeBuild?.Invoke(builder);

@@ -113,12 +113,17 @@ namespace FDR.Tuning.Test
             var photo = new SamplePhoto("a41f", null, "1.CR3", "<library>/2024/RAW", "a camera", new DateTime(2024, 5, 17, 6, 0, 1), new DateTime(2026, 12, 22, 1, 2, 3), "a41f.small.jpg", new PhotoData(8192, 5464, 8, "a lens", 800, 4.5, 0.0005, 600, "Eye"));
             store.Save(photo, [1, 2, 3]);
             store.Add(new CategoryGiven("a41f", CategoryAnswer.OtherAnimal, new DateTime(2026, 12, 22, 1, 2, 4)));
+            store.Add(new CategoryGiven("b52e", null, new DateTime(2026, 12, 22, 1, 2, 5)));
+            store.Save(new SamplePhoto("b52e", null, "2.CR3", null, null, null, new DateTime(2026, 12, 22, 1, 2, 6), "b52e.jpg") { Group = PhotoGroup.EverythingElse }, null);
 
             Lines.Should().Equal(
                 """{"type":"photo","id":"a41f","name":"1.CR3","folder":"<library>/2024/RAW","camera":"a camera","taken":"2024-05-17T06:00:01","added":"2026-12-22T01:02:03","copy":"a41f.small.jpg","data":{"width":8192,"height":5464,"orientation":8,"lens":"a lens","iso":800,"aperture":4.5,"shutter":0.0005,"focalLength":600.0,"tracked":"Eye"}}""",
-                """{"type":"category","sample":"a41f","category":"other_animal","answered":"2026-12-22T01:02:04"}""");
+                """{"type":"category","sample":"a41f","category":"other_animal","answered":"2026-12-22T01:02:04"}""",
+                """{"type":"category","sample":"b52e","answered":"2026-12-22T01:02:05"}""",
+                """{"type":"photo","id":"b52e","name":"2.CR3","added":"2026-12-22T01:02:06","copy":"b52e.jpg","group":"everything_else"}""");
             var read = NewStore().Load();
-            read.Photos.Values.Should().Equal(photo);
+            read.Photos["a41f"].Should().Be(photo);
+            read.Photos["b52e"].Group.Should().Be(PhotoGroup.EverythingElse);
             read.Categories.Should().ContainSingle().Which.Value.Should().Be(CategoryAnswer.OtherAnimal);
             read.IsSkipped("a41f").Should().BeFalse();
             File.ReadAllBytes(store.CopyPathOf(photo)!).Should().Equal(1, 2, 3);
@@ -139,7 +144,30 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void OnlyTheCopiesOfTheSkippedAreDeleted()
+        public void ASampleTakenOutCanBePutBackAsItWas()
+        {
+            var store = NewStore();
+            void Answer(string id, CategoryAnswer? answer) => store.Add(new CategoryGiven(id, answer, default));
+            Answer("bird", CategoryAnswer.Mammal);
+            Answer("bird", CategoryAnswer.Bird);
+            NewStore().Load().AnswersBefore.Should().BeEmpty();
+            Answer("bird", CategoryAnswer.Skip);
+            Answer("bird", CategoryAnswer.Skip);
+            Answer("without an answer", CategoryAnswer.Skip);
+
+            var samples = NewStore().Load();
+            samples.AnswersBefore.Should().ContainSingle().Which.Should().Be(new System.Collections.Generic.KeyValuePair<string, CategoryAnswer>("bird", CategoryAnswer.Bird));
+            (samples.IsSkipped("bird"), samples.IsSkipped("without an answer")).Should().Be((true, true));
+
+            Answer("bird", CategoryAnswer.Bird);
+            Answer("without an answer", null);
+            samples = NewStore().Load();
+            samples.Categories.Should().ContainSingle().Which.Value.Should().Be(CategoryAnswer.Bird);
+            (samples.IsSkipped("bird"), samples.IsSkipped("without an answer")).Should().Be((false, false));
+        }
+
+        [Test]
+        public void OnlyTheCopiesOfTheOnesTakenOutAreDeleted()
         {
             var store = NewStore();
             foreach (var id in new[] { "skipped", "bird", "not checked" }) store.Save(new SamplePhoto(id, null, id, null, null, null, default, id + ".jpg"), [1]);
@@ -147,13 +175,13 @@ namespace FDR.Tuning.Test
             foreach (var id in new[] { "skipped", "never kept", "bird" }) store.Add(new CategoryGiven(id, CategoryAnswer.Skip, default));
             store.Add(new CategoryGiven("bird", CategoryAnswer.Bird, default));
 
-            store.DeleteCopiesOfSkipped();
+            store.DeleteCopiesOfTakenOut();
 
             Directory.GetFiles(store.CopiesFolderPath).Select(Path.GetFileName).Should().BeEquivalentTo("bird.jpg", "not checked.jpg");
             NewStore().Load().Photos["skipped"].Copy.Should().BeNull();
             NewStore().Load().IsSkipped("skipped").Should().BeTrue();
             var lines = Lines.Length;
-            store.DeleteCopiesOfSkipped();
+            store.DeleteCopiesOfTakenOut();
             Lines.Should().HaveCount(lines);
         }
 

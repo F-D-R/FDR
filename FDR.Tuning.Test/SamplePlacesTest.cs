@@ -26,8 +26,9 @@ namespace FDR.Tuning.Test
         private void NewSource()
         {
             configService = NewConfigService();
-            workFolder = new WorkFolder(configService, new TuningSettingsFile(configService));
-            library = new LibrarySource(configService, workFolder);
+            var settingsFile = new TuningSettingsFile(configService);
+            workFolder = new WorkFolder(configService, settingsFile);
+            library = new LibrarySource(configService, settingsFile, workFolder);
         }
 
         private static LibraryPhoto Photo(string name, DateTime? taken, string camera = "a camera") => new(name, "a.jpg", taken, camera, null, 1200, 800, null, null, null, null, null, null);
@@ -138,7 +139,7 @@ namespace FDR.Tuning.Test
             NewSample("240517_a", "old of another camera.CR3", 5, Morning, "another");
             SaveToLibrary("240517_a", Photo("1.CR3", Morning), Photo("of a photo without a time.CR3", null), Photo("new.CR3", Morning), Photo("later.CR3", Morning.AddSeconds(1)), Photo("new of another camera.CR3", Morning, "another"));
 
-            var moved = SamplePlaces.FindMoved(workFolder.Open()!.Load(), LibraryReader.Read(LibraryPath, configService.Current)!);
+            var moved = SamplePlaces.FindMoved(workFolder.Open()!.Load(), library.Load()!);
 
             moved.Select(one => (one.Sample.Name, string.Join(' ', one.Photos.Select(photo => photo.FileName)))).Should().BeEquivalentTo([("old.CR3", "new.CR3"), ("old of another camera.CR3", "new of another camera.CR3")], "{0} is a sample already", sample.Name);
         }
@@ -169,6 +170,17 @@ namespace FDR.Tuning.Test
             library.Load()!.Folders.Keys.Should().Equal("<photos>/240517_a");
             WriteConfigurations($$"""{ "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}}, "photos": null }, "Tuning": { "WorkFolder": "<library>/work" } }""");
             library.Load()!.Folders.Keys.Should().Equal("<library>/photos/240517_a");
+        }
+
+        [Test]
+        public void TheGroupsFollowTheSettingsKeywords()
+        {
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning) with { Group = PhotoGroup.Animals });
+            library.Load()!.Photos.Single().Photo.Group.Should().Be(PhotoGroup.Animals);
+
+            WriteConfigurations($$"""{ "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}} }, "Tuning": { "WorkFolder": "<library>/work", "AnimalKeyword": "beast", "PeopleKeyword": "Bird" } }""");
+
+            library.Load()!.Photos.Single().Photo.Group.Should().Be(PhotoGroup.People);
         }
 
         // As each look costs the reading of photos

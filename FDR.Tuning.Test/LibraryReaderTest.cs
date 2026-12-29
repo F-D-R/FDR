@@ -40,7 +40,9 @@ namespace FDR.Tuning.Test
             }
         });
 
-        private PhotoLibrary? Read(params (string, string?)[] variables) => LibraryReader.Read(LibraryPath, ConfigurationsWith(variables.Length > 0 ? variables : [("library", tempFolderPath)]));
+        private PhotoLibrary? Read(params (string, string?)[] variables) => LibraryReader.Read(LibraryPath, ConfigurationsWith(variables.Length > 0 ? variables : [("library", tempFolderPath)]), Keywords);
+
+        private static readonly GroupKeywords Keywords = new("animal", "people");
 
         [Test]
         public void ARawHasItsOwnSizeAndWhatThePictureTells()
@@ -84,7 +86,6 @@ namespace FDR.Tuning.Test
             var library = Read()!;
 
             library.Photos.Select(photo => (photo.Photo.Name, photo.Photo.Jpg)).Should().BeEquivalentTo([("2.CR3", null), ("4.CR2", "<library>/photos/2024/240517_a/4.jpg")]);
-            library.WithRawAndJpg().Photos.Select(photo => photo.Photo.Name).Should().Equal("4.CR2");
         }
 
         // As a CR2 and a DNG made of it
@@ -96,7 +97,7 @@ namespace FDR.Tuning.Test
             var library = Read()!;
 
             library.Photos.Should().HaveCount(2);
-            library.WithRawAndJpg().Photos.Select(photo => (photo.Photo.Name, photo.Photo.Jpg)).Should().Equal(("240517_001.CR2", "<library>/photos/2024/240517_a/240517_001.jpg"));
+            library.Photos.Where(photo => photo.Photo.Jpg != null).Select(photo => (photo.Photo.Name, photo.Photo.Jpg)).Should().Equal(("240517_001.CR2", "<library>/photos/2024/240517_a/240517_001.jpg"));
         }
 
         [Test]
@@ -107,6 +108,25 @@ namespace FDR.Tuning.Test
             Add("1", Info, FileOf(Folder, "1.CR3"), other);
 
             Read()!.Photos.Select(photo => (photo.Folder[^7..], photo.Photo.Taken, photo.Photo.Error)).Should().BeEquivalentTo([("40517_a", (DateTime?)Taken, null), ("another", (DateTime?)Taken.AddDays(1), "It's damaged.")]);
+        }
+
+        // The words of a deleted language don't count, as the user doesn't see them
+        [Test]
+        public void TheGroupIsByThePicturesKeywordsInAnyLanguage()
+        {
+            database.InTransaction(() => database.Save([new LibraryLanguage("en", "English"), new LibraryLanguage("hu", "magyar"), new LibraryLanguage("de", "Deutsch", true)]));
+            foreach (var id in new[] { "1", "2", "3", "4", "5" }) Add(id, Info, FileOf(Folder, id + ".CR2"), FileOf(Folder, id + ".dng"), FileOf(Folder, id + ".jpg"));
+            database.InTransaction(() =>
+            {
+                database.SaveText("1", "keywords_en", "bird, animal");
+                database.SaveText("2", "keywords_en", "forest");
+                database.SaveText("2", "keywords_hu", "animal");
+                database.SaveText("3", "keywords_hu", "tenger");
+                database.SaveText("4", "keywords_de", "animal");
+                database.SaveText("5", "title_en", "animal");
+            });
+
+            Read()!.Photos.OrderBy(photo => photo.Photo.Name).Select(photo => photo.Photo.Group).Should().Equal(PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.EverythingElse, PhotoGroup.EverythingElse, null, null, null, null);
         }
 
         // The user turned only the JPG, as the library's picture tells
@@ -174,7 +194,7 @@ namespace FDR.Tuning.Test
         {
             var path = Path.Combine(tempFolderPath, "none", "library.db");
 
-            LibraryReader.Read(path, ConfigurationsWith()).Should().BeNull();
+            LibraryReader.Read(path, ConfigurationsWith(), Keywords).Should().BeNull();
             LibraryReader.FoldersOf(path).Should().BeEmpty();
 
             Directory.Exists(Path.GetDirectoryName(path)).Should().BeFalse();

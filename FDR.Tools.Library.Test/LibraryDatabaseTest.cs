@@ -229,6 +229,29 @@ namespace FDR.Tools.Library.Test
             database.Keywords().Should().BeEmpty();
         }
 
+        [Test]
+        public void OnlyThePicturesWithKeywordsInTheLanguagesAskedForAreRead()
+        {
+            LibraryLanguage english = new("en", "English"), hungarian = new("hu", "magyar"), german = new("de", "Deutsch", true);
+            using var database = LibraryDatabase.Open(LibraryPath);
+            database.InTransaction(() =>
+            {
+                database.Save([english, hungarian, german]);
+                foreach (var id in new[] { "in both", "in one", "in the other", "with a title", "without texts" }) database.Save(new LibraryPicture(id) { Info = WholeInfo });
+                database.SaveText("in both", "keywords_en", "bird, animal");
+                database.SaveText("in both", "keywords_hu", "madár");
+                database.SaveText("in one", "keywords_hu", "tenger");
+                database.SaveText("in the other", "keywords_de", "Vogel");
+                database.SaveText("with a title", "title_en", "Heron");
+            });
+
+            string[] Read(params LibraryLanguage[] languages) => database.PicturesWithKeywords(languages).Select(picture => $"{picture.PictureID}: {string.Join(" + ", picture.Keywords)}").Order().ToArray();
+
+            Read(english, hungarian).Should().Equal("in both: bird, animal + madár", "in one: tenger");
+            Read(german).Should().Equal("in the other: Vogel");
+            Read().Should().BeEmpty();
+        }
+
         // In the middle of the first step, or of the second one after the first worked
         [TestCase("alter table language rename column position to something")]
         [TestCase("create table keyword (id integer)")]

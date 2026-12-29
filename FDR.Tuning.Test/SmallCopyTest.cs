@@ -81,6 +81,14 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void ItsUnzippedInMemoryAsFromItsFile()
+        {
+            var copy = SmallCopy.Of(NewRaw("photos", "photo.CR3"));
+
+            copy.Unzip().Should().Equal(Unzipped(copy, "copy.CR3"));
+        }
+
+        [Test]
         public void OnlyACr3HasOne()
         {
             var raw = new FileInfo(Path.Combine(tempFolderPath, "photo.CR2"));

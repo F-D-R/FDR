@@ -8,19 +8,15 @@
         <td class="text-end">@(number == 0 ? "–" : IndexModel.NumberOf(number))</td>
     }
 
-    // A click shows them, and the + looks for more of the ones there are few of. Only one camera at a time can be looked for, so
-    // the other cameras' numbers show nothing.
-    async Task Samples(SampleCount count, bool isShown, bool isFew, CategoryAnswer? category, string? camera = null, string? orientation = null)
+    // A click shows them, and the + takes more from the library. Only one camera at a time can be looked for, so the other cameras' numbers show
+    // nothing.
+    async Task Samples(SampleCount count, bool isShown, bool isMarked, PhotoGroup? group, string? camera = null, string? orientation = null)
     {
-        <td class="text-end @(isFew ? "table-warning" : "")">
+        <td class="text-end @(isMarked && count.IsFew ? "table-warning" : "")">
             <div class="text-nowrap">
-                @if (isFew)
-                {
-                    <a class="text-decoration-none me-1" asp-page="/Categories" asp-route-Source="@PhotoSource.Library" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Look for more: new photos of this camera, @(orientation == LibraryStatistics.Portrait ? "standing" : "lying") ones" aria-label="Look for more">+</a>
-                }
                 @if (isShown && count.Samples > 0)
                 {
-                    <a class="text-decoration-none" asp-page="/Categories" asp-route-Source="@PhotoSource.Checked" asp-route-Answer="@category" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Show @(count.Samples == 1 ? "it" : "them")">@IndexModel.NumberOf(count.Samples)</a>
+                    <a class="text-decoration-none" asp-page="/Photos" asp-route-Group="@group" asp-route-Camera="@camera" asp-route-Orientation="@orientation" title="Show @(count.Samples == 1 ? "it" : "them")">@IndexModel.NumberOf(count.Samples)</a>
                 }
                 else
                 {
@@ -31,20 +27,30 @@
             {
                 <div class="small text-body-secondary text-nowrap">@IndexModel.CountOf(count.Days, "day")</div>
             }
+            @if (isMarked && count.More > 0)
+            {
+                <form method="post" asp-page="/Photos" asp-page-handler="Take" asp-route-Group="@group" asp-route-Camera="@camera" asp-route-Orientation="@orientation">
+                    <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none text-nowrap take-more" title="Take @Math.Min(count.More, SampleTaker.MostAtOnce) of the library's @IndexModel.CountOf(count.More, "other photo") of this kind">+ @IndexModel.NumberOf(count.More)</button>
+                </form>
+            }
+            @if (isMarked && count.IsFewWithMore && Model.WebAddress is { } address)
+            {
+                <a class="small text-decoration-none text-nowrap" href="@WebLink.ToPhotosWithoutKeywords(address, camera, orientation)" target="_blank" title="Too few have the keyword: give it to more photos of this camera, @(orientation == LibraryStatistics.Portrait ? "standing" : "lying") ones, in the web"><span class="fa fa-tags"></span> Keywords</a>
+            }
         </td>
     }
 
-    async Task Category(string name, CategoryCount category, SampleCounts counts, bool isMarked)
+    async Task Group(string name, GroupCount group, SampleCounts counts)
     {
-        <tr class="@(category.Category == null ? "fw-bold" : "")">
+        <tr class="@(group.Group == null ? "fw-bold" : "")">
             <th scope="row" class="text-nowrap">@name</th>
-            @for (var number = 0; number < category.Cameras.Count; number++)
+            @for (var number = 0; number < group.Cameras.Count; number++)
             {
                 var camera = number < counts.Cameras.Count ? counts.Cameras[number] : null;
-                foreach (var (count, orientation) in new[] { (category.Cameras[number].Lying, LibraryStatistics.Landscape), (category.Cameras[number].Standing, LibraryStatistics.Portrait) })
-                    await Samples(count, camera != null, isMarked && camera != null && count.Samples < SampleCounts.Few, category.Category, camera, orientation);
+                foreach (var (count, orientation) in new[] { (group.Cameras[number].Lying, LibraryStatistics.Landscape), (group.Cameras[number].Standing, LibraryStatistics.Portrait) })
+                    await Samples(count, camera != null, group.Group != null && camera != null, group.Group, camera, orientation);
             }
-            @{ await Samples(category.All, true, false, category.Category); }
+            @{ await Samples(group.All, true, false, group.Group); }
         </tr>
     }
 
@@ -108,114 +114,121 @@ else
     {
         <div class="alert alert-warning text-break">@(Model.UnreadableLines == 1 ? "A line" : $"{IndexModel.NumberOf(Model.UnreadableLines)} lines") of @Model.SamplesFilePath can't be read, most probably cut off when the connection was lost. The rest is used.</div>
     }
-    if (Model.Totals == null)
+    var totals = Model.Totals!;
+    if (totals.MissingFiles > 0)
+    {
+        <div class="alert alert-warning text-break">@(totals.MissingFiles == 1 ? "A small copy or a picture is" : $"{IndexModel.NumberOf(totals.MissingFiles)} small copies or pictures are") missing from @Model.WorkFolderPath.</div>
+    }
+    if (!Model.HasSamples)
     {
         <p class="text-break">No samples yet in @Model.WorkFolderPath.</p>
     }
     else
     {
-        var totals = Model.Totals;
-        if (totals.MissingFiles > 0)
-        {
-            <div class="alert alert-warning text-break">@(totals.MissingFiles == 1 ? "A small copy or a picture is" : $"{IndexModel.NumberOf(totals.MissingFiles)} small copies or pictures are") missing from @Model.WorkFolderPath.</div>
-        }
         <p class="form-text mt-0 text-break">In @Model.WorkFolderPath. The copies kept of the photos take @((totals.CopiesLength / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)) GB.</p>
+    }
 
-        @if (Model.SamplesMoved > 0)
-        {
-            <p>@IndexModel.CountOf(Model.SamplesMoved, "sample") got the new @(Model.SamplesMoved == 1 ? "name of its photo, which was" : "names of their photos, which were") renamed or moved since.</p>
-        }
+    if (Model.SamplesMoved > 0)
+    {
+        <p>@IndexModel.CountOf(Model.SamplesMoved, "sample") got the new @(Model.SamplesMoved == 1 ? "name of its photo, which was" : "names of their photos, which were") renamed or moved since.</p>
+    }
 
-        var counts = Model.Counts!;
-        @if (counts.NotChecked > 0)
-        {
-            <p>@IndexModel.CountOf(counts.NotChecked, "sample") from the earlier rounds @(counts.NotChecked == 1 ? "has" : "have") no category yet. <a asp-page="/Categories" asp-route-Source="@PhotoSource.NotChecked">Say what they show</a></p>
-        }
+    var counts = Model.Counts!;
+    if (Model.LibraryError != null)
+    {
+        <div class="alert alert-warning text-break">@Model.LibraryError</div>
+    }
 
-        <h2 class="fs-5 mt-4">Samples with a category</h2>
-        <p class="form-text mt-0">How many samples you have of each kind, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCounts.Few are marked. Click a number to see the samples, or the + beside it to look for more photos of that camera, lying or standing.</p>
-        <div class="table-responsive">
-            <table class="table table-sm sample-counts">
-                <thead>
-                    <tr>
-                        <th rowspan="2"></th>
-                        @foreach (var camera in counts.Cameras.Concat(counts.HasOtherCameras ? ["Others"] : []))
-                        {
-                            <th colspan="2" class="text-center">
-                                @camera
-                                @if (SampleCounts.FirstPhotos.TryGetValue(camera, out var first))
-                                {
-                                    <div class="small fw-normal text-body-secondary text-nowrap" title="Your first photo with it">from @IndexModel.TextOf(first)</div>
-                                }
-                            </th>
-                        }
-                        <th rowspan="2" class="text-end">All</th>
-                    </tr>
-                    <tr>
-                        @foreach (var _ in counts.All.Cameras)
-                        {
-                            <th class="text-end"><span class="picture-shape" role="img" aria-label="Lying" title="Lying"></span></th>
-                            <th class="text-end"><span class="picture-shape is-standing" role="img" aria-label="Standing" title="Standing"></span></th>
-                        }
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var category in counts.Categories)
+    <h2 class="fs-5 mt-4">Samples by what they show</h2>
+    <p class="form-text mt-0">How many samples you have of each group, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCount.Few are marked. Click a number to see the samples. The number with the + is how many more such photos the library has by their keywords: click it to take @SampleTaker.MostAtOnce of them, chosen by chance, each of another day if there are enough days.</p>
+    <p class="form-text mt-0">A photo with the keyword “@Model.GroupKeywords!.Animals” is one of an animal, one with “@Model.GroupKeywords.People” one of people, and any other with keywords is one of everything else. You can change these two words on the <a asp-page="/Settings">Settings</a> page. A photo without keywords is in no group, unless you said here before what it shows.</p>
+    <div class="table-responsive">
+        <table class="table table-sm sample-counts">
+            <thead>
+                <tr>
+                    <th rowspan="2"></th>
+                    @foreach (var camera in counts.Cameras.Concat(counts.HasOtherCameras ? ["Others"] : []))
                     {
-                        // Something else can't be made better by more samples
-                        await Category(category.Category!.Value.GetDisplayName(), category, counts, category.Category != CategoryAnswer.SomethingElse);
-                    }
-                </tbody>
-                <tfoot>
-                    @{ await Category("All", counts.All, counts, false); }
-                </tfoot>
-            </table>
-        </div>
-        @if (counts.WithoutRaw > 0)
-        {
-            <p class="form-text mt-0">@IndexModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted or shown, as it has" : "aren't counted or shown, as they have") a JPG only, without a RAW.</p>
-        }
-        @if (counts.WithoutSize > 0)
-        {
-            <p class="form-text mt-0">The picture size of @IndexModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>
-        }
-        @if (counts.Tracked.Count > 0)
-        {
-            <div class="row">
-                <div class="col-12 col-md-6 col-lg-4">
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>What the camera tracked</th>
-                                <th class="text-end">Samples</th>
-                                <th class="text-end">Days</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var (value, count) in counts.Tracked)
+                        <th colspan="2" class="text-center">
+                            @camera
+                            @if (SampleCounts.FirstPhotos.TryGetValue(camera, out var first))
                             {
-                                <tr>
-                                    <td>@value</td>
-                                    @{ Number(count.Samples); Number(count.Days); }
-                                </tr>
+                                <div class="small fw-normal text-body-secondary text-nowrap" title="Your first photo with it">from @IndexModel.TextOf(first)</div>
                             }
-                        </tbody>
-                    </table>
-                </div>
+                        </th>
+                    }
+                    <th rowspan="2" class="text-end">All</th>
+                </tr>
+                <tr>
+                    @foreach (var _ in counts.All.Cameras)
+                    {
+                        <th class="text-end"><span class="picture-shape" role="img" aria-label="Lying" title="Lying"></span></th>
+                        <th class="text-end"><span class="picture-shape is-standing" role="img" aria-label="Standing" title="Standing"></span></th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var group in counts.Groups)
+                {
+                    await Group(group.Group!.Value.GetDisplayName(), group, counts);
+                }
+            </tbody>
+            <tfoot>
+                @{ await Group("All", counts.All, counts); }
+            </tfoot>
+        </table>
+    </div>
+    @if (Model.MissingWebAddress != null)
+    {
+        <p class="form-text mt-0 text-break">Of some kinds there are too few photos with keywords. The web isn't running at @Model.MissingWebAddress: start it and reload this page for links to the photos without keywords.</p>
+    }
+    @if (counts.WithoutGroup > 0)
+    {
+        <p class="form-text mt-0">@IndexModel.CountOf(counts.WithoutGroup, "more sample") @(counts.WithoutGroup == 1 ? "isn't counted or shown, as its photo has" : "aren't counted or shown, as their photos have") no keywords in the library.</p>
+    }
+    @if (counts.WithoutRaw > 0)
+    {
+        <p class="form-text mt-0">@IndexModel.CountOf(counts.WithoutRaw, "more sample") @(counts.WithoutRaw == 1 ? "isn't counted or shown, as it has" : "aren't counted or shown, as they have") a JPG only, without a RAW.</p>
+    }
+    @if (counts.WithoutSize > 0)
+    {
+        <p class="form-text mt-0">The picture size of @IndexModel.CountOf(counts.WithoutSize, "sample") isn't known, so @(counts.WithoutSize == 1 ? "it's" : "they're") only in the last column.</p>
+    }
+    @if (counts.Tracked.Count > 0)
+    {
+        <div class="row">
+            <div class="col-12 col-md-6 col-lg-4">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>What the camera tracked</th>
+                            <th class="text-end">Samples</th>
+                            <th class="text-end">Days</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (value, count) in counts.Tracked)
+                        {
+                            <tr>
+                                <td>@value</td>
+                                @{ Number(count.Samples); Number(count.Days); }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-        }
-        @if (counts.Skipped > 0)
-        {
-            <p>@IndexModel.CountOf(counts.Skipped, "photo") skipped.</p>
-        }
-        @if (counts.SkippedWithCopy > 0)
-        {
-            <form method="post" asp-page-handler="DeleteSkipped">
-                <p>@(counts.SkippedWithCopy == 1 ? "One of them was a sample. Its copy is" : $"{IndexModel.NumberOf(counts.SkippedWithCopy)} of them were samples. Their copies are") kept until you delete @(counts.SkippedWithCopy == 1 ? "it" : "them"), so you can still change your answer. If the photo itself was deleted, its copy is all that's left.
-                    <button type="submit" class="btn btn-sm btn-outline-danger ms-2">Delete @(counts.SkippedWithCopy == 1 ? "the copy" : "the copies")</button></p>
-            </form>
-        }
+        </div>
+    }
+    @if (counts.TakenOut > 0)
+    {
+        <form method="post" asp-page-handler="DeleteTakenOut">
+            <p>You took out <a class="text-decoration-none" asp-page="/Photos" asp-route-TakenOut="true">@IndexModel.CountOf(counts.TakenOut, "sample")</a>. @(counts.TakenOut == 1 ? "Its copy is" : "Their copies are") kept until you delete @(counts.TakenOut == 1 ? "it" : "them"), so you can still put @(counts.TakenOut == 1 ? "it" : "them") back.
+                <button type="submit" class="btn btn-sm btn-outline-danger ms-2">Delete @(counts.TakenOut == 1 ? "the copy" : "the copies")</button></p>
+        </form>
+    }
 
+    if (totals.Photos.Photos > 0)
+    {
         <h2 class="fs-5 mt-4">Photos of the earlier rounds</h2>
         <p class="form-text mt-0">A small copy is a RAW without its raw image data: the photo's full-size JPG with everything the camera recorded, which can be measured as the photo itself.</p>
         <div class="table-responsive">

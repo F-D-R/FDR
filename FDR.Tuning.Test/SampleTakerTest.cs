@@ -1,0 +1,185 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using AwesomeAssertions;
+using FDR.Tools.Library;
+using NUnit.Framework;
+
+namespace FDR.Tuning.Test
+{
+    // The + on the Samples page
+    public class SampleTakerTest : TuningTestBase
+    {
+        private static readonly DateTime Morning = new(2024, 5, 17, 6, 12, 34, 200);
+        private static readonly SampleChoice Animals = new(PhotoGroup.Animals, null, null);
+
+        private WorkFolder workFolder = null!;
+        private SampleTaker taker = null!;
+
+        [SetUp]
+        public void NewTaker()
+        {
+            WriteConfigurations($$"""{ "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}} }, "Tuning": { "WorkFolder": "<library>/work" } }""");
+            var configService = NewConfigService();
+            var settingsFile = new TuningSettingsFile(configService);
+            workFolder = new WorkFolder(configService, settingsFile);
+            taker = new SampleTaker(configService, workFolder, new LibrarySource(configService, settingsFile, workFolder), new Random(1));
+        }
+
+        private Samples Samples => workFolder.Open()!.Load();
+
+        private static LibraryPhoto Photo(string name, DateTime? taken, PhotoGroup? group = PhotoGroup.Animals, string camera = "a camera", int? orientation = null) =>
+            new(name, "a.jpg", taken, camera, "a lens", 1200, 800, orientation, 400, 4, 0.004, 600, null) { Group = group };
+
+        // A photo's file, of a picture of its own by its number: with colours closer to each other, some JPGs would be the same
+        private void NewFile(string name, int number) => NewRaw(Path.Combine("photos", "240517_a"), name, (byte)(number * 8));
+
+        // Photos of these days, by their numbers
+        private void NewLibrary(params int[] days)
+        {
+            foreach (var number in Enumerable.Range(1, days.Length)) NewFile($"{number}.CR3", number);
+            SaveToLibrary("240517_a", days.Select((day, index) => Photo($"{index + 1}.CR3", Morning.AddDays(day).AddMinutes(index))).ToArray());
+        }
+
+        private static LibraryCandidate Candidate(string name, int day) => new("a", Photo(name, Morning.AddDays(day)));
+
+        [Test]
+        public async Task ASampleHasItsCopyAndWhatTheLibraryTells()
+        {
+            NewLibrary(0);
+
+            (await taker.Take(Animals)).Should().Be(1);
+
+            var small = SmallCopy.Of(new FileInfo(Path.Combine(tempFolderPath, "photos", "240517_a", "1.CR3")));
+            var sample = Samples.Photos.Values.Single();
+            sample.Should().Be(new SamplePhoto(small.Id, null, "1.CR3", "<library>/photos/240517_a", "a camera", Morning, sample.Added, small.Id + ".cr3.gz", new PhotoData(1200, 800, null, "a lens", 400, 4, 0.004, 600, "Eye")) { Group = PhotoGroup.Animals });
+            sample.Added.Should().BeCloseTo(DateTime.Now, TimeSpan.FromMinutes(1));
+            File.ReadAllBytes(workFolder.Open()!.CopyPathOf(sample)!).Should().Equal(small.Zipped);
+        }
+
+        [Test]
+        public async Task OnlyPhotosOfTheKindAreTaken()
+        {
+            foreach (var number in Enumerable.Range(1, 6)) NewFile($"{number}.CR3", number);
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning), Photo("2.CR3", Morning, PhotoGroup.People), Photo("3.CR3", Morning, null), Photo("4.CR3", Morning, PhotoGroup.Animals, "another"), Photo("5.CR3", Morning, PhotoGroup.Animals, "a camera", 8), Photo("6.CR3", Morning, PhotoGroup.Animals, "another", 8));
+
+            (await taker.Take(new SampleChoice(PhotoGroup.Animals, "a camera", LibraryStatistics.Portrait))).Should().Be(1);
+            Samples.Photos.Values.Select(sample => sample.Name).Should().Equal("5.CR3");
+
+            (await taker.Take(new SampleChoice(PhotoGroup.Animals, "another", null))).Should().Be(2);
+            Samples.Photos.Values.Select(sample => sample.Name).Should().BeEquivalentTo("4.CR3", "5.CR3", "6.CR3");
+        }
+
+        // The photos of one day are much alike
+        [Test]
+        public async Task TenAreTakenAtOnceEachOfAnotherDay()
+        {
+            NewLibrary([.. Enumerable.Repeat(0, 12), .. Enumerable.Range(1, 9)]);
+
+            (await taker.Take(Animals)).Should().Be(SampleTaker.MostAtOnce);
+
+            Samples.Photos.Values.Select(sample => sample.Day).Should().HaveCount(10).And.OnlyHaveUniqueItems();
+        }
+
+        [Test]
+        public async Task EachClickTakesOthersUntilThereAreNone()
+        {
+            NewLibrary([.. Enumerable.Repeat(0, 15)]);
+
+            var taken = await Task.WhenAll(taker.Take(Animals), taker.Take(Animals), taker.Take(Animals));
+
+            taken.Should().BeEquivalentTo([10, 5, 0]);
+            Samples.Photos.Should().HaveCount(15);
+        }
+
+        [Test]
+        public void TheDaysWithTheFewestSamplesComeFirst()
+        {
+            var samples = new[] { 0, 0, 1 }.Select(day => new SamplePhoto("", null, "", null, null, Morning.AddDays(day), default, null));
+            var photos = new[] { Candidate("a", 0), Candidate("b", 1), Candidate("c", 1), Candidate("d", 2), Candidate("e", 2), Candidate("f", 2), Candidate("g", 3) };
+
+            for (var number = 0; number < 20; number++)
+            {
+                var days = SampleTaker.InTurnOfDays(photos, samples, new Random(number)).Select(photo => (photo.Day!.Value.DayNumber - DateOnly.FromDateTime(Morning).DayNumber)).ToList();
+
+                days[..2].Should().BeEquivalentTo([2, 3]);
+                days[2..4].Should().BeEquivalentTo([1, 2]);
+                days[4..].Should().BeEquivalentTo([0, 1, 2]);
+            }
+        }
+
+        [Test]
+        public void TheyAreInAnotherOrderEachTime()
+        {
+            var photos = Enumerable.Range(0, 40).Select(number => Candidate($"{number}", number / 4)).ToList();
+            var random = new Random(1);
+            string Next() => string.Join(' ', SampleTaker.InTurnOfDays(photos, [], random).Select(photo => photo.FileName));
+
+            Enumerable.Range(0, 5).Select(_ => Next()).Should().OnlyHaveUniqueItems();
+            Enumerable.Range(0, 20).Select(_ => SampleTaker.InTurnOfDays(photos.Take(4), [], random).First().FileName).Distinct().Should().HaveCountGreaterThan(1, "of a day it isn't always the same one");
+            Enumerable.Range(0, 20).Select(_ => SampleTaker.InTurnOfDays(photos, [], random).First().Day).Distinct().Should().HaveCountGreaterThan(1, "nor is it always the same day");
+        }
+
+        [Test]
+        public async Task OthersComeInPlaceOfTheOnesThatCantBeRead()
+        {
+            // The ones with days of their own come first
+            NewLibrary([1, 2, 3, .. Enumerable.Repeat(0, 20)]);
+            foreach (var number in new[] { 1, 2 }) File.WriteAllText(Path.Combine(tempFolderPath, "photos", "240517_a", $"{number}.CR3"), "not a RAW");
+            File.Delete(Path.Combine(tempFolderPath, "photos", "240517_a", "3.CR3"));
+
+            (await taker.Take(Animals)).Should().Be(10);
+
+            Samples.Photos.Values.Should().HaveCount(10).And.OnlyContain(sample => sample.Day == DateOnly.FromDateTime(Morning));
+        }
+
+        // As with the NAS out of reach
+        [Test]
+        public async Task ItStopsWhenPhotosCantBeRead()
+        {
+            NewLibrary([.. Enumerable.Range(0, 30)]);
+            foreach (var number in Enumerable.Range(1, 30)) File.Delete(Path.Combine(tempFolderPath, "photos", "240517_a", $"{number}.CR3"));
+
+            await FluentActions.Awaiting(() => taker.Take(Animals)).Should().ThrowAsync<InvalidDataException>().WithMessage("<library>/photos/240517_a/*.CR3 can't be read: *");
+        }
+
+        // The NAS refuses an opening now and then
+        [Test]
+        public async Task OneThatsHeldForAMomentIsTakenAllTheSame()
+        {
+            NewLibrary(0);
+            var held = File.Open(Path.Combine(tempFolderPath, "photos", "240517_a", "1.CR3"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var taking = taker.Take(Animals);
+            await Task.Delay(300);
+            taking.IsCompleted.Should().BeFalse();
+            await held.DisposeAsync();
+
+            (await taking).Should().Be(1);
+        }
+
+        // As a photo that's twice in the library
+        [Test]
+        public async Task APictureThatsASampleAlreadyIsntTakenAgain()
+        {
+            NewFile("1.CR3", 1);
+            NewFile("2.CR3", 1);
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning));
+            await taker.Take(Animals);
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning), Photo("2.CR3", Morning.AddMinutes(1)));
+
+            (await taker.Take(Animals)).Should().Be(0);
+
+            Samples.Photos.Values.Select(sample => sample.Name).Should().Equal("1.CR3");
+        }
+
+        [Test]
+        public async Task WithoutALibraryThereAreNoneAndWithoutAWorkFolderItsAnError()
+        {
+            (await taker.Take(Animals)).Should().Be(0);
+
+            WriteConfigurations($$"""{ "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}} } }""");
+            await FluentActions.Awaiting(() => taker.Take(Animals)).Should().ThrowAsync<InvalidDataException>().WithMessage("Choose the work folder*");
+        }
+    }
+}

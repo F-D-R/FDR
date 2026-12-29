@@ -20,11 +20,19 @@ namespace FDR.Tuning.Pages
         [BindProperty]
         public string? WorkFolder { get; set; }
 
+        [BindProperty]
+        public string? AnimalKeyword { get; set; }
+
+        [BindProperty]
+        public string? PeopleKeyword { get; set; }
+
         // As the page showed the settings, to tell whether another program changed them meanwhile
         [BindProperty]
         public string? Fingerprint { get; set; }
 
         public string? WorkFolderError { get; private set; }
+
+        public string? KeywordsError { get; private set; }
 
         public bool Saved { get; private set; }
 
@@ -43,16 +51,17 @@ namespace FDR.Tuning.Pages
                 ModelState.Clear();
                 return NotSaved("Nothing was saved, as the page's changes couldn't be read.");
             }
-            var settings = new TuningSettings() { WorkFolder = WorkFolder?.Trim() ?? "" };
+            var settings = new TuningSettings() { WorkFolder = WorkFolder?.Trim() ?? "", AnimalKeyword = AnimalKeyword?.Trim() ?? "", PeopleKeyword = PeopleKeyword?.Trim() ?? "" };
             try
             {
-                if (TuningFolders.ErrorOf(configService.Current, settings.WorkFolder, LibraryReader.FoldersOf(configService.LibraryPath)) is { } error)
+                WorkFolderError = TuningFolders.ErrorOf(configService.Current, settings.WorkFolder, LibraryReader.FoldersOf(configService.LibraryPath));
+                KeywordsError = settings.GroupKeywords.Error;
+                if (WorkFolderError != null || KeywordsError != null)
                 {
                     // The page keeps what was entered
                     SavedValues = ValuesOf(settingsFile.Load().Settings);
                     ConfigurationsFilePath = configService.ConfigPath;
-                    WorkFolderError = error;
-                    ModelState.AddModelError("", "Nothing was saved, as the work folder can't be used.");
+                    ModelState.AddModelError("", $"Nothing was saved, as {(WorkFolderError == null ? "the keywords" : KeywordsError == null ? "the work folder" : "the work folder and the keywords")} can't be used.");
                     return Page();
                 }
                 if (!settingsFile.Save(settings, Fingerprint)) return NotSaved("Nothing was saved, as another program meanwhile changed the settings. The page shows them as they are now: make the changes again.");
@@ -101,12 +110,12 @@ namespace FDR.Tuning.Pages
 
         private void ShowTheFiles()
         {
-            WorkFolder = null;
+            (WorkFolder, AnimalKeyword, PeopleKeyword) = (null, null, null);
             Fingerprint = null;
             try
             {
                 var loaded = settingsFile.Load();
-                WorkFolder = loaded.Settings.WorkFolder;
+                (WorkFolder, AnimalKeyword, PeopleKeyword) = (loaded.Settings.WorkFolder, loaded.Settings.AnimalKeyword, loaded.Settings.PeopleKeyword);
                 Fingerprint = loaded.Fingerprint;
                 SavedValues = ValuesOf(loaded.Settings);
                 ConfigurationsFilePath = configService.ConfigPath;
@@ -117,6 +126,6 @@ namespace FDR.Tuning.Pages
             }
         }
 
-        private static string ValuesOf(TuningSettings settings) => JsonConvert.SerializeObject(new { WorkFolder = settings.WorkFolder.Trim() });
+        private static string ValuesOf(TuningSettings settings) => JsonConvert.SerializeObject(new { WorkFolder = settings.WorkFolder.Trim(), AnimalKeyword = settings.AnimalKeyword.Trim(), PeopleKeyword = settings.PeopleKeyword.Trim() });
     }
 }

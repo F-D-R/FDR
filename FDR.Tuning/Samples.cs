@@ -60,20 +60,28 @@ namespace FDR.Tuning
             new(info.Width, info.Height, info.Orientation, info.Lens, info.Iso, info.Aperture, info.ShutterSpeed, info.FocalLength, tracked);
     }
 
-    // A photo taken for a sample, with its file's name and folder at that time. The category is only what the ones taken over from
-    // before the tool came as; what a photo shows is the user's answer (CategoryGiven). Without a copy it was skipped, or deleted
-    // before one could be made.
+    // A photo taken for a sample, with its file's name and folder, which follow the photo's (see SamplePlaces). The category is only what the
+    // ones taken over from before the tool came as; what a photo shows is told by its keywords in the library, or by the user's answer
+    // (CategoryGiven). Without a copy it was skipped, or deleted before one could be made.
     public sealed record SamplePhoto(string Id, SampleCategory? Category, string Name, string? Folder, string? Camera, DateTime? Taken, DateTime Added, string? Copy, PhotoData? Data = null)
     {
+        // What it was taken from the library for, by its keywords then
+        public PhotoGroup? Group { get; init; }
+
         // A scan often doesn't tell its day, but its folder does
         [JsonIgnore]
         public DateOnly? Day => Taken is { } taken ? DateOnly.FromDateTime(taken) : Folder == null ? null : LibraryFolder.DayOf(Folder);
 
         [JsonIgnore]
         public bool IsRaw => RawContent.CanRead(Name);
+
+        // As the picture is held, a square one as a lying one
+        [JsonIgnore]
+        public string Orientation => LibraryPhoto.IsPortraitOf(Data?.Width, Data?.Height, Data?.Orientation) switch { true => LibraryStatistics.Portrait, false => LibraryStatistics.Landscape, _ => LibraryStatistics.NotGiven };
     }
 
-    public sealed record CategoryGiven(string Sample, CategoryAnswer Category, DateTime Answered);
+    // Null when a sample without an answer is put back
+    public sealed record CategoryGiven(string Sample, CategoryAnswer? Category, DateTime Answered);
 
     // An answer from before the tool, kept beside the ones given in it but not shown there: its value is the wizard's (a
     // SharpnessAnswer, or the points of an outline, in the upright picture's pixels). Sharpness is the measure then, and Picture
@@ -91,16 +99,27 @@ namespace FDR.Tuning
     public sealed record Samples(ImmutableDictionary<string, SamplePhoto> Photos, ImmutableDictionary<string, CategoryAnswer> Categories, ImmutableList<EarlierAnswer> EarlierAnswers,
         ImmutableList<LearnedShot> LearnedShots, int UnreadableLines)
     {
+        // The answers the samples had before they were taken out
+        public ImmutableDictionary<string, CategoryAnswer> AnswersBefore { get; private init; } = ImmutableDictionary<string, CategoryAnswer>.Empty;
+
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
         // Taken out by the user, or never taken
         public bool IsSkipped(string id) => Categories.TryGetValue(id, out var category) && category == CategoryAnswer.Skip;
 
+        // A JPG alone isn't one any more: it was cut or put together, or it's a scan. A RAW whose JPG is gone by now is still good.
+        public bool IsUsed(SamplePhoto photo) => photo.Copy != null && photo.IsRaw && !IsSkipped(photo.Id);
+
         // A line of a type this version doesn't know stays in the file and is left out here
         internal Samples With(object? line) => line switch
         {
             SamplePhoto photo => this with { Photos = Photos.SetItem(photo.Id, photo) },
-            CategoryGiven given => this with { Categories = Categories.SetItem(given.Sample, given.Category) },
+            CategoryGiven { Category: null } given => this with { Categories = Categories.Remove(given.Sample) },
+            CategoryGiven { Category: { } category } given => this with
+            {
+                Categories = Categories.SetItem(given.Sample, category),
+                AnswersBefore = category == CategoryAnswer.Skip && Categories.TryGetValue(given.Sample, out var before) && before != category ? AnswersBefore.SetItem(given.Sample, before) : AnswersBefore
+            },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this

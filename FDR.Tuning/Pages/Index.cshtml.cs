@@ -1,4 +1,5 @@
 using System.Globalization;
+using FDR.Tools.Library;
 using FDR.Web.Shared;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -7,11 +8,15 @@ namespace FDR.Tuning.Pages
 {
     public class IndexModel : PageModel
     {
+        private readonly ConfigService configService;
+        private readonly TuningSettingsFile settingsFile;
         private readonly WorkFolder workFolder;
         private readonly LibrarySource library;
 
-        public IndexModel(WorkFolder workFolder, LibrarySource library)
+        public IndexModel(ConfigService configService, TuningSettingsFile settingsFile, WorkFolder workFolder, LibrarySource library)
         {
+            this.configService = configService;
+            this.settingsFile = settingsFile;
             this.workFolder = workFolder;
             this.library = library;
         }
@@ -27,12 +32,24 @@ namespace FDR.Tuning.Pages
 
         public int SamplesMoved { get; private set; }
 
-        // Null without samples
+        public bool HasSamples { get; private set; }
+
         public SampleTotals? Totals { get; private set; }
 
         public SampleCounts? Counts { get; private set; }
 
-        public void OnGet()
+        public GroupKeywords? GroupKeywords { get; private set; }
+
+        // Why the library's photos can't be counted
+        public string? LibraryError { get; private set; }
+
+        // For the links to its page Pictures, null when it isn't running
+        public string? WebAddress { get; private set; }
+
+        // Where the web should be running, null if it is or there's nothing to link to
+        public string? MissingWebAddress { get; private set; }
+
+        public async Task OnGetAsync()
         {
             try
             {
@@ -40,13 +57,18 @@ namespace FDR.Tuning.Pages
                 if (store == null) return;
                 WorkFolderPath = store.WorkFolderPath;
                 SamplesFilePath = store.FilePath;
-                library.Load();
+                var photos = LoadLibrary();
                 SamplesMoved = library.SamplesMoved;
                 var samples = store.Load();
                 UnreadableLines = samples.UnreadableLines;
-                if (samples.Photos.Count == 0) return;
+                HasSamples = samples.Photos.Count > 0;
                 Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
-                Counts = SampleCounts.Of(samples);
+                Counts = SampleCounts.Of(samples, photos);
+                GroupKeywords = settingsFile.Load().Settings.GroupKeywords;
+                if (LibraryError != null || !Counts.Groups.SelectMany(group => group.Cameras.Take(Counts.Cameras.Count)).Any(camera => camera.Lying.IsFewWithMore || camera.Standing.IsFewWithMore)) return;
+                var address = WebLink.AddressOf(configService);
+                if (await WebLink.IsRunning(address)) WebAddress = address;
+                else MissingWebAddress = address;
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
@@ -54,11 +76,11 @@ namespace FDR.Tuning.Pages
             }
         }
 
-        public IActionResult OnPostDeleteSkipped()
+        public IActionResult OnPostDeleteTakenOut()
         {
             try
             {
-                workFolder.Open()?.DeleteCopiesOfSkipped();
+                workFolder.Open()?.DeleteCopiesOfTakenOut();
                 return RedirectToPage();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
@@ -66,6 +88,21 @@ namespace FDR.Tuning.Pages
                 Error = ex.Message;
                 return Page();
             }
+        }
+
+        // The samples are shown without it too, by the user's answers
+        private PhotoLibrary LoadLibrary()
+        {
+            try
+            {
+                if (library.Load() is { } photos) return photos;
+                LibraryError = "There's no photo library yet: make it in the web, on its page Library. Until then the samples are counted by your answers here.";
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                LibraryError = $"The photo library can't be read, so the samples are counted by your answers here: {ex.Message}";
+            }
+            return PhotoLibrary.None;
         }
 
         public static string NumberOf(long number) => number.ToString("N0", CultureInfo.InvariantCulture);

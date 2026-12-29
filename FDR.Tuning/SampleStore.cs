@@ -80,8 +80,8 @@ namespace FDR.Tuning
 
         public void Add(CategoryGiven given) => Append(given);
 
-        // The copies of the samples taken out: until then a wrong key can be put right, as the photo itself may be gone
-        public void DeleteCopiesOfSkipped()
+        // The copies of the samples taken out: until then one can be put back, even if the photo itself is gone
+        public void DeleteCopiesOfTakenOut()
         {
             var samples = Load();
             foreach (var photo in samples.Photos.Values.Where(photo => photo.Copy != null && samples.IsSkipped(photo.Id))) Save(photo with { Copy = null }, null);

@@ -33,7 +33,7 @@ namespace FDR.Tuning.Test
         [TearDown]
         public void DeleteTheFolder()
         {
-            // The category wizard can still be reading its next page
+            // Another program, e.g. the virus protection, can have a file open for a moment
             for (var attempt = 1; ; attempt++)
             {
                 try
@@ -80,7 +80,10 @@ namespace FDR.Tuning.Test
 
         protected string LibraryPath => NewConfigService().LibraryPath;
 
+        private static string? KeywordsOf(PhotoGroup? group) => group switch { PhotoGroup.Animals => "bird, animal", PhotoGroup.People => "people", PhotoGroup.EverythingElse => "landscape", _ => null };
+
         // The photos of a folder below <library>/photos, in place of the ones the photo library had there. A JPG is beside its RAW, whatever its place says.
+        // The keywords are of the photo's group.
         private protected void SaveToLibrary(string folder, params LibraryPhoto[] photos)
         {
             using var database = LibraryDatabase.Open(LibraryPath);
@@ -98,6 +101,7 @@ namespace FDR.Tuning.Test
                     var end = photo.Name.LastIndexOf('/');
                     var file = new LibraryFile() { PictureID = picture.ID, RootID = root.ID, Folder = end < 0 ? folder : $"{folder}/{photo.Name[..end]}", Name = photo.Name[(end + 1)..], Width = width, Height = height, Orientation = photo.Orientation, Error = photo.Error };
                     database.Save(picture);
+                    database.SaveText(picture.ID, LibraryTexts.FieldOf(LibraryProperty.Keywords, database.Languages()[0]), KeywordsOf(photo.Group));
                     database.Save(file);
                     if (photo.Jpg != null) database.Save(new LibraryFile() { PictureID = picture.ID, RootID = root.ID, Folder = folder, Name = Path.ChangeExtension(file.Name, ".jpg"), Width = width, Height = height });
                 }

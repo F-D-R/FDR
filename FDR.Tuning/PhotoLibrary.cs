@@ -11,6 +11,9 @@ namespace FDR.Tuning
         // The user turned only the JPG, which is how the photo is shown: the Canon 10D's RAWs often say it was held lying when it was standing
         public bool IsTurnedInItsJpg { get; init; }
 
+        // By its picture's keywords, null without any
+        public PhotoGroup? Group { get; init; }
+
         public string ShownAs => OrientationOf(IsTurnedInItsJpg ? Height : Width, IsTurnedInItsJpg ? Width : Height, Orientation);
 
         // Whether it's higher than wide as it's shown
@@ -33,19 +36,30 @@ namespace FDR.Tuning
     }
 
     // The RAWs of the photo library that are there
-    public sealed record PhotoLibrary(ImmutableDictionary<string, LibraryFolder> Folders)
+    public sealed class PhotoLibrary
     {
+        internal static readonly PhotoLibrary None = new([]);
+
         internal static readonly StringComparer FolderComparer = OperatingSystem.IsLinux() ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-        public static readonly PhotoLibrary None = new(ImmutableDictionary.Create<string, LibraryFolder>(FolderComparer));
+        private readonly Dictionary<string, LibraryCandidate> photosByPath = new(FolderComparer);
 
-        internal static PhotoLibrary Of(IEnumerable<LibraryFolder> folders) => new(folders.ToImmutableDictionary(folder => folder.Folder, FolderComparer));
+        internal PhotoLibrary(IEnumerable<LibraryFolder> folders)
+        {
+            Folders = folders.ToImmutableDictionary(folder => folder.Folder, FolderComparer);
+            Photos = Folders.Values.SelectMany(folder => folder.Photos.Select(photo => new LibraryCandidate(folder.Folder, photo))).ToList();
+            foreach (var photo in Photos) photosByPath.TryAdd($"{photo.FolderOfFile}/{photo.FileName}", photo);
+        }
 
-        // The photos that can be samples, and the only ones counted. A RAW alone is mostly one whose JPG the user deleted while
-        // culling.
-        public PhotoLibrary WithRawAndJpg() =>
-            Of(Folders.Values.Select(folder => folder with { Photos = folder.Photos.Where(photo => photo.Jpg != null).ToList() }).Where(folder => folder.Photos.Count > 0));
+        public ImmutableDictionary<string, LibraryFolder> Folders { get; }
 
-        internal IEnumerable<LibraryCandidate> Photos => Folders.Values.SelectMany(folder => folder.Photos.Select(photo => new LibraryCandidate(folder.Folder, photo)));
+        internal IReadOnlyList<LibraryCandidate> Photos { get; }
+
+        // The sample's photo, if it's where the sample says: one that has another time is another photo, renamed so. The earlier samples have their
+        // time without the fractions of a second.
+        internal LibraryCandidate? Find(SamplePhoto sample) =>
+            photosByPath.GetValueOrDefault($"{sample.Folder}/{sample.Name}") is { } photo && (photo.Photo.Taken is not { } taken || sample.Taken is not { } ofSample || SecondOf(taken) == SecondOf(ofSample)) ? photo : null;
+
+        internal static long SecondOf(DateTime time) => time.Ticks / TimeSpan.TicksPerSecond;
     }
 }

@@ -27,7 +27,23 @@
             </div>
             <div class="form-text text-break folder-place @(Model.WorkFolderError == null ? "d-none" : "text-danger")">@Model.WorkFolderError</div>
         </div>
-        <p class="form-text mt-3 text-break">The folder can have a variable, e.g. &lt;library&gt;/Tuning: the folder selector writes it by itself. The variables come from the web's Settings page, and the photo library is the web's too. These settings are kept in @Model.ConfigurationsFilePath, and aren't shared with your other computers.</p>
+        <h2 class="fs-5 mt-4">Keywords</h2>
+        <p class="form-text mt-0">The photos are judged in three groups: animals, people and everything else. These two keywords tell which photos of the library are of the first two, in any of its languages. In the web's list of keywords, they're the words of the lines above all animals and all people.</p>
+        <div class="row g-3">
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="AnimalKeyword">Of an animal</label>
+                <input id="AnimalKeyword" name="AnimalKeyword" class="form-control @(Model.KeywordsError == null ? "" : "is-invalid")" value="@Model.AnimalKeyword" autocomplete="off">
+            </div>
+            <div class="col-12 col-md-4">
+                <label class="form-label" for="PeopleKeyword">Of people</label>
+                <input id="PeopleKeyword" name="PeopleKeyword" class="form-control @(Model.KeywordsError == null ? "" : "is-invalid")" value="@Model.PeopleKeyword" autocomplete="off">
+            </div>
+        </div>
+        @if (Model.KeywordsError != null)
+        {
+            <div class="form-text text-danger">@Model.KeywordsError</div>
+        }
+        <p class="form-text mt-4 text-break">The folder can have a variable, e.g. &lt;library&gt;/Tuning: the folder selector writes it by itself. The variables come from the web's Settings page, and the photo library is the web's too. These settings are kept in @Model.ConfigurationsFilePath, and aren't shared with your other computers.</p>
 
         <div class="d-flex">
             <div id="SettingsButtons" class="ms-auto same-width-buttons invisible">

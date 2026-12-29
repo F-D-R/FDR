@@ -51,13 +51,14 @@ namespace FDR.Tuning.Test
             NewSettingsFile().Load().Settings.Should().BeEquivalentTo(SettingsWith("<library>/work"));
         }
 
-        [TestCase("""{ "WorkFolder": null }""")]
+        [TestCase("""{ "WorkFolder": null, "AnimalKeyword": null, "PeopleKeyword": null }""")]
         [TestCase("null")]
         public void ANullCountsAsNone(string section)
         {
             WriteConfigurations($$"""{ "FormatVersion": 1, "Tuning": {{section}} }""");
 
-            NewSettingsFile().Load().Settings.WorkFolder.Should().BeEmpty();
+            var settings = NewSettingsFile().Load().Settings;
+            (settings.WorkFolder, settings.GroupKeywords).Should().Be(("", new GroupKeywords("animal", "people")));
         }
 
         [Test]
@@ -75,12 +76,12 @@ namespace FDR.Tuning.Test
             WriteConfigurations(WithoutTuning);
             var before = TheConfigurationsFile;
             var file = NewSettingsFile();
-            var settings = SettingsWith("<library>/work");
+            var settings = new TuningSettings() { WorkFolder = "<library>/work", AnimalKeyword = "állat" };
 
             file.Save(settings, file.Load().Fingerprint).Should().BeTrue();
 
             var after = TheConfigurationsFile;
-            JToken.DeepEquals(after["Tuning"], JObject.Parse("""{ "WorkFolder": "<library>/work" }""")).Should().BeTrue($"the section should be as expected, not {after["Tuning"]}");
+            JToken.DeepEquals(after["Tuning"], JObject.Parse("""{ "WorkFolder": "<library>/work", "AnimalKeyword": "állat", "PeopleKeyword": "people" }""")).Should().BeTrue($"the section should be as expected, not {after["Tuning"]}");
             after.Remove("Tuning");
             JToken.DeepEquals(after, before).Should().BeTrue("the rest of the file should stay as it was");
             file.Load().Settings.Should().BeEquivalentTo(settings);
@@ -144,7 +145,7 @@ namespace FDR.Tuning.Test
         [Test]
         public void SettingsNotChangedArentWritten()
         {
-            WriteConfigurations(WithTuning);
+            WriteConfigurations(WithTuning.Replace("\"SomethingNewer\"", "\"AnimalKeyword\": \"animal\", \"PeopleKeyword\": \"people\", \"SomethingNewer\""));
             var before = File.ReadAllText(ConfigurationsFilePath);
             var file = NewSettingsFile();
             var loaded = file.Load();

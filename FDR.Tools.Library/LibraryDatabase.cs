@@ -541,6 +541,14 @@ namespace FDR.Tools.Library
                 }, row.GetString(10), FoldersOf(row.GetString(11)), TextsOf(row)));
         }
 
+        // The pictures with keywords, each with its lists in these languages, as far as it has them
+        public IEnumerable<(string PictureID, IReadOnlyList<string> Keywords)> PicturesWithKeywords(IReadOnlyList<LibraryLanguage> languages)
+        {
+            var fields = string.Concat(languages.Select(language => $"\"{LibraryTexts.FieldOf(LibraryProperty.Keywords, language)}\", "));
+            return Rows($"select id, {fields}null from picture where coalesce({fields}null, null) is not null")
+                .Select(row => (row.GetString(0), (IReadOnlyList<string>)Enumerable.Range(1, languages.Count).Where(n => !row.IsDBNull(n)).Select(row.GetString).ToList()));
+        }
+
         // The photos that are there but can't be read, with why
         public IEnumerable<(string Path, string Error)> Unreadable() => Rows("""
             select path || '/' || case folder when '' then '' else folder || '/' end || name, error from file join root on root.id = root_id where error is not null and missing_since is null order by 1

@@ -9,7 +9,7 @@
     let leaving = false;
 
     // As the page model writes the file's (SettingsModel.ValuesOf)
-    const values = () => JSON.stringify({ WorkFolder: input.value.trim() });
+    const values = () => JSON.stringify(Object.fromEntries(['WorkFolder', 'AnimalKeyword', 'PeopleKeyword'].map(name => [name, form.elements[name].value.trim()])));
 
     const isChanged = () => values() !== saved;
 
@@ -37,10 +37,11 @@
     }
 
     let timer = 0;
-    form.addEventListener('input', () => {
+    form.addEventListener('input', event => {
+        refresh();
+        if (event.target !== input) return;
         clearTimeout(timer);
         timer = setTimeout(showPlace, 300);
-        refresh();
     });
 
     // The selector starts at the field's folder on this computer. Bootstrap closes it before its Select fills its own field, so

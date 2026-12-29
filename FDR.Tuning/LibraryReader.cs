@@ -6,13 +6,14 @@ namespace FDR.Tuning
     internal static class LibraryReader
     {
         // Null if there's no library yet
-        public static PhotoLibrary? Read(string libraryPath, AppConfig configurations) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
+        public static PhotoLibrary? Read(string libraryPath, AppConfig configurations, GroupKeywords groupKeywords) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
         {
             if (database.IsOfAnEarlierVersion) throw new InvalidDataException($"The photo library {libraryPath} was made by an earlier version: open its page in the web first, which brings it up to date.");
             var libraryFolders = new LibraryFolders(configurations);
             // One whose variable has no value on this computer is left out, as its photos can't be opened
             var roots = database.Roots().Select(root => (root.ID, libraryFolders.FolderOf(root).Path)).Where(root => root.Path != null).ToDictionary(root => root.ID, root => WrittenOf(configurations, root.Path!));
             var jpgAndRawFolders = JpgAndRawFolders.Of(configurations);
+            var groups = database.PicturesWithKeywords(database.Languages().Where(language => !language.IsDeleted).ToList()).ToDictionary(picture => picture.PictureID, picture => groupKeywords.GroupOf(picture.Keywords));
             var content = new LibraryContent(database);
             var photos = new Dictionary<string, List<LibraryPhoto>>(PhotoLibrary.FolderComparer);
             foreach (var picture in content.Pictures)
@@ -25,10 +26,10 @@ namespace FDR.Tuning
                     var written = PathOf(roots[raw.RootID], folder);
                     if (!photos.TryGetValue(written, out var ofFolder)) photos.Add(written, ofFolder = []);
                     // The JPG goes with one of them only, as a CR2 and a DNG made of it are one photo
-                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)));
+                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)) with { Group = groups.GetValueOrDefault(picture.ID) });
                 }
             }
-            return PhotoLibrary.Of(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value)));
+            return new PhotoLibrary(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value)));
         });
 
         // The folders added to the library, with their variables
