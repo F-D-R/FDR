@@ -35,7 +35,11 @@ namespace FDR.Web.Pages.Library
         public bool IsBeingUpdated { get; private set; }
 
         [BindProperty(SupportsGet = true)]
-        public bool NewestFirst { get; set; }
+        public PictureOrder Order { get; set; }
+
+        // In the page's address, so the order is the same after a reload
+        [BindProperty(SupportsGet = true)]
+        public int? RandomNumber { get; set; }
 
         // Null while the library is empty
         public LibraryFilters? Filters { get; private set; }
@@ -50,15 +54,16 @@ namespace FDR.Web.Pages.Library
 
         public TextEditing Editing { get; private set; } = new([], []);
 
-        public void OnGet()
+        public IActionResult OnGet()
         {
             try
             {
                 IsBeingUpdated = LibraryChanges.IsBeingUpdated(configService.LibraryPath);
-                if (LoadWithFilters() is not { } pictures || !Filters!.AreGiven) return;
-                var found = pictures.Find(Filters.Filter, NewestFirst);
+                if (LoadWithFilters() is not { } pictures || !Filters!.AreGiven) return Page();
+                if (Order == PictureOrder.Random && RandomNumber == null) return RedirectToPage(Filters.With(nameof(RandomNumber), Random.Shared.Next(1_000_000).ToString(CultureInfo.InvariantCulture)));
+                var found = pictures.Find(Filters.Filter, Order, RandomNumber ?? 0);
                 Found = found.Count;
-                if (LibraryTexts.Read(configService.LibraryPath, found.Take(MostListed).Select(picture => picture.ID)) is not { } texts) return;
+                if (LibraryTexts.Read(configService.LibraryPath, found.Take(MostListed).Select(picture => picture.ID)) is not { } texts) return Page();
                 Editing = new TextEditing(texts.Languages, LibraryKeywords.Read(configService.LibraryPath)?.Lines ?? []);
                 var folders = JpgAndRawFolders.Of(configService.Current);
                 Rows = texts.Pictures.Select(picture => new Row(picture.BaseName, picture.Captured?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "", folders.PhotoFolderOf(picture.File.Folder).TextAmong(pictures.Roots.Count),
@@ -68,6 +73,7 @@ namespace FDR.Web.Pages.Library
             {
                 Error = ex.Message;
             }
+            return Page();
         }
 
         // The lists of "More filters", when they're opened
@@ -116,7 +122,7 @@ namespace FDR.Web.Pages.Library
         private LibraryPictures? LoadWithFilters()
         {
             if (library.Load(configService.LibraryPath) is not { All.Count: > 0 } pictures) return null;
-            Filters = new LibraryFilters("/Library/Pictures", Request.Query, pictures.Roots, nameof(NewestFirst)) { HasMore = true, AreAwaited = true };
+            Filters = new LibraryFilters("/Library/Pictures", Request.Query, pictures.Roots, nameof(Order)) { HasMore = true, AreAwaited = true };
             return pictures;
         }
 

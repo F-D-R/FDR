@@ -94,11 +94,11 @@ namespace FDR.Tools.Library.Test
         }
 
         // The scans of film too
-        [TestCase(false, null, "010101_1 240517_1 240517_2 240517_3 980510_1 980510_2 Family")]
-        [TestCase(true, null, "240517_2 240517_1 240517_3 010101_1 980510_2 980510_1 Family")]
-        [TestCase(false, "Given", "240517_1 240517_2 240517_3")]
-        [TestCase(true, "Not given", "010101_1 980510_2 980510_1 Family")]
-        public void AFiltersPicturesAreInTheOrderOfTheirNamesOrTheNewestFirst(bool newestFirst, string? shootingInfo, string expected)
+        [TestCase(PictureOrder.ByName, null, "010101_1 240517_1 240517_2 240517_3 980510_1 980510_2 Family")]
+        [TestCase(PictureOrder.NewestFirst, null, "240517_2 240517_1 240517_3 010101_1 980510_2 980510_1 Family")]
+        [TestCase(PictureOrder.ByName, "Given", "240517_1 240517_2 240517_3")]
+        [TestCase(PictureOrder.NewestFirst, "Not given", "010101_1 980510_2 980510_1 Family")]
+        public void AFiltersPicturesAreInTheOrderOfTheirNamesOrTheNewestFirst(PictureOrder order, string? shootingInfo, string expected)
         {
             using (var database = NewLibrary())
                 foreach (var (name, info) in new (string, PhotoInfo)[]
@@ -109,7 +109,50 @@ namespace FDR.Tools.Library.Test
             var pictures = LibraryPictures.Read(LibraryPath)!;
 
             var filter = new LibraryFilter() { Values = shootingInfo == null ? new Dictionary<LibraryProperty, string>() : new() { [LibraryProperty.ShootingInfo] = shootingInfo } };
-            string.Join(" ", pictures.Find(filter, newestFirst).Select(picture => picture.ID)).Should().Be(expected);
+            string.Join(" ", pictures.Find(filter, order, 1).Select(picture => picture.ID)).Should().Be(expected);
+        }
+
+        // The day of each is the start of its name. The ones without a day are together, as if they were of one.
+        private static LibraryPictures PicturesOf(params string[] names) => new(names.Select(name => new CountedPicture(BaseName.DayOf(name), null, null, null, null, null, null, null, null, "Only JPG") { ID = name }).ToList(), []);
+
+        private static List<string> InRandomOrder(LibraryPictures pictures, int randomNumber) => pictures.Find(new LibraryFilter(), PictureOrder.Random, randomNumber).Select(picture => picture.ID).ToList();
+
+        [Test]
+        public void InTheRandomOrderEachDayHasOnePictureFirstThenASecondOne()
+        {
+            var pictures = PicturesOf("240517_1", "240517_2", "240517_3", "240517_4", "240518_1", "240518_2", "240519_1", "Family", "Garden");
+
+            foreach (var number in Enumerable.Range(1, 20))
+            {
+                var days = InRandomOrder(pictures, number).Select(name => name.Contains('_') ? name[..6] : "").ToList();
+                days.Take(4).Should().BeEquivalentTo(["240517", "240518", "240519", ""]);
+                days.Skip(4).Take(3).Should().BeEquivalentTo(["240517", "240518", ""]);
+                days.Skip(7).Should().Equal("240517", "240517");
+            }
+        }
+
+        [Test]
+        public void EachNumberHasARandomOrderOfItsOwn()
+        {
+            var pictures = PicturesOf([.. Enumerable.Range(1, 8).SelectMany(day => new[] { $"24050{day}_1", $"24050{day}_2" })]);
+            var orders = Enumerable.Range(1, 40).Select(number => InRandomOrder(pictures, number)).ToList();
+
+            orders.Select(order => string.Join(" ", order)).Should().OnlyHaveUniqueItems();
+            orders.Select(order => order[0][..6]).Distinct().Should().HaveCountGreaterThan(3, "any day can be the first");
+            orders.Select(order => order.First(name => name.StartsWith("240501"))).Distinct().Should().HaveCount(2, "nor is it always the same one of a day");
+            orders.Where(order => !order.Take(8).Select(name => name[..6]).SequenceEqual(order.Skip(8).Select(name => name[..6]))).Should().NotBeEmpty("the days have another order for their second ones");
+        }
+
+        // The page is loaded again after a while, and some pictures aren't found anymore, as they have keywords now
+        [Test]
+        public void ANumbersRandomOrderStaysAlsoWhenSomePicturesAreGone()
+        {
+            var names = Enumerable.Range(10, 20).Select(day => $"2405{day}_1").ToArray();
+            var before = InRandomOrder(PicturesOf(names), 7);
+
+            InRandomOrder(PicturesOf(names), 7).Should().Equal(before);
+            InRandomOrder(PicturesOf([.. names.Where((_, index) => index % 3 > 0)]), 7).Should().Equal(before.Where(name => Array.IndexOf(names, name) % 3 > 0));
+            before.Take(4).Should().Equal(["240525_1", "240510_1", "240514_1", "240513_1"], "also after the program was started again");
         }
 
         // A size that only scans have more often than the few of a camera
@@ -126,7 +169,7 @@ namespace FDR.Tools.Library.Test
             pictures.ChoicesOf(new LibraryFilter() { Values = values })[LibraryProperty.PictureSize].Select(count => count.Value).Should().Equal(expected);
 
             values.Add(LibraryProperty.PictureSize, expected);
-            pictures.Find(new LibraryFilter() { Values = values }, false).Should().ContainSingle();
+            pictures.Find(new LibraryFilter() { Values = values }, PictureOrder.ByName, 1).Should().ContainSingle();
         }
 
         [Test]
@@ -192,7 +235,7 @@ namespace FDR.Tools.Library.Test
 
             var pictures = LibraryPictures.Read(LibraryPath)!;
 
-            string Find(string value) => string.Join(" ", pictures.Find(new LibraryFilter() { Values = new Dictionary<LibraryProperty, string>() { [LibraryProperty.TextsOfFiles] = value } }, false).Select(picture => picture.ID));
+            string Find(string value) => string.Join(" ", pictures.Find(new LibraryFilter() { Values = new Dictionary<LibraryProperty, string>() { [LibraryProperty.TextsOfFiles] = value } }, PictureOrder.ByName, 1).Select(picture => picture.ID));
             Find("Given").Should().Be("240517_2 240517_3 240517_5", "a missing file keeps its texts");
             Find("Not given").Should().Be("240517_1 240517_4", "a deleted language isn't used anymore");
         }

@@ -89,10 +89,10 @@ else
                 <partial name="_TextButtons" />
                 <button id="LargePhotos" type="button" class="btn btn-sm btn-outline-secondary" aria-pressed="false">Large photos</button>
                 <div class="btn-group btn-group-sm">
-                    @foreach (var newestFirst in new[] { false, true })
+                    @foreach (var order in Enum.GetValues<PictureOrder>())
                     {
-                        var address = Model.Filters!.With(nameof(Model.NewestFirst), newestFirst ? "true" : null);
-                        <a class="btn btn-outline-secondary @(newestFirst == Model.NewestFirst ? "active" : "")" asp-page="/Library/Pictures" asp-all-route-data="address">@(newestFirst ? "Newest first" : "By name")</a>
+                        var address = Model.Filters!.With(nameof(Model.Order), order == default ? null : order.ToString());
+                        <a class="btn btn-outline-secondary @(order == Model.Order ? "active" : "")" asp-page="/Library/Pictures" asp-all-route-data="address" title="@(order == PictureOrder.Random ? "One picture of each day first, then a second one of each. Each click makes a new order." : null)">@order.GetDisplayName()</a>
                     }
                 </div>
             </div>

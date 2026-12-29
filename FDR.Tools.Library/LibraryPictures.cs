@@ -1,10 +1,24 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace FDR.Tools.Library
 {
+    public enum PictureOrder
+    {
+        [Display(Name = "By name")]
+        ByName,
+        [Display(Name = "Newest first")]
+        NewestFirst,
+        [Display(Name = "Random")]
+        Random
+    }
+
     // The library without the missing files: the pictures, in the order of their names, and the photos that couldn't be read, each
     // with its place and why
     public sealed record LibraryPictures(IReadOnlyList<CountedPicture> All, IReadOnlyList<string> Unreadable)
@@ -37,12 +51,26 @@ namespace FDR.Tools.Library
             }
         });
 
-        // The ones a filter finds, in the order of their names, or the newest first and the ones without a day last
-        public IReadOnlyList<CountedPicture> Find(LibraryFilter filter, bool newestFirst)
+        // The ones a filter finds. With the newest first the ones without a day are the last. Each number has a random order of its own.
+        public IReadOnlyList<CountedPicture> Find(LibraryFilter filter, PictureOrder order, int randomNumber)
         {
             var found = LibraryStatistics.Find(CountedFor(filter), filter);
-            return newestFirst ? found.OrderByDescending(picture => picture.Captured ?? picture.Day?.ToDateTime(TimeOnly.MinValue)).ThenByDescending(picture => picture.ID, StringComparer.OrdinalIgnoreCase).ToList() : found;
+            return order switch
+            {
+                PictureOrder.NewestFirst => found.OrderByDescending(picture => picture.Captured ?? picture.Day?.ToDateTime(TimeOnly.MinValue)).ThenByDescending(picture => picture.ID, StringComparer.OrdinalIgnoreCase).ToList(),
+                PictureOrder.Random => InTurnOfDays(found, randomNumber),
+                _ => found
+            };
         }
+
+        // One picture of each day first, then a second one of each, as otherwise the days with the most pictures would fill the list
+        private static List<CountedPicture> InTurnOfDays(IEnumerable<CountedPicture> pictures, int randomNumber) =>
+            pictures.Select(picture => (Picture: picture, Place: RandomPlaceOf(picture, randomNumber))).GroupBy(one => one.Picture.Day)
+                .SelectMany(day => day.OrderBy(one => one.Place).Select((one, turn) => (one.Picture, one.Place, Turn: turn)))
+                .OrderBy(one => one.Turn).ThenBy(one => one.Place).Select(one => one.Picture).ToList();
+
+        // From its name, so the others keep their order when one isn't found anymore
+        private static ulong RandomPlaceOf(CountedPicture picture, int randomNumber) => BinaryPrimitives.ReadUInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes($"{randomNumber} {picture.ID}")));
 
         // The values to choose from by each property, with the filter. For a chosen one the others are there too.
         public IReadOnlyDictionary<LibraryProperty, IReadOnlyList<LibraryCount>> ChoicesOf(LibraryFilter filter)
