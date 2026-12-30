@@ -74,7 +74,7 @@ namespace FDR.Tuning.Pages
                 HasSamples = samples.Photos.Count > 0;
                 Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
                 Counts = SampleCounts.Of(samples, photos);
-                Kinds = AnimalKinds.CountIn(photos, samples.LearnedDays);
+                Kinds = AnimalKinds.CountIn(photos, CheckingSet.CanCheckWith(samples, photos));
                 ForChecking = SampleCount.Of(new CheckingSet(samples).Photos);
                 CheckedKinds = new CheckingChoice(samples, photos).Kinds();
                 GroupKeywords = settingsFile.Load().Settings.GroupKeywords;

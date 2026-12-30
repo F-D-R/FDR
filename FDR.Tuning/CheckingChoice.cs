@@ -4,7 +4,7 @@ namespace FDR.Tuning
     // the lines below it that have too few.
     public sealed record CheckedKind(string Name, bool IsOfTheOthers, SampleCount Chosen, int CanChoose);
 
-    // Chooses the photos to check the model with, about as many of each kind of animals. They come by chance, not by what they show or by what the model
+    // Chooses the photos to check the model with, half of the ones of each kind of animals, up to a number. They come by chance, not by what they show or by what the model
     // finds, but the days of a kind take turns.
     internal sealed class CheckingChoice
     {
@@ -13,18 +13,20 @@ namespace FDR.Tuning
         private readonly IReadOnlyDictionary<string, string> countedAs;
         private readonly ILookup<string, SamplePhoto> chosen;
         private readonly ILookup<string, LibraryCandidate> candidates;
+        private readonly IReadOnlyDictionary<string, int> forChecking;
 
         public CheckingChoice(Samples samples, PhotoLibrary library)
         {
             this.library = library;
             set = new CheckingSet(samples);
-            var learnedDays = samples.LearnedDays;
-            countedAs = AnimalKinds.CountedAs(library, learnedDays);
+            var canCheckWith = CheckingSet.CanCheckWith(samples, library);
+            countedAs = AnimalKinds.CountedAs(library, canCheckWith);
             // By the keywords the photos have now
             chosen = set.Photos.SelectMany(sample => KindsOf(library.Find(sample)).Select(kind => (Kind: kind, Sample: sample))).ToLookup(one => one.Kind, one => one.Sample);
-            // The model knows the days it has learned from too well
+            var photos = AnimalKinds.PhotosIn(library).ToList();
+            forChecking = photos.SelectMany(photo => KindsOf(photo).Select(kind => (Kind: kind, Photo: photo))).GroupBy(one => one.Kind, one => one.Photo).ToDictionary(kind => kind.Key, AnimalKinds.ForCheckingOf);
             var others = samples.Photos.Values.Where(photo => !CheckingSet.CanTake(samples, photo.Id)).Select(library.Find).OfType<LibraryCandidate>().ToHashSet(ReferenceEqualityComparer.Instance);
-            candidates = AnimalKinds.PhotosIn(library).Where(photo => photo.Photo.Taken != null && !learnedDays.Contains(photo.Day!.Value) && !others.Contains(photo))
+            candidates = photos.Where(photo => photo.Photo.Taken != null && canCheckWith(photo) && !others.Contains(photo))
                 .SelectMany(photo => KindsOf(photo).Select(kind => (Kind: kind, Photo: photo))).ToLookup(one => one.Kind, one => one.Photo);
         }
 
@@ -44,7 +46,7 @@ namespace FDR.Tuning
             var more = new List<(string Kind, LibraryCandidate Photo)>();
             foreach (var kind in countedAs.Values.Distinct().OrderBy(kind => candidates[kind].Count()).ThenBy(kind => kind, StringComparer.Ordinal))
             {
-                var missing = AnimalKinds.ForChecking - chosen[kind].Count() - more.Count(one => KindsOf(one.Photo).Contains(kind));
+                var missing = forChecking.GetValueOrDefault(kind) - chosen[kind].Count() - more.Count(one => KindsOf(one.Photo).Contains(kind));
                 foreach (var photo in SampleTaker.InTurnOfDays(candidates[kind].Where(photo => !without.Contains(photo)), chosen[kind], random))
                 {
                     if (missing <= 0) break;

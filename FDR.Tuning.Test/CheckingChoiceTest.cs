@@ -35,23 +35,24 @@ namespace FDR.Tuning.Test
         private static List<(string Kind, LibraryCandidate Photo)> ChooseFrom(Samples samples, PhotoLibrary library, int count = 1000, int number = 1) => new CheckingChoice(samples, library).Choose(count, new Random(number), NoneTried).ToList();
 
         [Test]
-        public void ThirtyOfEachKindWithEnoughPhotosAreChosen()
+        public void HalfOfEachKindWithEnoughPhotosAreChosenUpToThirty()
         {
-            var library = LibraryOf(PhotosOf("ABD", 100, 20), PhotosOf("ABS", 60, 20, 30), PhotosOf("AM", 59, 20, 60));
+            var library = LibraryOf(PhotosOf("ABD", 100, 20), PhotosOf("ABS", 47, 20, 30), PhotosOf("ABO", 19, 5, 60), PhotosOf("AM", 20, 5, 90));
 
             var chosen = ChooseFrom(Samples.None, library);
 
-            chosen.CountBy(one => one.Kind).Should().BeEquivalentTo(new Dictionary<string, int>() { ["ABD"] = 30, ["ABS"] = 30 });
+            chosen.CountBy(one => one.Kind).Should().BeEquivalentTo(new Dictionary<string, int>() { ["ABD"] = 30, ["ABS"] = 23, ["AM"] = 10 });
             chosen.Should().OnlyContain(one => one.Photo.Photo.Kinds.Contains(one.Kind));
-            new CheckingChoice(Samples.None, library).Kinds().Should().Equal(new CheckedKind("Ducks", false, new SampleCount(0, 0), 30), new CheckedKind("Swans", false, new SampleCount(0, 0), 30));
+            new CheckingChoice(Samples.None, library).Kinds().Should().Equal(
+                new CheckedKind("Ducks", false, new SampleCount(0, 0), 30), new CheckedKind("Swans", false, new SampleCount(0, 0), 23), new CheckedKind("Mammals", false, new SampleCount(0, 0), 10));
         }
 
         [Test]
         public void KindsWithTooFewAreChosenTogether()
         {
-            var library = LibraryOf(PhotosOf("ABD", 60, 20), PhotosOf("ABO", 30, 20, 30), PhotosOf("ABS", 30, 20, 60));
+            var library = LibraryOf(PhotosOf("ABD", 60, 20), PhotosOf("ABO", 12, 20, 30), PhotosOf("ABS", 15, 20, 60));
 
-            ChooseFrom(Samples.None, library).CountBy(one => one.Kind).Should().BeEquivalentTo(new Dictionary<string, int>() { ["ABD"] = 30, ["AB"] = 30 });
+            ChooseFrom(Samples.None, library).CountBy(one => one.Kind).Should().BeEquivalentTo(new Dictionary<string, int>() { ["ABD"] = 30, ["AB"] = 13 });
             new CheckingChoice(Samples.None, library).Kinds().Select(kind => (kind.Name, kind.IsOfTheOthers)).Should().Equal(("Birds", true), ("Ducks", false));
         }
 
@@ -102,6 +103,25 @@ namespace FDR.Tuning.Test
             ChooseFrom(SamplesOf(Chosen(photos.Take(33))), library).Should().BeEmpty();
         }
 
+        // As the user takes photos of a rare kind over the years
+        [Test]
+        public void MoreCanBeChosenWhenThereAreMorePhotos()
+        {
+            var before = PhotosOf("AM", 24, 12).ToList();
+            var chosen = ChooseFrom(Samples.None, LibraryOf(before)).Select(one => one.Photo.Photo).ToList();
+            chosen.Should().HaveCount(12);
+
+            CheckedKind Mammals(IEnumerable<LibraryPhoto> more, params IEnumerable<object> learned) => new CheckingChoice(SamplesOf([.. Chosen(chosen), .. learned]), LibraryOf(before, more)).Kinds().Single();
+
+            Mammals([]).CanChoose.Should().Be(0);
+            Mammals(PhotosOf("AM", 16, 4, 50)).Should().Be(new CheckedKind("Mammals", false, SampleCount.Of(chosen.Select(SampleOf).ToList()), 8));
+            // All the days until then were learned from since
+            var learned = before.Select(photo => new LearnedShot("x", DateOnly.FromDateTime(photo.Taken!.Value), null, null)).ToList();
+            Mammals([], learned).Should().Be(new CheckedKind("Mammals", false, SampleCount.Of(chosen.Select(SampleOf).ToList()), 0), "the ones chosen before still count");
+            Mammals(PhotosOf("AM", 3, 3, 50), learned).CanChoose.Should().Be(1);
+            ChooseFrom(SamplesOf([.. Chosen(chosen), .. learned]), LibraryOf(before, PhotosOf("AM", 16, 4, 50))).Select(one => one.Photo.Day).Should().HaveCount(8).And.OnlyContain(day => day > DateOnly.FromDateTime(Morning).AddDays(49));
+        }
+
         [Test]
         public void TheDaysWithoutOneChosenBeforeComeFirst()
         {
@@ -116,10 +136,10 @@ namespace FDR.Tuning.Test
         [Test]
         public void APhotoOfTwoKindsWithTooFewCountsOnce()
         {
-            var both = PhotosOf("ABS", 30, 20).Select(photo => photo with { Kinds = ["ABD", "ABS"] }).ToList();
-            var library = LibraryOf(both, PhotosOf("ABO", 40, 20, 30));
+            var both = PhotosOf("ABS", 14, 20).Select(photo => photo with { Kinds = ["ABD", "ABS"] }).ToList();
+            var library = LibraryOf(both, PhotosOf("ABO", 18, 20, 30));
 
-            new CheckingChoice(SamplesOf(Chosen(both.Take(12))), library).Kinds().Should().Equal(new CheckedKind("Birds", false, new SampleCount(12, 12), 18));
+            new CheckingChoice(SamplesOf(Chosen(both.Take(6))), library).Kinds().Should().Equal(new CheckedKind("Birds", false, new SampleCount(6, 6), 10));
         }
 
         // As when the owls got more photos with keywords after the birds were chosen together
@@ -151,7 +171,8 @@ namespace FDR.Tuning.Test
             SamplePhoto takenOut = SampleOf(photos[0]), seen = SampleOf(photos[1]), known = SampleOf(photos[2]);
             var samples = SamplesOf([takenOut, seen, known, new CategoryGiven(takenOut.Id, CategoryAnswer.Skip, default), new PhotoFeedback(seen.Id, null, null, true, null, new FoundByModel(1, new FoundHead(1, 2, 3, 4, true), [], true), default),
                 .. learned.Select(photo => new LearnedShot("x", DateOnly.FromDateTime(photo.Taken!.Value), null, null))]);
-            var library = LibraryOf(photos, learned, [Photo("no time.CR3", null, "AM")]);
+            // The day of one without its time may still be known by its folder
+            var library = new PhotoLibrary([.. LibraryOf(photos, learned, [Photo("no time.CR3", null, "AM")]).Folders.Values, new LibraryFolder("<library>/240517_a", [Photo("only its day.CR3", null, "AM")])]) { AnimalLines = Lines };
 
             var ever = Enumerable.Range(0, 60).SelectMany(number => ChooseFrom(samples, library, 1000, number)).Select(one => one.Photo.FileName).ToHashSet();
 

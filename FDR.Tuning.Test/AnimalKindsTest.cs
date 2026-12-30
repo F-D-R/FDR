@@ -27,7 +27,7 @@ namespace FDR.Tuning.Test
         private static LibraryPhoto Photo(DateTime? taken, params string[] kinds) => new("1.CR3", "1.jpg", taken, "Canon EOS R5", null, 1200, 800, null, null, null, null, null, null) { Kinds = kinds };
 
         private static IReadOnlyList<AnimalKind> CountOf(IEnumerable<LibraryPhoto> photos, params DateOnly[] learnedDays) =>
-            AnimalKinds.CountIn(new PhotoLibrary([new LibraryFolder("<library>/a", photos.ToList())]) { AnimalLines = Lines }, learnedDays.ToHashSet());
+            AnimalKinds.CountIn(new PhotoLibrary([new LibraryFolder("<library>/a", photos.ToList())]) { AnimalLines = Lines }, photo => photo.Day is { } day && !learnedDays.Contains(day));
 
         [TestCase("animal")]
         [TestCase("Állat")]
@@ -42,7 +42,7 @@ namespace FDR.Tuning.Test
         public void WithoutALineForAnimalsThereAreNoKinds(string keyword)
         {
             AnimalKinds.LinesFor(List, Languages, keyword).Should().BeEmpty();
-            AnimalKinds.CountIn(new PhotoLibrary([new LibraryFolder("<library>/a", [Photo(Morning)])]), new HashSet<DateOnly>()).Should().BeEmpty();
+            AnimalKinds.CountIn(new PhotoLibrary([new LibraryFolder("<library>/a", [Photo(Morning)])]), _ => true).Should().BeEmpty();
         }
 
         [TestCase("nature, animal, bird, waterbird, duck", "NABWD")]
@@ -83,13 +83,15 @@ namespace FDR.Tuning.Test
             CountOf([Photo(null, "NAM"), Photo(Morning, "NAM"), Photo(null, "NAM")])[^1].Apart.Should().Be(1, "one without its time may be close to any");
         }
 
-        [TestCase(60, 10, 0, 0, 0)]
-        [TestCase(59, 10, 0, 1, 0)]
-        [TestCase(60, 9, 0, 0, 1)]
-        [TestCase(20, 4, 0, 40, 6)]
+        [TestCase(20, 5, 0, 0, 0)]
+        [TestCase(19, 5, 0, 1, 0)]
+        [TestCase(20, 4, 0, 0, 1)]
+        [TestCase(8, 2, 0, 12, 3)]
         [TestCase(60, 10, 5, 0, 0)]
-        [TestCase(60, 10, 6, 6, 0)]
-        [TestCase(200, 20, 20, 30, 0)]
+        [TestCase(60, 10, 6, 0, 1)]
+        [TestCase(20, 10, 5, 0, 0)]
+        [TestCase(20, 10, 6, 2, 1)]
+        [TestCase(200, 20, 20, 10, 5)]
         [TestCase(200, 20, 0, 0, 0)]
         public void AKindNeedsPhotosForCheckingAndForLearningOfEnoughDays(int photos, int days, int learnedDays, int missingPhotos, int missingDays)
         {
@@ -98,21 +100,47 @@ namespace FDR.Tuning.Test
             (kind.Apart, kind.MissingPhotos, kind.MissingDays, kind.HasEnough).Should().Be((photos, missingPhotos, missingDays, missingPhotos + missingDays == 0));
         }
 
+        [TestCase(20, 40)]
+        [TestCase(59, 1)]
+        [TestCase(60, 0)]
+        [TestCase(75, 0)]
+        [TestCase(19, 0)]
+        public void OneWithEnoughTellsHowManyMoreWouldHelp(int photos, int more)
+        {
+            var kinds = CountOf(PhotosOf("NABWD", photos));
+
+            kinds.Select(kind => (kind.Name, kind.MoreOfUse)).Where(kind => kind.MoreOfUse != 0).Should().Equal(more > 0 ? [("Ducks", more)] : []);
+        }
+
+        // As many for learning
+        [TestCase(1, 10)]
+        [TestCase(21, 10)]
+        [TestCase(47, 23)]
+        [TestCase(60, 30)]
+        [TestCase(200, 30)]
+        public void HalfOfThePhotosOfUseAreForChecking(int photos, int forChecking)
+        {
+            // Two within the 5 minutes
+            var twice = PhotosOf("NAM", photos).SelectMany(photo => new[] { photo, photo with { Taken = photo.Taken!.Value.AddMinutes(1) } }).ToList();
+
+            AnimalKinds.ForCheckingOf(new PhotoLibrary([new LibraryFolder("<library>/a", twice)]).Photos).Should().Be(forChecking);
+        }
+
         // An hour after each other, on the days in turn, each kind on days of its own
         private static IEnumerable<LibraryPhoto> PhotosOf(string kind, int count, int days = 20) =>
             Enumerable.Range(0, count).Select(number => Photo(Morning.AddDays(100 * Array.FindIndex(List, line => line.Code == kind) + number % days).AddHours(number / days), kind));
 
         private static string CountedAs(params IEnumerable<LibraryPhoto>[] photos) =>
-            string.Join(" ", AnimalKinds.CountedAs(new PhotoLibrary([new LibraryFolder("<library>/a", photos.SelectMany(some => some).ToList())]) { AnimalLines = Lines }, new HashSet<DateOnly>()).OrderBy(line => line.Key, StringComparer.Ordinal).Select(line => $"{line.Key}:{line.Value}"));
+            string.Join(" ", AnimalKinds.CountedAs(new PhotoLibrary([new LibraryFolder("<library>/a", photos.SelectMany(some => some).ToList())]) { AnimalLines = Lines }, _ => true).OrderBy(line => line.Key, StringComparer.Ordinal).Select(line => $"{line.Key}:{line.Value}"));
 
         [Test]
         public void AKindWithTooFewPhotosIsCountedWithTheLineAboveIt()
         {
-            CountedAs(PhotosOf("NABWD", 60)).Should().Be("NABWD:NABWD");
-            CountedAs(PhotosOf("NABWD", 40), PhotosOf("NABWS", 20)).Should().Be("NABWD:NABW NABWS:NABW");
-            CountedAs(PhotosOf("NABWD", 60), PhotosOf("NABWS", 40), PhotosOf("NABS", 20)).Should().Be("NABS:NAB NABWD:NABWD NABWS:NAB");
-            CountedAs(PhotosOf("NABWD", 60, 9), PhotosOf("NABS", 60, 10)).Should().Be("NABS:NABS", "the ducks are of too few days, and there's nothing to count them with");
-            CountedAs(PhotosOf("NABWD", 40), PhotosOf("NAM", 40)).Should().BeEmpty("birds and mammals together tell nothing");
+            CountedAs(PhotosOf("NABWD", 20)).Should().Be("NABWD:NABWD");
+            CountedAs(PhotosOf("NABWD", 12), PhotosOf("NABWS", 8)).Should().Be("NABWD:NABW NABWS:NABW");
+            CountedAs(PhotosOf("NABWD", 20), PhotosOf("NABWS", 12), PhotosOf("NABS", 8)).Should().Be("NABS:NAB NABWD:NABWD NABWS:NAB");
+            CountedAs(PhotosOf("NABWD", 20, 4), PhotosOf("NABS", 20, 5)).Should().Be("NABS:NABS", "the ducks are of too few days, and there's nothing to count them with");
+            CountedAs(PhotosOf("NABWD", 15), PhotosOf("NAM", 15)).Should().BeEmpty("birds and mammals together tell nothing");
         }
 
         // As the ones the tool's old categories were taken over from, which knew only birds and mammals
@@ -127,7 +155,7 @@ namespace FDR.Tuning.Test
         [Test]
         public void TheTableTellsWhatAKindIsCountedWith()
         {
-            CountOf(PhotosOf("NABWD", 40).Concat(PhotosOf("NABS", 40)).Concat(PhotosOf("NAM", 60))).Select(kind => (kind.Name, kind.CountedWith)).Should().Equal(
+            CountOf(PhotosOf("NABWD", 12).Concat(PhotosOf("NABS", 12)).Concat(PhotosOf("NAM", 60))).Select(kind => (kind.Name, kind.CountedWith)).Should().Equal(
                 ("Animals", null), ("Birds", null), ("Waterbirds", null), ("Ducks", "Birds"), ("Swans", null), ("Songbirds", "Birds"), ("Mammals", null));
         }
 
