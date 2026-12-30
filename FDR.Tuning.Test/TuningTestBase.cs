@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -106,6 +107,13 @@ namespace FDR.Tuning.Test
                     if (photo.Jpg != null) database.Save(new LibraryFile() { PictureID = picture.ID, RootID = root.ID, Folder = folder, Name = Path.ChangeExtension(file.Name, ".jpg"), Width = width, Height = height });
                 }
             });
+        }
+
+        // The library's list of keywords, with the English ones
+        private protected void SaveKeywordList(params (string Code, string Text, string Keyword)[] lines)
+        {
+            using var database = LibraryDatabase.Open(LibraryPath);
+            database.InTransaction(() => database.SaveKeywords(lines.Select(line => new KeywordLine(line.Code, null, line.Text, new Dictionary<string, string>() { ["en"] = line.Keyword })).ToList()));
         }
 
         protected static string Quoted(string text) => JsonConvert.ToString(text);

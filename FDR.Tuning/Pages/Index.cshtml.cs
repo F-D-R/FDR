@@ -12,13 +12,15 @@ namespace FDR.Tuning.Pages
         private readonly TuningSettingsFile settingsFile;
         private readonly WorkFolder workFolder;
         private readonly LibrarySource library;
+        private readonly SampleTaker taker;
 
-        public IndexModel(ConfigService configService, TuningSettingsFile settingsFile, WorkFolder workFolder, LibrarySource library)
+        public IndexModel(ConfigService configService, TuningSettingsFile settingsFile, WorkFolder workFolder, LibrarySource library, SampleTaker taker)
         {
             this.configService = configService;
             this.settingsFile = settingsFile;
             this.workFolder = workFolder;
             this.library = library;
+            this.taker = taker;
         }
 
         public string? Error { get; private set; }
@@ -40,6 +42,11 @@ namespace FDR.Tuning.Pages
 
         // By the lines of the keyword list, empty if it has none for animals
         public IReadOnlyList<AnimalKind> Kinds { get; private set; } = [];
+
+        // The photos to check the model with, and their kinds
+        public SampleCount? ForChecking { get; private set; }
+
+        public IReadOnlyList<CheckedKind> CheckedKinds { get; private set; } = [];
 
         public GroupKeywords? GroupKeywords { get; private set; }
 
@@ -67,7 +74,9 @@ namespace FDR.Tuning.Pages
                 HasSamples = samples.Photos.Count > 0;
                 Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
                 Counts = SampleCounts.Of(samples, photos);
-                Kinds = AnimalKinds.CountIn(photos, samples.LearnedShots.Select(shot => shot.Day).ToHashSet());
+                Kinds = AnimalKinds.CountIn(photos, samples.LearnedDays);
+                ForChecking = SampleCount.Of(new CheckingSet(samples).Photos);
+                CheckedKinds = new CheckingChoice(samples, photos).Kinds();
                 GroupKeywords = settingsFile.Load().Settings.GroupKeywords;
                 if (LibraryError != null || Kinds.All(kind => !kind.IsMissingSome) && !Counts.Groups.SelectMany(group => group.Cameras.Take(Counts.Cameras.Count)).Any(camera => camera.Lying.IsFewWithMore || camera.Standing.IsFewWithMore)) return;
                 var address = WebLink.AddressOf(configService);
@@ -91,6 +100,21 @@ namespace FDR.Tuning.Pages
             {
                 Error = ex.Message;
                 return Page();
+            }
+        }
+
+        // A few more photos to check the model with: the page asks again until it has them all
+        public async Task<JsonResult> OnPostTakeForCheckingAsync()
+        {
+            try
+            {
+                var taken = await taker.TakeForChecking();
+                var samples = workFolder.Open()!.Load();
+                return new JsonResult(new { taken, photos = new CheckingSet(samples).Photos.Count, missing = new CheckingChoice(samples, library.Load() ?? PhotoLibrary.None).Kinds().Sum(kind => kind.CanChoose) });
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return new JsonResult(new { error = ex.Message });
             }
         }
 

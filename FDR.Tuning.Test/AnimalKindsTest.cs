@@ -98,6 +98,39 @@ namespace FDR.Tuning.Test
             (kind.Apart, kind.MissingPhotos, kind.MissingDays, kind.HasEnough).Should().Be((photos, missingPhotos, missingDays, missingPhotos + missingDays == 0));
         }
 
+        // An hour after each other, on the days in turn, each kind on days of its own
+        private static IEnumerable<LibraryPhoto> PhotosOf(string kind, int count, int days = 20) =>
+            Enumerable.Range(0, count).Select(number => Photo(Morning.AddDays(100 * Array.FindIndex(List, line => line.Code == kind) + number % days).AddHours(number / days), kind));
+
+        private static string CountedAs(params IEnumerable<LibraryPhoto>[] photos) =>
+            string.Join(" ", AnimalKinds.CountedAs(new PhotoLibrary([new LibraryFolder("<library>/a", photos.SelectMany(some => some).ToList())]) { AnimalLines = Lines }, new HashSet<DateOnly>()).OrderBy(line => line.Key, StringComparer.Ordinal).Select(line => $"{line.Key}:{line.Value}"));
+
+        [Test]
+        public void AKindWithTooFewPhotosIsCountedWithTheLineAboveIt()
+        {
+            CountedAs(PhotosOf("NABWD", 60)).Should().Be("NABWD:NABWD");
+            CountedAs(PhotosOf("NABWD", 40), PhotosOf("NABWS", 20)).Should().Be("NABWD:NABW NABWS:NABW");
+            CountedAs(PhotosOf("NABWD", 60), PhotosOf("NABWS", 40), PhotosOf("NABS", 20)).Should().Be("NABS:NAB NABWD:NABWD NABWS:NAB");
+            CountedAs(PhotosOf("NABWD", 60, 9), PhotosOf("NABS", 60, 10)).Should().Be("NABS:NABS", "the ducks are of too few days, and there's nothing to count them with");
+            CountedAs(PhotosOf("NABWD", 40), PhotosOf("NAM", 40)).Should().BeEmpty("birds and mammals together tell nothing");
+        }
+
+        // As the ones the tool's old categories were taken over from, which knew only birds and mammals
+        [Test]
+        public void PhotosWithoutAFinerKeywordCountOnlyIfNoneHasOne()
+        {
+            CountedAs(PhotosOf("NABW", 60)).Should().Be("NABW:NABW NABWD:NABW NABWS:NABW");
+            CountedAs(PhotosOf("NABW", 60), PhotosOf("NABWD", 1)).Should().BeEmpty();
+            CountedAs(PhotosOf("NABW", 60), PhotosOf("NABWD", 60)).Should().Be("NABWD:NABWD");
+        }
+
+        [Test]
+        public void TheTableTellsWhatAKindIsCountedWith()
+        {
+            CountOf(PhotosOf("NABWD", 40).Concat(PhotosOf("NABS", 40)).Concat(PhotosOf("NAM", 60))).Select(kind => (kind.Name, kind.CountedWith)).Should().Equal(
+                ("Animals", null), ("Birds", null), ("Waterbirds", null), ("Ducks", "Birds"), ("Swans", null), ("Songbirds", "Birds"), ("Mammals", null));
+        }
+
         // Else all of them could be ducks
         [Test]
         public void OneWithFinerKindsNeverHasEnough()

@@ -45,7 +45,14 @@ else
             </form>
         }
     </div>
-    <p class="form-text mt-0">Click a photo to see it large. Take out one that is no use, e.g. as its keywords are wrong: it isn't counted or offered again, and you can put it back until its copy is deleted on the Samples page.</p>
+    @if (Model.ForChecking)
+    {
+        <p class="form-text mt-0">Click a photo to see it large. They were chosen by chance, so none can be taken out: without the difficult ones the model would look better than it is.</p>
+    }
+    else
+    {
+        <p class="form-text mt-0">Click a photo to see it large. Take out one that is no use, e.g. as its keywords are wrong: it isn't counted or offered again, and you can put it back until its copy is deleted on the Samples page.</p>
+    }
     <div id="Samples" class="photo-grid">
         @foreach (var (n, photo) in Model.Photos.Index())
         {
@@ -53,7 +60,10 @@ else
                 <a class="small-photo" href="@Url.Page("/Photos", "Picture", new { id = photo.Id })" target="_blank"><img src="@Url.Page("/Photos", "Picture", new { id = photo.Id, small = "true" })" alt="@photo.Name" loading="lazy"></a>
                 <div class="d-flex align-items-center gap-2 small">
                     <span class="me-auto text-truncate" title="@photo.Folder/@photo.Name">@(photo.Taken is { } taken ? taken.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) : photo.Day is { } day ? IndexModel.TextOf(day) : photo.Name)</span>
-                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-nowrap take-out">@(Model.TakenOut ? "Put back" : "Take out")</button>
+                    @if (!Model.ForChecking)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-nowrap take-out">@(Model.TakenOut ? "Put back" : "Take out")</button>
+                    }
                 </div>
                 <div class="sample-error small text-danger text-break"></div>
             </div>

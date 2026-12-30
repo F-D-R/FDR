@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -253,10 +254,105 @@ namespace FDR.Tuning.Test
             Samples.Photos.Values.Select(sample => sample.Name).Should().Equal("1.CR3");
         }
 
+        // Mammals, one a day. As many as this have a file and can be chosen: the rest of the 30 was chosen before, and the 30 there have to be for learning are
+        // of days the model has learned from.
+        private void NewLibraryToCheckWith(int canChoose)
+        {
+            foreach (var number in Enumerable.Range(1, canChoose)) NewFile($"{number}.CR3", number);
+            SaveToLibrary("240517_a", Enumerable.Range(1, 60).Select(number => Photo($"{number}.CR3", Morning.AddDays(number), PhotoGroup.Animals, "Canon EOS R5m2")).ToArray());
+            SaveKeywordList(("A", "Animals", "animal"), ("AB", "Birds", "bird"));
+            var store = workFolder.Open()!;
+            foreach (var number in Enumerable.Range(canChoose + 1, 60 - canChoose))
+            {
+                if (number > 30) store.Add(new LearnedShot($"{number}", DateOnly.FromDateTime(Morning.AddDays(number)), null, null));
+                else
+                {
+                    store.Save(new SamplePhoto($"{number}", null, $"{number}.CR3", "<library>/photos/240517_a", "Canon EOS R5m2", Morning.AddDays(number), default, "a.gz"), null);
+                    store.Add(new CheckingPhoto($"{number}", default));
+                }
+            }
+        }
+
+        private IReadOnlyList<string> NewlyChosen => Samples.Checking.Values.Where(photo => photo.Chosen != default).Select(photo => Samples.Photos[photo.Sample].Name).ToList();
+
+        [Test]
+        public async Task PhotosToCheckTheModelWithAreTakenTenAtATimeUntilThereAreEnough()
+        {
+            NewLibraryToCheckWith(13);
+
+            (await taker.TakeForChecking()).Should().Be(SampleTaker.MostAtOnce);
+            (await taker.TakeForChecking()).Should().Be(3);
+            (await taker.TakeForChecking()).Should().Be(0);
+
+            NewlyChosen.Should().BeEquivalentTo(Enumerable.Range(1, 13).Select(number => $"{number}.CR3"));
+            var samples = Samples;
+            foreach (var photo in samples.Checking.Values.Where(photo => photo.Chosen != default))
+            {
+                photo.Chosen.Should().BeAfter(DateTime.Now.AddMinutes(-1));
+                File.Exists(workFolder.Open()!.CopyPathOf(samples.Photos[photo.Sample])).Should().BeTrue();
+            }
+        }
+
+        [Test]
+        public async Task ASampleAlreadyTakenIsUsedAsItIs()
+        {
+            NewLibraryToCheckWith(1);
+            var id = await taker.Take(PathOf("1.CR3"));
+            var before = Samples.Photos[id];
+            File.Delete(PathOf("1.CR3"));
+
+            (await taker.TakeForChecking()).Should().Be(1);
+
+            Samples.Photos[id].Should().Be(before);
+            NewlyChosen.Should().Equal("1.CR3");
+        }
+
+        [Test]
+        public async Task OthersComeInPlaceOfTheOnesToCheckWithThatCantBeRead()
+        {
+            NewLibraryToCheckWith(5);
+            foreach (var number in new[] { 1, 2, 3 }) File.WriteAllText(PathOf($"{number}.CR3"), "not a RAW");
+
+            (await taker.TakeForChecking()).Should().Be(2);
+
+            NewlyChosen.Should().BeEquivalentTo("4.CR3", "5.CR3");
+        }
+
+        // As with the NAS out of reach halfway: what's been read is kept
+        [Test]
+        public async Task ItStopsWhenPhotosToCheckWithCantBeRead()
+        {
+            NewLibraryToCheckWith(5);
+            foreach (var number in Enumerable.Range(1, 4)) File.Delete(PathOf($"{number}.CR3"));
+
+            await FluentActions.Awaiting(() => taker.TakeForChecking()).Should().ThrowAsync<InvalidDataException>().WithMessage("<library>/photos/240517_a/*.CR3 can't be read: *");
+
+            NewlyChosen.Should().Equal("5.CR3");
+        }
+
+        // As a photo that's twice in the library, or one whose sample was taken out
+        [Test]
+        public async Task APictureIsChosenOnlyOnce([Values] bool isTakenOut)
+        {
+            NewLibraryToCheckWith(2);
+            File.Copy(PathOf("1.CR3"), PathOf("2.CR3"), true);
+            if (isTakenOut)
+            {
+                var id = await taker.Take(PathOf("1.CR3"));
+                workFolder.Open()!.Add(new CategoryGiven(id, CategoryAnswer.Skip, default));
+            }
+
+            (await taker.TakeForChecking()).Should().Be(isTakenOut ? 0 : 1);
+            (await taker.TakeForChecking()).Should().Be(0);
+
+            NewlyChosen.Should().HaveCount(isTakenOut ? 0 : 1);
+        }
+
         [Test]
         public async Task WithoutALibraryThereAreNoneAndWithoutAWorkFolderItsAnError()
         {
             (await taker.Take(Animals)).Should().Be(0);
+            (await taker.TakeForChecking()).Should().Be(0);
 
             WriteConfigurations($$"""{ "FormatVersion": 1, "Variables": { "library": {{Quoted(tempFolderPath)}} } }""");
             await FluentActions.Awaiting(() => taker.Take(Animals)).Should().ThrowAsync<InvalidDataException>().WithMessage("Choose the work folder*");

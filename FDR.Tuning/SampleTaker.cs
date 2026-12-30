@@ -48,6 +48,10 @@ namespace FDR.Tuning
             return InTurn(() => TakeNow(rawPath));
         }
 
+        // More photos to check the model with (see CheckingChoice), up to MostAtOnce: how many were taken. An InvalidDataException if photos can't be read, with
+        // the ones taken before it kept.
+        public Task<int> TakeForChecking() => InTurn(TakeForCheckingNow);
+
         private async Task<T> InTurn<T>(Func<T> take)
         {
             await oneAtATime.WaitAsync();
@@ -71,10 +75,13 @@ namespace FDR.Tuning
             var one = photos.Find(LibraryReader.WrittenOf(configurations, Path.GetDirectoryName(rawPath)!), Path.GetFileName(rawPath)) ?? throw new InvalidDataException($"{Path.GetFileName(rawPath)} isn't in the photo library any more.");
             var samples = store.Load();
             // Its RAW is only read if it needs a copy
-            var sample = samples.Photos.Values.FirstOrDefault(sample => sample.Copy != null && ReferenceEquals(photos.Find(sample), one)) ?? TakeWithCopy(one, store, configurations);
+            var sample = KnownSampleOf(one, samples, photos) ?? TakeWithCopy(one, store, configurations);
             if (samples.IsSkipped(sample.Id)) store.Add(samples.PutBack(sample.Id));
             return sample.Id;
         }
+
+        private static SamplePhoto? KnownSampleOf(LibraryCandidate one, Samples samples, PhotoLibrary photos) =>
+            samples.Photos.Values.FirstOrDefault(sample => sample.Copy != null && ReferenceEquals(photos.Find(sample), one));
 
         private static SamplePhoto TakeWithCopy(LibraryCandidate one, SampleStore store, AppConfig configurations)
         {
@@ -98,26 +105,57 @@ namespace FDR.Tuning
             var groups = new SampleGroups(samples, photos);
             var candidates = new Queue<LibraryCandidate>(InTurnOfDays(choice.MoreOf(groups), choice.Of(samples, groups), random));
             var taken = 0;
-            var unreadable = 0;
+            var errors = new List<InvalidDataException>();
             while (taken < MostAtOnce && candidates.Count > 0)
             {
                 var next = Enumerable.Range(0, Math.Min(MostAtOnce - taken, candidates.Count)).Select(_ => candidates.Dequeue()).ToList();
-                Exception? error = null;
-                Parallel.ForEach(next, new ParallelOptions() { MaxDegreeOfParallelism = ReadsAtATime }, one =>
-                {
-                    try
-                    {
-                        if (Take(one, store, configurations)) Interlocked.Increment(ref taken);
-                    }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ImageFormatException or MetadataExtractor.ImageProcessingException)
-                    {
-                        error = new InvalidDataException($"{one.FolderOfFile}/{one.FileName} can't be read: {exception.Message}", exception);
-                        Interlocked.Increment(ref unreadable);
-                    }
-                });
-                if (unreadable >= MostUnreadable) throw error!;
+                taken += TakeAll(next, one => Take(one, store, configurations), errors).Count;
+                if (errors.Count >= MostUnreadable) throw errors[^1];
             }
             return taken;
+        }
+
+        private int TakeForCheckingNow()
+        {
+            var store = OpenStore();
+            var configurations = configService.Current;
+            if (library.Load() is not { } photos) return 0;
+            var taken = 0;
+            var errors = new List<InvalidDataException>();
+            var tried = new HashSet<LibraryCandidate>(ReferenceEqualityComparer.Instance);
+            while (true)
+            {
+                var samples = store.Load();
+                var next = new CheckingChoice(samples, photos).Choose(MostAtOnce - taken, random, tried).Select(one => one.Photo).ToList();
+                if (next.Count == 0) return taken;
+                tried.UnionWith(next);
+                foreach (var sample in TakeAll(next, one => KnownSampleOf(one, samples, photos) ?? TakeWithCopy(one, store, configurations), errors))
+                {
+                    // It may be a photo's that's twice in the library
+                    if (!CheckingSet.CanTake(store.Load(), sample.Id)) continue;
+                    store.Add(new CheckingPhoto(sample.Id, SampleStore.Now));
+                    taken++;
+                }
+                if (errors.Count >= MostUnreadable) throw errors[^1];
+            }
+        }
+
+        // Their samples, in the same order, without the ones that weren't taken. The ones that can't be read are added to the errors.
+        private static List<SamplePhoto> TakeAll(IReadOnlyList<LibraryCandidate> photos, Func<LibraryCandidate, SamplePhoto?> take, List<InvalidDataException> errors)
+        {
+            var taken = new SamplePhoto?[photos.Count];
+            Parallel.For(0, photos.Count, new ParallelOptions() { MaxDegreeOfParallelism = ReadsAtATime }, number =>
+            {
+                try
+                {
+                    taken[number] = take(photos[number]);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ImageFormatException or MetadataExtractor.ImageProcessingException)
+                {
+                    lock (errors) errors.Add(new InvalidDataException($"{photos[number].FolderOfFile}/{photos[number].FileName} can't be read: {exception.Message}", exception));
+                }
+            });
+            return taken.OfType<SamplePhoto>().ToList();
         }
 
         // The days with the fewest samples first
@@ -134,13 +172,14 @@ namespace FDR.Tuning
             return Shuffled(photos.GroupBy(photo => photo.Day)).SelectMany(day => Shuffled(day).Select((photo, turn) => (Photo: photo, Turn: ofDays[day.Key].Count() + turn))).OrderBy(one => one.Turn).Select(one => one.Photo);
         }
 
-        // False if its picture is a sample already, under another name
-        private static bool Take(LibraryCandidate one, SampleStore store, AppConfig configurations)
+        // Null if its picture is a sample already, under another name
+        private static SamplePhoto? Take(LibraryCandidate one, SampleStore store, AppConfig configurations)
         {
             var prepared = WhenNotBusy(() => PreparedPhoto.Of(one, configurations));
-            if (store.Load().Photos.ContainsKey(prepared.Id)) return false;
-            store.Save(SampleOf(one, prepared), prepared.Copy);
-            return true;
+            if (store.Load().Photos.ContainsKey(prepared.Id)) return null;
+            var sample = SampleOf(one, prepared);
+            store.Save(sample, prepared.Copy);
+            return sample;
         }
 
         // The NAS refuses an opening now and then, for a moment

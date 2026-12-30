@@ -140,7 +140,7 @@ else
     }
 
     <h2 class="fs-5 mt-4">Samples by what they show</h2>
-    <p class="form-text mt-0">How many samples you have of each group, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCount.Few are marked. Click a number to see the samples. The number with the + is how many more such photos the library has by their keywords: click it to take @SampleTaker.MostAtOnce of them, chosen by chance, each of another day if there are enough days.</p>
+    <p class="form-text mt-0">How many samples the model can learn from, of each group, and of how many different days: photos of one day are much alike. <span class="picture-shape"></span> is a lying picture, <span class="picture-shape is-standing"></span> a standing one. Fewer than @SampleCount.Few are marked. Click a number to see the samples. The number with the + is how many more such photos the library has by their keywords: click it to take @SampleTaker.MostAtOnce of them, chosen by chance, each of another day if there are enough days.</p>
     <p class="form-text mt-0">A photo with the keyword “@Model.GroupKeywords!.Animals” is one of an animal, one with “@Model.GroupKeywords.People” one of people, and any other with keywords is one of everything else. You can change these two words on the <a asp-page="/Settings">Settings</a> page. A photo without keywords is in no group, unless you said here before what it shows.</p>
     <div class="table-responsive">
         <table class="table table-sm sample-counts">
@@ -185,6 +185,10 @@ else
     @if (counts.WithoutGroup > 0)
     {
         <p class="form-text mt-0">@IndexModel.CountOf(counts.WithoutGroup, "more sample") @(counts.WithoutGroup == 1 ? "isn't counted or shown, as its photo has" : "aren't counted or shown, as their photos have") no keywords in the library.</p>
+    }
+    @if (counts.NotToLearnFrom > 0)
+    {
+        <p class="form-text mt-0">@IndexModel.CountOf(counts.NotToLearnFrom, "more sample") @(counts.NotToLearnFrom == 1 ? "isn't counted or shown, as the model may not learn from it: it was" : "aren't counted or shown, as the model may not learn from them: they were") taken close to a photo to check the model with, see below.</p>
     }
     @if (counts.WithoutRaw > 0)
     {
@@ -280,7 +284,11 @@ else
                                     }
                                     else if (kind.IsMissingSome)
                                     {
-                                        @string.Join(", ", new[] { (Count: kind.MissingPhotos, Name: "photo"), (Count: kind.MissingDays, Name: "day") }.Where(missing => missing.Count > 0).Select(missing => IndexModel.CountOf(missing.Count, missing.Name)))
+                                        @(string.Join(", ", new[] { (Count: kind.MissingPhotos, Name: "photo"), (Count: kind.MissingDays, Name: "day") }.Where(missing => missing.Count > 0).Select(missing => IndexModel.CountOf(missing.Count, missing.Name))))
+                                        if (kind.CountedWith != null)
+                                        {
+                                            <span class="small text-body-secondary ms-2">counted with @kind.CountedWith until then</span>
+                                        }
                                     }
                                 </td>
                             </tr>
@@ -299,6 +307,51 @@ else
             {
                 <p><button type="button" class="btn btn-sm btn-outline-secondary" id="ShowAllKinds">Show @(withoutPhotos == 1 ? "the kind" : $"the {withoutPhotos} kinds") without photos</button></p>
             }
+        }
+    }
+
+    if (Model.CheckedKinds.Count > 0 || Model.ForChecking!.Samples > 0)
+    {
+        var canChoose = Model.CheckedKinds.Sum(kind => kind.CanChoose);
+        <h2 class="fs-5 mt-4">Photos to check the model with</h2>
+        <p class="form-text mt-0">They tell how often the model is right, for each kind of animals. @AnimalKinds.ForChecking of each kind with enough photos are chosen by chance, whatever they look like, but from as many days as possible, at least @AnimalKinds.Between.TotalMinutes minutes apart, and none of a day the model has learned from already. You'll answer questions about them without seeing what the model finds, so they aren't on the page Photos.</p>
+        <p class="form-text mt-0">The model may not learn from these photos, or from any taken less than @AnimalKinds.Between.TotalMinutes minutes before or after one of them. If you give keywords to more photos later, more kinds can get enough, and the photos already chosen stay.</p>
+        if (Model.CheckedKinds.Count > 0)
+        {
+            <div class="table-responsive">
+                <table class="table table-sm w-auto" id="CheckedKinds">
+                    <thead>
+                        <tr>
+                            <th>Kind</th>
+                            <th class="text-end">Chosen</th>
+                            <th class="text-end">Days</th>
+                            <th class="text-end">Can be chosen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var kind in Model.CheckedKinds)
+                        {
+                            <tr>
+                                <th scope="row" class="fw-normal pe-4">@kind.Name@(kind.IsOfTheOthers ? ", the others" : "")</th>
+                                @{ Number(kind.Chosen.Samples); Number(kind.Chosen.Days); Number(kind.CanChoose); }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        if (Model.ForChecking!.Samples > 0)
+        {
+            <p><a class="text-decoration-none" asp-page="/Photos" asp-route-ForChecking="true">@IndexModel.CountOf(Model.ForChecking.Samples, "photo")</a> of @IndexModel.CountOf(Model.ForChecking.Days, "day") @(Model.ForChecking.Samples == 1 ? "is" : "are") chosen.</p>
+        }
+        if (Model.LibraryError == null && canChoose > 0)
+        {
+            <div id="ForChecking" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <button type="button" class="btn btn-sm btn-primary choose">Choose @IndexModel.CountOf(canChoose, Model.ForChecking.Samples > 0 ? "more photo" : "photo")</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary stop d-none">Stop</button>
+                <span class="message text-break"></span>
+            </div>
+            <form id="Changes" method="post"></form>
         }
     }
 

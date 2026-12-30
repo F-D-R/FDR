@@ -52,6 +52,19 @@ namespace FDR.Tuning.Test
             new SampleGroups(samples, library).FindMore().Select(photo => photo.FileName).Should().BeEquivalentTo("1.CR3", "2.CR3");
         }
 
+        // Not even after more keywords are given
+        [Test]
+        public void TheOnesNotToLearnFromArentShownOrOffered()
+        {
+            SamplePhoto Animal(string name, double minutes) => Sample(name, Morning.AddMinutes(minutes)) with { Group = PhotoGroup.Animals };
+            var chosen = Animal("chosen.CR3", 0);
+            var samples = SamplesOf(chosen, new CheckingPhoto(chosen.Id, default), Animal("close.CR3", 4), Animal("later.CR3", 6));
+            var groups = new SampleGroups(samples, LibraryOf(Photo("1.CR3", PhotoGroup.Animals, "a.jpg", null, Morning.AddMinutes(-4)), Photo("2.CR3", PhotoGroup.Animals, "a.jpg", null, Morning.AddMinutes(-6))));
+
+            new SampleChoice(PhotoGroup.Animals, null, null).Of(samples, groups).Select(sample => sample.Name).Should().Equal("later.CR3");
+            groups.FindMore().Select(photo => photo.FileName).Should().Equal("2.CR3");
+        }
+
         [Test]
         public void TheOnesTakenLastComeFirstThenTheNewestDays()
         {

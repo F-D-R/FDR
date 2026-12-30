@@ -19,6 +19,7 @@ namespace FDR.Tuning
             ["photo"] = typeof(SamplePhoto),
             ["category"] = typeof(CategoryGiven),
             ["feedback"] = typeof(PhotoFeedback),
+            ["chosen_for_checking"] = typeof(CheckingPhoto),
             ["earlier_answer"] = typeof(EarlierAnswer),
             ["learned"] = typeof(LearnedShot)
         };
@@ -82,6 +83,8 @@ namespace FDR.Tuning
         public void Add(CategoryGiven given) => Append(given);
 
         public void Add(PhotoFeedback feedback) => Append(feedback);
+
+        public void Add(CheckingPhoto photo) => Append(photo);
 
         // The copies of the samples taken out: until then one can be put back, even if the photo itself is gone
         public void DeleteCopiesOfTakenOut()

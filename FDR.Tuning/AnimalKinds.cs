@@ -3,8 +3,9 @@ using FDR.Tools.Library;
 namespace FDR.Tuning
 {
     // A line of the user's keyword list for a kind of animals, with the library's photos of it and of the lines below it. The level is 0 for the line of all
-    // animals. Apart are how many of the photos can be chosen without two being too close to each other in time. Finer kinds are the lines below it.
-    public sealed record AnimalKind(string Name, int Level, int Photos, int Days, int Apart, bool HasFinerKinds, int WithoutFinerKind, int MissingPhotos, int MissingDays)
+    // animals. Apart are how many of the photos can be chosen without two being too close to each other in time. Finer kinds are the lines below it. One with
+    // too few is counted with the line of this name above it, null if that one has too few as well.
+    public sealed record AnimalKind(string Name, int Level, int Photos, int Days, int Apart, bool HasFinerKinds, int WithoutFinerKind, int MissingPhotos, int MissingDays, string? CountedWith)
     {
         public bool IsMissingSome => MissingPhotos > 0 || MissingDays > 0;
 
@@ -38,22 +39,51 @@ namespace FDR.Tuning
         // By the lines, in their order. For checking the model only photos of days it hasn't learned from are of use.
         internal static IReadOnlyList<AnimalKind> CountIn(PhotoLibrary library, IReadOnlySet<DateOnly> learnedDays)
         {
-            var photos = library.Photos.Where(photo => photo.Photo.Kinds.Count > 0 && photo.Photo.Jpg != null && photo.Photo.Error == null && PhotosToLookAt.IsOfItsCameras(photo.Photo.Camera)).ToList();
+            var photos = PhotosIn(library).ToList();
+            var countedAs = CountedAs(library, learnedDays);
             return library.AnimalLines.Select(line =>
             {
                 var ofLine = photos.Where(photo => photo.Photo.Kinds.Any(kind => IsOf(kind, line))).ToList();
                 var apart = ApartIn(ofLine);
-                var toCheckWith = ApartIn(ofLine.Where(photo => photo.Day is { } day && !learnedDays.Contains(day)));
-                var days = ofLine.Select(photo => photo.Day).OfType<DateOnly>().Distinct().Count();
+                var days = DaysOf(ofLine);
                 var hasFinerKinds = library.AnimalLines.Any(other => other != line && IsOf(other.Code, line));
                 return new AnimalKind(line.ListText, line.Code.Length - library.AnimalLines[0].Code.Length, ofLine.Count, days, apart, hasFinerKinds, hasFinerKinds ? ofLine.Count(photo => photo.Photo.Kinds.Contains(line.Code)) : 0,
-                    Math.Max(0, Math.Max(ForChecking + ForLearning - apart, ForChecking - toCheckWith)), Math.Max(0, FewestDays - days));
+                    MissingPhotosOf(ofLine, learnedDays), Math.Max(0, FewestDays - days),
+                    ofLine.Count > 0 && countedAs.TryGetValue(line.Code, out var other) && other != line.Code ? library.AnimalLines.First(one => one.Code == other).ListText : null);
             }).ToList();
+        }
+
+        // The photos of animals the model can be checked and taught with. A RAW alone is mostly one whose JPG the user deleted while culling.
+        internal static IEnumerable<LibraryCandidate> PhotosIn(PhotoLibrary library) =>
+            library.Photos.Where(photo => photo.Photo.Kinds.Count > 0 && photo.Photo.Jpg != null && photo.Photo.Error == null && PhotosToLookAt.IsOfItsCameras(photo.Photo.Camera));
+
+        // By the code of a line, the line its own photos are counted with: itself with enough of them, or else the closest one above it that has enough with
+        // the ones of all such lines below it. Not the line of all animals, as a bird and a snake together tell nothing. The ones that aren't here have too
+        // few, or their photos lack a finer keyword that others have, so it isn't known of what kind they are.
+        internal static IReadOnlyDictionary<string, string> CountedAs(PhotoLibrary library, IReadOnlySet<DateOnly> learnedDays)
+        {
+            var countedAs = new Dictionary<string, string>();
+            var photos = PhotosIn(library).ToList();
+            var withTooFew = library.AnimalLines.ToDictionary(line => line.Code, _ => new List<string>());
+            foreach (var line in library.AnimalLines.Skip(1).OrderByDescending(line => line.Code.Length))
+            {
+                var codes = withTooFew[line.Code];
+                if (!photos.Any(photo => photo.Photo.Kinds.Any(kind => kind != line.Code && IsOf(kind, line)))) codes.Add(line.Code);
+                var together = photos.Where(photo => photo.Photo.Kinds.Any(codes.Contains)).ToList();
+                if (MissingPhotosOf(together, learnedDays) > 0 || DaysOf(together) < FewestDays) withTooFew[line.Code[..^1]].AddRange(codes);
+                else foreach (var code in codes) countedAs.Add(code, line.Code);
+            }
+            return countedAs;
         }
 
         private static IEnumerable<string> KeywordsOf(KeywordLine line, IReadOnlyList<LibraryLanguage> languages) => languages.Select(language => line.Keywords.GetValueOrDefault(language.Code)).OfType<string>();
 
-        private static bool IsOf(string code, KeywordLine line) => code.StartsWith(line.Code, StringComparison.Ordinal);
+        internal static bool IsOf(string code, KeywordLine line) => code.StartsWith(line.Code, StringComparison.Ordinal);
+
+        private static int MissingPhotosOf(IReadOnlyCollection<LibraryCandidate> photos, IReadOnlySet<DateOnly> learnedDays) =>
+            Math.Max(0, Math.Max(ForChecking + ForLearning - ApartIn(photos), ForChecking - ApartIn(photos.Where(photo => photo.Day is { } day && !learnedDays.Contains(day)))));
+
+        private static int DaysOf(IEnumerable<LibraryCandidate> photos) => photos.Select(photo => photo.Day).OfType<DateOnly>().Distinct().Count();
 
         private static int ApartIn(IEnumerable<LibraryCandidate> photos)
         {

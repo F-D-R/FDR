@@ -25,8 +25,8 @@ namespace FDR.Tuning
     // Null is all the groups together. All has the ones whose picture size isn't known too, which no camera's numbers have.
     public sealed record GroupCount(PhotoGroup? Group, IReadOnlyList<CameraCount> Cameras, SampleCount All);
 
-    // The samples by their group, the camera and how the picture is held, to see what's missing
-    public sealed record SampleCounts(IReadOnlyList<string> Cameras, bool HasOtherCameras, IReadOnlyList<GroupCount> Groups, GroupCount All, int WithoutSize, int WithoutRaw, int WithoutGroup, IReadOnlyList<(string Value, SampleCount Count)> Tracked, int TakenOut)
+    // The samples to learn from by their group, the camera and how the picture is held, to see what's missing
+    public sealed record SampleCounts(IReadOnlyList<string> Cameras, bool HasOtherCameras, IReadOnlyList<GroupCount> Groups, GroupCount All, int WithoutSize, int WithoutRaw, int WithoutGroup, int NotToLearnFrom, IReadOnlyList<(string Value, SampleCount Count)> Tracked, int TakenOut)
     {
         // The ones with the most samples have numbers of their own, the rest are together
         internal const int MostCameras = 5;
@@ -45,7 +45,8 @@ namespace FDR.Tuning
         {
             ArgumentNullException.ThrowIfNull(samples);
             var groups = new SampleGroups(samples, library);
-            var used = samples.Photos.Values.Where(samples.IsUsed).Select(photo => (Photo: photo, Group: groups.Of(photo))).ToList();
+            var all = samples.Photos.Values.Where(samples.IsUsed).ToLookup(groups.CanLearnFrom);
+            var used = all[true].Select(photo => (Photo: photo, Group: groups.Of(photo))).ToList();
             var photos = used.Where(one => one.Group != null).ToList();
             var others = groups.FindMore().ToList();
             // In the order they were first used. With samples of fewer cameras, or none yet, the library's fill the rest.
@@ -77,6 +78,7 @@ namespace FDR.Tuning
                 photos.Count(one => one.Photo.Orientation == LibraryStatistics.NotGiven),
                 samples.Photos.Values.Count(photo => photo.Copy != null && !photo.IsRaw && !samples.IsSkipped(photo.Id)),
                 used.Count - photos.Count,
+                all[false].Count(photo => !samples.Checking.ContainsKey(photo.Id)),
                 photos.GroupBy(one => one.Photo.Data?.Tracked ?? "Not recorded").Select(tracked => (tracked.Key, SampleCount.Of(tracked.Select(one => one.Photo).ToList()))).OrderByDescending(tracked => tracked.Item2.Samples).ThenBy(tracked => tracked.Key, StringComparer.Ordinal).ToList(),
                 SampleChoice.TakenOutOf(samples).Count);
         }

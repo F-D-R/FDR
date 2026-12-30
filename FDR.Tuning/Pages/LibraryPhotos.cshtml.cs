@@ -19,6 +19,7 @@ namespace FDR.Tuning.Pages
         private readonly LibrarySource photoLibrary;
         private readonly SampleTaker taker;
         private IReadOnlyDictionary<string, PhotoFeedback> feedback = new Dictionary<string, PhotoFeedback>();
+        private IReadOnlySet<string> forChecking = new HashSet<string>();
         private JpgAndRawFolders? folders;
         private int roots;
 
@@ -53,6 +54,9 @@ namespace FDR.Tuning.Pages
         // Null if feedback can be given
         public string? WhyNoFeedback { get; private set; }
 
+        // The photos to check the model with aren't here
+        public int LeftOut => forChecking.Count;
+
         // Null while the library has nothing to look at
         public LibraryFilters? Filters { get; private set; }
 
@@ -71,7 +75,6 @@ namespace FDR.Tuning.Pages
             {
                 if (LoadWithFilters() is not { } pictures) return Page();
                 if (Order == PictureOrder.Random && RandomNumber == null) return RedirectToPage(Filters!.With(nameof(RandomNumber), Random.Shared.Next(1_000_000).ToString(CultureInfo.InvariantCulture)));
-                LoadFeedback();
                 var found = pictures.Find(Filters!.Filter, Order, RandomNumber ?? 0);
                 FoundWithFeedback = found.Count(picture => feedback.ContainsKey(picture.ID));
                 if (WithFeedback) found = found.Where(picture => feedback.ContainsKey(picture.ID)).ToList();
@@ -126,6 +129,7 @@ namespace FDR.Tuning.Pages
             {
                 var photo = Tools.Library.LibraryPhoto.Find(configService.LibraryPath, configService.Current, sent.ID, sent.Name);
                 var sample = await taker.Take(photo.Path);
+                if (workFolder.Open()!.Load().Checking.ContainsKey(sample)) return new JsonResult(new { error = "The model is checked with this photo now: reload the page." });
                 workFolder.Open()!.Add(feedback with { Sample = sample });
                 return new JsonResult(new { });
             }
@@ -175,14 +179,19 @@ namespace FDR.Tuning.Pages
             return address;
         }
 
-        // The page works without it too
-        private void LoadFeedback()
+        // The page works without them too
+        private void LoadSamples()
         {
             try
             {
                 if (workFolder.Open() is not { } store) WhyNoFeedback = "choose the work folder on the Settings page first.";
                 // The library is only needed for these, and first, as the samples get their photos' new names with it
-                else if (store.Load().Feedback.Count > 0 && photoLibrary.Load() is { } photos) feedback = PhotosToLookAt.FeedbackOf(store.Load(), photos);
+                else if (store.Load() is { } samples && (samples.Feedback.Count > 0 || samples.Checking.Count > 0) && photoLibrary.Load() is { } photos)
+                {
+                    samples = store.Load();
+                    feedback = PhotosToLookAt.FeedbackOf(samples, photos);
+                    forChecking = PhotosToLookAt.ForCheckingOf(samples, photos);
+                }
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
@@ -195,7 +204,8 @@ namespace FDR.Tuning.Pages
         {
             LibraryReader.CheckVersion(configService.LibraryPath);
             if (library.Load(configService.LibraryPath) is not { } all) return null;
-            var pictures = PhotosToLookAt.Among(all);
+            LoadSamples();
+            var pictures = PhotosToLookAt.Among(all, forChecking);
             if (pictures.All.Count == 0) return null;
             folders = JpgAndRawFolders.Of(configService.Current);
             roots = pictures.Roots.Count;

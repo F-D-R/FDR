@@ -70,6 +70,16 @@ namespace FDR.Tuning.Test
             (TextOf(counts.Groups[0].All), TextOf(counts.All.All)).Should().Be(("2/1+4", "2/1+5"));
         }
 
+        [Test]
+        public void TheOnesNotToLearnFromArentCountedWithTheOthers()
+        {
+            var counts = SampleCounts.Of(SamplesOf(PhotoOn("a", Day, "One", Lying), PhotoOn("b", Day.AddDays(1), "One", Lying), PhotoOn("c", Day.AddDays(1), "One", Lying, null), PhotoOn("d", Day.AddDays(1), "One", Lying, null),
+                new CheckingPhoto("b", default)), PhotoLibrary.None);
+
+            TextOf(counts.All.All).Should().Be("1/1");
+            (counts.NotToLearnFrom, counts.WithoutGroup).Should().Be((2, 0));
+        }
+
         [TestCase(9, 0, true, true)]
         [TestCase(9, 1, true, false)]
         [TestCase(10, 0, false, false)]

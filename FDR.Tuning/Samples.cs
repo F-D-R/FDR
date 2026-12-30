@@ -105,6 +105,12 @@ namespace FDR.Tuning
         // What the user says about what the AI model found, by the sample
         public ImmutableDictionary<string, PhotoFeedback> Feedback { get; private init; } = ImmutableDictionary<string, PhotoFeedback>.Empty;
 
+        // The days the model has learned from
+        public IReadOnlySet<DateOnly> LearnedDays => LearnedShots.Select(shot => shot.Day).ToHashSet();
+
+        // The ones to check the model with, by the sample
+        public ImmutableDictionary<string, CheckingPhoto> Checking { get; private init; } = ImmutableDictionary<string, CheckingPhoto>.Empty;
+
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
         // Taken out by the user, or never taken
@@ -127,6 +133,7 @@ namespace FDR.Tuning
                 AnswersBefore = category == CategoryAnswer.Skip && Categories.TryGetValue(given.Sample, out var before) && before != category ? AnswersBefore.SetItem(given.Sample, before) : AnswersBefore
             },
             PhotoFeedback feedback => this with { Feedback = feedback.IsTakenBack ? Feedback.Remove(feedback.Sample) : Feedback.SetItem(feedback.Sample, feedback.WithoutPlacesFound()) },
+            CheckingPhoto photo => this with { Checking = Checking.SetItem(photo.Sample, photo) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this

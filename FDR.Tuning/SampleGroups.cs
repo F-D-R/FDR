@@ -5,11 +5,13 @@ namespace FDR.Tuning
     {
         private readonly Samples samples;
         private readonly PhotoLibrary library;
+        private readonly CheckingSet checking;
 
         public SampleGroups(Samples samples, PhotoLibrary library)
         {
             this.samples = samples;
             this.library = library;
+            checking = new CheckingSet(samples);
         }
 
         // By its picture's keywords, and only where they say nothing, or the photo is gone, by the user's answer in the tool, or by what it was taken for.
@@ -17,12 +19,14 @@ namespace FDR.Tuning
         public PhotoGroup? Of(SamplePhoto photo) =>
             library.Find(photo)?.Photo.Group ?? (samples.Categories.TryGetValue(photo.Id, out var answer) ? PhotoGroups.Of(answer) : null) ?? photo.Group;
 
-        // With a group, a RAW and a JPG, and no sample yet, nor one that was taken out. A RAW alone is mostly one whose JPG the user deleted while
+        public bool CanLearnFrom(SamplePhoto photo) => checking.CanLearnFrom(photo.Day, photo.Taken);
+
+        // To learn from, with a group, a RAW and a JPG, and no sample yet, nor one that was taken out. A RAW alone is mostly one whose JPG the user deleted while
         // culling.
         public IEnumerable<LibraryCandidate> FindMore()
         {
             var known = samples.Photos.Values.Select(library.Find).OfType<LibraryCandidate>().ToHashSet(ReferenceEqualityComparer.Instance);
-            return library.Photos.Where(photo => photo.Photo.Group != null && photo.Photo.Jpg != null && photo.Photo.Error == null && !known.Contains(photo));
+            return library.Photos.Where(photo => photo.Photo.Group != null && photo.Photo.Jpg != null && photo.Photo.Error == null && !known.Contains(photo) && checking.CanLearnFrom(photo.Day, photo.Photo.Taken));
         }
     }
 
@@ -30,7 +34,7 @@ namespace FDR.Tuning
     public sealed record SampleChoice(PhotoGroup? Group, string? Camera, string? Orientation)
     {
         // The ones taken last first, then the newest day, each in the order it was taken
-        internal IReadOnlyList<SamplePhoto> Of(Samples samples, SampleGroups groups) => InOrder(samples.Photos.Values.Where(photo => samples.IsUsed(photo)
+        internal IReadOnlyList<SamplePhoto> Of(Samples samples, SampleGroups groups) => InOrder(samples.Photos.Values.Where(photo => samples.IsUsed(photo) && groups.CanLearnFrom(photo)
             && (Camera == null || photo.Camera == Camera) && (Orientation == null || photo.Orientation == Orientation)
             && groups.Of(photo) is { } group && (Group == null || group == Group)));
 

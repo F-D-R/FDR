@@ -139,6 +139,10 @@ else
         <p class="mb-1">The library's photos, with what the camera focused on, and the animal's head and eye that the AI model finds from there. Click a photo to see them on it, and click it there to zoom in and out.</p>
         <p class="mb-1">Only pictures with a RAW of a @string.Join(" or a ", PhotosToLookAt.CameraNames) are here, as the model starts from the place the camera focused at, and that's read only from their RAWs. The photo shown is the one in the RAW, not its JPG.</p>
         <p class="mb-1">They show anything, not only animals. To see only animals, filter by one of the keywords you gave them.</p>
+        @if (Model.LeftOut > 0)
+        {
+            <p class="mb-1">@IndexModel.CountOf(Model.LeftOut, "photo") to check the model with @(Model.LeftOut == 1 ? "isn't" : "aren't") here, so you don't see what the model finds before you answer about @(Model.LeftOut == 1 ? "it" : "them").</p>
+        }
         @if (Model.WhyNoFeedback == null)
         {
             <p class="mb-1">Below the photo you can say what is right and what is wrong. The underlined letters of the buttons are their keys. A photo with your feedback becomes a sample, with a copy of its own in the work folder. The photo library isn't changed, and the model learns nothing from it yet.</p>

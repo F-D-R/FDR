@@ -7,7 +7,7 @@ using SixLabors.ImageSharp;
 
 namespace FDR.Tuning.Pages
 {
-    // The samples of a number on the Samples page, or the ones taken out
+    // The samples of a number on the Samples page, the ones to check the model with, or the ones taken out
     public class PhotosModel : PageModel
     {
         public const int PhotosOnAPage = 60;
@@ -38,6 +38,9 @@ namespace FDR.Tuning.Pages
         [BindProperty(SupportsGet = true)]
         public bool TakenOut { get; set; }
 
+        [BindProperty(SupportsGet = true)]
+        public bool ForChecking { get; set; }
+
         // From 1
         [BindProperty(SupportsGet = true)]
         public int Number { get; set; } = 1;
@@ -58,7 +61,7 @@ namespace FDR.Tuning.Pages
         public PageLinks Links => new("/Photos", Number, PageLinks.PagesOf(Count.Samples, PhotosOnAPage), AddressOf);
 
         // What they are, for the title
-        public string Subject => TakenOut ? "Taken out" : string.Join(", ", new[] { Group?.GetDisplayName() ?? "All", Camera, Orientation switch { LibraryStatistics.Portrait => "standing", LibraryStatistics.Landscape => "lying", _ => null } }.OfType<string>());
+        public string Subject => TakenOut ? "Taken out" : ForChecking ? "To check the model with" : string.Join(", ", new[] { Group?.GetDisplayName() ?? "All", Camera, Orientation switch { LibraryStatistics.Portrait => "standing", LibraryStatistics.Landscape => "lying", _ => null } }.OfType<string>());
 
         private SampleChoice Choice => new(Group, Camera, Orientation);
 
@@ -71,8 +74,8 @@ namespace FDR.Tuning.Pages
                 var photos = library.Load() ?? PhotoLibrary.None;
                 var samples = store.Load();
                 var groups = new SampleGroups(samples, photos);
-                var all = TakenOut ? SampleChoice.TakenOutOf(samples) : Choice.Of(samples, groups);
-                Count = SampleCount.Of(all) with { More = TakenOut || Group == null ? 0 : Choice.MoreOf(groups).Count };
+                var all = TakenOut ? SampleChoice.TakenOutOf(samples) : ForChecking ? new CheckingSet(samples).Photos : Choice.Of(samples, groups);
+                Count = SampleCount.Of(all) with { More = TakenOut || ForChecking || Group == null ? 0 : Choice.MoreOf(groups).Count };
                 Number = Math.Clamp(Number, 1, Links.Pages);
                 Photos = all.Skip((Number - 1) * PhotosOnAPage).Take(PhotosOnAPage).ToList();
             }
@@ -129,6 +132,7 @@ namespace FDR.Tuning.Pages
             [nameof(Camera)] = Camera,
             [nameof(Orientation)] = Orientation,
             [nameof(TakenOut)] = TakenOut ? "true" : null,
+            [nameof(ForChecking)] = ForChecking ? "true" : null,
             [nameof(Number)] = number > 1 ? number.ToString(CultureInfo.InvariantCulture) : null
         }.Where(part => part.Value != null).ToDictionary(part => part.Key, part => part.Value!);
 

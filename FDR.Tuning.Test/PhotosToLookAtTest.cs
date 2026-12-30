@@ -42,7 +42,9 @@ namespace FDR.Tuning.Test
             Add("240517_005", null, FileOf("2024/RAW", "240517_005.CR3"));
             Add("240517_006", "Canon EOS R5", FileOf("2024/RAW", "240517_006.CR3", true), FileOf("2024", "240517_006.jpg"));
 
-            PhotosToLookAt.Among(LibraryPictures.Read(LibraryPath)!).All.Select(picture => picture.ID).Should().Equal("240517_001", "240517_002");
+            var pictures = LibraryPictures.Read(LibraryPath)!;
+            PhotosToLookAt.Among(pictures, new HashSet<string>()).All.Select(picture => picture.ID).Should().Equal("240517_001", "240517_002");
+            PhotosToLookAt.Among(pictures, new HashSet<string>() { "240517_001" }).All.Select(picture => picture.ID).Should().Equal("240517_002");
             PhotosToLookAt.CameraNames.Should().Equal("Canon EOS R5 Mark II", "Canon EOS R5");
         }
 
@@ -52,7 +54,7 @@ namespace FDR.Tuning.Test
             Add("240517_001", "Canon EOS R5m2", FileOf("2024/RAW", "240517_001.CR3"));
             Add("240517_004", "Canon EOS R50", FileOf("2024/RAW", "240517_004.CR3"));
 
-            var pictures = PhotosToLookAt.Among(LibraryPictures.Read(LibraryPath)!);
+            var pictures = PhotosToLookAt.Among(LibraryPictures.Read(LibraryPath)!, new HashSet<string>());
 
             pictures.Pictures.Should().ContainSingle();
             pictures.Roots.Should().Equal("<library>/photos");
@@ -112,6 +114,19 @@ namespace FDR.Tuning.Test
             var feedback = PhotosToLookAt.FeedbackOf(store.Load(), LibraryOf([.. store.Load().Photos.Values.Select(sample => PhotoOf(sample.Name, sample.Name[..1]))]));
 
             feedback.ToDictionary(one => one.Key, one => one.Value.Sample).Should().BeEquivalentTo(Enumerable.Range(0, 5).ToDictionary(picture => $"{picture}", picture => $"{picture} at 3"));
+        }
+
+        [Test]
+        public void ThePicturesToCheckTheModelWithAreTheirSamples()
+        {
+            var store = NewStore();
+            foreach (var (sample, name) in new[] { ("a", "1.CR3"), ("b", "2.CR3"), ("gone", "3.CR3") }) store.Save(new SamplePhoto(sample, null, name, "<library>/photos/2024", null, Taken, Taken, sample + ".gz"), null);
+            foreach (var sample in new[] { "a", "gone" }) store.Add(new CheckingPhoto(sample, Taken));
+
+            var pictures = PhotosToLookAt.ForCheckingOf(store.Load(), LibraryOf(PhotoOf("1.CR3", "One"), PhotoOf("2.CR3", "Two")));
+
+            pictures.Should().Equal("One");
+            pictures.Contains("one").Should().BeTrue("the library doesn't tell them apart by the case");
         }
 
         [Test]

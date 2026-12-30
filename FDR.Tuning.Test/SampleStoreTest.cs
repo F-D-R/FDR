@@ -129,6 +129,29 @@ namespace FDR.Tuning.Test
             File.ReadAllBytes(store.CopyPathOf(photo)!).Should().Equal(1, 2, 3);
         }
 
+        [Test]
+        public void ThePhotosToCheckTheModelWithAreAsSettled()
+        {
+            var store = NewStore();
+            store.Add(new CheckingPhoto("a41f", new DateTime(2026, 12, 30, 1, 2, 3)));
+
+            File.ReadAllText(store.FilePath).Trim().Should().Be("""{"type":"chosen_for_checking","sample":"a41f","chosen":"2026-12-30T01:02:03"}""");
+            new SampleStore(store.WorkFolderPath).Load().Checking.Should().BeEquivalentTo(store.Load().Checking).And.HaveCount(1);
+        }
+
+        // They were chosen by chance from the whole library, in a trial
+        [Test]
+        public void TheFirstPhotosChosenForCheckingDontCount()
+        {
+            var store = NewStore();
+            Directory.CreateDirectory(WorkFolderPath);
+            File.WriteAllText(store.FilePath, """{"type":"checking","sample":"a41f","isDayApart":false,"chosen":"2026-12-30T01:02:03"}""" + "\n");
+
+            var samples = store.Load();
+
+            (samples.Checking.Count, samples.UnreadableLines).Should().Be((0, 0));
+        }
+
         private static readonly FoundByModel Found = new(1, new FoundHead(400, 300, 120, 3.125, true), [new FoundEye(410.5, 290.2, 2.5)], false);
 
         [Test]
