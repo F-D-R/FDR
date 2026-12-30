@@ -16,11 +16,12 @@ namespace FDR.Tools.Library
         private readonly CancellationTokenSource tokenSource = new();
         private DateTime? finishedAt;
 
-        internal Run(int id, Operation operation, IReadOnlyList<string> folders)
+        internal Run(int id, Operation operation, IReadOnlyList<string> folders, IReadOnlyDictionary<string, string[]>? sentForm)
         {
             Id = id;
             Operation = operation;
             Folders = folders;
+            SentForm = sentForm;
         }
 
         public int Id { get; }
@@ -29,6 +30,9 @@ namespace FDR.Tools.Library
 
         // The folders the run works on, as full paths: no other run can start on them, inside them, or on a folder that contains them
         public IReadOnlyList<string> Folders { get; }
+
+        // The fields of the page's form that started the run, for opening the page again as it was; null if it can't be
+        public IReadOnlyDictionary<string, string[]>? SentForm { get; }
 
         public DateTime StartedAt { get; } = DateTime.Now;
 
@@ -96,7 +100,7 @@ namespace FDR.Tools.Library
         // Starts the work on its own thread, with a reporter and a token of its own. The work creates the operation objects with
         // that reporter, so nothing it uses is shared with another run. Throws an InvalidOperationException, naming the run in
         // the way, when another run works on one of the folders.
-        public Run Start(Operation operation, IEnumerable<string> folders, Action<IReporter, CancellationToken> work)
+        public Run Start(Operation operation, IEnumerable<string> folders, Action<IReporter, CancellationToken> work, IReadOnlyDictionary<string, string[]>? sentForm = null)
         {
             ArgumentNullException.ThrowIfNull(folders);
             ArgumentNullException.ThrowIfNull(work);
@@ -114,7 +118,7 @@ namespace FDR.Tools.Library
                             throw new InvalidOperationException($"The {other.Operation} run #{other.Id} is working on {busy}. Wait until it finishes, or stop it.");
                     }
 
-                var run = new Run(++lastId, operation, fullFolders);
+                var run = new Run(++lastId, operation, fullFolders, sentForm);
                 list.Add(run);
                 run.Start(work, Finished);
                 return run;

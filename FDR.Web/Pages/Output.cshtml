@@ -100,6 +100,11 @@ else
             <div id="filter-empty" class="text-muted fst-italic d-none"></div>
             <div id="free-progress"></div>
             <div id="banner"></div>
+            @if (selected.SentForm != null)
+            {
+                @* The script puts it in the result's line, once there's one *@
+                <a id="page-of-run" class="alert-link d-none" asp-page="./@selected.Operation" asp-route-run="@selected.Id" title="Opens the page as you started this run. Nothing runs until you start it there.">Back to @selected.Operation</a>
+            }
             <details id="details" class="mt-3 d-none">
                 <summary class="text-muted">Details: <span id="detail-count">0</span> lines</summary>
                 <pre id="detail-lines" class="small mt-2 mb-0"></pre>
@@ -412,10 +417,15 @@ else
             openSteps.forEach(row => row.querySelector(".report-icon").className = "report-icon fa fa-circle-stop text-muted");
             const banner = document.createElement("div");
             banner.className = `alert alert-${result.color} d-flex align-items-center gap-2 mt-3 mb-0`;
-            banner.innerHTML = '<span class="fa"></span><strong></strong><span class="ms-auto"></span>';
+            banner.innerHTML = '<span class="fa"></span><strong class="me-auto"></strong><span></span>';
             banner.firstChild.className = "fa " + result.icon;
             banner.children[1].textContent = result.label;
             banner.children[2].textContent = duration ?? "";
+            const pageOfRun = document.getElementById("page-of-run");
+            if (pageOfRun) {
+                pageOfRun.classList.remove("d-none");
+                banner.children[2].before(pageOfRun);
+            }
             document.getElementById("banner").append(banner);
         }
 

@@ -31,9 +31,10 @@ namespace FDR.Web.Pages
         private const string CantRun = "Cleanup can't run, as the JPG and RAW folders can't be loaded";
 
         // Synced first, as the JPG and RAW folders are shared; a configurations file that can't be loaded is shown at once
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("CleanupModel.OnGet...");
+            await this.FillInAsync(Runs, Operation.Cleanup);
             SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             this.LoadSettings(ConfigService, CantRun);
         }

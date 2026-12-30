@@ -86,7 +86,7 @@ namespace FDR.Web
 
         public override bool SettingsDifferFromSaved()
         {
-            // A page loaded by its address shows the configuration as saved
+            // A page loaded by its address shows the configuration as saved, unless it was filled in from a run
             if (!Request.HasFormContentType || Find(ConfigKey) is not KeyValuePair<string, TConfig> selected) return false;
 
             // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
@@ -103,12 +103,26 @@ namespace FDR.Web
         // page's load, so the configurations are synced first.
         protected TConfig LoadSelected(string? key)
         {
-            SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
-            AppConfig = this.LoadSettings(ConfigService);
+            LoadConfigurations();
             var selected = Find(key);
             ConfigKey = selected?.Key;
             LoadedFingerprint = selected == null ? null : ConfigService.Fingerprint(selected.Value.Value);
             return selected == null ? new TConfig() : Copy(selected.Value.Value);
+        }
+
+        // The load of a page filled in from a run (see RunPageExtensions.FillInAsync), which keeps the run's settings. The
+        // configuration's fingerprint stays the run's too, so a save tells whether it was changed since.
+        protected void LoadFilledIn()
+        {
+            LoadConfigurations();
+            ConfigKey = Find(ConfigKey)?.Key;
+            if (ConfigKey == null) LoadedFingerprint = null;
+        }
+
+        private void LoadConfigurations()
+        {
+            SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
+            AppConfig = this.LoadSettings(ConfigService);
         }
 
         public async Task<IActionResult> OnPostSaveAsync()

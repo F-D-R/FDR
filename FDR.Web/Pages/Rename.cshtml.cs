@@ -40,10 +40,11 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("RenameModel.OnGet...");
-            RenameConfig = LoadSelected(Request.Query["config"]);
+            if (await this.FillInAsync(Runs, Operation.Rename)) LoadFilledIn();
+            else RenameConfig = LoadSelected(Request.Query["config"]);
         }
 
         public JsonResult OnPostValidateFolder()
