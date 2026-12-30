@@ -1,0 +1,119 @@
+@page
+@using System.ComponentModel.DataAnnotations
+@using FDR.Tools.Library
+@model SharpnessModel
+@{
+    ViewData["Title"] = "Sharpness";
+    string? Meaning(SharpnessAnswer choice) => choice.GetAttribute<DisplayAttribute>()?.Description;
+    var addressOfNotJudged = new Dictionary<string, string>();
+    var addressOfJudged = new Dictionary<string, string>() { [nameof(Model.Judged)] = "true" };
+}
+<style>
+    #Eyes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 2 * var(--side) + 9rem), 1fr));
+        gap: 1.25rem 1.5rem;
+    }
+
+    #Eyes .eye {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+
+    .eye-picture {
+        width: var(--side);
+        height: var(--side);
+        overflow: hidden;
+        background: #808080;
+    }
+
+    /* Each pixel of the photo as it is */
+    .eye-picture img {
+        display: block;
+        width: var(--side);
+        height: var(--side);
+        max-width: none;
+        image-rendering: pixelated;
+    }
+
+    /* Its middle at 200% */
+    .eye-picture.is-closer img {
+        width: calc(2 * var(--side));
+        height: calc(2 * var(--side));
+        margin: calc(var(--side) / -2);
+    }
+
+    .eye .choices {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        width: 7.5rem;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The eyes can't be shown: @Model.Error</p>
+}
+else if (Model.CountJudged + Model.CountNotJudged == 0)
+{
+    <p>There are no eyes to judge yet. They come from your answers on the page <a asp-page="/Questions">Questions</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">Judge only how sharp each eye looks. It's shown twice, at 100% on the left and at 200% on the right.</p>
+        <ul class="mb-1">
+            @foreach (var choice in SharpnessModel.Choices)
+            {
+                <li>@choice.GetDisplayName(): @Meaning(choice)</li>
+            }
+        </ul>
+        <p class="mb-1">The eyes come in a mixed order, so you can stop any time. Each choice is saved at once, and you can change it. Eyes you click on the page Questions come into this list too.</p>
+    </div>
+    <div class="sticky-top bg-body py-2 mb-2">
+        <div class="btn-group btn-group-sm">
+            <a class="btn btn-outline-secondary @(Model.Judged ? "" : "active")" asp-page="/Sharpness" asp-all-route-data="addressOfNotJudged">Not judged: <span id="CountNotJudged" data-count="@Model.CountNotJudged">@Model.CountNotJudged</span></a>
+            <a class="btn btn-outline-secondary @(Model.Judged ? "active" : "")" asp-page="/Sharpness" asp-all-route-data="addressOfJudged">Judged: <span id="CountJudged" data-count="@Model.CountJudged">@Model.CountJudged</span></a>
+        </div>
+    </div>
+    <div id="Eyes" data-side="@EyePicture.Side" style="--side: @(EyePicture.Side)px">
+        @foreach (var (n, eye) in Model.Eyes.Index())
+        {
+            var number = Model.FirstNumber + n;
+            var address = Url.Page("/Sharpness", "Eye", new { sample = eye.Photo.Id, x = eye.X, y = eye.Y });
+            <div class="eye" data-id="@eye.Photo.Id" data-x="@eye.X" data-y="@eye.Y" data-sharpness="@eye.Sharpness">
+                <div class="eye-picture"><img src="@address" alt="Eye @number at 100%"></div>
+                <div class="eye-picture is-closer"><img src="@address" alt="Eye @number at 200%"></div>
+                <div class="choices" role="group" aria-label="Eye @number">
+                    <div class="text-secondary">@number</div>
+                    @foreach (var choice in SharpnessModel.Choices)
+                    {
+                        <button type="button" class="btn btn-sm text-start @(choice == SharpnessAnswer.CantJudge ? "btn-outline-secondary mt-1" : "btn-outline-primary")" data-sharpness="@choice" title="@Meaning(choice)">@choice.GetDisplayName()</button>
+                    }
+                    <div class="eye-message small text-danger text-break" role="status"></div>
+                </div>
+            </div>
+        }
+    </div>
+    @if (Model.AreThereMoreToJudge)
+    {
+        <a id="NextEyes" class="btn btn-sm btn-outline-primary my-3" asp-page="/Sharpness" title="The ones not judged on this page come again">Next eyes <span class="fa fa-chevron-right"></span></a>
+    }
+    else if (!Model.Judged)
+    {
+        <p id="AllJudged" class="my-3 @(Model.CountNotJudged == 0 ? "" : "d-none")">You've judged all the eyes.</p>
+    }
+    <partial name="_PageLinks" model="Model.Links" />
+    <form id="Changes" method="post"></form>
+}
+
+@section Scripts {
+    <script src="~/js/kept.js" asp-append-version="true"></script>
+    <script src="~/js/sharpness.js" asp-append-version="true"></script>
+}

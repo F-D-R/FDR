@@ -22,12 +22,15 @@ namespace FDR.Tuning
     [JsonConverter(typeof(StringEnumConverter), typeof(SnakeCaseNamingStrategy))]
     public enum SharpnessAnswer
     {
+        [Display(Description = "too soft to keep, whatever else is in the photo")]
         Trash,
+        [Display(Description = "you'd keep it only for something special in the photo")]
         Soft,
+        [Display(Description = "sharp enough to keep")]
         Sharp,
-        [Display(Name = "Very sharp")]
+        [Display(Name = "Very sharp", Description = "as sharp as you could wish")]
         VerySharp,
-        [Display(Name = "Can't judge")]
+        [Display(Name = "Can't judge", Description = "something soft is in front of the eye, there's no eye to see, or anything else keeps you from judging")]
         CantJudge
     }
 
@@ -116,6 +119,11 @@ namespace FDR.Tuning
 
         public ImmutableDictionary<string, FoundCorrection> Corrections { get; private init; } = ImmutableDictionary<string, FoundCorrection>.Empty;
 
+        // The eyes judged before the tool, and how sharp the user finds the ones judged in it
+        public ImmutableDictionary<string, EarlierEye> EarlierEyes { get; private init; } = ImmutableDictionary<string, EarlierEye>.Empty;
+
+        public ImmutableDictionary<string, EyeSharpness> EyeSharpness { get; private init; } = ImmutableDictionary<string, EyeSharpness>.Empty;
+
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
         // Taken out by the user, or never taken
@@ -142,6 +150,8 @@ namespace FDR.Tuning
             // The user's word on what was found goes with the last answer taken back
             CheckingAnswers answers => this with { Answers = Answers.SetItem(answers.Sample, answers), Corrections = answers.IsTakenBack ? Corrections.Remove(answers.Sample) : Corrections },
             FoundCorrection correction => this with { Corrections = Corrections.SetItem(correction.Sample, correction) },
+            EyeSharpness eye => this with { EyeSharpness = EyeSharpness.SetItem(eye.Sample, eye) },
+            EarlierEye eye => this with { EarlierEyes = EarlierEyes.SetItem(eye.Sample, eye) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this

@@ -1,7 +1,4 @@
-using System.Collections.Immutable;
 using FDR.Tools.Library;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace FDR.Tuning
 {
@@ -11,51 +8,21 @@ namespace FDR.Tuning
         internal static KeptFindings Of(string sample, int modelVersion, PhotoFindings findings) => new(sample, modelVersion, Measuring.Version, findings.Found, findings.Measured, findings.Others);
     }
 
-    // What was found in the samples, kept in the work folder as each look takes a while. It can be deleted at any time: the photos are looked at again then,
-    // as they are for another version. A later line counts over an earlier one of the same.
-    public sealed class FoundStore
+    // Also for the photos looked at with another version, which are looked at again
+    public sealed class FoundStore : ResultStore<(string Sample, int ModelVersion), KeptFindings>
     {
         public const string FileName = "found.jsonl";
 
-        private readonly object sync = new();
-        private readonly JsonLinesFile file;
-        private ImmutableDictionary<(string Sample, int ModelVersion), KeptFindings> kept = ImmutableDictionary<(string, int), KeptFindings>.Empty;
-
-        public FoundStore(string workFolderPath)
+        public FoundStore(string workFolderPath) : base(workFolderPath, FileName)
         {
-            ArgumentException.ThrowIfNullOrWhiteSpace(workFolderPath);
-            FilePath = Path.Combine(workFolderPath, FileName);
-            file = new JsonLinesFile(FilePath);
         }
 
-        public string FilePath { get; }
+        private protected override (string, int) KeyOf(KeptFindings found) => (found.Sample, found.ModelVersion);
+
+        private protected override bool IsWhole(KeptFindings found) => found is { Sample: not null, Others: not null };
 
         // By the samples, only of this version of the model and of the measuring now
-        public IReadOnlyDictionary<string, KeptFindings> Load(int modelVersion)
-        {
-            lock (sync) return Read().Values.Where(found => found.ModelVersion == modelVersion && found.MeasuringVersion == Measuring.Version).ToDictionary(found => found.Sample);
-        }
-
-        public void Add(KeptFindings found)
-        {
-            ArgumentNullException.ThrowIfNull(found);
-            lock (sync)
-            {
-                Read();
-                file.Append(JObject.FromObject(found, JsonLinesFile.Serializer).ToString(Formatting.None));
-                kept = With(found);
-            }
-        }
-
-        // One that can't be read is only looked at again
-        private ImmutableDictionary<(string Sample, int ModelVersion), KeptFindings> Read()
-        {
-            if (file.IsAsRead) return kept;
-            kept = kept.Clear();
-            file.Read(line => kept = JObject.Parse(line).ToObject<KeptFindings>(JsonLinesFile.Serializer) is { Sample: not null, Others: not null } found ? With(found) : kept);
-            return kept;
-        }
-
-        private ImmutableDictionary<(string, int), KeptFindings> With(KeptFindings found) => kept.SetItem((found.Sample, found.ModelVersion), found);
+        public IReadOnlyDictionary<string, KeptFindings> Load(int modelVersion) =>
+            All.Where(found => found.ModelVersion == modelVersion && found.MeasuringVersion == Measuring.Version).ToDictionary(found => found.Sample);
     }
 }

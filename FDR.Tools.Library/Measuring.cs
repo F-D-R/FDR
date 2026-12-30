@@ -184,23 +184,14 @@ namespace FDR.Tools.Library
             var head = AnimalHead.Of(model, upright, outline);
             seen?.Invoke(AnimalPatches.Of(model, outline, head.X, head.Y, head.Score, head.Size));
             var view = new View(picture);
-            (double X, double Y) InPicture(double x, double y) => turn switch
-            {
-                RotateMode.Rotate180 => (picture.Width - x, picture.Height - y),
-                RotateMode.Rotate90 => (y, picture.Height - x),
-                RotateMode.Rotate270 => (picture.Width - y, x),
-                _ => (x, y),
-            };
             EyeMeasure MeasuredAt(EyeSpot eye)
             {
-                var (x, y) = InPicture(eye.X, eye.Y);
-                var sharpness = AtBox(view, new AutofocusBox((int)Math.Round(x * view.Width / picture.Width), (int)Math.Round(y * view.Height / picture.Height), 1, 1), false);
-                var (light, detail) = Around(view, sharpness);
-                return new EyeMeasure(Math.Round(eye.Score, 2), view.InPicture(sharpness), light, detail);
+                var (sharpness, light, detail) = AtEye(view, picture.Size, eye.X, eye.Y, turn);
+                return new EyeMeasure(Math.Round(eye.Score, 2), sharpness, light, detail);
             }
             AnimalMeasure MeasuredHead(int x, int y, double score, int size, int bodySize, EyeSpot eye, EyeSpot? second)
             {
-                var (headX, headY) = InPicture(x, y);
+                var (headX, headY) = InPicture(picture.Size, x, y, turn);
                 return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null);
             }
             var animal = MeasuredHead(head.X, head.Y, head.Score, head.Size, head.BodySize, head.Eye, head.SecondEye) with { OthersSeen = head.OthersSeen };
@@ -215,6 +206,30 @@ namespace FDR.Tools.Library
                 }).ToArray(),
             };
         }
+
+        // What's measured at an eye, by its middle in the upright picture's pixels. The turn is the one that makes the picture upright.
+        internal static (SharpnessMeasure Sharpness, LightMeasure Light, double Detail) AtEye(Image<Rgb24> picture, double x, double y, RotateMode turn)
+        {
+            ArgumentNullException.ThrowIfNull(picture);
+            return AtEye(new View(picture), picture.Size, x, y, turn);
+        }
+
+        private static (SharpnessMeasure Sharpness, LightMeasure Light, double Detail) AtEye(View view, Size picture, double x, double y, RotateMode turn)
+        {
+            var (across, down) = InPicture(picture, x, y, turn);
+            var sharpness = AtBox(view, new AutofocusBox((int)Math.Round(across * view.Width / picture.Width), (int)Math.Round(down * view.Height / picture.Height), 1, 1), false);
+            var (light, detail) = Around(view, sharpness);
+            return (view.InPicture(sharpness), light, detail);
+        }
+
+        // A place of the upright picture in the picture's own pixels
+        private static (double X, double Y) InPicture(Size picture, double x, double y, RotateMode turn) => turn switch
+        {
+            RotateMode.Rotate180 => (picture.Width - x, picture.Height - y),
+            RotateMode.Rotate90 => (y, picture.Height - x),
+            RotateMode.Rotate270 => (picture.Width - y, x),
+            _ => (x, y),
+        };
 
         // The shooting time alone, to find a renamed photo, read as Measure reads it
         internal static DateTime? ReadTaken(FileInfo? raw, FileInfo jpg)

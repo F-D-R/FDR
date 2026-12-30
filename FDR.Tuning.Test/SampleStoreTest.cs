@@ -167,6 +167,23 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void TheEyesToJudgeAreAsSettled()
+        {
+            var store = NewStore();
+            store.Add(new EarlierEye("a41f", 10, 20));
+            store.Add(new EyeSharpness("a41f", 10, 20, SharpnessAnswer.CantJudge, new DateTime(2026, 12, 30, 1, 2, 3)));
+
+            File.ReadAllLines(store.FilePath).Should().Equal(
+                """{"type":"earlier_eye","sample":"a41f","x":10,"y":20}""",
+                """{"type":"eye_sharpness","sample":"a41f","x":10,"y":20,"sharpness":"cant_judge","given":"2026-12-30T01:02:03"}""");
+            foreach (var read in new[] { store.Load(), new SampleStore(store.WorkFolderPath).Load() })
+            {
+                read.EarlierEyes.Values.Should().Equal(new EarlierEye("a41f", 10, 20));
+                read.EyeSharpness.Values.Should().Equal(new EyeSharpness("a41f", 10, 20, SharpnessAnswer.CantJudge, new DateTime(2026, 12, 30, 1, 2, 3)));
+            }
+        }
+
+        [Test]
         public void TheWordOnTheOtherAnimalsIsKeptWithTheirBoxes()
         {
             var store = NewStore();

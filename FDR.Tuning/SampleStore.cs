@@ -22,7 +22,9 @@ namespace FDR.Tuning
             ["chosen_for_checking"] = typeof(CheckingPhoto),
             ["checking_answers"] = typeof(CheckingAnswers),
             ["found_correction"] = typeof(FoundCorrection),
+            ["eye_sharpness"] = typeof(EyeSharpness),
             ["earlier_answer"] = typeof(EarlierAnswer),
+            ["earlier_eye"] = typeof(EarlierEye),
             ["learned"] = typeof(LearnedShot)
         };
 
@@ -36,6 +38,7 @@ namespace FDR.Tuning
             WorkFolderPath = workFolderPath;
             file = new JsonLinesFile(FilePath);
             Found = new FoundStore(workFolderPath);
+            MeasuredEyes = new MeasuredEyeStore(workFolderPath);
         }
 
         public string WorkFolderPath { get; }
@@ -44,6 +47,8 @@ namespace FDR.Tuning
 
         // What the AI model found in the samples
         public FoundStore Found { get; }
+
+        internal MeasuredEyeStore MeasuredEyes { get; }
 
         public string CopiesFolderPath => Path.Combine(WorkFolderPath, CopiesFolderName);
 
@@ -96,6 +101,8 @@ namespace FDR.Tuning
 
         public void Add(FoundCorrection correction) => Append(correction);
 
+        public void Add(EyeSharpness sharpness) => Append(sharpness);
+
         // The copies of the samples taken out: until then one can be put back, even if the photo itself is gone
         public void DeleteCopiesOfTakenOut()
         {
@@ -127,6 +134,8 @@ namespace FDR.Tuning
         }
 
         public void Add(EarlierAnswer answer) => Append(answer);
+
+        public void Add(EarlierEye eye) => Append(eye);
 
         public void Add(LearnedShot shot) => Append(shot);
 

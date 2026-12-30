@@ -1,0 +1,29 @@
+namespace FDR.Tuning
+{
+    // Where the eye is that the user judged before the tool, found again by the picture shown then. The places are in the upright picture's pixels.
+    public sealed record EarlierEye(string Sample, int X, int Y);
+
+    // How sharp the user finds the eye shown at that place
+    public sealed record EyeSharpness(string Sample, int X, int Y, SharpnessAnswer Sharpness, DateTime Given);
+
+    // Null as long as it isn't judged
+    public sealed record EyeToJudge(SamplePhoto Photo, int X, int Y, SharpnessAnswer? Sharpness)
+    {
+        // The one the user clicked on the page Questions, the first of two, else the one of before the tool. An eye clicked elsewhere since is another one,
+        // so it's to be judged again. In the order of the photos' identities, which come from their pictures, so the kinds and the days are mixed.
+        internal static IReadOnlyList<EyeToJudge> AllOf(Samples samples)
+        {
+            ArgumentNullException.ThrowIfNull(samples);
+            return samples.Answers.Values.Select(answers => answers.Sample).Union(samples.EarlierEyes.Keys).Order(StringComparer.Ordinal).Select(sample => Of(samples, sample)).OfType<EyeToJudge>().ToList();
+        }
+
+        internal static EyeToJudge? Of(Samples samples, string sample)
+        {
+            if (samples.Photos.GetValueOrDefault(sample) is not { } photo || !samples.IsUsed(photo)) return null;
+            var clicked = samples.Answers.GetValueOrDefault(sample)?.Eye;
+            var earlier = samples.EarlierEyes.GetValueOrDefault(sample);
+            if ((clicked?.X ?? earlier?.X) is not { } x || (clicked?.Y ?? earlier?.Y) is not { } y) return null;
+            return new EyeToJudge(photo, x, y, samples.EyeSharpness.GetValueOrDefault(sample) is { } given && given.X == x && given.Y == y ? given.Sharpness : null);
+        }
+    }
+}
