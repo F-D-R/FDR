@@ -19,10 +19,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public IActionResult OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("VerifyModel.OnGet...");
-            return Page();
+            await this.FillInAsync(Runs, Operation.Verify);
         }
 
         public JsonResult OnPostValidateFolder()

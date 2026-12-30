@@ -92,37 +92,34 @@ namespace FDR.Web
             // The posted settings onto a copy, as a save takes them; from the page's bound configuration, as binding them again
             // would add the page's errors again. The top-level ones, and the ones sent apart (an import's rules and actions), which
             // differ from the saved ones if they can't be taken, e.g. an action without its configuration yet
-            var config = Copy(selected.Value);
-            foreach (var property in typeof(TConfig).GetProperties())
-                if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
+            var config = WithSentSettings(selected.Value);
             if (TakeSettingsSentApart(config) != null) return true;
             return ConfigService.Fingerprint(config) != ConfigService.Fingerprint(selected.Value);
         }
 
-        // A copy of the configuration the URL names, for the page to change; the default one for none or an unknown name. The
-        // page's load, so the configurations are synced first.
-        protected TConfig LoadSelected(string? key)
+        // The posted settings onto a copy of the configuration; the ones the page didn't send stay the configuration's
+        private TConfig WithSentSettings(TConfig configuration)
         {
-            LoadConfigurations();
-            var selected = Find(key);
-            ConfigKey = selected?.Key;
-            LoadedFingerprint = selected == null ? null : ConfigService.Fingerprint(selected.Value.Value);
-            return selected == null ? new TConfig() : Copy(selected.Value.Value);
+            var config = Copy(configuration);
+            foreach (var property in typeof(TConfig).GetProperties())
+                if (property.CanWrite && Request.Form.ContainsKey($"{ConfigPropertyName}.{property.Name}")) property.SetValue(config, property.GetValue(Config));
+            return config;
         }
 
-        // The load of a page filled in from a run (see RunPageExtensions.FillInAsync), which keeps the run's settings. The
-        // configuration's fingerprint stays the run's too, so a save tells whether it was changed since.
-        protected void LoadFilledIn()
+        // The page's load by its address, so the configurations are synced first. Filled in as the run it names was started, or
+        // with a copy of the configuration it names, for the page to change; the default one for none or an unknown name.
+        protected async Task LoadPageAsync(Runs runs, Operation operation)
         {
-            LoadConfigurations();
-            ConfigKey = Find(ConfigKey)?.Key;
-            if (ConfigKey == null) LoadedFingerprint = null;
-        }
-
-        private void LoadConfigurations()
-        {
+            var filledIn = await this.FillInAsync(runs, operation);
             SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             AppConfig = this.LoadSettings(ConfigService);
+            var selected = Find(filledIn ? ConfigKey : Request.Query["config"]);
+            ConfigKey = selected?.Key;
+            if (!filledIn) Config = selected == null ? new TConfig() : Copy(selected.Value.Value);
+            else if (selected != null) Config = WithSentSettings(selected.Value.Value);
+            // The run's stays, so a save tells whether the configuration was changed since
+            if (selected == null) LoadedFingerprint = null;
+            else if (!filledIn) LoadedFingerprint = ConfigService.Fingerprint(selected.Value.Value);
         }
 
         public async Task<IActionResult> OnPostSaveAsync()

@@ -58,9 +58,9 @@ namespace FDR.Web.Pages
         public LibraryBackupState? Backup { get; private set; }
 
         // With the folder of a link, e.g. of the page Problems
-        public void OnGet(string? folder)
+        public async Task OnGetAsync(string? folder)
         {
-            Folder = folder;
+            if (!await this.FillInAsync(runs, Operation.Library)) Folder = folder;
             this.LoadSettings(configService, CantRun);
             ReadLibrary();
         }

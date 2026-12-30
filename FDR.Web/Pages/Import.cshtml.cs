@@ -426,10 +426,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("ImportModel.OnGet...");
-            ImportConfig = LoadSelected(Request.Query["config"]);
+            await LoadPageAsync(Runs, Operation.Import);
         }
 
         // What the line under the destination root shows: its folder on this computer, or why a run can't fill in its variables

@@ -11,18 +11,13 @@ namespace FDR.Web
 {
     public static class RunPageExtensions
     {
-        // The commands whose page can be opened again as it was when it started a run (see FillInAsync)
-        private static readonly Operation[] OpenedAgain = [Operation.Cleanup, Operation.Rename];
-
         // Starts the work as a run and shows its output. When another run works on one of the folders, the page is shown again
         // with that as the folder's error. The work gets the run's reporter and token; it must not use the page, which is gone
         // when the request ends, so the values it needs are copied into variables first.
         public static IActionResult StartRun(this PageModel page, Runs runs, Operation operation, IEnumerable<string> folders, Action<IReporter, CancellationToken> work)
         {
-            // Without the page's security code, which is the browser's
-            var sentForm = OpenedAgain.Contains(operation)
-                ? page.Request.Form.Where(field => field.Key != "__RequestVerificationToken").ToDictionary(field => field.Key, field => field.Value.Select(value => value ?? "").ToArray())
-                : null;
+            // For opening the page again as it is now (see FillInAsync), without its security code, which is the browser's
+            var sentForm = page.Request.Form.Where(field => field.Key != "__RequestVerificationToken").ToDictionary(field => field.Key, field => field.Value.Select(value => value ?? "").ToArray());
             try
             {
                 var run = runs.Start(operation, folders, work, sentForm);

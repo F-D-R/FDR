@@ -50,11 +50,14 @@ namespace FDR.Web.Pages
 
         // Synced first, as Rate's settings and the JPG and RAW folders are shared; a configurations file that can't be loaded is
         // shown at once
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("RateModel.OnGet...");
+            await this.FillInAsync(Runs, Operation.Rate);
             SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             Settings = this.LoadSettings(ConfigService, CantRun)?.RateSettings;
+            // The options of the run the page was filled in from, or the file's when they can't be used any more
+            if (Settings != null && ChangesOf(Settings) is { } changes) Settings = RateSettingFields.With(Settings, changes);
         }
 
         public JsonResult OnPostValidateFolder()

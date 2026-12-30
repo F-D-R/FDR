@@ -32,10 +32,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("ConvertModel.OnGet...");
-            ConvertConfig = LoadSelected(Request.Query["config"]);
+            await LoadPageAsync(Runs, Operation.Convert);
         }
 
         public JsonResult OnPostValidateFolder()

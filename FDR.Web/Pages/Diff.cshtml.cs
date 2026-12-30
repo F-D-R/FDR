@@ -26,9 +26,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? ReferenceFolder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("DiffModel.OnGet...");
+            await this.FillInAsync(Runs, Operation.Diff);
         }
 
         public JsonResult OnPostValidateFolder()

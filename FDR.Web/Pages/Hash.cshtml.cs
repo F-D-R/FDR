@@ -19,9 +19,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("HashModel.OnGet...");
+            await this.FillInAsync(Runs, Operation.Hash);
         }
 
         public JsonResult OnPostValidateFolder()

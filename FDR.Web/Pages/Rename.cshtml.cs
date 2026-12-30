@@ -43,8 +43,7 @@ namespace FDR.Web.Pages
         public async Task OnGetAsync()
         {
             Console.WriteLine("RenameModel.OnGet...");
-            if (await this.FillInAsync(Runs, Operation.Rename)) LoadFilledIn();
-            else RenameConfig = LoadSelected(Request.Query["config"]);
+            await LoadPageAsync(Runs, Operation.Rename);
         }
 
         public JsonResult OnPostValidateFolder()

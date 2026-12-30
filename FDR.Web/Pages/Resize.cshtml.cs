@@ -37,10 +37,10 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        public void OnGet()
+        public async Task OnGetAsync()
         {
             Console.WriteLine("ResizeModel.OnGet...");
-            ResizeConfig = LoadSelected(Request.Query["config"]);
+            await LoadPageAsync(Runs, Operation.Resize);
         }
 
         public JsonResult OnPostValidateFolder()
