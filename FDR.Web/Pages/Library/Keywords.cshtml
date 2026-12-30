@@ -7,13 +7,35 @@
     /* A line of the list in a row, its code as far from the left as its level */
     .keyword-row, .keyword-names {
         display: grid;
-        grid-template-columns: 13rem 4.5rem repeat(@((Model.Keywords?.Languages.Count ?? 0) + 1), minmax(0, 1fr)) 5rem;
+        grid-template-columns: 14.75rem 4.5rem repeat(@((Model.Keywords?.Languages.Count ?? 0) + 1), minmax(0, 1fr)) 5rem;
         gap: 0.25rem 0.5rem;
         padding: 0.125rem 0.25rem;
     }
 
     .keyword-code {
+        display: grid;
+        grid-template-columns: 1.5rem minmax(0, 1fr);
+        column-gap: 0.25rem;
         padding-left: calc(min(var(--level), 6) * 1.25rem);
+    }
+
+    .keyword-code > :not(.keyword-toggle) {
+        grid-column: 2;
+    }
+
+    /* As far from the fields around it as its outline is wide */
+    .keyword-toggle {
+        margin: 0.25rem 0;
+        padding: 0;
+        border: 0;
+    }
+
+    .keyword-toggle .fa {
+        transition: transform 0.1s;
+    }
+
+    .keyword-toggle[aria-expanded="true"] .fa {
+        transform: rotate(90deg);
     }
 
     .keyword-row .form-control {
@@ -84,6 +106,10 @@
             display: none;
         }
     }
+
+    .keyword-names > :first-child {
+        padding-left: 1.75rem;
+    }
 </style>
 
 <h1 class="page-title">@ViewData["Title"]</h1>
@@ -103,6 +129,7 @@ else
         <p class="mb-1">The keywords for your photos, as a tree: under "animal" there can be "mammal", and under that "bear". A photo of a bear then gets all three.</p>
         <p class="mb-1">The code of a line has a letter or a digit for each level, so with A for "animal", M for "mammal" and B for "bear" it's AMB. If you change a code, the line goes to its new place with all the lines below it.</p>
         <p class="mb-1">The lines with an order come first on their level, and the others follow by their letters. The text is what you see in the list, in any language. A line without a keyword is only a step in the list.</p>
+        <p class="mb-1">The arrow before a line hides the lines below it, and shows them again. "Close all" leaves only the first level, e.g. to change its order.</p>
         <p class="mb-1">Import adds the lines of an Excel workbook to the list, and Export gives you the list as one, to change it there or to give it to others.</p>
         <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next line. Ctrl+Enter adds a line on the level of the one you're in. What you change here doesn't change the keywords your photos already have.</p>
     </div>
@@ -113,7 +140,11 @@ else
     @Html.AntiForgeryToken()
     <div class="keywords-bar">
         <div class="d-flex flex-wrap align-items-center gap-2 px-1">
-            <strong id="LineCount" class="me-auto"></strong>
+            <strong id="LineCount"></strong>
+            <div class="me-auto text-nowrap">
+                <button id="CloseAll" type="button" class="btn btn-sm btn-link text-decoration-none p-0 ms-2 d-none" title="Show only the first level">Close all</button>
+                <button id="OpenAll" type="button" class="btn btn-sm btn-link text-decoration-none p-0 ms-2 d-none" title="Show all the lines">Open all</button>
+            </div>
             <span id="Saved" class="small text-success d-none" role="status">Saved the changes.</span>
             <span id="ChangedCount" class="small text-secondary"></span>
             <button id="NextMistake" type="button" class="btn btn-sm btn-link link-danger text-decoration-none p-0 d-none" title="Go to the next one"></button>
@@ -140,6 +171,7 @@ else
     <template id="LineTemplate">
         <div class="keyword-row">
             <div class="keyword-code">
+                <button type="button" class="btn btn-sm text-secondary keyword-toggle"><span class="fa fa-chevron-right small"></span></button>
                 <input class="form-control form-control-sm font-monospace text-uppercase" data-field="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Code">
                 <div class="small text-danger"></div>
             </div>
@@ -224,6 +256,8 @@ else
                 const nextMistake = document.getElementById('NextMistake');
                 const importNote = document.getElementById('ImportNote');
                 const exportLines = document.getElementById('ExportLines');
+                const closeAll = document.getElementById('CloseAll');
+                const openAll = document.getElementById('OpenAll');
                 const template = document.getElementById('LineTemplate').content.firstElementChild;
 
                 // The lines by a number each has on this page: { parent, letter, position, text, keywords }, and in "typed" a code that
@@ -234,6 +268,8 @@ else
                 let loaded = [];
                 const steps = [];
                 const rows = new Map();
+                // The lines whose lines below are hidden, also of deleted ones, so Undo brings them back closed
+                const closed = new Set();
                 let lastNumber = 0;
 
                 const inOrder = new Intl.Collator('en');
@@ -422,9 +458,21 @@ else
                             rows.delete(number);
                         }
                     let place = list.firstElementChild;
-                    for (const { number, level } of wanted) {
+                    // The level of the closed line that the next ones can be below
+                    let closedLevel = Infinity;
+                    for (const [i, { number, level }] of wanted.entries()) {
                         const row = rowOf(number);
                         row.style.setProperty('--level', level);
+                        if (level <= closedLevel) closedLevel = Infinity;
+                        row.classList.toggle('d-none', level > closedLevel);
+                        const hasBelow = wanted[i + 1]?.level > level;
+                        if (!hasBelow) closed.delete(number);
+                        const isClosed = closed.has(number);
+                        if (isClosed && closedLevel === Infinity) closedLevel = level;
+                        const toggle = row.querySelector('.keyword-toggle');
+                        toggle.classList.toggle('invisible', !hasBelow);
+                        toggle.setAttribute('aria-expanded', !isClosed);
+                        toggle.title = toggle.ariaLabel = `${isClosed ? 'Show' : 'Hide'} the lines below it`;
                         for (const field of row.querySelectorAll('[data-field]')) {
                             const value = valueOf(lines, number, field.dataset.field);
                             if (field !== typedIn && field.value !== value) field.value = value;
@@ -433,18 +481,55 @@ else
                         else if (row === place) place = place.nextElementSibling;
                         else list.insertBefore(row, place);
                     }
+                    const withBelow = new Set([...lines.values()].map(line => line.parent).filter(parent => parent !== null)).size;
+                    closeAll.classList.toggle('d-none', withBelow === 0);
+                    const closedNow = [...closed].filter(number => lines.has(number));
+                    closeAll.disabled = closedNow.length === withBelow;
+                    openAll.classList.toggle('d-none', withBelow === 0);
+                    openAll.disabled = closedNow.length === 0;
+                    rememberClosed(closedNow);
                     mark(withTyped());
                     if (active?.isConnected) scrollBy({ top: active.getBoundingClientRect().top - top, behavior: 'instant' });
                 }
 
+                // By their codes, as the numbers are only this page's. A browser can refuse to keep anything.
+                const nameOfClosed = 'fdr.keywords.closed';
+                function rememberClosed(numbers) {
+                    try {
+                        localStorage.setItem(nameOfClosed, JSON.stringify(numbers.map(number => codeOf(lines, number))));
+                    } catch { }
+                }
+                function closeRemembered() {
+                    try {
+                        const numbers = numbersOf(lines);
+                        for (const code of JSON.parse(localStorage.getItem(nameOfClosed)) ?? []) if (numbers.has(code)) closed.add(numbers.get(code));
+                    } catch { }
+                }
+
+                // The lines above it, so it isn't hidden. Tells whether one was closed.
+                function openTo(number) {
+                    let isOpened = false;
+                    for (let above = lines.get(number).parent; above !== null; above = lines.get(above).parent) isOpened = closed.delete(above) || isOpened;
+                    return isOpened;
+                }
+
+                // A line that's new or went below another one is shown, as it would be gone without a word in a closed one, but not
+                // when the one above is new too, e.g. with a whole branch that Undo brings back
+                function openToMoved(before) {
+                    for (const [number, line] of lines) if (before.get(number)?.parent !== line.parent && (line.parent === null || before.has(line.parent))) openTo(number);
+                }
+
                 function change(map) {
                     importNote.textContent = '';
-                    steps.push(lines);
+                    const before = lines;
+                    steps.push(before);
                     lines = withPlaces(map);
+                    openToMoved(before);
                     show();
                 }
 
                 function goTo(field) {
+                    if (openTo(numberOf(field))) show();
                     field.focus();
                     field.scrollIntoView({ block: 'nearest' });
                     field.setSelectionRange(field.value.length, field.value.length);
@@ -475,7 +560,8 @@ else
                 list.addEventListener('keydown', event => {
                     if (event.key !== 'Enter' || event.ctrlKey || event.isComposing || !event.target.matches('input')) return;
                     event.preventDefault();
-                    const next = event.target.closest('.keyword-row').nextElementSibling;
+                    let next = event.target.closest('.keyword-row').nextElementSibling;
+                    while (next?.classList.contains('d-none')) next = next.nextElementSibling;
                     // A new line goes to its place now
                     if (event.target.dataset.field === 'code' && lines.get(numberOf(event.target)).letter === '') goTo(fieldOf(numberOf(event.target), 'text'));
                     else if (next) goTo(next.querySelector(`[data-field="${event.target.dataset.field}"]`));
@@ -507,6 +593,10 @@ else
                     if (!button) return;
                     takeLeft();
                     const number = numberOf(button);
+                    if (button.matches('.keyword-toggle')) {
+                        if (!closed.delete(number)) closed.add(number);
+                        return show();
+                    }
                     if (button.matches('.keyword-add')) return add(number);
                     const below = linesBelow(lines, number);
                     const without = (map, numbers) => new Map([...map].filter(([one]) => !numbers.includes(one)));
@@ -527,12 +617,30 @@ else
                     bootstrap.Modal.getOrCreateInstance(popup).show();
                 });
 
+                // The line on top stays where it is on the screen, or the one it's below when it's hidden now
+                function closeOnly(numbers) {
+                    takeLeft();
+                    const end = bar.getBoundingClientRect().bottom;
+                    const first = [...list.children].find(row => row.getBoundingClientRect().bottom > end);
+                    const top = first?.getBoundingClientRect().top;
+                    closed.clear();
+                    for (const number of numbers) closed.add(number);
+                    show();
+                    if (!first) return;
+                    let shown = numberOf(first);
+                    while (rows.get(shown).classList.contains('d-none')) shown = lines.get(shown).parent;
+                    scrollBy({ top: rows.get(shown).getBoundingClientRect().top - top, behavior: 'instant' });
+                }
+                closeAll.addEventListener('click', () => closeOnly([...lines.values()].map(line => line.parent).filter(parent => parent !== null)));
+                openAll.addEventListener('click', () => closeOnly([]));
+
                 undo.addEventListener('click', () => {
                     takeLeft();
                     if (steps.length === 0) return;
                     importNote.textContent = '';
                     const now = lines;
                     lines = steps.pop();
+                    openToMoved(now);
                     show();
                     const changed = [...lines.keys()].find(number => lines.get(number) !== now.get(number));
                     if (changed === undefined) return;
@@ -735,6 +843,7 @@ else
 
                 loaded = @Json.Serialize(Model.Keywords.Lines);
                 savedLines = lines = linesOf(loaded, lines);
+                closeRemembered();
                 show();
             })();
         </script>
