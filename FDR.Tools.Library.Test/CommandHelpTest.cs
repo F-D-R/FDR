@@ -111,12 +111,12 @@ namespace FDR.Tools.Library.Test
             description.Should().NotContain(paragraph => paragraph.StartsWith("Being built", StringComparison.Ordinal));
         }
 
-        // The CSV list's settings with their defaults, its columns and the levels' numbers from the program's lists, and that its
-        // format may change without notice (the user)
+        // The Excel list's settings with their defaults, its columns and the levels' numbers from the program's lists, and that its
+        // columns may change without notice (the user)
         [Test]
-        public void RateTellsTheCsvList()
+        public void RateTellsTheExcelList()
         {
-            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The CSV list, turned on in the settings (RateSettings.CsvList.Write, off by default): each folder of photos gets one, named ratings.csv unless set otherwise (RateSettings.CsvList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Excel splits it into columns on a double click where the regional settings' list separator is a semicolon, as in most of continental Europe; with English settings use Excel's Data › From Text/CSV. Its columns and format may change without notice.");
+            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The Excel list, turned on in the settings (RateSettings.ExcelList.Write, off by default): each folder of photos gets one, named ratings.xlsx unless set otherwise (RateSettings.ExcelList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Its columns may change without notice.");
         }
 
         // The sidecars' settings with their defaults, the ratings in their words and numbers from the program's list, which programs

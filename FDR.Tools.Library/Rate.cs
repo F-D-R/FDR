@@ -78,8 +78,8 @@ namespace FDR.Tools.Library
             Renamed,
         }
 
-        // What became of a folder's CSV list, as a run of several folders counts them
-        private enum CsvListOutcome
+        // What became of a folder's Excel list, as a run of several folders counts them
+        private enum ExcelListOutcome
         {
             [Display(Name = "written")]
             Written,
@@ -132,7 +132,7 @@ namespace FDR.Tools.Library
             var folderCount = $"{toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}";
             reporter.Status($"Photos to rate: {total}, in {folderCount}");
             var outputs = new List<string>();
-            if (settings.CsvList.Write) outputs.Add($"the CSV list, {settings.CsvList.Name} in each folder rated");
+            if (settings.ExcelList.Write) outputs.Add($"the Excel list, {settings.ExcelList.Name} in each folder rated");
             if (settings.XmpSidecars.Write)
                 outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.PoseKeywords ? ", with the poses as keywords" : "") + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
             if (settings.FastStoneMarks.Write)
@@ -141,7 +141,7 @@ namespace FDR.Tools.Library
             using var model = OpenAiModel(token);
             if (settings.FastStoneMarks.Write) CheckFastStone();
             var stopwatch = Stopwatch.StartNew();
-            var lists = new List<CsvListOutcome?>();
+            var lists = new List<ExcelListOutcome?>();
             var sidecars = new List<SidecarCounts>();
             var marks = new List<MarkCounts>();
             var otherModels = new List<OtherModelCounts>();
@@ -155,8 +155,8 @@ namespace FDR.Tools.Library
             }
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
             ReportOtherModels(model, otherModels, measureAgain);
-            if (settings.CsvList.Write && toRate.Count > 1)
-                reporter.Status($"CSV lists: {string.Join(", ", Enum.GetValues<CsvListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
+            if (settings.ExcelList.Write && toRate.Count > 1)
+                reporter.Status($"Excel lists: {string.Join(", ", Enum.GetValues<ExcelListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
                     .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.Type.GetDisplayName()}"))}");
             if (settings.XmpSidecars.Write && toRate.Count > 1)
             {
@@ -279,7 +279,7 @@ namespace FDR.Tools.Library
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
         // writes the outputs turned on
-        private (CsvListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks, OtherModelCounts OtherModels) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool measureAgain, CancellationToken token)
+        private (ExcelListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks, OtherModelCounts OtherModels) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool measureAgain, CancellationToken token)
         {
             var folder = folderToRate.Folder;
             List<MeasuredPhoto> earlier;
@@ -292,7 +292,7 @@ namespace FDR.Tools.Library
             catch (NewerMeasurementsFileException exception)
             {
                 reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
-                return (CsvListOutcome.NotWritten, null, null, new(0, 0, 0));
+                return (ExcelListOutcome.NotWritten, null, null, new(0, 0, 0));
             }
             catch (InvalidDataException exception)
             {
@@ -334,7 +334,7 @@ namespace FDR.Tools.Library
             int done = 0;
             long held = 0;
             var seen = new ConcurrentDictionary<int, AnimalPatches>();
-            CsvListOutcome? list = null;
+            ExcelListOutcome? list = null;
             SidecarCounts? sidecars = null;
             MarkCounts? marks = null;
             var otherModels = new OtherModelCounts(0, 0, 0);
@@ -374,7 +374,7 @@ namespace FDR.Tools.Library
                 {
                     otherModels = ReportMeasurements(folderToRate, outcomes, newlyGone, model);
                     var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, model, seen, kept, token);
-                    if (settings.CsvList.Write) list = WriteCsvList(folderToRate, outcomes, found, levels);
+                    if (settings.ExcelList.Write) list = WriteExcelList(folderToRate, outcomes, found, levels);
                     if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
                     if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToRate, outcomes, levels, kept);
                 }
@@ -667,32 +667,32 @@ namespace FDR.Tools.Library
 
         // Once the poses are found, so a run cancelled before leaves the old list; one that can't be written is an error, as the
         // measurements are kept, and the run goes on with the next folders
-        private CsvListOutcome WriteCsvList(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels)
+        private ExcelListOutcome WriteExcelList(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels)
         {
             var photos = folderToRate.Photos;
-            var rows = new List<CsvList.Row>();
+            var rows = new List<RatingsWorkbook.Row>();
             for (int index = 0; index < photos.Count; index++)
             {
                 if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
                 var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
-                rows.Add(new CsvList.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
+                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
-            var name = settings.CsvList.Name;
+            var name = settings.ExcelList.Name;
             try
             {
-                if (!CsvList.Write(folderToRate.Folder, name, CsvList.ContentOf(rows)))
+                if (!RatingsWorkbook.Write(folderToRate.Folder, name, RatingsWorkbook.ContentOf(rows)))
                 {
-                    reporter.Info($"CSV list unchanged in {folder}: {name}");
-                    return CsvListOutcome.Unchanged;
+                    reporter.Info($"Excel list unchanged in {folder}: {name}");
+                    return ExcelListOutcome.Unchanged;
                 }
-                reporter.Info($"CSV list written in {folder}: {name}, {rows.Count} {(rows.Count == 1 ? "photo" : "photos")}");
-                return CsvListOutcome.Written;
+                reporter.Info($"Excel list written in {folder}: {name}, {rows.Count} {(rows.Count == 1 ? "photo" : "photos")}");
+                return ExcelListOutcome.Written;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                reporter.Error($"Can't write the CSV list {Path.Combine(folder, name)}: {exception.Message} Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
-                return CsvListOutcome.NotWritten;
+                reporter.Error($"Can't write the Excel list {Path.Combine(folder, name)}: {exception.Message} Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
+                return ExcelListOutcome.NotWritten;
             }
         }
 

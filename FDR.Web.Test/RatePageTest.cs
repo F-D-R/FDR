@@ -56,7 +56,7 @@ namespace FDR.Web.Test
         // The AI model's on/off and the outputs' settings, but the graphics card, the model's folder and FastStone's database folder,
         // which are each computer's own and set on the Settings page
         private static readonly string[] Options = RateSettingFields.All.Select(field => field.Setting)
-            .Where(setting => setting.Split('.')[0] is nameof(RateSettings.AiModel) or nameof(RateSettings.CsvList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
+            .Where(setting => setting.Split('.')[0] is nameof(RateSettings.AiModel) or nameof(RateSettings.ExcelList) or nameof(RateSettings.XmpSidecars) or nameof(RateSettings.FastStoneMarks))
             .Where(setting => setting is not ($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}" or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.UseGraphicsCard)}"
                 or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")).ToArray();
 
@@ -98,7 +98,7 @@ namespace FDR.Web.Test
         {
             ChangeTheRateSettings(settings =>
             {
-                settings["CsvList"] = new JObject { ["Write"] = true };
+                settings["ExcelList"] = new JObject { ["Write"] = true };
                 settings["FastStoneMarks"]!["Write"] = true;
             });
 
@@ -108,7 +108,7 @@ namespace FDR.Web.Test
             page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded").Should().Be("false");
             page.GetElementById("RateOutputs")!.GetAttribute("data-none").Should().Be("Measurement only");
             page.QuerySelectorAll(".rate-output .rate-switch").Select(output => (output.GetAttribute("data-short-name"), ((IHtmlInputElement)output.QuerySelector("input")!).IsChecked))
-                .Should().Equal(("CSV", true), ("XMP", false), ("FastStone", true));
+                .Should().Equal(("Excel", true), ("XMP", false), ("FastStone", true));
         }
 
         // The Settings page's AI model and output sections with the file's values, without the model's folder and status,
@@ -116,13 +116,13 @@ namespace FDR.Web.Test
         [Test]
         public async Task TheOptionsAreTheOutputsSettingsWithTheFilesValues()
         {
-            ChangeTheRateSettings(settings => settings["CsvList"] = new JObject { ["Name"] = "list.csv" });
+            ChangeTheRateSettings(settings => settings["ExcelList"] = new JObject { ["Name"] = "list.xlsx" });
 
             var page = await OpenPage(Address);
 
             var options = page.GetElementById("RateOptions")!;
             options.QuerySelectorAll("[data-rate-setting]").Select(field => field.GetAttribute("data-rate-setting")).Should().Equal(Options);
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.csv");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("list.xlsx");
             options.TextContent.Should().NotContain("this computer only");
             page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
             page.QuerySelector("[id$='AiModel_FolderPlace']").Should().BeNull();
@@ -211,7 +211,7 @@ namespace FDR.Web.Test
             page.GetElementById("Force")!.GetAttribute("data-bs-title").Should().Be("Measure again the photos measured with an older AI model than the installed one; the others would get the same measurements, so they're left alone");
         }
 
-        // The CSV list, off in the file, turned on and named on the page: written under the page's name, and the file unchanged
+        // The Excel list, off in the file, turned on and named on the page: written under the page's name, and the file unchanged
         [Test]
         public async Task ARunTakesThePagesOptions()
         {
@@ -221,13 +221,13 @@ namespace FDR.Web.Test
             var (_, output) = await Run(Address, form =>
             {
                 Fill(form, "Folder", folder);
-                SetOptions(form, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "page.csv")));
+                SetOptions(form, OptionsOf(("ExcelList.Write", "true"), ("ExcelList.Name", "page.xlsx")));
             });
 
             ShouldHaveEndedWell(output);
-            LinesOf(output).Should().Contain(line => line.StartsWith("CSV list written", StringComparison.Ordinal) && line.Contains("page.csv"));
-            File.Exists(Path.Combine(folder, "page.csv")).Should().BeTrue();
-            File.Exists(Path.Combine(folder, "ratings.csv")).Should().BeFalse();
+            LinesOf(output).Should().Contain(line => line.StartsWith("Excel list written", StringComparison.Ordinal) && line.Contains("page.xlsx"));
+            File.Exists(Path.Combine(folder, "page.xlsx")).Should().BeTrue();
+            File.Exists(Path.Combine(folder, "ratings.xlsx")).Should().BeFalse();
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
@@ -239,14 +239,14 @@ namespace FDR.Web.Test
             {
                 Fill(form, "Folder", FolderWithAPhoto());
                 Tick(form, "Force", true);
-                SetOptions(form, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "page.csv")));
+                SetOptions(form, OptionsOf(("ExcelList.Write", "true"), ("ExcelList.Name", "page.xlsx")));
             });
             ChangeTheRateSettings(settings => settings["XmpSidecars"] = new JObject { ["PoseKeywords"] = true });
 
             var page = await PageBehindTheLinkOf(run);
 
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("page.csv");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("page.xlsx");
             ((IHtmlInputElement)RateFieldOf(page, "XmpSidecars.PoseKeywords")).IsChecked.Should().BeTrue();
             ((IHtmlInputElement)page.QuerySelector("input[type=checkbox][name=Force]")!).IsChecked.Should().BeTrue();
             ErrorsOf(page).Should().BeEmpty();
@@ -279,12 +279,12 @@ namespace FDR.Web.Test
         {
             var folder = FolderWithAPhoto();
 
-            var page = await NotRun(folder, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "list.txt")));
+            var page = await NotRun(folder, OptionsOf(("ExcelList.Write", "true"), ("ExcelList.Name", "list.txt")));
 
-            ErrorsOf(page).Should().Equal("CSV list, file name: it has to end with .csv, not \"list.txt\".");
+            ErrorsOf(page).Should().Equal("Excel list, file name: it has to end with .xlsx, not \"list.txt\".");
             OptionsAreOpen(page).Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.txt");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("list.txt");
             File.Exists(Path.Combine(folder, "list.txt")).Should().BeFalse();
         }
 
@@ -293,9 +293,9 @@ namespace FDR.Web.Test
         [TestCase("null")]
         [TestCase("[null]")]
         [TestCase("""[{"Value":"true"}]""")]
-        [TestCase("""[{"Setting":"CsvList","Value":"true"}]""")]
-        [TestCase("""[{"Setting":"CsvList.Name","Value":"page.csv"},{"Setting":"Nothing","Value":"1"}]""")]
-        [TestCase("""[{"Setting":"CsvList.Write","Value":"maybe"}]""")]
+        [TestCase("""[{"Setting":"ExcelList","Value":"true"}]""")]
+        [TestCase("""[{"Setting":"ExcelList.Name","Value":"page.xlsx"},{"Setting":"Nothing","Value":"1"}]""")]
+        [TestCase("""[{"Setting":"ExcelList.Write","Value":"maybe"}]""")]
         public async Task OptionsThatCantBeReadStopTheRun(string options)
         {
             var folder = FolderWithAPhoto();
@@ -304,7 +304,7 @@ namespace FDR.Web.Test
 
             ErrorsOf(page).Should().Equal(CantBeRead);
             OptionsAreOpen(page).Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("ratings.csv", "the options show the file's values");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("ratings.xlsx", "the options show the file's values");
         }
 
         // Rate can't make its settings from scratch, nor know the JPG and RAW folders
@@ -315,7 +315,7 @@ namespace FDR.Web.Test
             BreakTheConfigurationsFile();
 
             var opened = await OpenPage(Address);
-            var sent = await NotRun(folder, OptionsOf(("CsvList.Write", "true")));
+            var sent = await NotRun(folder, OptionsOf(("ExcelList.Write", "true")));
 
             foreach (var page in new[] { opened, sent })
             {

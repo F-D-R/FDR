@@ -59,7 +59,7 @@ namespace FDR.Web.Test
             {
                 settings["Poses"] = new JObject { ["LikenessPercent"] = 80 };
                 settings["SharpnessLimits"] = new JObject { ["Eye"] = new JObject { ["TrashBelow"] = null } };
-                settings["CsvList"] = new JObject { ["Write"] = true, ["Name"] = "list.csv" };
+                settings["ExcelList"] = new JObject { ["Write"] = true, ["Name"] = "list.xlsx" };
             });
             var inTheFile = RateSettingsInTheFile;
 
@@ -77,8 +77,8 @@ namespace FDR.Web.Test
             page.QuerySelector($"label[for='{RateFieldOf(page, FrameShift).Id}']")!.TextContent.Trim().Should().Be("Max frame shift [%]");
             ((IHtmlInputElement)RateFieldOf(page, Likeness)).Value.Should().Be("80");
             ((IHtmlInputElement)RateFieldOf(page, TrashBelow)).Value.Should().BeEmpty();
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("list.csv");
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("list.xlsx");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Write")).IsChecked.Should().BeTrue();
             RateFieldOf(page, "FastStoneMarks.Files").QuerySelectorAll("option").Select(option => option.TextContent).Should().Equal("The JPGs", "The RAWs", "The JPGs and the RAWs");
         }
 
@@ -98,7 +98,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task AnOutputsSettingsAreHiddenWhileItsOff()
         {
-            ChangeTheRateSettings(settings => settings["CsvList"] = new JObject { ["Write"] = true });
+            ChangeTheRateSettings(settings => settings["ExcelList"] = new JObject { ["Write"] = true });
 
             var page = await OpenPage(Address + RateTab);
 
@@ -146,14 +146,14 @@ namespace FDR.Web.Test
             var changes = new PageChanges();
             changes.Deletes.Add(DeleteOf(page, Rename, "spare-rename"));
             changes.RateSettings.Add(RateChangeOf(page, Likeness, "80"));
-            changes.RateSettings.Add(RateChangeOf(page, "CsvList.Write", "true"));
+            changes.RateSettings.Add(RateChangeOf(page, "ExcelList.Write", "true"));
 
             var after = await Save(page, changes);
 
             MessagesOf(after).Should().Equal(Saved);
             NamesInTheFile(Rename).Should().Equal("test-rename", "other-rename");
             RateSettingsInTheFile.Poses.LikenessPercent.Should().Be(80);
-            RateSettingsInTheFile.CsvList.Write.Should().BeTrue();
+            RateSettingsInTheFile.ExcelList.Write.Should().BeTrue();
         }
 
         // Every one at the top, named as the tab names it, and none of the page's changes saved: first those whose text isn't a

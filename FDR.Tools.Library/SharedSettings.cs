@@ -92,7 +92,7 @@ namespace FDR.Tools.Library
         internal static JToken DefaultOf(string setting) => ValueIn(new JObject(), setting);
 
         // Over the one the file has in any letter case, else added, with its groups, which take the place of what isn't a group; a
-        // setting taken as one keeps the file's own, e.g. the CSV list's on/off
+        // setting taken as one keeps the file's own, e.g. the Excel list's on/off
         internal static void SetInto(JObject file, string setting, JToken value)
         {
             var names = setting.Split('.');

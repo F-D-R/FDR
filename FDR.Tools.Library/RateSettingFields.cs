@@ -200,7 +200,7 @@ namespace FDR.Tools.Library
 
         public static string? DescriptionOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.Description;
 
-        // Of an output, e.g. "CSV" for the CSV list, as the Rate page lists the ones turned on
+        // Of an output, e.g. "Excel" for the Excel list, as the Rate page lists the ones turned on
         public static string? ShortNameOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.ShortName;
 
         // E.g. "Rating limits, eye" for a limit set, its section's name first

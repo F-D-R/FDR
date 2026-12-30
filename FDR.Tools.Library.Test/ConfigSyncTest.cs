@@ -834,16 +834,16 @@ namespace FDR.Tools.Library.Test
 
         // Turned on or off here alone, there's nothing to sync, and a new central file never gets it, nor its name at its default
         [Test]
-        public void TheCsvListsOnOffIsntSynced()
+        public void TheExcelListsOnOffIsntSynced()
         {
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true, "Name": "list.csv" } }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "ExcelList": { "Write": true, "Name": "list.xlsx" } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Created);
 
-            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Name":"list.csv"}}""");
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": false, "Name": "list.csv" } }"""));
+            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"ExcelList":{"Name":"list.xlsx"}}""");
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "ExcelList": { "Write": false, "Name": "list.xlsx" } }"""));
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true } }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "ExcelList": { "Write": true } }"""));
             File.Delete(CentralPath);
             Sync().Type.Should().Be(ConfigSyncType.Created);
             Read(CentralPath)[nameof(AppConfig.RateSettings)].Should().BeNull();
@@ -851,16 +851,16 @@ namespace FDR.Tools.Library.Test
 
         // The name from there, the on/off kept here
         [Test]
-        public void ACsvListsNameChangedThereKeepsItsOnOffHere()
+        public void AnExcelListsNameChangedThereKeepsItsOnOffHere()
         {
             Joined(Raw);
-            File.WriteAllText(LocalPath, LocalWithRate("""{ "CsvList": { "Write": true } }"""));
-            File.WriteAllText(CentralPath, CentralWithRate("""{ "CsvList": { "Name": "list.csv" } }"""));
+            File.WriteAllText(LocalPath, LocalWithRate("""{ "ExcelList": { "Write": true } }"""));
+            File.WriteAllText(CentralPath, CentralWithRate("""{ "ExcelList": { "Name": "list.xlsx" } }"""));
 
             Sync().Type.Should().Be(ConfigSyncType.Synced);
 
-            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Write":true,"Name":"list.csv"}}""");
-            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Name":"list.csv"}}""");
+            Read(LocalPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"ExcelList":{"Write":true,"Name":"list.xlsx"}}""");
+            Read(CentralPath)[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"ExcelList":{"Name":"list.xlsx"}}""");
             Sync().Type.Should().Be(ConfigSyncType.UpToDate);
         }
 

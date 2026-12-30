@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Tools.Library
 {
-    // A photo's level, the numbers as the CSV list gives them
+    // A photo's level, the numbers as the Excel list gives them
     internal enum Level
     {
         [Display(Name = "Trash")]

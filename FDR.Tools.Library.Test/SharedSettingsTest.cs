@@ -20,7 +20,7 @@ namespace FDR.Tools.Library.Test
         {
             SharedSettings.Paths.Should().Equal("JpgFolder", "RawFolder", "RateSettings.SharpnessLimits.Eye", "RateSettings.SharpnessLimits.TrackedFaceOrHead", "RateSettings.SharpnessLimits.AutofocusPointsInFocus",
                 "RateSettings.Poses.LikenessPercent", "RateSettings.Poses.FrameShiftPercent", "RateSettings.Poses.TimeWindowSeconds", "RateSettings.Movements.ShortestSeconds", "RateSettings.Movements.BestPerMovement",
-                "RateSettings.CsvList", "RateSettings.XmpSidecars", "RateSettings.FastStoneMarks");
+                "RateSettings.ExcelList", "RateSettings.XmpSidecars", "RateSettings.FastStoneMarks");
         }
 
         // So a new one is decided on too; the named configurations and the variables have their own merge, by name
@@ -89,24 +89,24 @@ namespace FDR.Tools.Library.Test
             SharedSettings.In(typeof(Group)).Should().Equal("Name", "Together", "Apart.First", "Apart.Second", "Whole", "Inner.Value");
         }
 
-        // A setting taken as one leaves out what's each computer's own, in any letter case, e.g. the CSV list's on/off: it's never
+        // A setting taken as one leaves out what's each computer's own, in any letter case, e.g. the Excel list's on/off: it's never
         // compared, also when it can't be read, nor written, and a file keeps its own when the rest is written over it. What this
         // version doesn't know of it goes then, as it can't be checked with the rest, as a limit set is written whole.
         [Test]
         public void TheComputersOwnIsLeftOutOfASettingTakenAsOne()
         {
-            var file = JObject.Parse("""{ "RateSettings": { "CsvList": { "write": true, "Name": "list.csv", "Unknown": 1 } } }""");
-            var unreadable = JObject.Parse("""{ "RateSettings": { "CsvList": { "Write": "maybe", "write": true, "Name": "list.csv" } } }""");
+            var file = JObject.Parse("""{ "RateSettings": { "ExcelList": { "write": true, "Name": "list.xlsx", "Unknown": 1 } } }""");
+            var unreadable = JObject.Parse("""{ "RateSettings": { "ExcelList": { "Write": "maybe", "write": true, "Name": "list.xlsx" } } }""");
             var empty = new JObject();
 
-            SharedSettings.ValueIn(file, "RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"list.csv"}""");
-            SharedSettings.ValueIn(unreadable, "RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"list.csv"}""");
-            SharedSettings.DefaultOf("RateSettings.CsvList").ToString(Formatting.None).Should().Be("""{"Name":"ratings.csv"}""");
-            SharedSettings.SetInto(file, "RateSettings.CsvList", JObject.Parse("""{ "Name": "other.csv" }"""));
-            SharedSettings.SetInto(empty, "RateSettings.CsvList", JObject.Parse("""{ "Name": "other.csv" }"""));
+            SharedSettings.ValueIn(file, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
+            SharedSettings.ValueIn(unreadable, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
+            SharedSettings.DefaultOf("RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"ratings.xlsx"}""");
+            SharedSettings.SetInto(file, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
+            SharedSettings.SetInto(empty, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
 
-            file.ToString(Formatting.None).Should().Be("""{"RateSettings":{"CsvList":{"write":true,"Name":"other.csv"}}}""");
-            empty.ToString(Formatting.None).Should().Be("""{"RateSettings":{"CsvList":{"Name":"other.csv"}}}""");
+            file.ToString(Formatting.None).Should().Be("""{"RateSettings":{"ExcelList":{"write":true,"Name":"other.xlsx"}}}""");
+            empty.ToString(Formatting.None).Should().Be("""{"RateSettings":{"ExcelList":{"Name":"other.xlsx"}}}""");
         }
 
         [EveryPropertyMarkedForSync]

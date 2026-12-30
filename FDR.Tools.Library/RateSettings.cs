@@ -26,8 +26,8 @@ namespace FDR.Tools.Library
         [Display(Name = "Movement sequences")]
         public MovementSettings Movements { get; } = new();
 
-        [Display(Name = "CSV list", ShortName = "CSV")]
-        public CsvListSettings CsvList { get; } = new();
+        [Display(Name = "Excel list", ShortName = "Excel")]
+        public ExcelListSettings ExcelList { get; } = new();
 
         [Display(Name = "XMP sidecars", ShortName = "XMP")]
         public XmpSidecarSettings XmpSidecars { get; } = new();
@@ -44,7 +44,7 @@ namespace FDR.Tools.Library
         // not 120.", so a page can show them all
         internal IEnumerable<string> Errors() =>
             AiModel.Errors().Concat(SharpnessLimits.Errors()).Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
-                .Concat(CsvList.Errors()).Concat(XmpSidecars.Ratings.Errors()).Concat(FastStoneMarks.Errors());
+                .Concat(ExcelList.Errors()).Concat(XmpSidecars.Ratings.Errors()).Concat(FastStoneMarks.Errors());
 
         // As the settings' Range marks give them
         private static IEnumerable<string> RangeErrorsOf(object group, string path)
@@ -136,17 +136,17 @@ namespace FDR.Tools.Library
         public int BestPerMovement { get; set; } = 3;
     }
 
-    // The CSV list written into each folder rated (see CsvList), its settings shared as one but for its on/off
+    // The Excel list written into each folder rated (see RatingsWorkbook), its settings shared as one but for its on/off
     [Sync(SyncType.AsOne)]
-    public sealed class CsvListSettings
+    public sealed class ExcelListSettings
     {
         // Off by default, as each output is
-        [Display(Name = "Create CSV list", Description = "Writes the CSV list into each folder rated: a row for each photo, with its sharpness, pose, movement and level, for Excel.")]
+        [Display(Name = "Create Excel list", Description = "Writes an Excel file into each folder rated: a row for each photo, with its sharpness, pose, movement and level.")]
         [Sync(SyncType.ThisComputersOwn, OutputsReason)]
         public bool Write { get; set; }
 
-        [Display(Name = "File name", Description = "The list's file name, ending with .csv.")]
-        public string Name { get; set; } = "ratings.csv";
+        [Display(Name = "File name", Description = "The list's file name, ending with .xlsx.")]
+        public string Name { get; set; } = "ratings.xlsx";
 
         // Why the outputs' on/offs are each computer's own
         internal const string OutputsReason = "one computer may only measure, e.g. a server overnight, and another write the outputs";
@@ -156,12 +156,12 @@ namespace FDR.Tools.Library
 
         internal IEnumerable<string> Errors()
         {
-            var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.CsvList)}.{nameof(Name)}";
-            if (string.IsNullOrEmpty(Name)) yield return $"{setting}: It has to be a file name ending with .csv, not empty.";
+            var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.ExcelList)}.{nameof(Name)}";
+            if (string.IsNullOrEmpty(Name)) yield return $"{setting}: It has to be a file name ending with .xlsx, not empty.";
             else if (Name.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
                 yield return $"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".";
             else if (Name.StartsWith('.')) yield return $"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".";
-            else if (!Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) yield return $"{setting}: It has to end with .csv, not \"{Name}\".";
+            else if (!Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) yield return $"{setting}: It has to end with .xlsx, not \"{Name}\".";
         }
     }
 
@@ -170,7 +170,7 @@ namespace FDR.Tools.Library
     public sealed class XmpSidecarSettings
     {
         [Display(Name = "Write XMP sidecars for the RAWs", Description = "Writes each RAW's rating into its XMP sidecar, <name>.xmp beside it, which Lightroom and other programs read.")]
-        [Sync(SyncType.ThisComputersOwn, CsvListSettings.OutputsReason)]
+        [Sync(SyncType.ThisComputersOwn, ExcelListSettings.OutputsReason)]
         public bool Write { get; set; }
 
         [Display(Name = "Ratings", Description = "The rating each level's photos get: Rejected, No rating, 1 to 5 stars, or (leave alone) to leave their ratings as they are.")]
@@ -236,7 +236,7 @@ namespace FDR.Tools.Library
     public sealed class FastStoneMarkSettings
     {
         [Display(Name = "Set FastStone's marks", Description = "Sets each photo's mark in FastStone Image Viewer's database, so the culling there starts with them. FastStone has to be closed while Rate runs.")]
-        [Sync(SyncType.ThisComputersOwn, CsvListSettings.OutputsReason)]
+        [Sync(SyncType.ThisComputersOwn, ExcelListSettings.OutputsReason)]
         public bool Write { get; set; }
 
         // Empty for FastStone's own place, for whoever is signed in; FastStone can be told to keep its database elsewhere

@@ -65,7 +65,7 @@ namespace FDR.Tools.Library.Test
 
         private string DetailsOf(string name, string how) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Measures of {Path.Combine(PhotosPath, name + ".jpg")}, {how}: ", StringComparison.Ordinal));
 
-        // The photo with a clear head at its eye, the other at its AF place, both with what the model found, the CSV list and the
+        // The photo with a clear head at its eye, the other at its AF place, both with what the model found, the Excel list and the
         // details telling it
         [Test]
         public void APhotoWithAClearHeadIsJudgedAtTheEyeFoundTheOtherAtItsAutofocusPlace()
@@ -73,7 +73,7 @@ namespace FDR.Tools.Library.Test
             WritePhotos();
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
-            Run(true, null, settings => settings.CsvList.Write = true);
+            Run(true, null, settings => settings.ExcelList.Write = true);
 
             reporter.Of(MessageType.Status).Should().Contain(ModelLine("the processor, as this computer has no separate graphics card")).And.Contain("Measuring done: 2 photos in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
@@ -93,7 +93,7 @@ namespace FDR.Tools.Library.Test
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.80, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ").And.Contain("; the photo searched for other heads: none found; ");
             reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the animal's size, very sharp from 340"));
-            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Where the head of the animal focused on isn't clear, or its eye is blurred, the other animal's eye decides; where the first
@@ -106,7 +106,7 @@ namespace FDR.Tools.Library.Test
             WritePhoto("sharp", TestAnimals.Picture(true, false, TestAnimals.Another));
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
-            Run(true, null, settings => settings.CsvList.Write = true);
+            Run(true, null, settings => settings.ExcelList.Write = true);
 
             reporter.Of(MessageType.Info).Should().ContainInOrder($"Eyes the AI model found in {PhotosPath}: 3", $"Photos searched for other heads in {PhotosPath}: 2; judged at another animal than the camera focused on: 2");
             foreach (var name in new[] { "blurred", "hidden" })
@@ -116,7 +116,7 @@ namespace FDR.Tools.Library.Test
                     .And.Contain($"; the AI model's head at {other.HeadX}, {other.HeadY}, about {other.HeadSize} pixels large, scores ").And.Contain("; the photo searched for other heads: 1 found; ");
             }
             DetailsOf("sharp", "measured").Should().Contain("at the eye the AI model found, centred").And.NotContain("searched");
-            File.ReadAllLines(Path.Combine(PhotosPath, "ratings.csv"))[1..].Select(line => line.Split(';')[1])
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Select(line => line.Split(';')[1])
                 .Should().Equal("the eye the AI model found on another animal", "the eye the AI model found on another animal", "the eye the AI model found");
         }
 

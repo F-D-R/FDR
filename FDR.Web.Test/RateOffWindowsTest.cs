@@ -93,7 +93,7 @@ namespace FDR.Web.Test
             CanBeChanged(page, Write).Should().BeFalse();
             ShouldShowFastStonesSwitchGreyed(page, true);
             FastStonesOtherSettings.Where(setting => page.QuerySelector($"[data-rate-setting='{setting}']") != null).Should().OnlyContain(setting => !CanBeChanged(page, setting));
-            CanBeChanged(page, "CsvList.Write").Should().BeTrue();
+            CanBeChanged(page, "ExcelList.Write").Should().BeTrue();
         }
 
         // Only a file brought over from Windows has them on: they can be turned off, their other settings stay as they are
@@ -179,14 +179,14 @@ namespace FDR.Web.Test
             var (run, _) = await Run("/Rate", form =>
             {
                 Fill(form, "Folder", folder);
-                ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = "CsvList.Write", Value = "true" }, new { Setting = Write, Value = "false" } });
+                ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = "ExcelList.Write", Value = "true" }, new { Setting = Write, Value = "false" } });
             });
-            ((IHtmlInputElement)RateFieldOf(await PageBehindTheLinkOf(run), "CsvList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(await PageBehindTheLinkOf(run), "ExcelList.Write")).IsChecked.Should().BeTrue();
             WriteTheConfigurationsFile(TestConfigurations);
 
             var page = await PageBehindTheLinkOf(run);
 
-            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeFalse();
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Write")).IsChecked.Should().BeFalse();
             ValueOf(FormOf(page), "Folder").Should().Be(folder);
             ErrorsOf(page).Should().BeEmpty();
         }

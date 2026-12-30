@@ -83,6 +83,26 @@ namespace FDR.Tools.Library
             return content.ToArray();
         }
 
+        // By the files in them: the zip file around them has the time it was made, and differs between Windows and Linux
+        public static bool HaveTheSameContent(byte[] workbook, byte[] other)
+        {
+            static List<(string, long, uint)> PartsOf(byte[] content)
+            {
+                using var zip = new ZipArchive(new MemoryStream(content), ZipArchiveMode.Read);
+                return zip.Entries.Select(entry => (entry.FullName, entry.Length, entry.Crc32)).ToList();
+            }
+
+            try
+            {
+                return PartsOf(workbook).SequenceEqual(PartsOf(other));
+            }
+            // One of them isn't a zip file
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+        }
+
         // The rows of its first sheet that have something in them, each with its cells by their columns, from 0. Any program may have
         // written it, so the sheet's file can have another name than above, and the XML's names can have other namespaces.
         public static IEnumerable<IReadOnlyDictionary<int, string>> Read(Stream content)

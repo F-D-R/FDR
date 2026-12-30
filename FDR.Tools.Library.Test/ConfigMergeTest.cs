@@ -587,15 +587,15 @@ namespace FDR.Tools.Library.Test
         // The list's name is taken as one with the output's other shared settings, its on/off left out: each computer keeps its own,
         // as one may only measure, e.g. a server overnight; turned off here alone, nothing changes
         [Test]
-        public void TheCsvListsOnOffStaysEachComputersOwn()
+        public void TheExcelListsOnOffStaysEachComputersOwn()
         {
-            var nameThere = Merge(WithRate(""", "RateSettings": { "CsvList": { "write": true } }"""), WithRate(""), WithRate(""", "RateSettings": { "CsvList": { "Name": "list.csv" } }"""));
-            var offHere = WithRate(""", "RateSettings": { "CsvList": { "Write": false, "Name": "list.csv" } }""");
-            var central = WithRate(""", "RateSettings": { "CsvList": { "Name": "list.csv" } }""");
-            var turnedOff = Merge(offHere, WithRate(""", "RateSettings": { "CsvList": { "Write": true, "Name": "list.csv" } }"""), central);
+            var nameThere = Merge(WithRate(""", "RateSettings": { "ExcelList": { "write": true } }"""), WithRate(""), WithRate(""", "RateSettings": { "ExcelList": { "Name": "list.xlsx" } }"""));
+            var offHere = WithRate(""", "RateSettings": { "ExcelList": { "Write": false, "Name": "list.xlsx" } }""");
+            var central = WithRate(""", "RateSettings": { "ExcelList": { "Name": "list.xlsx" } }""");
+            var turnedOff = Merge(offHere, WithRate(""", "RateSettings": { "ExcelList": { "Write": true, "Name": "list.xlsx" } }"""), central);
 
-            nameThere.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"write":true,"Name":"list.csv"}}""");
-            nameThere.Central[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"CsvList":{"Name":"list.csv"}}""");
+            nameThere.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"ExcelList":{"write":true,"Name":"list.xlsx"}}""");
+            nameThere.Central[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"ExcelList":{"Name":"list.xlsx"}}""");
             nameThere.SettingsReplaced.Should().BeEmpty();
             turnedOff.Local.ToString().Should().Be(JObject.Parse(offHere).ToString());
             turnedOff.Central.ToString().Should().Be(JObject.Parse(central).ToString());

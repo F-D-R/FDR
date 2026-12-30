@@ -25,7 +25,7 @@ namespace FDR.Tools.Library.Test
                 "SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom",
                 "Poses.LikenessPercent", "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds",
                 "Movements.ShortestSeconds", "Movements.BestPerMovement",
-                "CsvList.Write", "CsvList.Name",
+                "ExcelList.Write", "ExcelList.Name",
                 "XmpSidecars.Write", "XmpSidecars.Ratings.Trash", "XmpSidecars.Ratings.Soft", "XmpSidecars.Ratings.Sharp", "XmpSidecars.Ratings.Best", "XmpSidecars.ReplaceRatings", "XmpSidecars.PoseKeywords",
                 "FastStoneMarks.Write", "FastStoneMarks.DatabaseFolder", "FastStoneMarks.Files", "FastStoneMarks.Marks.Trash", "FastStoneMarks.Marks.Soft", "FastStoneMarks.Marks.Sharp", "FastStoneMarks.Marks.Best", "FastStoneMarks.ReplaceMarks");
             RateSettingFields.Of("Poses").Should().BeNull();
@@ -63,8 +63,8 @@ namespace FDR.Tools.Library.Test
         [TestCase("Poses.LikenessPercent", "Likeness", "%", "Likeness [%]", "90%")]
         [TestCase("Movements.ShortestSeconds", "Shortest burst", "s", "Shortest burst [s]", "1.5 s")]
         [TestCase("Movements.BestPerMovement", "Best per movement", null, "Best per movement", "3")]
-        [TestCase("CsvList.Write", "Create CSV list", null, "Create CSV list", "off")]
-        [TestCase("CsvList.Name", "File name", null, "File name", "ratings.csv")]
+        [TestCase("ExcelList.Write", "Create Excel list", null, "Create Excel list", "off")]
+        [TestCase("ExcelList.Name", "File name", null, "File name", "ratings.xlsx")]
         [TestCase("XmpSidecars.Write", "Write XMP sidecars for the RAWs", null, "Write XMP sidecars for the RAWs", "off")]
         [TestCase("XmpSidecars.Ratings.Trash", "Trash", null, "Trash", "Rejected")]
         [TestCase("XmpSidecars.Ratings.Best", "Best", null, "Best", "3 stars")]
@@ -88,8 +88,8 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AValueIsSaidInWords()
         {
-            Field("CsvList.Write").WordsOf(true).Should().Be("on");
-            Field("CsvList.Write").WordsOf(false).Should().Be("off");
+            Field("ExcelList.Write").WordsOf(true).Should().Be("on");
+            Field("ExcelList.Write").WordsOf(false).Should().Be("off");
             Field("FastStoneMarks.Files").WordsOf(MarkedFiles.Raws).Should().Be("the RAWs");
             Field("XmpSidecars.Ratings.Soft").WordsOf(null).Should().Be("(leave alone)");
             Field("Movements.ShortestSeconds").WordsOf(0.75).Should().Be("0.75 s");
@@ -113,7 +113,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("Movements.ShortestSeconds", 0.5, 60)]
         [TestCase("Movements.BestPerMovement", 0, 10)]
         [TestCase("XmpSidecars.Ratings.Trash", null, null)]
-        [TestCase("CsvList.Name", null, null)]
+        [TestCase("ExcelList.Name", null, null)]
         public void ANumbersRangeIsTheConfigurationsFiles(string setting, double? least, double? most)
         {
             (Field(setting).Least, Field(setting).Most).Should().Be((least, most));
@@ -123,8 +123,8 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits.Eye.SharpFrom", true, true, false, false)]
         [TestCase("Movements.ShortestSeconds", true, false, false, false)]
         [TestCase("XmpSidecars.Ratings.Trash", true, true, false, false)]
-        [TestCase("CsvList.Write", false, false, false, false)]
-        [TestCase("CsvList.Name", false, false, false, false)]
+        [TestCase("ExcelList.Write", false, false, false, false)]
+        [TestCase("ExcelList.Name", false, false, false, false)]
         [TestCase("FastStoneMarks.Files", false, false, false, false)]
         [TestCase("FastStoneMarks.DatabaseFolder", false, false, false, true)]
         [TestCase("AiModel.Use", false, false, false, false)]
@@ -144,7 +144,7 @@ namespace FDR.Tools.Library.Test
             const string Model = "Kept for this computer alone, not shared through the central configurations file, as whether the AI model is installed, and worth its time, differs from computer to computer.";
 
             RateSettingFields.All.Where(field => field.ThisComputersOwnHelp != null).Select(field => (field.Setting, field.ThisComputersOwnHelp)).Should().Equal(
-                ("AiModel.Use", Model), ("AiModel.UseGraphicsCard", "Kept for this computer alone, not shared through the central configurations file, as the graphics card differs from computer to computer."), ("AiModel.Folder", Model), ("CsvList.Write", Outputs), ("XmpSidecars.Write", Outputs), ("FastStoneMarks.Write", Outputs),
+                ("AiModel.Use", Model), ("AiModel.UseGraphicsCard", "Kept for this computer alone, not shared through the central configurations file, as the graphics card differs from computer to computer."), ("AiModel.Folder", Model), ("ExcelList.Write", Outputs), ("XmpSidecars.Write", Outputs), ("FastStoneMarks.Write", Outputs),
                 ("FastStoneMarks.DatabaseFolder", "Kept for this computer alone, not shared through the central configurations file, as FastStone is installed on each computer."));
         }
 
@@ -199,19 +199,19 @@ namespace FDR.Tools.Library.Test
             {
                 var settings = new RateSettings();
                 settings.Movements.ShortestSeconds = 2.25;
-                settings.CsvList.Write = true;
+                settings.ExcelList.Write = true;
                 settings.FastStoneMarks.Files = MarkedFiles.JpgsAndRaws;
                 settings.FastStoneMarks.DatabaseFolder = null;
 
                 Field("Movements.ShortestSeconds").TextIn(settings).Should().Be("2.25");
                 Field("Poses.TimeWindowSeconds").TextIn(settings).Should().Be("120");
-                Field("CsvList.Write").TextIn(settings).Should().Be("true");
+                Field("ExcelList.Write").TextIn(settings).Should().Be("true");
                 Field("XmpSidecars.Write").TextIn(settings).Should().Be("false");
                 Field("SharpnessLimits.AutofocusPointsInFocus.TrashBelow").TextIn(settings).Should().Be("");
                 Field("XmpSidecars.Ratings.Trash").TextIn(settings).Should().Be("-1");
                 Field("FastStoneMarks.Files").TextIn(settings).Should().Be("JpgsAndRaws");
                 Field("FastStoneMarks.DatabaseFolder").TextIn(settings).Should().Be("");
-                Field("CsvList.Name").TextIn(settings).Should().Be("ratings.csv");
+                Field("ExcelList.Name").TextIn(settings).Should().Be("ratings.xlsx");
                 Field("Movements.ShortestSeconds").ValueOf("2.25", out _).Should().Be(2.25);
                 Field("XmpSidecars.Ratings.Trash").ValueOf("-1", out _).Should().Be(-1);
             }
@@ -235,9 +235,9 @@ namespace FDR.Tools.Library.Test
             Field("XmpSidecars.Ratings.Trash").ValueOf(" ", out error).Should().BeNull();
             error.Should().BeNull();
             Field("XmpSidecars.Ratings.Trash").ValueOf("-1", out _).Should().Be(-1);
-            Field("CsvList.Write").ValueOf("true", out _).Should().Be(true);
-            Field("CsvList.Write").ValueOf("false", out _).Should().Be(false);
-            Field("CsvList.Name").ValueOf(" list.csv ", out _).Should().Be("list.csv");
+            Field("ExcelList.Write").ValueOf("true", out _).Should().Be(true);
+            Field("ExcelList.Write").ValueOf("false", out _).Should().Be(false);
+            Field("ExcelList.Name").ValueOf(" list.xlsx ", out _).Should().Be("list.xlsx");
             Field("FastStoneMarks.DatabaseFolder").ValueOf("", out error).Should().Be("");
             error.Should().BeNull();
             Field("FastStoneMarks.DatabaseFolder").ValueOf(null, out _).Should().Be("");
@@ -252,8 +252,8 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "", "Rating limits, AF points in focus, sharp from: it has to be a number, not empty.")]
         [TestCase("Movements.ShortestSeconds", "1,5", "Movement sequences, shortest burst: it has to be a number, not \"1,5\".")]
         [TestCase("Movements.ShortestSeconds", "1e3", "Movement sequences, shortest burst: it has to be a number, not \"1e3\".")]
-        [TestCase("CsvList.Write", "yes", "CSV list, create CSV list: it can't be \"yes\".")]
-        [TestCase("CsvList.Write", "", "CSV list, create CSV list: it can't be \"\".")]
+        [TestCase("ExcelList.Write", "yes", "Excel list, create Excel list: it can't be \"yes\".")]
+        [TestCase("ExcelList.Write", "", "Excel list, create Excel list: it can't be \"\".")]
         [TestCase("FastStoneMarks.Files", "raws", "FastStone's marks, files: it can't be \"raws\".")]
         [TestCase("FastStoneMarks.Files", "1", "FastStone's marks, files: it can't be \"1\".")]
         [TestCase("FastStoneMarks.Files", "", "FastStone's marks, files: it can't be \"\".")]
@@ -272,7 +272,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits.AutofocusPointsInFocus", "Rating limits, AF points in focus")]
         [TestCase("SharpnessLimits.Eye.TrashBelow", "Rating limits, eye, trash below")]
         [TestCase("Poses.LikenessPercent", "Same pose, likeness")]
-        [TestCase("CsvList.Name", "CSV list, file name")]
+        [TestCase("ExcelList.Name", "Excel list, file name")]
         [TestCase("XmpSidecars.Ratings.Trash", "XMP sidecars, ratings, trash")]
         [TestCase("FastStoneMarks.Write", "FastStone's marks, set FastStone's marks")]
         public void ASettingsFullNameNamesItsGroups(string setting, string fullName)
@@ -301,11 +301,11 @@ namespace FDR.Tools.Library.Test
         }
 
         // As the Rate page lists the outputs turned on
-        [TestCase("CsvList", "CSV")]
+        [TestCase("ExcelList", "Excel")]
         [TestCase("XmpSidecars", "XMP")]
         [TestCase("FastStoneMarks", "FastStone")]
         [TestCase("Poses", null)]
-        [TestCase("CsvList.Name", null)]
+        [TestCase("ExcelList.Name", null)]
         public void AnOutputHasAShortName(string setting, string? shortName)
         {
             RateSettingFields.ShortNameOf(setting).Should().Be(shortName);
@@ -323,7 +323,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("SharpnessLimits.Eye.SharpFrom", 400, 300),
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 1200, null),
                 new RateSettingChange("Movements.ShortestSeconds", 0.25, 1.5),
-                new RateSettingChange("CsvList.Name", "list.txt", "ratings.csv"),
+                new RateSettingChange("ExcelList.Name", "list.txt", "ratings.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Soft", 7, 1),
                 new RateSettingChange("FastStoneMarks.Marks.Sharp", 0, 2),
                 new RateSettingChange("FastStoneMarks.Files", (MarkedFiles)7, MarkedFiles.Jpgs)]);
@@ -334,11 +334,11 @@ namespace FDR.Tools.Library.Test
                 "Same pose, likeness: it has to be from 0 to 100, not 120.",
                 "Same pose, max frame shift: it has to be from 0 to 40, not 50.",
                 "Movement sequences, shortest burst: it has to be from 0.5 to 60, not 0.25.",
-                "CSV list, file name: it has to end with .csv, not \"list.txt\".",
+                "Excel list, file name: it has to end with .xlsx, not \"list.txt\".",
                 "XMP sidecars, ratings, soft: it has to be from -1 to 5, or empty to leave it alone, not 7.",
                 "FastStone's marks, files: it has to be one of Jpgs, Raws, JpgsAndRaws, not 7.",
                 "FastStone's marks, marks, sharp: it has to be -1 for the tag, from 1 to 5, or empty to leave it alone, not 0.");
-            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.CsvList.Name).Should().Be((90, 300, "ratings.csv"));
+            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.ExcelList.Name).Should().Be((90, 300, "ratings.xlsx"));
             RateSettingFields.ErrorsWith(settings, []).Should().BeEmpty();
             RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230)]).Should().BeEmpty();
             FluentActions.Invoking(() => RateSettingFields.ErrorsWith(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>();
@@ -351,23 +351,23 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings { Poses = { LikenessPercent = 80 } };
 
             var changed = RateSettingFields.With(settings, [
-                new RateSettingChange("CsvList.Write", true, false),
-                new RateSettingChange("CsvList.Name", "list.txt", "ratings.csv"),
+                new RateSettingChange("ExcelList.Write", true, false),
+                new RateSettingChange("ExcelList.Name", "list.txt", "ratings.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1)]);
 
             changed.Should().NotBeSameAs(settings);
-            (changed.CsvList.Write, changed.CsvList.Name, changed.XmpSidecars.Ratings.Trash, changed.Poses.LikenessPercent).Should().Be((true, "list.txt", (int?)null, 80));
-            (settings.CsvList.Write, settings.CsvList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "ratings.csv", (int?)-1));
+            (changed.ExcelList.Write, changed.ExcelList.Name, changed.XmpSidecars.Ratings.Trash, changed.Poses.LikenessPercent).Should().Be((true, "list.txt", (int?)null, 80));
+            (settings.ExcelList.Write, settings.ExcelList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "ratings.xlsx", (int?)-1));
             RateSettingFields.With(settings, []).Poses.LikenessPercent.Should().Be(80);
             FluentActions.Invoking(() => RateSettingFields.With(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
         }
 
-        // The CSV list's name, its first fault only, as each check takes for granted the ones before
-        [TestCase(".lists/ratings.txt", "CSV list, file name: it has to be a file name only, without \\ / : * ? \" < > | or an invisible character, not \".lists/ratings.txt\".")]
-        [TestCase(".ratings.txt", "CSV list, file name: it can't start with a dot, which would hide the list: \".ratings.txt\".")]
+        // The Excel list's name, its first fault only, as each check takes for granted the ones before
+        [TestCase(".lists/ratings.txt", "Excel list, file name: it has to be a file name only, without \\ / : * ? \" < > | or an invisible character, not \".lists/ratings.txt\".")]
+        [TestCase(".ratings.txt", "Excel list, file name: it can't start with a dot, which would hide the list: \".ratings.txt\".")]
         public void ANamesFirstFaultIsItsError(string name, string message)
         {
-            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("CsvList.Name", name, "ratings.csv")]).Should().Equal(message);
+            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("ExcelList.Name", name, "ratings.xlsx")]).Should().Equal(message);
         }
 
         // Of a limit set, the limits out of their range only, as their order then says little

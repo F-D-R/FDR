@@ -108,59 +108,59 @@ namespace FDR.Tools.Library.Test
 
         // Off by default, as each output is, so a computer writes nothing it wasn't asked to
         [Test]
-        public void TheCsvListHasDefaults()
+        public void TheExcelListHasDefaults()
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            (settings.CsvList.Write, settings.CsvList.Name).Should().Be((false, "ratings.csv"));
+            (settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((false, "ratings.xlsx"));
         }
 
-        // In any letter case; any file name ending with .csv in any letter case, with spaces and accents
+        // In any letter case; any file name ending with .xlsx in any letter case, with spaces and accents
         [Test]
-        public void TheCsvListsSettingsGivenReplaceTheirDefaults()
+        public void TheExcelListsSettingsGivenReplaceTheirDefaults()
         {
-            var text = """{ "RateSettings": { "csvlist": { "WRITE": true, "name": "Értékelés 2026.CSV" } } }""";
+            var text = """{ "RateSettings": { "excellist": { "WRITE": true, "name": "Értékelés 2026.XLSX" } } }""";
 
             var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
 
-            (settings.CsvList.Write, settings.CsvList.Name).Should().Be((true, "Értékelés 2026.CSV"));
+            (settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((true, "Értékelés 2026.XLSX"));
         }
 
         private const string NotAFileName = "It has to be a file name only, without \\ / : * ? \" < > | or an invisible character, not ";
 
         // A file name only, in the folder rated, without the characters Windows refuses, so every computer can write it; not
         // starting with a dot, which hides a file, as the measurements' file is
-        [TestCase("\"\"", "It has to be a file name ending with .csv, not empty.")]
-        [TestCase("null", "It has to be a file name ending with .csv, not empty.")]
-        [TestCase("\"ratings.txt\"", "It has to end with .csv, not \"ratings.txt\".")]
-        [TestCase("\"ratings\"", "It has to end with .csv, not \"ratings\".")]
-        [TestCase("\".ratings.csv\"", "It can't start with a dot, which would hide the list: \".ratings.csv\".")]
-        [TestCase("\".csv\"", "It can't start with a dot, which would hide the list: \".csv\".")]
-        [TestCase("\"lists/ratings.csv\"", NotAFileName + "\"lists/ratings.csv\".")]
-        [TestCase("\"lists\\\\ratings.csv\"", NotAFileName + "\"lists\\ratings.csv\".")]
-        [TestCase("\"F:ratings.csv\"", NotAFileName + "\"F:ratings.csv\".")]
-        [TestCase("\"rat*.csv\"", NotAFileName + "\"rat*.csv\".")]
-        [TestCase("\"rat?.csv\"", NotAFileName + "\"rat?.csv\".")]
-        [TestCase("\"\\\"ratings\\\".csv\"", NotAFileName + "\"\"ratings\".csv\".")]
-        [TestCase("\"<ratings>.csv\"", NotAFileName + "\"<ratings>.csv\".")]
-        [TestCase("\"a|b.csv\"", NotAFileName + "\"a|b.csv\".")]
-        public void ACsvListNameThatIsntAFileNameIsAnError(string name, string error)
+        [TestCase("\"\"", "It has to be a file name ending with .xlsx, not empty.")]
+        [TestCase("null", "It has to be a file name ending with .xlsx, not empty.")]
+        [TestCase("\"ratings.txt\"", "It has to end with .xlsx, not \"ratings.txt\".")]
+        [TestCase("\"ratings\"", "It has to end with .xlsx, not \"ratings\".")]
+        [TestCase("\".ratings.xlsx\"", "It can't start with a dot, which would hide the list: \".ratings.xlsx\".")]
+        [TestCase("\".xlsx\"", "It can't start with a dot, which would hide the list: \".xlsx\".")]
+        [TestCase("\"lists/ratings.xlsx\"", NotAFileName + "\"lists/ratings.xlsx\".")]
+        [TestCase("\"lists\\\\ratings.xlsx\"", NotAFileName + "\"lists\\ratings.xlsx\".")]
+        [TestCase("\"F:ratings.xlsx\"", NotAFileName + "\"F:ratings.xlsx\".")]
+        [TestCase("\"rat*.xlsx\"", NotAFileName + "\"rat*.xlsx\".")]
+        [TestCase("\"rat?.xlsx\"", NotAFileName + "\"rat?.xlsx\".")]
+        [TestCase("\"\\\"ratings\\\".xlsx\"", NotAFileName + "\"\"ratings\".xlsx\".")]
+        [TestCase("\"<ratings>.xlsx\"", NotAFileName + "\"<ratings>.xlsx\".")]
+        [TestCase("\"a|b.xlsx\"", NotAFileName + "\"a|b.xlsx\".")]
+        public void AnExcelListNameThatIsntAFileNameIsAnError(string name, string error)
         {
-            var text = $$"""{ "RateSettings": { "CsvList": { "Name": {{name}} } } }""";
+            var text = $$"""{ "RateSettings": { "ExcelList": { "Name": {{name}} } } }""";
 
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
-                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.CsvList.Name: {error}");
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.ExcelList.Name: {error}");
         }
 
         // Given by its number, as NUnit leaves out a case whose name holds such a character
         [TestCase(0x09)]
         [TestCase(0x1F)]
-        public void ACsvListNameWithAnInvisibleCharacterIsAnError(int character)
+        public void AnExcelListNameWithAnInvisibleCharacterIsAnError(int character)
         {
-            var text = $$"""{ "RateSettings": { "CsvList": { "Name": "a\u{{character:x4}}b.csv" } } }""";
+            var text = $$"""{ "RateSettings": { "ExcelList": { "Name": "a\u{{character:x4}}b.xlsx" } } }""";
 
             FluentActions.Invoking(() => AppConfig.Parse(text, "configurations.json", "The configurations file has an error"))
-                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.CsvList.Name: {NotAFileName}\"a{(char)character}b.csv\".");
+                .Should().Throw<InvalidDataException>().Which.Message.Should().Be($"The configurations file has an error in RateSettings.ExcelList.Name: {NotAFileName}\"a{(char)character}b.xlsx\".");
         }
 
         // Each in thousandths, from 0 to 1000, Trash below not above sharp from, nor that above very sharp from

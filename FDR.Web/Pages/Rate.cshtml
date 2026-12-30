@@ -39,7 +39,7 @@
                     {
                         var options = new RateFieldsModel(Model.Settings, Model.Platform.IsWindows, true, Model.AiModelState);
                         <partial name="/Pages/Shared/RateFields/_RateAiModel.cshtml" model="options" />
-                        <partial name="/Pages/Shared/RateFields/_RateCsvList.cshtml" model="options" />
+                        <partial name="/Pages/Shared/RateFields/_RateExcelList.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateXmpSidecars.cshtml" model="options" />
                         <partial name="/Pages/Shared/RateFields/_RateFastStoneMarks.cshtml" model="options" />
                     }
@@ -67,7 +67,7 @@
     <partial name="/Pages/Shared/RateFields/_RateFieldsScript.cshtml" />
     <script>
         (function () {
-            // The outputs turned on, by their short names, after the AI model while it's used, e.g. "AI model · CSV, FastStone"
+            // The outputs turned on, by their short names, after the AI model while it's used, e.g. "AI model · Excel, FastStone"
             const outputs = document.getElementById('RateOutputs');
             const switches = [...document.querySelectorAll('.rate-output .rate-switch')];
             const model = document.querySelector('.rate-model .rate-switch');

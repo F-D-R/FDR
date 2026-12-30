@@ -39,12 +39,12 @@ What follows:
 It gets no level, not even with the AI model turned on, and without a level it can't be Best. What happens to it depends on its folder:
 
 - **The folder has RAWs too**, e.g. crops and panoramas among the photos: these JPGs are left out, and Rate says how many.
-- **The folder has no RAWs**, e.g. resized copies or a phone's photos: it's rated only if it's the folder you chose. Its photos are only grouped into poses and movements, which are found by comparing the pictures and their shooting times. Only the CSV list gets these: the XMP sidecars are for RAWs only, and FastStone has no place for poses.
+- **The folder has no RAWs**, e.g. resized copies or a phone's photos: it's rated only if it's the folder you chose. Its photos are only grouped into poses and movements, which are found by comparing the pictures and their shooting times. Only the Excel list gets these: the XMP sidecars are for RAWs only, and FastStone has no place for poses.
 
 > **Goal**, for a folder without RAWs:
 >
-> - With the AI model, Rate looks for the eye in the whole picture, as there's no focus place to start from. Where it finds one, the JPG can get a level. The poses are needed then too, to choose the Best ones. The levels go to the CSV list and to FastStone's marks on the JPGs.
-> - Without the AI model its photos are only grouped into poses and movements, as today. If the CSV list is turned off, Rate skips the folder and says why, as nothing useful would come out of it.
+> - With the AI model, Rate looks for the eye in the whole picture, as there's no focus place to start from. Where it finds one, the JPG can get a level. The poses are needed then too, to choose the Best ones. The levels go to the Excel list and to FastStone's marks on the JPGs.
+> - Without the AI model its photos are only grouped into poses and movements, as today. If the Excel list is turned off, Rate skips the folder and says why, as nothing useful would come out of it.
 > - To be solved first: these JPGs may have been sharpened or made smaller, and both make the edges steeper. By the usual limits a soft photo could come out as sharp.
 
 ## Step 2. What's read from the RAW
@@ -343,7 +343,7 @@ Points 1 to 4 in a table:
 | The AF points in focus | At these points, by the "AF points in focus" limits, so by default never Trash | At the eye found, by the "Eye" limits, so it can be Trash |
 | The AF area alone | No level | At the eye found, by the "Eye" limits |
 
-The "Measured at" column of the CSV list says "the eye the AI model found" for the photos judged there, or "the eye the AI model found on another animal" (step 10).
+The "Measured at" column of the Excel list says "the eye the AI model found" for the photos judged there, or "the eye the AI model found on another animal" (step 10).
 
 If the camera tracked the eye, the two places are usually close to each other: of 119 photos with a tracked eye, the head's place was within 287 pixels of the tracked eye in 94. Of the other 25, 23 were checked by eye: the camera's box was never on the eye, and the place found by the model was on it, or right beside it, in 17.
 
@@ -415,7 +415,7 @@ What it gives:
 
 What follows:
 
-- **The corrected sharpness is the one that counts**: it's compared with the "Eye" limits, it's what the photos of a pose are compared by, and it's in the "Sharpness" column of the CSV list. The details of the run's messages show both numbers.
+- **The corrected sharpness is the one that counts**: it's compared with the "Eye" limits, it's what the photos of a pose are compared by, and it's in the "Sharpness" column of the Excel list. The details of the run's messages show both numbers.
 - **It can change the level only within 27 of a limit.** The sharpness itself still counts by far the most.
 - **Only the sharpness at an eye found is corrected.** For a photo judged where the camera focused the size doesn't count.
 - **It isn't a setting**, as it belongs to how the model finds the head and the outline.
@@ -442,7 +442,7 @@ How it searches:
 
 What follows:
 
-- **The photo can get its level from another animal than the one the camera focused on.** The details of the run's messages and the CSV list say so.
+- **The photo can get its level from another animal than the one the camera focused on.** The details of the run's messages and the Excel list say so.
 - **If the head of step 6 is clear, the search can only raise the level**, never lower it.
 - **If it isn't clear, another animal decides even if it's blurred**, and even if the place where the camera focused is sharp. The photo is judged there only if no head found in the whole picture counts.
 - **The sizes are rougher than in steps 5 and 6**, as a square of the search covers much more of the picture. In 45 photos the same head was measured both ways: from the squares a small head came out up to 1.8 times as large, and a large one up to a third smaller. That changes the sharpness by about 6 in most photos.

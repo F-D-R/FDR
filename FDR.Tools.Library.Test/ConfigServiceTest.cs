@@ -808,17 +808,17 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230),
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1),
                 new RateSettingChange("FastStoneMarks.Files", MarkedFiles.Raws, MarkedFiles.Jpgs),
-                new RateSettingChange("CsvList.Write", true, false),
-                new RateSettingChange("CsvList.Name", "list.csv", "ratings.csv")]);
+                new RateSettingChange("ExcelList.Write", true, false),
+                new RateSettingChange("ExcelList.Name", "list.xlsx", "ratings.xlsx")]);
 
             outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
             SavedFile["RateSettings"]!.ToString(Formatting.None).Should().Be(
-                """{"Poses":{"LikenessPercent":90},"Movements":{"ShortestSeconds":2.5},"SharpnessLimits":{"Eye":{"TrashBelow":null}},"XmpSidecars":{"Ratings":{"Trash":null}},"FastStoneMarks":{"Files":"Raws"},"CsvList":{"Write":true,"Name":"list.csv"}}""");
+                """{"Poses":{"LikenessPercent":90},"Movements":{"ShortestSeconds":2.5},"SharpnessLimits":{"Eye":{"TrashBelow":null}},"XmpSidecars":{"Ratings":{"Trash":null}},"FastStoneMarks":{"Files":"Raws"},"ExcelList":{"Write":true,"Name":"list.xlsx"}}""");
             ((JObject)SavedFile["RenameConfigs"]!).ContainsKey("second").Should().BeFalse();
             File.Exists(PlaceFilePath + ".bak").Should().BeTrue("the file was written once");
             var settings = service.Current.RateSettings;
             (settings.Poses.LikenessPercent, settings.Movements.ShortestSeconds, settings.SharpnessLimits.Eye.TrashBelow, settings.XmpSidecars.Ratings.Trash).Should().Be((90, 2.5, null, null));
-            (settings.FastStoneMarks.Files, settings.CsvList.Write, settings.CsvList.Name).Should().Be((MarkedFiles.Raws, true, "list.csv"));
+            (settings.FastStoneMarks.Files, settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((MarkedFiles.Raws, true, "list.xlsx"));
         }
 
         [Test]
@@ -862,12 +862,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARateSettingIsSavedOverTheOneInTheFile()
         {
-            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"ratesettings\": { \"csvlist\": { \"write\": true, \"name\": \"list.csv\" } },", StringComparison.Ordinal));
+            var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"ratesettings\": { \"excellist\": { \"write\": true, \"name\": \"list.xlsx\" } },", StringComparison.Ordinal));
 
-            SaveRateSettings(service, new RateSettingChange("CsvList.Name", "other.csv", "list.csv")).RateSettingsChangedMeanwhile.Should().BeEmpty();
+            SaveRateSettings(service, new RateSettingChange("ExcelList.Name", "other.xlsx", "list.xlsx")).RateSettingsChangedMeanwhile.Should().BeEmpty();
 
-            SavedFile["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"csvlist":{"write":true,"name":"other.csv"}}""");
-            service.Current.RateSettings.CsvList.Name.Should().Be("other.csv");
+            SavedFile["ratesettings"]!.ToString(Formatting.None).Should().Be("""{"excellist":{"write":true,"name":"other.xlsx"}}""");
+            service.Current.RateSettings.ExcelList.Name.Should().Be("other.xlsx");
         }
 
         // The configurations file's own checks, as the save checks the whole file before writing it
