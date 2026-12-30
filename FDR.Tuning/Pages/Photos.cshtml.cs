@@ -100,8 +100,7 @@ namespace FDR.Tuning.Pages
 
         public IActionResult OnPostTakeOut(string id) => Save(samples => new CategoryGiven(id, CategoryAnswer.Skip, SampleStore.Now), id);
 
-        // With the answer it had before, if it had one
-        public IActionResult OnPostPutBack(string id) => Save(samples => new CategoryGiven(id, samples.AnswersBefore.TryGetValue(id, out var before) ? before : null, SampleStore.Now), id);
+        public IActionResult OnPostPutBack(string id) => Save(samples => samples.PutBack(id), id);
 
         public async Task<IActionResult> OnGetPictureAsync(string id, bool small)
         {

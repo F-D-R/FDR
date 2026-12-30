@@ -158,6 +158,86 @@ namespace FDR.Tuning.Test
             (await taking).Should().Be(1);
         }
 
+        private string PathOf(string name) => Path.Combine(tempFolderPath, "photos", "240517_a", name);
+
+        [Test]
+        public async Task OnePhotoIsTakenWithOrWithoutKeywords()
+        {
+            foreach (var number in new[] { 1, 2, 3 }) NewFile($"{number}.CR3", number);
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning), Photo("2.CR3", Morning, null), Photo("3.CR3", Morning, PhotoGroup.People));
+
+            var id = await taker.Take(PathOf("2.CR3"));
+            var idOfAnother = await taker.Take(PathOf("3.CR3"));
+
+            Samples.Photos.Should().HaveCount(2);
+            var sample = Samples.Photos[id];
+            var small = SmallCopy.Of(new FileInfo(PathOf("2.CR3")));
+            sample.Should().Be(new SamplePhoto(small.Id, null, "2.CR3", "<library>/photos/240517_a", "a camera", Morning, sample.Added, small.Id + ".cr3.gz", new PhotoData(1200, 800, null, "a lens", 400, 4, 0.004, 600, "Eye")));
+            File.ReadAllBytes(workFolder.Open()!.CopyPathOf(sample)!).Should().Equal(small.Zipped);
+            Samples.Photos[idOfAnother].Group.Should().Be(PhotoGroup.People);
+        }
+
+        // Not even read, so the next answer about it is saved at once
+        [Test]
+        public async Task ASampleStaysAsItIs()
+        {
+            NewLibrary(0);
+            await taker.Take(Animals);
+            var id = Samples.Photos.Keys.Single();
+            var store = workFolder.Open()!;
+            store.Add(new CategoryGiven(id, CategoryAnswer.Bird, default));
+            var before = File.ReadAllText(store.FilePath);
+            File.Delete(PathOf("1.CR3"));
+
+            (await taker.Take(PathOf("1.CR3"))).Should().Be(id);
+
+            File.ReadAllText(store.FilePath).Should().Be(before);
+        }
+
+        [Test]
+        public async Task OneTakenOutIsPutBack([Values] bool isCopyDeleted, [Values] bool hadAnAnswer)
+        {
+            NewLibrary(0);
+            await taker.Take(Animals);
+            var before = Samples.Photos.Values.Single();
+            var store = workFolder.Open()!;
+            if (hadAnAnswer) store.Add(new CategoryGiven(before.Id, CategoryAnswer.Bird, default));
+            store.Add(new CategoryGiven(before.Id, CategoryAnswer.Skip, default));
+            if (isCopyDeleted) store.DeleteCopiesOfTakenOut();
+
+            (await taker.Take(PathOf("1.CR3"))).Should().Be(before.Id);
+
+            Samples.Photos.Values.Should().Equal(before);
+            Samples.IsUsed(before).Should().BeTrue();
+            Samples.Categories.Values.Should().Equal(hadAnAnswer ? [CategoryAnswer.Bird] : []);
+            File.Exists(store.CopyPathOf(before)).Should().BeTrue();
+        }
+
+        [Test]
+        public async Task ThePhotoOfASampleWithAnotherNameIsThatSample()
+        {
+            NewFile("1.CR3", 1);
+            NewFile("2.CR3", 1);
+            SaveToLibrary("240517_a", Photo("1.CR3", Morning), Photo("2.CR3", Morning.AddMinutes(1)));
+            var id = await taker.Take(PathOf("1.CR3"));
+            var before = File.ReadAllText(workFolder.Open()!.FilePath);
+
+            (await taker.Take(PathOf("2.CR3"))).Should().Be(id);
+
+            File.ReadAllText(workFolder.Open()!.FilePath).Should().Be(before);
+        }
+
+        [Test]
+        public async Task OneThatIsntInTheLibraryCantBeTaken()
+        {
+            NewLibrary(0);
+            NewFile("2.CR3", 2);
+
+            await FluentActions.Awaiting(() => taker.Take(PathOf("2.CR3"))).Should().ThrowAsync<InvalidDataException>().WithMessage("2.CR3 isn't in the photo library any more.");
+
+            Samples.Photos.Should().BeEmpty();
+        }
+
         // As a photo that's twice in the library
         [Test]
         public async Task APictureThatsASampleAlreadyIsntTakenAgain()

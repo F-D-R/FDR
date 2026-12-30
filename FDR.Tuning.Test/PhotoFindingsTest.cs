@@ -66,13 +66,13 @@ namespace FDR.Tuning.Test
             focus.Y.Should().BeApproximately(TestAnimals.Height * (1 - 2500.0 / TestCanonAutofocus.ImageHeight), 0.01);
             focus.Width.Should().BeApproximately(TestAnimals.Width * 400.0 / TestCanonAutofocus.ImageWidth, 0.01);
             focus.Height.Should().BeApproximately(TestAnimals.Height * 300.0 / TestCanonAutofocus.ImageHeight, 0.01);
-            TestAnimals.Head.Contains(findings.Head!.X, findings.Head.Y).Should().BeTrue();
-            findings.Head.Size.Should().BeInRange(100, 200);
-            findings.Head.IsClear.Should().BeTrue();
-            findings.Eyes.Should().HaveCount(2);
-            TestAnimals.Eye.Contains((int)findings.Eyes[0].X, (int)findings.Eyes[0].Y).Should().BeTrue();
-            TestAnimals.SecondSpot.Contains((int)findings.Eyes[1].X, (int)findings.Eyes[1].Y).Should().BeTrue();
-            findings.Eyes[0].Score.Should().BeGreaterThan(findings.Eyes[1].Score);
+            TestAnimals.Head.Contains(findings.Found!.Head.X, findings.Found.Head.Y).Should().BeTrue();
+            findings.Found.Head.Size.Should().BeInRange(100, 200);
+            findings.Found.Head.IsClear.Should().BeTrue();
+            findings.Found.Eyes.Should().HaveCount(2);
+            TestAnimals.Eye.Contains((int)findings.Found.Eyes[0].X, (int)findings.Found.Eyes[0].Y).Should().BeTrue();
+            TestAnimals.SecondSpot.Contains((int)findings.Found.Eyes[1].X, (int)findings.Found.Eyes[1].Y).Should().BeTrue();
+            findings.Found.Eyes[0].Score.Should().BeGreaterThan(findings.Found.Eyes[1].Score);
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace FDR.Tuning.Test
 
             var findings = PhotoFindings.Of(model, RawOf(TestAnimals.Picture(true, false, TestAnimals.Another), TestCanonAutofocus.MakerNote(), tracked));
 
-            TestAnimals.Another[0].Place.Contains(findings.Head!.X, findings.Head.Y).Should().BeTrue();
+            TestAnimals.Another[0].Place.Contains(findings.Found!.Head.X, findings.Found.Head.Y).Should().BeTrue();
         }
 
         [Test]
@@ -96,7 +96,49 @@ namespace FDR.Tuning.Test
             findings.About[0].Should().Be("The camera tracked the eye of an animal");
             findings.About[1].Should().MatchRegex(@"^Head \d\.\d, clear$");
             findings.About[2].Should().MatchRegex(@"^Eye \d\.\d and \d\.\d$");
-            findings.About[3].Should().Be("Other animals seen");
+            findings.About[3].Should().Be("Maybe other animals");
+        }
+
+        // One apart from it in the first look, larger than the animal's red as a patch with some of it counts, and a head on its body, as of one that
+        // touches it
+        [TestCase(true)]
+        [TestCase(false)]
+        public void WhatIsTakenForAnotherAnimalHasABox(bool isApart)
+        {
+            var findings = PhotoFindings.Of(model, RawOf(TestAnimals.Picture(true, false, isApart ? TestAnimals.Another : TestAnimals.AnotherHeadOnTheBody), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle));
+
+            findings.Found!.OthersSeen.Should().BeTrue();
+            var place = isApart ? TestAnimals.Another[0].Place : TestAnimals.EyeOnTheBody;
+            findings.Others.Should().NotBeEmpty().And.AllSatisfy(other =>
+            {
+                other.X.Should().BeApproximately(place.X + place.Width / 2.0, 30);
+                other.Y.Should().BeApproximately(place.Y + place.Height / 2.0, 30);
+                other.Width.Should().BeInRange(isApart ? 200 : 20, isApart ? 280 : 70);
+                other.Height.Should().BeInRange(isApart ? 200 : 20, isApart ? 280 : 70);
+            });
+        }
+
+        [Test]
+        public void TheMeasuredSquareIsAroundTheEye()
+        {
+            var findings = PhotoFindings.Of(model, RawOf(TestAnimals.Picture(true, true), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle));
+
+            var eye = findings.Found!.Eyes[0];
+            findings.Measured!.X.Should().BeApproximately(eye.X, 1);
+            findings.Measured.Y.Should().BeApproximately(eye.Y, 1);
+            (findings.Measured.Width, findings.Measured.Height).Should().Be((128, 128));
+        }
+
+        [Test]
+        public void WhatIsKeptWithTheFeedbackIsRounded()
+        {
+            var findings = PhotoFindings.Of(model, RawOf(TestAnimals.Picture(true, true), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle));
+
+            findings.Found!.ModelVersion.Should().Be(model.Version).And.BePositive();
+            findings.Found.OthersSeen.Should().BeFalse();
+            findings.Others.Should().BeEmpty();
+            findings.Found.Head.Score.Should().Be(Math.Round(findings.Found.Head.Score, 3)).And.NotBe(Math.Round(findings.Found.Head.Score, 1));
+            findings.Found.Eyes.Should().AllSatisfy(eye => (eye.X, eye.Y, eye.Score).Should().Be((Math.Round(eye.X, 1), Math.Round(eye.Y, 1), Math.Round(eye.Score, 3))));
         }
 
         [Test]
@@ -106,10 +148,10 @@ namespace FDR.Tuning.Test
 
             var findings = PhotoFindings.Of(model, RawOf(TestAnimals.Picture(), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle));
 
-            findings.Head!.Score.Should().BeInRange(1.5, 2.49);
-            findings.Head.IsClear.Should().BeFalse();
+            findings.Found!.Head.Score.Should().BeInRange(1.5, 2.49);
+            findings.Found.Head.IsClear.Should().BeFalse();
             findings.About[1].Should().EndWith(", not clear (clear from 2.5)");
-            findings.About.Should().NotContain("Other animals seen");
+            findings.About.Should().NotContain("Maybe other animals");
         }
 
         private static IEnumerable<TestCaseData> OtherStarts()
@@ -144,8 +186,8 @@ namespace FDR.Tuning.Test
 
             (findings.Width, findings.Height).Should().Be((60, 90));
             findings.Focus.Should().BeEmpty();
-            findings.Head.Should().BeNull();
-            findings.Eyes.Should().BeEmpty();
+            findings.Found.Should().BeNull();
+            findings.Others.Should().BeEmpty();
             findings.About.Should().ContainSingle().Which.Should().StartWith("The model has nowhere to start from: ").And.NotEndWith(": ");
         }
     }

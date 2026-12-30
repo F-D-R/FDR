@@ -40,12 +40,34 @@
         --mark-color: #56b4e9;
     }
 
-    [data-mark="eye"] {
+    :is([data-mark="eye"], [data-mark="measured"]) {
         --mark-color: #ff7a33;
+    }
+
+    [data-mark="others"] {
+        --mark-color: #ff9ed8;
+    }
+
+    /* Where the user says it is */
+    .marks .is-given {
+        --mark-color: #3ddc84;
     }
 
     .marks .mark-line {
         stroke: var(--mark-color);
+    }
+
+    .marks :is([data-mark="others"], [data-mark="measured"]) .mark-line {
+        stroke-width: 1px;
+    }
+
+    .marks :is([data-mark="others"], [data-mark="measured"]) .mark-edge {
+        stroke-width: 3px;
+    }
+
+    /* Before the zoom's pointers, which come later on the page */
+    .large-photo-picture.can-zoom.is-waiting-for-a-place:not(.is-dragged) {
+        cursor: crosshair;
     }
 
     .marks-bar {
@@ -78,6 +100,26 @@
         stroke: var(--mark-color);
         stroke-width: 2px;
     }
+
+    .feedback-bar .btn {
+        --bs-btn-active-color: var(--bs-black);
+        --bs-btn-active-bg: #3ddc84;
+        --bs-btn-disabled-color: var(--bs-gray-500);
+    }
+
+    .feedback-bar .btn:not(.active) {
+        opacity: 1;
+    }
+
+    .feedback-bar .btn.is-wanted:not(.active) {
+        color: var(--bs-white);
+        background-color: rgba(61, 220, 132, 0.35);
+        border-color: #3ddc84;
+    }
+
+    .feedback-bar .btn:disabled {
+        opacity: 0.5;
+    }
 </style>
 
 <h1 class="page-title">@ViewData["Title"]</h1>
@@ -94,12 +136,25 @@ else if (Model.Filters == null)
 else
 {
     <div class="form-text mt-0 mb-3">
-        <p class="mb-1">The library's photos, with what the camera focused on, and the animal's head and eye that the AI model finds from there. Click a photo to see them on it.</p>
+        <p class="mb-1">The library's photos, with what the camera focused on, and the animal's head and eye that the AI model finds from there. Click a photo to see them on it, and click it there to zoom in and out.</p>
         <p class="mb-1">Only pictures with a RAW of a @string.Join(" or a ", PhotosToLookAt.CameraNames) are here, as the model starts from the place the camera focused at, and that's read only from their RAWs. The photo shown is the one in the RAW, not its JPG.</p>
+        <p class="mb-1">They show anything, not only animals. To see only animals, filter by one of the keywords you gave them.</p>
+        @if (Model.WhyNoFeedback == null)
+        {
+            <p class="mb-1">Below the photo you can say what is right and what is wrong. The underlined letters of the buttons are their keys. A photo with your feedback becomes a sample, with a copy of its own in the work folder. The photo library isn't changed, and the model learns nothing from it yet.</p>
+        }
+        else
+        {
+            <p class="mb-1 text-break">To say what is right and what is wrong: @Model.WhyNoFeedback</p>
+        }
     </div>
     <partial name="_LibraryFilters" model="Model.Filters" />
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
         <strong class="me-auto">@IndexModel.CountOf(Model.Found, "picture")</strong>
+        @if (Model.WhyNoFeedback == null)
+        {
+            <a class="btn btn-sm btn-outline-secondary @(Model.WithFeedback ? "active" : "")" asp-page="/LibraryPhotos" asp-all-route-data="Model.WithFeedbackOrAll()" title="@(Model.WithFeedback ? "Show the others too" : "Show only these")">With your feedback: <span id="FeedbackCount">@Model.FoundWithFeedback</span></a>
+        }
         <div class="btn-group btn-group-sm">
             @foreach (var order in Enum.GetValues<PictureOrder>())
             {
@@ -111,24 +166,67 @@ else
         @foreach (var (n, photo) in Model.Photos.Index())
         {
             var time = photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-            <div data-n="@n" data-name="@photo.Name" data-folder="@Model.FolderOf(photo)" data-time="@time" data-findings="@Url.Page("/LibraryPhotos", "Findings", new { id = photo.Raw.ID, name = photo.Raw.Name })">
+            <div data-n="@n" data-id="@photo.Raw.ID" data-file="@photo.Raw.Name" data-name="@photo.Name" data-folder="@Model.FolderOf(photo)" data-time="@time" data-findings="@Url.Page("/LibraryPhotos", "Findings", new { id = photo.Raw.ID, name = photo.Raw.Name })">
                 <a class="small-photo" href="@PhotoModel.AddressOf(Url, photo.Raw, false)" target="_blank"><img src="@PhotoModel.AddressOf(Url, photo.Raw, true)" alt="@photo.Name" loading="lazy"></a>
-                <div class="small text-truncate" title="@Model.FolderOf(photo)/@photo.Name">@(time ?? photo.Name)</div>
+                <div class="small text-truncate" title="@Model.FolderOf(photo)/@photo.Name"><span class="feedback-sign"></span>@(time ?? photo.Name)</div>
             </div>
         }
     </div>
     <partial name="_PageLinks" model="Model.Links" />
+    <form id="Changes" method="post"></form>
+    <script type="application/json" id="FeedbackOnThem">@Json.Serialize(Model.FeedbackOnThem)</script>
     <partial name="_LargePhoto" />
     <template id="MarksTemplate">
         <svg class="marks" aria-hidden="true"></svg>
         <div class="marks-bar">
             <div class="btn-group btn-group-sm">
-                <button type="button" class="btn btn-outline-light" data-mark="focus" title="Show or hide where the camera focused (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg> Focus</button>
-                <button type="button" class="btn btn-outline-light" data-mark="head" title="Show or hide the head (H)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg> Head</button>
-                <button type="button" class="btn btn-outline-light" data-mark="eye" title="Show or hide the eye (E)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1V6M8 10V15M1 8H6M10 8H15" /></svg> Eye</button>
+                <button type="button" class="btn btn-outline-light" data-mark="focus" title="Show or hide where the camera focused (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg> <u>F</u>ocus</button>
+                <button type="button" class="btn btn-outline-light" data-mark="head" title="Show or hide the head (H)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg> <u>H</u>ead</button>
+                <button type="button" class="btn btn-outline-light" data-mark="eye" title="Show or hide the eye, with the square where the sharpness is measured (E)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1V6M8 10V15M1 8H6M10 8H15" /></svg> <u>E</u>ye</button>
+                <button type="button" class="btn btn-outline-light" data-mark="others" title="Show or hide what the model takes for other animals (O)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="4" width="14" height="8" /></svg> <u>O</u>thers</button>
             </div>
             <div class="marks-about text-break" role="status"></div>
         </div>
+        @if (Model.WhyNoFeedback == null)
+        {
+            <div class="marks-bar feedback-bar">
+                <button type="button" class="btn btn-sm btn-outline-light" data-all-right data-key="r">All <u>r</u>ight</button>
+                <button type="button" class="btn btn-sm btn-outline-light" data-wrong-animal data-key="w" title="The circle is on a reflection, or on another animal than the one the photo should be judged by, which is usually the sharpest. Click the head and the eye of the right one then. (W)"><u>W</u>rong animal</button>
+                @foreach (var part in new[] { "head", "eye" })
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <span>@(part == "head" ? "Head" : "Eye")</span>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="@(part == "head" ? "Head" : "Eye")">
+                            @foreach (var answer in LibraryPhotosModel.AnswersOn(part))
+                            {
+                                var isNotSure = answer == PartAnswer.NotSure;
+                                <button type="button" class="btn btn-outline-light" data-part="@part" data-answer="@answer" data-key="@(isNotSure ? "s" : null)" title="@LibraryPhotosModel.HintOf(part, answer)">@if (isNotSure) {<text>Not <u>s</u>ure</text>} else {@answer.GetDisplayName()}</button>
+                            }
+                        </div>
+                        @if (part == "eye")
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-light" data-middle data-key="m" title="Click the middle of the eye, which only helps on a large one. If the straight cross isn't on that eye, the answer becomes Wrong. (M)"><u>M</u>iddle</button>
+                        }
+                    </div>
+                }
+                <div class="d-flex align-items-center gap-2">
+                    <span>Other animals</span>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Other animals">
+                        <button type="button" class="btn btn-outline-light" data-others="true" title="There's at least one more animal whose head can be seen, also if not each of them has a box">Yes</button>
+                        <button type="button" class="btn btn-outline-light" data-others="false" title="There's no other animal whose head can be seen: none at all, only very blurred ones, or the boxes are on a reflection">No</button>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span>No animal</span>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="No animal">
+                        <button type="button" class="btn btn-outline-light" data-without-animal="@WithoutAnimalAnswer.Person" data-key="p" title="There's no animal in the photo, but a person (P)"><u>P</u>erson</button>
+                        <button type="button" class="btn btn-outline-light" data-without-animal="@WithoutAnimalAnswer.Neither" data-key="n" title="There's neither an animal nor a person in the photo (N)"><u>N</u>either</button>
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-light d-none" data-take-back title="Delete your feedback on this photo">Take back</button>
+                <div class="feedback-message text-break" role="status"></div>
+            </div>
+        }
     </template>
 }
 

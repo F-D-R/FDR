@@ -43,10 +43,14 @@ namespace FDR.Tools.Library
             var scores = model.HeadScoresOf(outline.SquarePatches);
             var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, outline.Picture.Width, outline.Picture.Height);
             var (eye, secondEye) = EyesAt(model, upright, x, y);
-            var othersSeen = outline.OthersSeen || AnimalSearch.HeadsOf(scores, model.OutlineScoresOf(outline.SquarePatches), outline.Square, upright.Width, upright.Height)
-                .Any(head => !AnimalSearch.TheSame(head, x, y, size, upright.Width, upright.Height));
+            var othersSeen = outline.Others.Count > 0 || OtherHeadsOf(model, outline, scores, x, y, size).Any();
             return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen);
         }
+
+        // The other clear heads in the outline's square than the one at the place, by the square's head scores
+        internal static IEnumerable<HeadFound> OtherHeadsOf(AiModelSession model, AnimalOutline outline, double[] scores, int x, int y, int size) =>
+            AnimalSearch.HeadsOf(scores, model.OutlineScoresOf(outline.SquarePatches), outline.Square, outline.Picture.Width, outline.Picture.Height)
+                .Where(head => !AnimalSearch.TheSame(head, x, y, size, outline.Picture.Width, outline.Picture.Height));
 
         // The head alone, without looking for its eye
         internal static (int X, int Y, double Score, int Size) HeadOf(AiModelSession model, AnimalOutline outline)

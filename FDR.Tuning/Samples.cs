@@ -102,6 +102,9 @@ namespace FDR.Tuning
         // The answers the samples had before they were taken out
         public ImmutableDictionary<string, CategoryAnswer> AnswersBefore { get; private init; } = ImmutableDictionary<string, CategoryAnswer>.Empty;
 
+        // What the user says about what the AI model found, by the sample
+        public ImmutableDictionary<string, PhotoFeedback> Feedback { get; private init; } = ImmutableDictionary<string, PhotoFeedback>.Empty;
+
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
         // Taken out by the user, or never taken
@@ -109,6 +112,9 @@ namespace FDR.Tuning
 
         // A JPG alone isn't one any more: it was cut or put together, or it's a scan. A RAW whose JPG is gone by now is still good.
         public bool IsUsed(SamplePhoto photo) => photo.Copy != null && photo.IsRaw && !IsSkipped(photo.Id);
+
+        // With the answer it had before, if it had one
+        internal CategoryGiven PutBack(string id) => new(id, AnswersBefore.TryGetValue(id, out var before) ? before : null, SampleStore.Now);
 
         // A line of a type this version doesn't know stays in the file and is left out here
         internal Samples With(object? line) => line switch
@@ -120,6 +126,7 @@ namespace FDR.Tuning
                 Categories = Categories.SetItem(given.Sample, category),
                 AnswersBefore = category == CategoryAnswer.Skip && Categories.TryGetValue(given.Sample, out var before) && before != category ? AnswersBefore.SetItem(given.Sample, before) : AnswersBefore
             },
+            PhotoFeedback feedback => this with { Feedback = feedback.IsTakenBack ? Feedback.Remove(feedback.Sample) : Feedback.SetItem(feedback.Sample, feedback.WithoutPlacesFound()) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this

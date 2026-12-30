@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using AwesomeAssertions;
 using FDR.Tools.Library;
@@ -69,6 +71,47 @@ namespace FDR.Tuning.Test
                 ("240517_002", "240517_002.CR3", new PictureFolder("<library>/photos", "2024/RAW")), ("240517_001", "240517_001.CR3", new PictureFolder("<library>/photos", "2024/RAW")));
             photos.Should().AllSatisfy(photo => photo.Taken.Should().Be(Taken));
             photos[0].Raw.ID.Should().BePositive();
+        }
+
+        private static LibraryPhoto PhotoOf(string name, string picture) => new(name, null, Taken, null, null, null, null, null, null, null, null, null, null) { PictureID = picture };
+
+        private static PhotoLibrary LibraryOf(params LibraryPhoto[] photos) => new([new LibraryFolder("<library>/photos/2024", photos)]);
+
+        private SampleStore NewStore() => new(Path.Combine(tempFolderPath, "work"));
+
+        private static void Give(SampleStore store, string sample, string? name, bool? hasOtherAnimals, int minute)
+        {
+            if (name != null) store.Save(new SamplePhoto(sample, null, name, "<library>/photos/2024", null, Taken, Taken, null), null);
+            store.Add(new PhotoFeedback(sample, null, null, hasOtherAnimals, null, new FoundByModel(1, new FoundHead(1, 2, 3, 4, true), [], true), Taken.AddMinutes(minute)));
+        }
+
+        // By the picture's name in the library, whatever the file's name is, and not if the photo isn't where its sample says
+        [Test]
+        public void TheFeedbackIsOfTheSamplesPicture()
+        {
+            var store = NewStore();
+            Give(store, "a", "1.CR3", true, 0);
+            Give(store, "b", "2.CR3", false, 0);
+            Give(store, "gone", "3.CR3", true, 0);
+            Give(store, "taken back", "4.CR3", null, 0);
+            Give(store, "without a photo", null, true, 0);
+
+            var feedback = PhotosToLookAt.FeedbackOf(store.Load(), LibraryOf(PhotoOf("1.CR3", "one"), PhotoOf("2.CR3", "two"), PhotoOf("4.CR3", "four"), PhotoOf("5.CR3", "five")));
+
+            feedback.ToDictionary(one => one.Key, one => one.Value.Sample).Should().BeEquivalentTo(new Dictionary<string, string>() { ["one"] = "a", ["two"] = "b" });
+        }
+
+        // As of a CR3 and a DNG made of it
+        [Test]
+        public void TheLastFeedbackOfAPictureWithMoreRawsCounts()
+        {
+            var store = NewStore();
+            foreach (var picture in Enumerable.Range(0, 5))
+                foreach (var minute in Enumerable.Range(0, 4)) Give(store, $"{picture} at {minute}", $"{picture}_{minute}.CR3", true, minute);
+
+            var feedback = PhotosToLookAt.FeedbackOf(store.Load(), LibraryOf([.. store.Load().Photos.Values.Select(sample => PhotoOf(sample.Name, sample.Name[..1]))]));
+
+            feedback.ToDictionary(one => one.Key, one => one.Value.Sample).Should().BeEquivalentTo(Enumerable.Range(0, 5).ToDictionary(picture => $"{picture}", picture => $"{picture} at 3"));
         }
 
         [Test]

@@ -28,6 +28,20 @@
         cursor: zoom-out;
     }
 
+    .large-photo-picture.can-zoom {
+        cursor: zoom-in;
+    }
+
+    .large-photo-picture.is-zoomed {
+        overflow: hidden;
+        cursor: zoom-out;
+        touch-action: none;
+    }
+
+    .large-photo-picture.is-dragged {
+        cursor: grabbing;
+    }
+
     .large-photo-picture > * {
         position: absolute;
         inset: 0;
@@ -86,9 +100,12 @@
     // the numbers of all the photos in their order, photoOf what's shown of one (baseName, time, folder, and photo, its address), and
     // closed the link that gets the focus afterwards. A page can have an element put over the photo (over), and be told which photo is
     // shown and which are the next two in the direction of the steps (showing).
+    // With canZoom a click doesn't close the photo but shows it at its full size there, the next one shows the whole photo again, and a
+    // drag moves it. A click the page needs for itself (takes, called with the place in parts of the photo's width and height) does
+    // neither. The page can zoom to a place too, with what this returns.
     // The small copy is there at once, then the photo itself. The two next ones in the direction of the steps and the one behind are
     // loaded ahead, one after the other, and more of the small copies, for a key held down.
-    function MakePhotosLarge(list, { photoOf, numbersOf, closed, over = null, showing = () => { } }) {
+    function MakePhotosLarge(list, { photoOf, numbersOf, closed, over = null, showing = () => { }, canZoom = false, takes = () => false }) {
         const large = document.getElementById('LargePhoto');
         const largePicture = large.querySelector('.large-photo-picture');
         const loadedAhead = new Map();
@@ -101,10 +118,50 @@
         let lastStep = 0;
         let isKeyHeld = false;
         let waiting = null;
+        // The place of the photo (x and y, in parts of its width and height) that's at a place of the window (left and top)
+        let zoom = null;
+        let pressed = null;
 
         const besideOf = (n, step) => numbers[numbers.indexOf(n) + step] ?? null;
 
-        const put = photo => largePicture.replaceChildren(...[photo, over].filter(element => element !== null));
+        function put(photo) {
+            largePicture.replaceChildren(...[photo, over].filter(element => element !== null));
+            layOut();
+        }
+
+        // Where the photo is in the window, null while it isn't known. Only the photo itself is zoomed, not its small copy.
+        function boxOf() {
+            const photo = largePicture.querySelector('img');
+            if (!photo?.naturalWidth) return null;
+            const { clientWidth, clientHeight } = largePicture;
+            const whole = Math.min(clientWidth / photo.naturalWidth, clientHeight / photo.naturalHeight);
+            const isZoomed = zoom !== null && photo === loadedAhead.get(shown)?.photo;
+            const scale = isZoomed ? Math.max(1, 2 * whole) : whole;
+            const width = photo.naturalWidth * scale;
+            const height = photo.naturalHeight * scale;
+            // In the middle where it's smaller than the window, else not past its edges
+            const startOf = (room, size, wanted) => size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, wanted));
+            return { isZoomed, width, height, left: startOf(clientWidth, width, isZoomed ? zoom.left - zoom.x * width : 0), top: startOf(clientHeight, height, isZoomed ? zoom.top - zoom.y * height : 0) };
+        }
+
+        function layOut() {
+            const box = boxOf();
+            const isZoomed = box?.isZoomed === true;
+            largePicture.classList.toggle('is-zoomed', isZoomed);
+            for (const element of largePicture.children)
+                if (isZoomed) Object.assign(element.style, { width: `${box.width}px`, height: `${box.height}px`, translate: `${box.left}px ${box.top}px` });
+                else element.removeAttribute('style');
+        }
+
+        function zoomTo(x, y, left = largePicture.clientWidth / 2, top = largePicture.clientHeight / 2) {
+            zoom = { x, y, left, top };
+            layOut();
+        }
+
+        function showWhole() {
+            zoom = null;
+            layOut();
+        }
 
         function putLarge(n) {
             const { photo, isFailed } = loadedAhead.get(n);
@@ -161,6 +218,7 @@
         function showLarge(n, isHeld = false) {
             const { baseName, time, folder, photo } = photoOf(n);
             shown = n;
+            zoom = null;
             document.getElementById('LargePhotoName').textContent = baseName;
             document.getElementById('LargePhotoAbout').textContent = [time, folder].filter(text => text !== '').join(', ');
             document.getElementById('LargePhotoPlace').textContent = `${(numbers.indexOf(n) + 1).toLocaleString('en-US')} of ${numbers.length.toLocaleString('en-US')}`;
@@ -220,7 +278,45 @@
             loadLarge();
         });
         for (const button of large.querySelectorAll('.large-photo-step')) button.addEventListener('click', () => goLarge(Number(button.dataset.step)));
-        largePicture.addEventListener('click', () => bootstrap.Modal.getInstance(large).hide());
+        largePicture.classList.toggle('can-zoom', canZoom);
+        largePicture.addEventListener('click', event => {
+            if (!canZoom) {
+                bootstrap.Modal.getInstance(large).hide();
+                return;
+            }
+            const box = boxOf();
+            if (pressed?.isMoved || box === null) return;
+            const frame = largePicture.getBoundingClientRect();
+            const left = event.clientX - frame.left;
+            const top = event.clientY - frame.top;
+            const x = (left - box.left) / box.width;
+            const y = (top - box.top) / box.height;
+            if (x < 0 || x >= 1 || y < 0 || y >= 1 || takes(x, y)) return;
+            if (zoom === null) zoomTo(x, y, left, top);
+            else showWhole();
+        });
+        if (canZoom) {
+            largePicture.addEventListener('dragstart', event => event.preventDefault());
+            largePicture.addEventListener('pointerdown', event => {
+                pressed = { x: event.clientX, y: event.clientY, isMoved: false };
+            });
+            largePicture.addEventListener('pointermove', event => {
+                if (pressed === null || (event.buttons & 1) === 0) return;
+                const across = event.clientX - pressed.x;
+                const down = event.clientY - pressed.y;
+                // A hand isn't that still at a click
+                if (!pressed.isMoved && Math.hypot(across, down) < 5) return;
+                if (!pressed.isMoved) largePicture.setPointerCapture(event.pointerId);
+                pressed = { x: event.clientX, y: event.clientY, isMoved: true };
+                const box = boxOf();
+                if (!box?.isZoomed) return;
+                largePicture.classList.add('is-dragged');
+                // From where it is, as it may have been stopped at an edge
+                zoomTo(zoom.x, zoom.y, box.left + zoom.x * box.width + across, box.top + zoom.y * box.height + down);
+            });
+            for (const end of ['pointerup', 'pointercancel']) largePicture.addEventListener(end, () => largePicture.classList.remove('is-dragged'));
+            new ResizeObserver(layOut).observe(largePicture);
+        }
         large.addEventListener('hidden.bs.modal', () => {
             clearTimeout(waiting);
             dropLarge(() => false);
@@ -228,6 +324,8 @@
             largePicture.replaceChildren();
             closed(shown, opened).focus({ preventScroll: true });
             shown = null;
+            zoom = null;
         });
+        return { zoomTo, showWhole, isZoomed: () => zoom !== null };
     }
 </script>

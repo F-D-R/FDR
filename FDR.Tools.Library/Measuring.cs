@@ -109,6 +109,19 @@ namespace FDR.Tools.Library
     // measured softer
     internal static class Measuring
     {
+        // The square measured at a place of an upright picture, in its pixels; the turn is the one that made it upright
+        internal static RectangleF SquareAt(double x, double y, Size upright, RotateMode turn)
+        {
+            var scale = ScaleOf(turn is RotateMode.Rotate90 or RotateMode.Rotate270 ? upright.Width : upright.Height);
+            (float Start, float Length) Along(double centre, int side)
+            {
+                var (start, length) = Place((int)Math.Round(centre * scale), PatchSize, (int)Math.Round(side * scale));
+                return ((float)((start + Border) / scale), (float)((length - 2 * Border) / scale));
+            }
+            var (across, down) = (Along(x, upright.Width), Along(y, upright.Height));
+            return new RectangleF(across.Start, down.Start, across.Length, down.Length);
+        }
+
         // How much smaller a picture is measured
         internal static double ScaleOf(int pictureHeight) => pictureHeight > ReferenceHeight ? (double)ReferenceHeight / pictureHeight : 1;
 

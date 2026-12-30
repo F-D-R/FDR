@@ -11,6 +11,9 @@ namespace FDR.Tuning
         // The user turned only the JPG, which is how the photo is shown: the Canon 10D's RAWs often say it was held lying when it was standing
         public bool IsTurnedInItsJpg { get; init; }
 
+        // Its picture's in the library
+        public string? PictureID { get; init; }
+
         // By its picture's keywords, null without any
         public PhotoGroup? Group { get; init; }
 
@@ -59,6 +62,9 @@ namespace FDR.Tuning
         // time without the fractions of a second.
         internal LibraryCandidate? Find(SamplePhoto sample) =>
             photosByPath.GetValueOrDefault($"{sample.Folder}/{sample.Name}") is { } photo && (photo.Photo.Taken is not { } taken || sample.Taken is not { } ofSample || SecondOf(taken) == SecondOf(ofSample)) ? photo : null;
+
+        // By its file, whose folder is written as the samples' are
+        internal LibraryCandidate? Find(string folder, string fileName) => photosByPath.GetValueOrDefault($"{folder}/{fileName}");
 
         internal static long SecondOf(DateTime time) => time.Ticks / TimeSpan.TicksPerSecond;
     }

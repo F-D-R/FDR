@@ -129,6 +129,116 @@ namespace FDR.Tuning.Test
             File.ReadAllBytes(store.CopyPathOf(photo)!).Should().Equal(1, 2, 3);
         }
 
+        private static readonly FoundByModel Found = new(1, new FoundHead(400, 300, 120, 3.125, true), [new FoundEye(410.5, 290.2, 2.5)], false);
+
+        [Test]
+        public void TheFeedbackIsAsSettled()
+        {
+            var store = NewStore();
+            store.Add(new PhotoFeedback("a41f", new PartFeedback(PartAnswer.Right), new PartFeedback(PartAnswer.Wrong, 422, 281), true, null, Found, new DateTime(2026, 12, 29, 1, 2, 3)));
+            store.Add(new PhotoFeedback("b52e", new PartFeedback(PartAnswer.NotVisible), new PartFeedback(PartAnswer.Right, 415, 288), null, null, Found, new DateTime(2026, 12, 29, 1, 2, 4)));
+            store.Add(new PhotoFeedback("c63d", null, null, null, WithoutAnimalAnswer.Neither, Found, new DateTime(2026, 12, 29, 1, 2, 5)));
+            store.Add(new PhotoFeedback("d74e", null, new PartFeedback(PartAnswer.NotSure), null, null, Found, new DateTime(2026, 12, 29, 1, 2, 6)));
+            store.Add(new PhotoFeedback("e85f", new PartFeedback(PartAnswer.WrongAnimal, 900, 700), new PartFeedback(PartAnswer.WrongAnimal, 910, 690), true, null, Found, new DateTime(2026, 12, 29, 1, 2, 7)));
+
+            const string found = "\"found\":" + """{"modelVersion":1,"head":{"x":400,"y":300,"size":120,"score":3.125,"isClear":true},"eyes":[{"x":410.5,"y":290.2,"score":2.5}],"othersSeen":false}""";
+            Lines.Should().Equal(
+                $$"""{"type":"feedback","sample":"a41f","head":{"answer":"right"},"eye":{"answer":"wrong","x":422,"y":281},"hasOtherAnimals":true,{{found}},"given":"2026-12-29T01:02:03"}""",
+                $$"""{"type":"feedback","sample":"b52e","head":{"answer":"not_visible"},"eye":{"answer":"right","x":415,"y":288},{{found}},"given":"2026-12-29T01:02:04"}""",
+                $$"""{"type":"feedback","sample":"c63d","withoutAnimal":"neither",{{found}},"given":"2026-12-29T01:02:05"}""",
+                $$"""{"type":"feedback","sample":"d74e","eye":{"answer":"not_sure"},{{found}},"given":"2026-12-29T01:02:06"}""",
+                $$"""{"type":"feedback","sample":"e85f","head":{"answer":"wrong_animal","x":900,"y":700},"eye":{"answer":"wrong_animal","x":910,"y":690},"hasOtherAnimals":true,{{found}},"given":"2026-12-29T01:02:07"}""");
+            NewStore().Load().Feedback.Should().BeEquivalentTo(store.Load().Feedback).And.HaveCount(5);
+        }
+
+        [Test]
+        public void TheLastFeedbackOnAPhotoCountsUntilItsTakenBack()
+        {
+            var store = NewStore();
+            void Give(PartFeedback? head, PartFeedback? eye, bool? hasOtherAnimals, WithoutAnimalAnswer? withoutAnimal = null) => store.Add(new PhotoFeedback("a41f", head, eye, hasOtherAnimals, withoutAnimal, Found, default));
+
+            Give(new PartFeedback(PartAnswer.Right, 400, 300), null, null);
+            Give(null, null, false);
+            var feedback = NewStore().Load().Feedback["a41f"];
+            (feedback.Head, feedback.HasOtherAnimals).Should().Be((null, false));
+            Give(null, new PartFeedback(PartAnswer.NotVisible), null);
+            NewStore().Load().Feedback["a41f"].Eye!.Answer.Should().Be(PartAnswer.NotVisible);
+            Give(null, null, null, WithoutAnimalAnswer.Person);
+            NewStore().Load().Feedback["a41f"].WithoutAnimal.Should().Be(WithoutAnimalAnswer.Person);
+
+            Give(null, null, null);
+            NewStore().Load().Feedback.Should().BeEmpty();
+        }
+
+        // One of the first ones, the model's place at (400, 300) and (410.5, 290.2)
+        [TestCase(PartAnswer.Right, 400, 300, 411, 290, null, null)]
+        [TestCase(PartAnswer.Right, 401, 300, 411, 291, 401, 411)]
+        [TestCase(PartAnswer.Right, 400, 301, 410, 290, 400, 410)]
+        [TestCase(PartAnswer.Wrong, 400, 300, 411, 290, 400, 411)]
+        public void ThePlaceOfTheModelIsntOneTheUserClicked(PartAnswer answer, int headX, int headY, int eyeX, int eyeY, int? expectedHeadX, int? expectedEyeX)
+        {
+            NewStore().Add(new PhotoFeedback("a41f", new PartFeedback(answer, headX, headY), new PartFeedback(answer, eyeX, eyeY), null, null, Found, default));
+
+            var feedback = NewStore().Load().Feedback["a41f"];
+
+            feedback.Head.Should().Be(new PartFeedback(answer, expectedHeadX, expectedHeadX == null ? null : headY));
+            feedback.Eye.Should().Be(new PartFeedback(answer, expectedEyeX, expectedEyeX == null ? null : eyeY));
+        }
+
+        // A right one only if the user clicked it too
+        [TestCase(PartAnswer.Right, 1, 2, true)]
+        [TestCase(PartAnswer.Wrong, 1, 2, true)]
+        [TestCase(PartAnswer.Wrong, null, 2, false)]
+        [TestCase(PartAnswer.Wrong, 1, null, false)]
+        [TestCase(PartAnswer.Right, null, null, true)]
+        [TestCase(PartAnswer.Right, 1, null, false)]
+        [TestCase(PartAnswer.Right, null, 2, false)]
+        [TestCase(PartAnswer.Wrong, null, null, true)]
+        [TestCase(PartAnswer.NotVisible, null, null, true)]
+        [TestCase(PartAnswer.NotVisible, 1, 2, false)]
+        [TestCase(PartAnswer.NotVisible, 1, null, false)]
+        [TestCase(PartAnswer.NotVisible, null, 2, false)]
+        [TestCase(PartAnswer.NotSure, null, null, true)]
+        [TestCase(PartAnswer.NotSure, 1, 2, false)]
+        [TestCase(PartAnswer.WrongAnimal, 1, 2, true)]
+        [TestCase(PartAnswer.WrongAnimal, null, null, false)]
+        public void AnAnswerHasThePlaceItNeeds(PartAnswer answer, int? x, int? y, bool isWhole)
+        {
+            var part = new PartFeedback(answer, x, y);
+
+            part.IsWhole.Should().Be(isWhole);
+            new PhotoFeedback("a41f", part, null, null, null, Found, default).IsWhole.Should().Be(isWhole && answer != PartAnswer.NotSure);
+            new PhotoFeedback("a41f", null, part, null, null, Found, default).IsWhole.Should().Be(isWhole && answer != PartAnswer.WrongAnimal);
+        }
+
+        // Of the wrong animal the eye is told for the right one, or not at all
+        [TestCase(PartAnswer.WrongAnimal, null, true)]
+        [TestCase(PartAnswer.WrongAnimal, PartAnswer.WrongAnimal, true)]
+        [TestCase(PartAnswer.WrongAnimal, PartAnswer.NotVisible, true)]
+        [TestCase(PartAnswer.WrongAnimal, PartAnswer.NotSure, true)]
+        [TestCase(PartAnswer.WrongAnimal, PartAnswer.Right, false)]
+        [TestCase(PartAnswer.WrongAnimal, PartAnswer.Wrong, false)]
+        [TestCase(PartAnswer.Right, PartAnswer.WrongAnimal, false)]
+        [TestCase(PartAnswer.Wrong, PartAnswer.WrongAnimal, false)]
+        [TestCase(PartAnswer.Wrong, PartAnswer.Right, true)]
+        public void TheAnswersAreOnTheSameAnimal(PartAnswer head, PartAnswer? eye, bool isWhole)
+        {
+            static PartFeedback PartOf(PartAnswer answer) => answer is PartAnswer.Wrong or PartAnswer.WrongAnimal ? new PartFeedback(answer, 1, 2) : new PartFeedback(answer);
+
+            new PhotoFeedback("a41f", PartOf(head), eye is { } answer ? PartOf(answer) : null, true, null, Found, default).IsWhole.Should().Be(isWhole);
+        }
+
+        [Test]
+        public void APhotoWithoutAnAnimalHasNoOtherAnswer()
+        {
+            var feedback = new PhotoFeedback("a41f", null, null, null, WithoutAnimalAnswer.Person, Found, default);
+
+            feedback.IsWhole.Should().BeTrue();
+            (feedback with { Head = new PartFeedback(PartAnswer.Right) }).IsWhole.Should().BeFalse();
+            (feedback with { Eye = new PartFeedback(PartAnswer.Right) }).IsWhole.Should().BeFalse();
+            (feedback with { HasOtherAnimals = false }).IsWhole.Should().BeFalse();
+        }
+
         [Test]
         public void ACopyReplacedIsDeleted()
         {

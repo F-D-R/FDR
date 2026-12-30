@@ -35,13 +35,25 @@ namespace FDR.Tuning
 
         // How many were taken, up to MostAtOnce: by chance, each of another day as long as there are days. An InvalidDataException if photos can't be
         // read, with the ones taken before it kept.
-        public async Task<int> Take(SampleChoice choice)
+        public Task<int> Take(SampleChoice choice)
         {
             ArgumentNullException.ThrowIfNull(choice);
+            return InTurn(() => TakeNow(choice));
+        }
+
+        // This photo of the library, by its RAW: its sample's identity. One that's a sample already stays as it is, and one taken out is put back.
+        public Task<string> Take(string rawPath)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(rawPath);
+            return InTurn(() => TakeNow(rawPath));
+        }
+
+        private async Task<T> InTurn<T>(Func<T> take)
+        {
             await oneAtATime.WaitAsync();
             try
             {
-                return await Task.Run(() => TakeNow(choice));
+                return await Task.Run(take);
             }
             finally
             {
@@ -49,9 +61,37 @@ namespace FDR.Tuning
             }
         }
 
+        private SampleStore OpenStore() => workFolder.Open() ?? throw new InvalidDataException("Choose the work folder on the Settings page first.");
+
+        private string TakeNow(string rawPath)
+        {
+            var store = OpenStore();
+            var configurations = configService.Current;
+            var photos = library.Load() ?? PhotoLibrary.None;
+            var one = photos.Find(LibraryReader.WrittenOf(configurations, Path.GetDirectoryName(rawPath)!), Path.GetFileName(rawPath)) ?? throw new InvalidDataException($"{Path.GetFileName(rawPath)} isn't in the photo library any more.");
+            var samples = store.Load();
+            // Its RAW is only read if it needs a copy
+            var sample = samples.Photos.Values.FirstOrDefault(sample => sample.Copy != null && ReferenceEquals(photos.Find(sample), one)) ?? TakeWithCopy(one, store, configurations);
+            if (samples.IsSkipped(sample.Id)) store.Add(samples.PutBack(sample.Id));
+            return sample.Id;
+        }
+
+        private static SamplePhoto TakeWithCopy(LibraryCandidate one, SampleStore store, AppConfig configurations)
+        {
+            var prepared = WhenNotBusy(() => PreparedPhoto.Of(one, configurations));
+            var known = store.Load().Photos.GetValueOrDefault(prepared.Id);
+            if (known?.Copy != null) return known;
+            var sample = known == null ? SampleOf(one, prepared) : known with { Copy = prepared.CopyName, Data = prepared.Data };
+            store.Save(sample, prepared.Copy);
+            return sample;
+        }
+
+        private static SamplePhoto SampleOf(LibraryCandidate one, PreparedPhoto prepared) =>
+            new(prepared.Id, null, one.FileName, one.FolderOfFile, one.Photo.Camera, one.Photo.Taken, SampleStore.Now, prepared.CopyName, prepared.Data) { Group = one.Photo.Group };
+
         private int TakeNow(SampleChoice choice)
         {
-            var store = workFolder.Open() ?? throw new InvalidDataException("Choose the work folder on the Settings page first.");
+            var store = OpenStore();
             var configurations = configService.Current;
             if (library.Load() is not { } photos) return 0;
             var samples = store.Load();
@@ -99,7 +139,7 @@ namespace FDR.Tuning
         {
             var prepared = WhenNotBusy(() => PreparedPhoto.Of(one, configurations));
             if (store.Load().Photos.ContainsKey(prepared.Id)) return false;
-            store.Save(new SamplePhoto(prepared.Id, null, one.FileName, one.FolderOfFile, one.Photo.Camera, one.Photo.Taken, SampleStore.Now, prepared.CopyName, prepared.Data) { Group = one.Photo.Group }, prepared.Copy);
+            store.Save(SampleOf(one, prepared), prepared.Copy);
             return true;
         }
 

@@ -38,13 +38,13 @@ namespace FDR.Tools.Library
         // A smaller piece of the first look is hardly an animal: none of them had a head in the photos tried
         private const int FewestPatchesOfAnother = 3;
 
-        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, bool othersSeen, int frameColumns, int frameRows, bool[] cells, Size picture)
+        private AnimalOutline(Rectangle square, float[] squarePatches, IReadOnlyList<OutlineSeed> seeds, bool[] framePiece, IReadOnlyList<Rectangle> others, int frameColumns, int frameRows, bool[] cells, Size picture)
         {
             Square = square;
             SquarePatches = squarePatches;
             Seeds = seeds;
             FramePiece = framePiece;
-            OthersSeen = othersSeen;
+            Others = others;
             FrameColumns = frameColumns;
             FrameRows = frameRows;
             Cells = cells;
@@ -63,8 +63,8 @@ namespace FDR.Tools.Library
         // The first look's piece, row after row of the frame's patches
         public bool[] FramePiece { get; }
 
-        // Whether the first look has pieces of other animals too
-        internal bool OthersSeen { get; }
+        // The boxes of the first look's other pieces, which may be other animals, in its patches
+        internal IReadOnlyList<Rectangle> Others { get; }
 
         public int FrameColumns { get; }
 
@@ -110,11 +110,12 @@ namespace FDR.Tools.Library
             return new AnimalOutline(square, patches, seeds, piece, OthersIn(frameScores, piece, columns, rows), columns, rows, cells, upright.Size);
         }
 
-        // Whether the first look has a piece that may be another animal than the one chosen
-        internal static bool OthersIn(double[] scores, bool[] piece, int columns, int rows)
+        // The first look's pieces that may be other animals than the one chosen
+        internal static List<Rectangle> OthersIn(double[] scores, bool[] piece, int columns, int rows)
         {
             var (labels, _) = PiecesOf(scores.Select((score, at) => score > Limit && !piece[at]).ToArray(), columns, rows);
-            return labels.Where(label => label > 0).GroupBy(label => label).Any(patches => patches.Count() >= FewestPatchesOfAnother);
+            return labels.Index().Where(patch => patch.Item > 0).GroupBy(patch => patch.Item, patch => patch.Index).Where(patches => patches.Count() >= FewestPatchesOfAnother)
+                .Select(patches => Rectangle.FromLTRB(patches.Min(at => at % columns), patches.Min(at => at / columns), patches.Max(at => at % columns) + 1, patches.Max(at => at / columns) + 1)).ToList();
         }
 
         // Whether a place, in parts of the picture's width and height, is on the first look's piece or on a patch touching it

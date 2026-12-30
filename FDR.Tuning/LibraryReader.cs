@@ -26,7 +26,7 @@ namespace FDR.Tuning
                     var written = PathOf(roots[raw.RootID], folder);
                     if (!photos.TryGetValue(written, out var ofFolder)) photos.Add(written, ofFolder = []);
                     // The JPG goes with one of them only, as a CR2 and a DNG made of it are one photo
-                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)) with { Group = groups.GetValueOrDefault(picture.ID) });
+                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)) with { PictureID = picture.ID, Group = groups.GetValueOrDefault(picture.ID) });
                 }
             }
             return new PhotoLibrary(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value)));

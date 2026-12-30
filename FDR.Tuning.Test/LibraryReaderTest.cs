@@ -52,7 +52,7 @@ namespace FDR.Tuning.Test
             var folder = Read()!.Folders.Values.Single();
 
             folder.Folder.Should().Be("<library>/photos/2024/240517_a");
-            folder.Photos.Should().Equal(new LibraryPhoto("RAW/240517_001.CR3", "<library>/photos/2024/240517_a/240517_001.jpg", Taken, "a camera", "a lens", 6000, 4000, 8, 400, 4, 0.004, 600, null));
+            folder.Photos.Should().Equal(new LibraryPhoto("RAW/240517_001.CR3", "<library>/photos/2024/240517_a/240517_001.jpg", Taken, "a camera", "a lens", 6000, 4000, 8, 400, 4, 0.004, 600, null) { PictureID = "240517_001" });
             folder.Photos[0].ShownAs.Should().Be(LibraryStatistics.Portrait);
         }
 

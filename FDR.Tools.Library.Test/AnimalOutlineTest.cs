@@ -235,17 +235,18 @@ namespace FDR.Tools.Library.Test
         }
 
         // Another piece of at least 3 patches above the limit, joined to each other, slanting too; not the animal's own, though it's
-        // larger, nor two smaller ones
-        [TestCase(true, new[] { 6, 16, 27 })]
-        [TestCase(false, new[] { 6, 16 })]
-        [TestCase(false, new[] { 6, 16, 8, 18 })]
-        [TestCase(false, new int[0])]
-        public void AnotherPieceOfThreePatchesIsAnotherAnimal(bool others, int[] places)
+        // larger, nor two smaller ones. Each by its box: left, top, width and height.
+        [TestCase(new[] { 6, 16, 27 }, new[] { 6, 0, 2, 3 })]
+        [TestCase(new[] { 6, 16, 27, 53, 54, 55, 56 }, new[] { 6, 0, 2, 3, 3, 5, 4, 1 })]
+        [TestCase(new[] { 6, 16 }, new int[0])]
+        [TestCase(new[] { 6, 16, 8, 18 }, new int[0])]
+        [TestCase(new int[0], new int[0])]
+        public void AnotherPieceOfThreePatchesIsAnotherAnimal(int[] places, int[] boxes)
         {
             var piece = Enumerable.Range(0, 60).Select(at => at is 1 or 11 or 21 or 31).ToArray();
             var scores = Enumerable.Range(0, 60).Select(at => piece[at] || places.Contains(at) ? 0.11 : 0.1).ToArray();
 
-            AnimalOutline.OthersIn(scores, piece, 10, 6).Should().Be(others);
+            AnimalOutline.OthersIn(scores, piece, 10, 6).Should().Equal(boxes.Chunk(4).Select(box => new Rectangle(box[0], box[1], box[2], box[3])));
         }
 
         // On a patch of it or one touching it, slanting too: the animal has the patches 32 to 39 across of 72 and 21 to 26 down of 48

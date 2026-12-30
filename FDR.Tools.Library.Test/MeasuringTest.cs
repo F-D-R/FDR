@@ -416,6 +416,45 @@ namespace FDR.Tools.Library.Test
             }
         }
 
+        // The square told for a place is the one measured, moved in at the picture's edges: an edge just inside each of its sides counts,
+        // one just outside doesn't
+        [TestCase(200, 150, 136, 86)]
+        [TestCase(10, 295, 7, 165)]
+        [TestCase(395, 10, 265, 7)]
+        public void TheSquareAtAPlaceIsTheOneMeasured(int x, int y, int left, int top)
+        {
+            int EdgesOf(int firstBright, bool isAcross) => MeasureAt((atX, atY) => (isAcross ? atX : atY) < firstBright ? (byte)50 : (byte)200, 400, 300, EyeAt(400, 300, x, y)).Sharpness!.StrongEdges;
+
+            Measuring.SquareAt(x, y, new Size(400, 300), RotateMode.None).Should().Be(new RectangleF(left, top, 128, 128));
+
+            foreach (var (start, isAcross) in new[] { (left, true), (top, false) })
+            {
+                EdgesOf(start - 2, isAcross).Should().Be(0);
+                EdgesOf(start + 2, isAcross).Should().BePositive();
+                EdgesOf(start + 128 - 2, isAcross).Should().BePositive();
+                EdgesOf(start + 128 + 2, isAcross).Should().Be(0);
+            }
+        }
+
+        // A picture is scaled by its rows before it was turned
+        [TestCase(1000, 2, RotateMode.None, 256)]
+        [TestCase(1000, 2, RotateMode.Rotate180, 256)]
+        [TestCase(1000, 2, RotateMode.Rotate90, 128)]
+        [TestCase(2, 1000, RotateMode.Rotate90, 256)]
+        [TestCase(2, 1000, RotateMode.Rotate270, 256)]
+        [TestCase(2, 1000, RotateMode.None, 128)]
+        public void TheSquareOfALargerPictureIsLarger(int width, int height, RotateMode turn, int size)
+        {
+            // 2 stands for twice the calibration's rows
+            var upright = new Size(width == 2 ? 2 * Measuring.ReferenceHeight : width, height == 2 ? 2 * Measuring.ReferenceHeight : height);
+
+            Measuring.SquareAt(600, 400, upright, turn).Should().Be(new RectangleF(600 - size / 2, 400 - size / 2, size, size));
+        }
+
+        [Test]
+        public void TheSquareOfALargerPictureIsMovedInToo() =>
+            Measuring.SquareAt(995, 10_920, new Size(1000, 2 * Measuring.ReferenceHeight), RotateMode.None).Should().Be(new RectangleF(730, 10_658, 256, 256));
+
         // Without an AF place only the averages are measured
         [Test]
         public void WithoutAnAfPlaceNothingIsMeasuredThere()

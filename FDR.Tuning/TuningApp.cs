@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using FDR.Tools.Library;
 
 namespace FDR.Tuning
@@ -28,7 +29,8 @@ namespace FDR.Tuning
             });
 
             var configService = new ConfigService(platform, appFolderPath, configFilePath);
-            builder.Services.AddRazorPages();
+            // The pages' scripts have the enums' values by their names
+            builder.Services.AddRazorPages().AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
             builder.Services.AddSingleton(configService);
             var settingsFile = new TuningSettingsFile(configService);
             builder.Services.AddSingleton(settingsFile);

@@ -16,6 +16,11 @@ namespace FDR.Tuning
         public static LibraryPictures Among(LibraryPictures pictures) =>
             new(pictures.All.Where(picture => picture.Camera is { } camera && Cameras.Contains(camera) && picture.FileTypes?.Contains("RAW", StringComparison.Ordinal) == true).ToList(), []) { Roots = pictures.Roots };
 
+        // The feedback on the library's photos, by their picture. The last one counts if two of its RAWs have some.
+        public static IReadOnlyDictionary<string, PhotoFeedback> FeedbackOf(Samples samples, PhotoLibrary library) =>
+            samples.Feedback.Values.OrderBy(feedback => feedback.Given).Select(feedback => (Picture: samples.Photos.TryGetValue(feedback.Sample, out var sample) ? library.Find(sample)?.Photo.PictureID : null, Feedback: feedback))
+                .Where(one => one.Picture != null).GroupBy(one => one.Picture!, one => one.Feedback).ToDictionary(picture => picture.Key, picture => picture.Last());
+
         // In the order of the names, without the ones that have no RAW any more
         public static IReadOnlyList<PhotoToLookAt> Read(string libraryPath, IReadOnlyList<string> pictureIDs) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
         {
