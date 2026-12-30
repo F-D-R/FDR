@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 
 namespace FDR.Tools.Library
@@ -14,7 +15,8 @@ namespace FDR.Tools.Library
         {
             try
             {
-                return new FileStream(PathOf(libraryPath), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                // Right after the lock before its file can still be there
+                return ConfigLock.WhileBeingDeleted(() => new FileStream(PathOf(libraryPath), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose));
             }
             catch (IOException exception) when (Directory.Exists(Path.GetDirectoryName(libraryPath)))
             {
@@ -30,8 +32,9 @@ namespace FDR.Tools.Library
                 using var file = new FileStream(PathOf(libraryPath), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                 return false;
             }
-            catch (FileNotFoundException)
+            catch (Exception exception) when (exception is FileNotFoundException or UnauthorizedAccessException)
             {
+                // Given back meanwhile, so it's gone or still being deleted
                 return false;
             }
             catch (IOException)

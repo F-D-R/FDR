@@ -162,7 +162,7 @@ namespace FDR.Tools.Library
         }
 
         // Windows refuses to open a file being deleted until it's gone, saying access is denied, so that's tried again for a while
-        private static T WhileBeingDeleted<T>(Func<T> action)
+        internal static T WhileBeingDeleted<T>(Func<T> action)
         {
             for (var attempt = 1; ; attempt++)
             {

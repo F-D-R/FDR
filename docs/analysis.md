@@ -979,9 +979,10 @@ The user's tasks:
   - The line on top of the screen stays where it is when everything is opened, and the arrow that's clicked too.
   - Tried in a scratch web with real clicks and key presses, and with a script: each case above, saving and reloading, an import into closed lines, a phone's width, and 1,048 lines on four levels (0.05 seconds to close all, 0.2 to open all).
   - [x] The web's tests of the page Keywords (2026-12-30), 28 new cases, with the ones its parts 1 and 2 waited for: the fields and what the script gets, in the languages in use; a text that could end the script; the names the page and its script have to share; Save, Import and Export with what they answer, also without a library, with a damaged one, during an update, after a change made elsewhere, and without the page's security code. What the script does itself, as moving, closing and undoing, has no test, as no browser runs in the tests. 41 deliberate breaks of the code: 37 were noticed at once, and four after the tests compared the answers' texts in full.
-  - Found by these tests, not corrected yet:
-    - [ ] A save, or the page itself, right after another save can be refused with "Access to the path … library.db.lock is denied". Windows keeps the deleted lock file for as long as another program, such as a virus scanner, still has it open, and the program takes that for an error instead of waiting a moment. It was seen only while the computer was busy with many tests, but it can happen to a user too, on every page of the library.
-    - [ ] Importing an empty file, or one of only a few bytes, tells "The Position must be within the length of the Stream" instead of that it isn't an Excel workbook.
+  - Found by these tests:
+    - [x] A save, or the page itself, right after another save could be refused with "Access to the path … library.db.lock is denied", on every page of the library. Windows keeps the deleted lock file for as long as another program, such as a virus scanner, still has it open, and the program took that for an error. Corrected (2026-12-30): a change of the library waits up to 2 seconds for it, as a save of the configurations does already, and a lock file being deleted is no update for the pages. An update, moving the library and its backup use the same lock, so they wait too.
+      - Two tests, both seen to fail before. Measured on this computer: no refusal in 41,000 locks without other work, one in 24,700 while all the tests ran, for 3 milliseconds.
+    - [ ] Not corrected yet: importing an empty file, or one of only a few bytes, tells "The Position must be within the length of the Stream" instead of that it isn't an Excel workbook.
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 

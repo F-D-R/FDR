@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using AwesomeAssertions;
 using NUnit.Framework;
 
@@ -265,6 +267,37 @@ namespace FDR.Tools.Library.Test
             File.WriteAllText(LibraryPath + ".lock", "");
 
             LibraryChanges.IsBeingUpdated(LibraryPath).Should().BeFalse();
+        }
+
+        // The lock file of a change that has just ended, while another program, e.g. a virus scanner, still has it open: Windows
+        // deletes it only when that one closes it, and refuses it to all others until then
+        private FileStream LockFileBeingDeleted()
+        {
+            var path = LibraryPath + ".lock";
+            using var ofTheChange = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+
+        [Test]
+        public void ALockFileBeingDeletedIsNoUpdate()
+        {
+            using var held = LockFileBeingDeleted();
+
+            FluentActions.Invoking(() => LibraryChanges.IsBeingUpdated(LibraryPath)).Should().NotThrow().Which.Should().BeFalse();
+        }
+
+        [Test]
+        public void AChangeWaitsUntilTheLockFileOfTheOneBeforeIsDeleted()
+        {
+            var animal = new KeywordLine("A", null, "Animal", new Dictionary<string, string>());
+            using var held = LockFileBeingDeleted();
+
+            var saving = Task.Run(() => changes.SaveKeywords(LibraryPath, [], [animal]));
+            saving.Invoking(change => change.Wait(TimeSpan.FromMilliseconds(300))).Should().NotThrow().Which.Should().BeFalse();
+            held.Dispose();
+
+            saving.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            LibraryKeywords.Read(LibraryPath)!.Lines.Should().Equal(animal);
         }
 
         [Test]
