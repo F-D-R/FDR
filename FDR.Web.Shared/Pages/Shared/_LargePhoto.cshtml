@@ -102,7 +102,8 @@
     // shown and which are the next two in the direction of the steps (showing).
     // With canZoom a click doesn't close the photo but shows it at its full size there, the next one shows the whole photo again, and a
     // drag moves it. A click the page needs for itself (takes, called with the place in parts of the photo's width and height) does
-    // neither. The page can zoom to a place too, with what this returns.
+    // neither. The page can zoom to a place too, with what this returns. Full size is one of the screen's pixels for each of the photo's: with
+    // the page's, a screen with scaling would show it larger, and so softer.
     // The small copy is there at once, then the photo itself. The two next ones in the direction of the steps and the one behind are
     // loaded ahead, one after the other, and more of the small copies, for a key held down.
     function MakePhotosLarge(list, { photoOf, numbersOf, closed, over = null, showing = () => { }, canZoom = false, takes = () => false }) {
@@ -136,12 +137,19 @@
             const { clientWidth, clientHeight } = largePicture;
             const whole = Math.min(clientWidth / photo.naturalWidth, clientHeight / photo.naturalHeight);
             const isZoomed = zoom !== null && photo === loadedAhead.get(shown)?.photo;
-            const scale = isZoomed ? Math.max(1, 2 * whole) : whole;
+            const fullSize = 1 / devicePixelRatio;
+            const scale = isZoomed ? Math.max(fullSize, whole) : whole;
             const width = photo.naturalWidth * scale;
             const height = photo.naturalHeight * scale;
+            // Between two of the screen's pixels it would be blurred
+            const isOnPixels = isZoomed && scale === fullSize;
+            const frame = largePicture.getBoundingClientRect();
+            const onPixels = (start, from) => isOnPixels ? Math.round((from + start) * devicePixelRatio) / devicePixelRatio - from : start;
             // In the middle where it's smaller than the window, else not past its edges
             const startOf = (room, size, wanted) => size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, wanted));
-            return { isZoomed, width, height, left: startOf(clientWidth, width, isZoomed ? zoom.left - zoom.x * width : 0), top: startOf(clientHeight, height, isZoomed ? zoom.top - zoom.y * height : 0) };
+            const left = startOf(clientWidth, width, isZoomed ? zoom.left - zoom.x * width : 0);
+            const top = startOf(clientHeight, height, isZoomed ? zoom.top - zoom.y * height : 0);
+            return { isZoomed, isOnPixels, width, height, left: onPixels(left, frame.left), top: onPixels(top, frame.top) };
         }
 
         function layOut() {
@@ -149,7 +157,7 @@
             const isZoomed = box?.isZoomed === true;
             largePicture.classList.toggle('is-zoomed', isZoomed);
             for (const element of largePicture.children)
-                if (isZoomed) Object.assign(element.style, { width: `${box.width}px`, height: `${box.height}px`, translate: `${box.left}px ${box.top}px` });
+                if (isZoomed) Object.assign(element.style, { width: `${box.width}px`, height: `${box.height}px`, translate: `${box.left}px ${box.top}px`, imageRendering: box.isOnPixels ? 'pixelated' : '' });
                 else element.removeAttribute('style');
         }
 

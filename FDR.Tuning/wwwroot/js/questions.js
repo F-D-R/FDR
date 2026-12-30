@@ -112,7 +112,7 @@
     const photoShown = () => largePicture.querySelector('img');
     const isLoaded = photo => photo?.naturalWidth > 0 && !new URL(photo.src).searchParams.has('small');
 
-    // The part whose sharpness is asked, twice as large as the photo's pixels
+    // The part whose sharpness is asked, with two of the screen's pixels for each of the photo's, beside the photo itself with one
     function showCloser() {
         const answers = given.of(shown);
         const place = placeOf(answers?.eye) ?? placeOf(answers?.head);
