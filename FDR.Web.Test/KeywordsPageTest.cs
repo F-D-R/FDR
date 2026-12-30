@@ -396,13 +396,21 @@ namespace FDR.Web.Test
             SavedLines.Should().Equal(LinesAtFirst);
         }
 
+        // An uploaded file is another sort of stream than the library's tests read, and it answers a very short one differently
+        [TestCase("")]
+        [TestCase("Code;Order")]
+        [TestCase("Code;Order;Text in the list\nA;1;Animal\n")]
+        public async Task AFileThatIsntAWorkbookIsTold(string content)
+        {
+            ShouldOnlyTell(await Import(await OpenPage(Address), Encoding.UTF8.GetBytes(content)), "It isn't an Excel workbook (.xlsx), or it has a password.");
+        }
+
         [Test]
         public async Task AFileThatCantBeImportedIsTold()
         {
             var page = await OpenPage(Address);
             var file = KeywordsWorkbook.ContentOf(LibraryKeywords.Read(LibraryPath)!);
 
-            ShouldOnlyTell(await Import(page, "Code;Order;Text in the list\nA;1;Animal\n"u8.ToArray()), "It isn't an Excel workbook (.xlsx), or it has a password.");
             using (var empty = new MultipartFormDataContent { { new StringContent("list.xlsx"), "name" } }) ShouldOnlyTell(await AnswerTo("Import", empty, page), "It couldn't be read.");
             DeleteTheLibrary();
             ShouldOnlyTell(await Import(page, file), "The library has no photos yet.");

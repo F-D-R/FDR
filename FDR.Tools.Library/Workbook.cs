@@ -92,7 +92,8 @@ namespace FDR.Tools.Library
             {
                 zip = new ZipArchive(content, ZipArchiveMode.Read, true);
             }
-            catch (InvalidDataException exception)
+            // The second is an uploaded file's, if it's shorter than the end of a zip file
+            catch (Exception exception) when (exception is InvalidDataException or ArgumentOutOfRangeException)
             {
                 throw NotAWorkbook(exception);
             }

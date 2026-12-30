@@ -982,7 +982,7 @@ The user's tasks:
   - Found by these tests:
     - [x] A save, or the page itself, right after another save could be refused with "Access to the path … library.db.lock is denied", on every page of the library. Windows keeps the deleted lock file for as long as another program, such as a virus scanner, still has it open, and the program took that for an error. Corrected (2026-12-30): a change of the library waits up to 2 seconds for it, as a save of the configurations does already, and a lock file being deleted is no update for the pages. An update, moving the library and its backup use the same lock, so they wait too.
       - Two tests, both seen to fail before. Measured on this computer: no refusal in 41,000 locks without other work, one in 24,700 while all the tests ran, for 3 milliseconds.
-    - [ ] Not corrected yet: importing an empty file, or one of only a few bytes, tells "The Position must be within the length of the Stream" instead of that it isn't an Excel workbook.
+    - [x] Importing an empty file, or one of only a few bytes, told "The Position must be within the length of the Stream" instead of that it isn't an Excel workbook. Corrected (2026-12-30): an uploaded file is another sort of stream than the one the library's tests read, with an error of its own for a file shorter than the end of a zip file, which is now taken as what it means. The test sends such files as the page does, and was seen to fail before.
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 
