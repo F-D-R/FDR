@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
@@ -128,6 +129,24 @@ namespace FDR.Tuning.Test
 
             Read()!.Photos.OrderBy(photo => photo.Photo.Name).Select(photo => photo.Photo.Group).Should().Equal(PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.Animals, PhotoGroup.EverythingElse, PhotoGroup.EverythingElse, null, null, null, null);
         }
+
+        [Test]
+        public void ThePhotosOfAnimalsHaveTheirKindsByTheKeywordList()
+        {
+            database.InTransaction(() => database.SaveKeywords([Line("A", "Animals", "animal"), Line("AB", "Birds", "bird"), Line("AM", "Mammals", "mammal"), Line("P", "People", "people")]));
+            foreach (var (id, keywords) in new[] { ("1", "animal, bird"), ("2", "animal"), ("3", "bird"), ("4", null) })
+            {
+                Add(id, Info, FileOf(Folder, id + ".CR3"));
+                if (keywords != null) database.InTransaction(() => database.SaveText(id, "keywords_en", keywords));
+            }
+
+            var library = Read()!;
+
+            library.AnimalLines.Select(line => line.ListText).Should().Equal("Animals", "Birds", "Mammals");
+            library.Photos.OrderBy(photo => photo.Photo.Name).Select(photo => string.Join(",", photo.Photo.Kinds)).Should().Equal("AB", "A", "", "");
+        }
+
+        private static KeywordLine Line(string code, string text, string keyword) => new(code, null, text, new Dictionary<string, string>() { ["en"] = keyword });
 
         // The user turned only the JPG, as the library's picture tells
         [TestCase(6000, 4000, 1, 4000, 6000, true, "Portrait")]

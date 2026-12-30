@@ -38,6 +38,9 @@ namespace FDR.Tuning.Pages
 
         public SampleCounts? Counts { get; private set; }
 
+        // By the lines of the keyword list, empty if it has none for animals
+        public IReadOnlyList<AnimalKind> Kinds { get; private set; } = [];
+
         public GroupKeywords? GroupKeywords { get; private set; }
 
         // Why the library's photos can't be counted
@@ -64,8 +67,9 @@ namespace FDR.Tuning.Pages
                 HasSamples = samples.Photos.Count > 0;
                 Totals = SampleTotals.Of(samples, FilesIn(store.CopiesFolderPath), FilesIn(store.PicturesFolderPath).Keys.ToHashSet());
                 Counts = SampleCounts.Of(samples, photos);
+                Kinds = AnimalKinds.CountIn(photos, samples.LearnedShots.Select(shot => shot.Day).ToHashSet());
                 GroupKeywords = settingsFile.Load().Settings.GroupKeywords;
-                if (LibraryError != null || !Counts.Groups.SelectMany(group => group.Cameras.Take(Counts.Cameras.Count)).Any(camera => camera.Lying.IsFewWithMore || camera.Standing.IsFewWithMore)) return;
+                if (LibraryError != null || Kinds.All(kind => !kind.IsMissingSome) && !Counts.Groups.SelectMany(group => group.Cameras.Take(Counts.Cameras.Count)).Any(camera => camera.Lying.IsFewWithMore || camera.Standing.IsFewWithMore)) return;
                 var address = WebLink.AddressOf(configService);
                 if (await WebLink.IsRunning(address)) WebAddress = address;
                 else MissingWebAddress = address;

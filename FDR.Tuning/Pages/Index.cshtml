@@ -227,6 +227,81 @@ else
         </form>
     }
 
+    if (Model.LibraryError == null)
+    {
+        <h2 class="fs-5 mt-4">Kinds of animals</h2>
+        if (Model.Kinds.Count == 0)
+        {
+            <p>Your keyword list has no line with the keyword “@Model.GroupKeywords.Animals”, so the kinds of animals can't be counted. Add one in the web, on its page Keywords, or change the word on the <a asp-page="/Settings">Settings</a> page here.</p>
+        }
+        else
+        {
+            var kinds = Model.Kinds.Skip(1).ToList();
+            var withoutPhotos = kinds.Count(kind => kind.Photos == 0);
+            <p class="form-text mt-0">The photos for checking the model and for teaching it will be chosen from the ones with keywords, about as many of each kind. The kinds are the lines of your keyword list below “@Model.Kinds[0].Name”, and each has the photos of the lines below it too. Only photos of a @string.Join(" or a ", PhotosToLookAt.CameraNames) with a JPG and a RAW are counted.</p>
+            <p class="form-text mt-0">Photos taken shortly after each other are much alike, so of the ones less than @AnimalKinds.Between.TotalMinutes minutes apart only one is of use. A kind has enough with @(AnimalKinds.ForChecking + AnimalKinds.ForLearning) of use, half for checking and half for learning, from @AnimalKinds.FewestDays days. For checking they have to be from days the model hasn't learned from yet. You don't have to fill every line: a kind with too few is counted with the line above it. A line with finer kinds below it never says it has enough, as its photos could all be of the same one.</p>
+            if (Model.WebAddress is { } address)
+            {
+                <p>
+                    Give keywords to more photos, in a random order:
+                    @foreach (var (name, model) in PhotosToLookAt.Cameras)
+                    {
+                        <a class="text-decoration-none text-nowrap me-2" href="@WebLink.ToPhotosWithoutKeywords(address, model, null, PictureOrder.Random)" target="_blank" title="The photos of this camera without keywords, in the web"><span class="fa fa-tags"></span> @name</a>
+                    }
+                </p>
+            }
+            <div class="table-responsive">
+                <table class="table table-sm w-auto" id="Kinds">
+                    <thead>
+                        <tr>
+                            <th>Kind</th>
+                            <th class="text-end">Photos</th>
+                            <th class="text-end">Days</th>
+                            <th class="text-end">Of use</th>
+                            <th class="ps-4">Still missing</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var kind in kinds)
+                        {
+                            <tr class="@(kind.Photos == 0 ? "is-without-photos d-none" : "")">
+                                <th scope="row" class="fw-normal pe-4" style="padding-left: @(((kind.Level - 1) * 1.5 + 0.25).ToString(System.Globalization.CultureInfo.InvariantCulture))rem">
+                                    @kind.Name
+                                    @if (kind.WithoutFinerKind > 0)
+                                    {
+                                        <span class="small text-body-secondary ms-2">@IndexModel.NumberOf(kind.WithoutFinerKind) without a finer keyword</span>
+                                    }
+                                </th>
+                                @{ Number(kind.Photos); Number(kind.Days); Number(kind.Apart); }
+                                <td class="ps-4 text-nowrap">
+                                    @if (kind.HasEnough)
+                                    {
+                                        <span class="text-success"><span class="fa fa-check"></span> Enough</span>
+                                    }
+                                    else if (kind.IsMissingSome)
+                                    {
+                                        @string.Join(", ", new[] { (Count: kind.MissingPhotos, Name: "photo"), (Count: kind.MissingDays, Name: "day") }.Where(missing => missing.Count > 0).Select(missing => IndexModel.CountOf(missing.Count, missing.Name)))
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <th scope="row">All</th>
+                            @{ Number(Model.Kinds[0].Photos); Number(Model.Kinds[0].Days); Number(Model.Kinds[0].Apart); }
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            if (withoutPhotos > 0)
+            {
+                <p><button type="button" class="btn btn-sm btn-outline-secondary" id="ShowAllKinds">Show @(withoutPhotos == 1 ? "the kind" : $"the {withoutPhotos} kinds") without photos</button></p>
+            }
+        }
+    }
+
     if (totals.Photos.Photos > 0)
     {
         <h2 class="fs-5 mt-4">Photos of the earlier rounds</h2>
@@ -318,4 +393,8 @@ else
             </table>
         </div>
     }
+}
+
+@section Scripts {
+    <script src="~/js/samples.js" asp-append-version="true"></script>
 }

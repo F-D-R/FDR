@@ -37,10 +37,13 @@ namespace FDR.Tuning
             : StringComparer.CurrentCultureIgnoreCase.Equals(Animals, People) ? "Give two different keywords."
             : null;
 
+        internal static IReadOnlySet<string> In(IEnumerable<string> keywordLists) =>
+            keywordLists.SelectMany(list => list.Split([',', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+
         // Null without any keyword, as then it isn't known what the photo shows. One of an animal with a person is the animal's.
         internal PhotoGroup? GroupOf(IEnumerable<string> keywordLists)
         {
-            var keywords = keywordLists.SelectMany(list => list.Split([',', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+            var keywords = In(keywordLists);
             return keywords.Count == 0 ? null : keywords.Contains(Animals) ? PhotoGroup.Animals : keywords.Contains(People) ? PhotoGroup.People : PhotoGroup.EverythingElse;
         }
     }

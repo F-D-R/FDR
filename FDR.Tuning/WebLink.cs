@@ -12,6 +12,9 @@ namespace FDR.Tuning
         // A web that runs answers much sooner, and Windows refuses only after about 2 seconds
         private static readonly TimeSpan MostWait = TimeSpan.FromMilliseconds(500);
 
+        // As the web's page Pictures has it in its address
+        private const string OrderName = "Order";
+
         // As the web's own settings have it
         public static string AddressOf(ConfigService configService) => Openable(configService.WebAddress ?? configService.DefaultWebAddress);
 
@@ -49,12 +52,13 @@ namespace FDR.Tuning
             }
         }
 
-        // The photos without keywords of a camera, held so; null is any
-        public static string ToPhotosWithoutKeywords(string address, string? camera, string? orientation) => QueryHelpers.AddQueryString($"{address}/Library/Pictures", new Dictionary<string, string?>()
+        // The photos without keywords of a camera, held so, in the order; null is any
+        public static string ToPhotosWithoutKeywords(string address, string? camera, string? orientation, PictureOrder? order = null) => QueryHelpers.AddQueryString($"{address}/Library/Pictures", new Dictionary<string, string?>()
         {
             [nameof(LibraryProperty.Camera)] = camera,
             [nameof(LibraryProperty.Orientation)] = orientation,
-            [nameof(LibraryProperty.Keywords)] = LibraryStatistics.NotGiven
+            [nameof(LibraryProperty.Keywords)] = LibraryStatistics.NotGiven,
+            [OrderName] = order?.ToString()
         });
     }
 }

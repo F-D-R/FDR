@@ -13,11 +13,18 @@ namespace FDR.Tuning
             // One whose variable has no value on this computer is left out, as its photos can't be opened
             var roots = database.Roots().Select(root => (root.ID, libraryFolders.FolderOf(root).Path)).Where(root => root.Path != null).ToDictionary(root => root.ID, root => WrittenOf(configurations, root.Path!));
             var jpgAndRawFolders = JpgAndRawFolders.Of(configurations);
-            var groups = database.PicturesWithKeywords(database.Languages().Where(language => !language.IsDeleted).ToList()).ToDictionary(picture => picture.PictureID, picture => groupKeywords.GroupOf(picture.Keywords));
+            var languages = database.Languages().Where(language => !language.IsDeleted).ToList();
+            var animalLines = AnimalKinds.LinesFor(database.Keywords(), languages, groupKeywords.Animals);
+            var groups = database.PicturesWithKeywords(languages).ToDictionary(picture => picture.PictureID, picture =>
+            {
+                var group = groupKeywords.GroupOf(picture.Keywords);
+                return (Group: group, Kinds: group == PhotoGroup.Animals ? AnimalKinds.KindsOf(animalLines, languages, GroupKeywords.In(picture.Keywords)) : []);
+            });
             var content = new LibraryContent(database);
             var photos = new Dictionary<string, List<LibraryPhoto>>(PhotoLibrary.FolderComparer);
             foreach (var picture in content.Pictures)
             {
+                var (group, kinds) = groups.GetValueOrDefault(picture.ID, (null, []));
                 var files = LibraryContent.BestFirst(content.FilesOf(picture.ID).Where(file => file.MissingSince == null && roots.ContainsKey(file.RootID))).ToList();
                 var jpg = files.FirstOrDefault(file => Raw.IsJpg(file.Name));
                 foreach (var (number, raw) in files.Where(file => RawContent.CanRead(file.Name)).Index())
@@ -26,10 +33,10 @@ namespace FDR.Tuning
                     var written = PathOf(roots[raw.RootID], folder);
                     if (!photos.TryGetValue(written, out var ofFolder)) photos.Add(written, ofFolder = []);
                     // The JPG goes with one of them only, as a CR2 and a DNG made of it are one photo
-                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)) with { PictureID = picture.ID, Group = groups.GetValueOrDefault(picture.ID) });
+                    ofFolder.Add(PhotoOf(picture.Info, raw, PathOf(raw.Folder[folder.Length..].TrimStart('/'), raw.Name), number > 0 || jpg == null ? null : PathOf(PathOf(roots[jpg.RootID], jpg.Folder), jpg.Name)) with { PictureID = picture.ID, Group = group, Kinds = kinds });
                 }
             }
-            return new PhotoLibrary(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value)));
+            return new PhotoLibrary(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value))) { AnimalLines = animalLines };
         });
 
         // Before anything else reads it, as that would convert it

@@ -17,6 +17,9 @@ namespace FDR.Tuning
         // By its picture's keywords, null without any
         public PhotoGroup? Group { get; init; }
 
+        // Of a photo of animals, the codes of its lines in the keyword list, see AnimalKinds
+        public IReadOnlyList<string> Kinds { get; init; } = [];
+
         public string ShownAs => OrientationOf(IsTurnedInItsJpg ? Height : Width, IsTurnedInItsJpg ? Width : Height, Orientation);
 
         // Whether it's higher than wide as it's shown
@@ -57,6 +60,9 @@ namespace FDR.Tuning
         public ImmutableDictionary<string, LibraryFolder> Folders { get; }
 
         internal IReadOnlyList<LibraryCandidate> Photos { get; }
+
+        // The lines of the keyword list for the kinds of animals, the one for all of them first
+        internal IReadOnlyList<KeywordLine> AnimalLines { get; init; } = [];
 
         // The sample's photo, if it's where the sample says: one that has another time is another photo, renamed so. The earlier samples have their
         // time without the fractions of a second.

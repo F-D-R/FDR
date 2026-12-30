@@ -8,13 +8,17 @@ namespace FDR.Tuning
     // The pictures the AI model can look at: it starts from where the camera focused, which is only read from some cameras' RAWs
     internal static class PhotosToLookAt
     {
-        public static IReadOnlyList<string> CameraNames { get; } = AutofocusReaders.All.SelectMany(reader => reader.Cameras).Select(camera => camera.Name).ToList();
+        // Their names, and the models as the library has them
+        public static IReadOnlyList<(string Name, string Model)> Cameras { get; } = AutofocusReaders.All.SelectMany(reader => reader.Cameras).Select(camera => (camera.Name, camera.Model)).ToList();
 
-        // As the library has them
-        private static readonly HashSet<string> Cameras = AutofocusReaders.All.SelectMany(reader => reader.Cameras).Select(camera => camera.Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        public static IReadOnlyList<string> CameraNames { get; } = Cameras.Select(camera => camera.Name).ToList();
+
+        private static readonly HashSet<string> Models = Cameras.Select(camera => camera.Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        public static bool IsOfItsCameras(string? camera) => camera != null && Models.Contains(camera);
 
         public static LibraryPictures Among(LibraryPictures pictures) =>
-            new(pictures.All.Where(picture => picture.Camera is { } camera && Cameras.Contains(camera) && picture.FileTypes?.Contains("RAW", StringComparison.Ordinal) == true).ToList(), []) { Roots = pictures.Roots };
+            new(pictures.All.Where(picture => IsOfItsCameras(picture.Camera) && picture.FileTypes?.Contains("RAW", StringComparison.Ordinal) == true).ToList(), []) { Roots = pictures.Roots };
 
         // The feedback on the library's photos, by their picture. The last one counts if two of its RAWs have some.
         public static IReadOnlyDictionary<string, PhotoFeedback> FeedbackOf(Samples samples, PhotoLibrary library) =>

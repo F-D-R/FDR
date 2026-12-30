@@ -57,6 +57,7 @@ namespace FDR.Tuning.Test
         {
             WebLink.ToPhotosWithoutKeywords("http://localhost:5000", "Canon EOS R5", "Portrait").Should().Be("http://localhost:5000/Library/Pictures?Camera=Canon%20EOS%20R5&Orientation=Portrait&Keywords=Not%20given");
             WebLink.ToPhotosWithoutKeywords("http://localhost:5000", null, null).Should().Be("http://localhost:5000/Library/Pictures?Keywords=Not%20given");
+            WebLink.ToPhotosWithoutKeywords("http://localhost:5000", "Canon EOS R5", null, PictureOrder.Random).Should().Be("http://localhost:5000/Library/Pictures?Camera=Canon%20EOS%20R5&Keywords=Not%20given&Order=Random");
         }
     }
 }
