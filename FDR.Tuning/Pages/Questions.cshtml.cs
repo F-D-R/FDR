@@ -132,7 +132,7 @@ namespace FDR.Tuning.Pages
             return Answer(() =>
             {
                 var (store, photo) = Find(sent.Sample);
-                var answers = new CheckingAnswers(photo.Id, sent.Head, sent.Eye, sent.Sharpness, sent.HasOtherAnimals, sent.WithoutAnimal, SampleStore.Now).After(store.Load().Answers.GetValueOrDefault(photo.Id));
+                var answers = new CheckingAnswers(photo.Id, sent.Head, sent.Eye, sent.Sharpness, sent.HasOtherAnimals, sent.WithoutAnimal, SampleStore.Now) { CantTellWhich = sent.CantTellWhich }.After(store.Load().Answers.GetValueOrDefault(photo.Id));
                 if (!answers.AreWhole) return ReloadThePage();
                 store.Add(answers);
                 return new JsonResult(new { });
@@ -164,7 +164,7 @@ namespace FDR.Tuning.Pages
             });
         }
 
-        public sealed record SentAnswers(string? Sample, PartPlace? Head, PartPlace? Eye, SharpnessAnswer? Sharpness, bool? HasOtherAnimals, WithoutAnimalAnswer? WithoutAnimal);
+        public sealed record SentAnswers(string? Sample, PartPlace? Head, PartPlace? Eye, SharpnessAnswer? Sharpness, bool? HasOtherAnimals, WithoutAnimalAnswer? WithoutAnimal, bool CantTellWhich = false);
 
         public sealed record SentFindings(string? Sample, PhotoFindings? Findings);
 

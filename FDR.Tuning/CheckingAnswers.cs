@@ -23,9 +23,13 @@ namespace FDR.Tuning
 
     // What the user says about a photo to check the AI model with, before seeing what the model finds. One without an answer yet is null, and with none
     // at all they were taken back. The head and the eye are of the animal the photo should be judged by, and the sharpness is the eye's, or the head's if
-    // the eye can't be seen. Of a photo without an animal that's the only answer.
+    // the eye can't be seen. Of a photo without an animal that's the only answer, and also of one where it can't be told which animal that is.
     public sealed record CheckingAnswers(string Sample, PartPlace? Head, PartPlace? Eye, SharpnessAnswer? Sharpness, bool? HasOtherAnimals, WithoutAnimalAnswer? WithoutAnimal, DateTime Given)
     {
+        // As in a flock where none stands out, so there's no right head or eye
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool CantTellWhich { get; init; }
+
         // Changed after all were given, so after the user had seen what the model found
         public bool ChangedLater { get; init; }
 
@@ -33,16 +37,21 @@ namespace FDR.Tuning
 
         private bool HasAPlace => Head?.Seen == PartSeen.Visible || Eye?.Seen == PartSeen.Visible;
 
+        private bool IsTheOnlyOne => WithoutAnimal != null || CantTellWhich;
+
+        // There are several where it can't be told which one counts
+        internal bool? AreOthersThere => CantTellWhich ? true : HasOtherAnimals;
+
         [JsonIgnore]
-        public bool IsTakenBack => IsWithoutAnswersOnAnAnimal && WithoutAnimal == null;
+        public bool IsTakenBack => IsWithoutAnswersOnAnAnimal && !IsTheOnlyOne;
 
         // Nothing is left to ask
         [JsonIgnore]
-        public bool AreAllGiven => WithoutAnimal != null || Head != null && Eye != null && HasOtherAnimals != null && (Sharpness != null || !HasAPlace);
+        public bool AreAllGiven => IsTheOnlyOne || Head != null && Eye != null && HasOtherAnimals != null && (Sharpness != null || !HasAPlace);
 
         // In the order they're asked, each only with the ones before it. A head that can't be seen has no eye that can be.
         [JsonIgnore]
-        public bool AreWhole => (WithoutAnimal == null || IsWithoutAnswersOnAnAnimal) && Head?.IsWhole != false && Head?.Seen != PartSeen.NotSure && Eye?.IsWhole != false
+        public bool AreWhole => (!IsTheOnlyOne || IsWithoutAnswersOnAnAnimal) && (WithoutAnimal == null || !CantTellWhich) && Head?.IsWhole != false && Head?.Seen != PartSeen.NotSure && Eye?.IsWhole != false
             && (Eye == null || Head != null) && (Head?.Seen != PartSeen.NotVisible || Eye?.Seen is null or PartSeen.NotVisible)
             && (Sharpness == null || Eye != null && HasAPlace) && (HasOtherAnimals == null || Eye != null && (Sharpness != null || !HasAPlace));
 

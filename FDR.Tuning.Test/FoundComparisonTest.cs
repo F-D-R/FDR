@@ -107,6 +107,23 @@ namespace FDR.Tuning.Test
             Told(false, false, Head, correction).Others.Should().Be(FoundResult.Right, "the boxes are gone");
         }
 
+        // There's no right head or eye, but several animals for certain
+        [TestCase(true, FoundResult.Right, "")]
+        [TestCase(false, FoundResult.Wrong, " | Other animals: wrong, the model saw none")]
+        public void WhereItCantBeToldWhichAnimalCountsOnlyTheOthersAreCompared(bool seen, FoundResult others, string about)
+        {
+            var answers = new CheckingAnswers("a41f", null, null, null, null, null, default) { CantTellWhich = true };
+
+            foreach (var head in new[] { Head, NotClear })
+            {
+                var comparison = Compare(answers, Found(head, seen), new FoundCorrection("a41f", Found(head), FoundResult.WrongAnimal, FoundResult.Wrong, default));
+
+                (comparison.Head, comparison.Eye, comparison.Others).Should().Be((null, null, others));
+                (comparison.CanCorrectHead, comparison.CanCorrectEye, comparison.CanCorrectOthers).Should().Be((false, false, seen));
+                string.Join(" | ", comparison.About).Should().Be("Head and eye: not compared, as you can't tell which animal counts" + about);
+            }
+        }
+
         [Test]
         public void WithoutABoxTheresNothingToTell()
         {

@@ -43,15 +43,15 @@
     });
 
     async function save(n, answers) {
-        const { head = null, eye = null, sharpness = null, hasOtherAnimals = null, withoutAnimal = null } = answers ?? {};
-        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, sharpness, hasOtherAnimals, withoutAnimal })).error;
+        const { head = null, eye = null, sharpness = null, hasOtherAnimals = null, withoutAnimal = null, cantTellWhich = false } = answers ?? {};
+        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, sharpness, hasOtherAnimals, withoutAnimal, cantTellWhich })).error;
     }
 
     const placeOf = part => part?.seen === 'Visible' ? part : null;
 
     // The next one to ask, null if all are answered
     function questionOf(answers) {
-        if (answers?.withoutAnimal) return null;
+        if (answers?.withoutAnimal || answers?.cantTellWhich) return null;
         if (!answers?.head) return 'head';
         if (!answers.eye) return 'eye';
         if (!answers.sharpness && (placeOf(answers.eye) ?? placeOf(answers.head))) return 'sharpness';
@@ -174,14 +174,14 @@
     }
 
     function answer(changes) {
-        given.keep(shown, { head: null, eye: null, sharpness: null, hasOtherAnimals: null, withoutAnimal: null, ...given.of(shown), ...changes });
+        given.keep(shown, { head: null, eye: null, sharpness: null, hasOtherAnimals: null, withoutAnimal: null, cantTellWhich: false, ...given.of(shown), ...changes });
     }
 
     // The last answer is taken back, so it's asked again
     function goBack() {
         const answers = given.of(shown);
         if (!answers) return;
-        if (answers.withoutAnimal) answer({ withoutAnimal: null });
+        if (answers.withoutAnimal || answers.cantTellWhich) answer({ withoutAnimal: null, cantTellWhich: false });
         else if (typeof answers.hasOtherAnimals === 'boolean') answer({ hasOtherAnimals: null });
         else if (answers.sharpness) answer({ sharpness: null });
         // The eye of a head that can't be seen wasn't asked
@@ -230,6 +230,7 @@
         if (answerTo === 'head') answer({ head: { seen: value }, eye: { seen: value } });
         else if (answerTo === 'eye') answer({ eye: { seen: value } });
         else if (answerTo === 'others') answer({ hasOtherAnimals: value === 'true' });
+        else if (answerTo === 'cantTellWhich') answer({ cantTellWhich: true });
         else if (answerTo) answer({ [answerTo]: value });
         else if (button.dataset.part) correct(button.dataset.part, button.dataset.result);
         else if (button.classList.contains('back')) goBack();

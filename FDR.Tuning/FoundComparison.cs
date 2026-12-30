@@ -39,9 +39,9 @@ namespace FDR.Tuning
         }
     }
 
-    // What the model found in a photo beside the user's answers on it. The eye is null if there's nothing to compare it with, and the others if there's no
-    // animal. About tells in words what can't be corrected.
-    public sealed record FoundComparison(FoundResult Head, FoundResult? Eye, FoundResult? Others, bool CanCorrectHead, bool CanCorrectEye, bool CanCorrectOthers, IReadOnlyList<string> About)
+    // What the model found in a photo beside the user's answers on it. The head is null if it can't be told which animal's it should be, the eye if there's
+    // nothing to compare it with, and the others if there's no animal. About tells in words what can't be corrected.
+    public sealed record FoundComparison(FoundResult? Head, FoundResult? Eye, FoundResult? Others, bool CanCorrectHead, bool CanCorrectEye, bool CanCorrectOthers, IReadOnlyList<string> About)
     {
         // At the user's first right eyes the middle was at most this part of the head's size from the measured square
         private const double FromTheSquare = 0.15;
@@ -56,13 +56,13 @@ namespace FDR.Tuning
             if (found == null || measured == null || !answers.AreAllGiven) return null;
             var ofThePlaces = correction?.IsOf(found) == true ? correction : null;
             var canCorrectHead = answers.Head?.Seen == PartSeen.Visible && found.Head.IsClear;
-            var head = canCorrectHead && ofThePlaces?.Head is { } correctedHead ? correctedHead : HeadOf(answers.Head, found.Head);
+            FoundResult? head = answers.CantTellWhich ? null : canCorrectHead && ofThePlaces?.Head is { } correctedHead ? correctedHead : HeadOf(answers.Head, found.Head);
             // The eye of another animal says nothing about finding this one's
             var canCorrectEye = answers.Eye?.Seen == PartSeen.Visible && head != FoundResult.WrongAnimal;
             FoundResult? eye = !canCorrectEye ? null : ofThePlaces?.Eye ?? (IsAtTheEye(answers.Eye!, found, measured) ? FoundResult.Right : FoundResult.Wrong);
             // That both say there are some doesn't tell whether the model means the real ones, or only a reflection
-            var canCorrectOthers = answers.HasOtherAnimals == true && found.OthersSeen && otherBoxes.Count > 0;
-            FoundResult? others = answers.HasOtherAnimals is not { } hasOthers ? null : hasOthers != found.OthersSeen ? FoundResult.Wrong
+            var canCorrectOthers = answers.AreOthersThere == true && found.OthersSeen && otherBoxes.Count > 0;
+            FoundResult? others = answers.AreOthersThere is not { } hasOthers ? null : hasOthers != found.OthersSeen ? FoundResult.Wrong
                 : canCorrectOthers && correction?.IsOf(otherBoxes) == true ? correction.Others : FoundResult.Right;
             return new FoundComparison(head, eye, others, canCorrectHead, canCorrectEye, canCorrectOthers, TextsOf(answers, found, head, canCorrectHead, canCorrectOthers ? null : others).ToList());
         }
@@ -77,9 +77,10 @@ namespace FDR.Tuning
 
         private static double Distance(PartPlace given, double x, double y) => Math.Sqrt(Math.Pow(given.X!.Value - x, 2) + Math.Pow(given.Y!.Value - y, 2));
 
-        private static IEnumerable<string> TextsOf(CheckingAnswers answers, FoundByModel found, FoundResult head, bool canCorrectHead, FoundResult? others)
+        private static IEnumerable<string> TextsOf(CheckingAnswers answers, FoundByModel found, FoundResult? head, bool canCorrectHead, FoundResult? others)
         {
-            if (!canCorrectHead) yield return $"Head: {(answers.Head?.Seen == PartSeen.Visible ? "it isn't clear for the model" : head == FoundResult.Right ? "right, there's no clear one for the model" : "wrong, there's a clear one for the model")}";
+            if (head == null) yield return "Head and eye: not compared, as you can't tell which animal counts";
+            else if (!canCorrectHead) yield return $"Head: {(answers.Head?.Seen == PartSeen.Visible ? "it isn't clear for the model" : head == FoundResult.Right ? "right, there's no clear one for the model" : "wrong, there's a clear one for the model")}";
             if (others is { } result) yield return $"Other animals: {(result == FoundResult.Right ? "right" : found.OthersSeen ? "wrong, the model saw some" : "wrong, the model saw none")}";
         }
     }

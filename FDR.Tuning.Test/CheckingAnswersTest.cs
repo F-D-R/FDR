@@ -51,6 +51,18 @@ namespace FDR.Tuning.Test
             foreach (var more in new[] { answers with { Head = NotVisible }, answers with { HasOtherAnimals = false }, answers with { Eye = NotSure }, answers with { Sharpness = SharpnessAnswer.Trash } }) more.AreWhole.Should().BeFalse();
         }
 
+        // As in a flock where none stands out
+        [Test]
+        public void WhereItCantBeToldWhichAnimalCountsThereIsNothingElseToSay()
+        {
+            var answers = Answers() with { CantTellWhich = true };
+
+            (answers.AreWhole, answers.AreAllGiven, answers.IsTakenBack, answers.AreOthersThere).Should().Be((true, true, false, true));
+            foreach (var more in new[] { answers with { Head = Place }, answers with { Head = NotVisible, Eye = NotVisible }, answers with { HasOtherAnimals = true }, answers with { WithoutAnimal = WithoutAnimalAnswer.Neither } }) more.AreWhole.Should().BeFalse();
+            (Answers().AreOthersThere, Answers(Place, Place, SharpnessAnswer.Soft, false).AreOthersThere, Answers(Place, Place, SharpnessAnswer.Soft, true).AreOthersThere).Should().Be((null, false, true));
+            Answers(Place).After(answers).ChangedLater.Should().BeTrue();
+        }
+
         [Test]
         public void NoAnswerIsWithoutTheOnesBeforeIt()
         {

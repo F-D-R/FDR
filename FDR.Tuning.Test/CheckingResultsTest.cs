@@ -140,6 +140,19 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void WhereItCantBeToldWhichAnimalCountsOnlyTheOthersAreCounted()
+        {
+            AddToLibrary("ABD");
+            AddChosen("duck", AtTheHead, AtTheEye, false, "ABD");
+            lines.Add(new CheckingAnswers(AddChosen("flock", Elsewhere, Elsewhere, true, "ABD"), null, null, null, null, null, default) { CantTellWhich = true });
+
+            var all = Results.Kinds()[^1];
+
+            all.Photos.Samples.Should().Be(2);
+            (Of(all, ResultPart.Head), Of(all, ResultPart.Eye), Of(all, ResultPart.Others)).Should().Be(((1, 1), (1, 1), (1, 2)));
+        }
+
+        [Test]
         public void TheUsersOwnWordCounts()
         {
             AddToLibrary("ABD");
