@@ -20,6 +20,16 @@ namespace FDR.Tuning
             this.graphicsCards = graphicsCards;
         }
 
+        // The version of its package, without opening it. An InvalidDataException if it can't be used.
+        public int InstalledVersion
+        {
+            get
+            {
+                var state = AiModel.Check(platform, configService.Current.RateSettings.AiModel.Folder);
+                return state.Type == AiModelStateType.Installed ? state.Version!.Value : throw WhyNot(state);
+            }
+        }
+
         // One photo at a time. One that isn't needed any more doesn't wait for its turn.
         internal async Task<T> Look<T>(Func<AiModelSession, T> look, CancellationToken token)
         {
@@ -46,11 +56,14 @@ namespace FDR.Tuning
             opened?.Session.Dispose();
             opened = null;
             var usable = AiModel.CheckBeforeUse(platform, settings.Folder);
-            if (usable.Type != AiModelStateType.Installed) throw new InvalidDataException(usable.Type == AiModelStateType.NotInstalled ? $"The AI model isn't installed in {usable.Folder}" : $"The AI model can't be used: {usable.Reason}");
+            if (usable.Type != AiModelStateType.Installed) throw WhyNot(usable);
             var session = AiModelSession.Open(platform, usable, settings.UseGraphicsCard ? graphicsCards : null, null, CancellationToken.None);
             opened = (state, settings.UseGraphicsCard, session);
             return session;
         }
+
+        private static InvalidDataException WhyNot(AiModelState state) =>
+            new(state.Type == AiModelStateType.NotInstalled ? $"The AI model isn't installed in {state.Folder}" : $"The AI model can't be used: {state.Reason}");
 
         public void Dispose()
         {

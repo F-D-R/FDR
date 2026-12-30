@@ -35,11 +35,15 @@ namespace FDR.Tuning
             ArgumentException.ThrowIfNullOrWhiteSpace(workFolderPath);
             WorkFolderPath = workFolderPath;
             file = new JsonLinesFile(FilePath);
+            Found = new FoundStore(workFolderPath);
         }
 
         public string WorkFolderPath { get; }
 
         public string FilePath => Path.Combine(WorkFolderPath, FileName);
+
+        // What the AI model found in the samples
+        public FoundStore Found { get; }
 
         public string CopiesFolderPath => Path.Combine(WorkFolderPath, CopiesFolderName);
 

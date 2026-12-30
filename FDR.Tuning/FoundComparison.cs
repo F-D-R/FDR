@@ -47,9 +47,13 @@ namespace FDR.Tuning
         private const double FromTheSquare = 0.15;
 
         // Null without anything found, or while answers are missing
-        internal static FoundComparison? Of(CheckingAnswers answers, PhotoFindings findings, FoundCorrection? correction)
+        internal static FoundComparison? Of(CheckingAnswers answers, PhotoFindings findings, FoundCorrection? correction) => Of(answers, findings.Found, findings.Measured, findings.Others, correction);
+
+        internal static FoundComparison? Of(CheckingAnswers answers, KeptFindings findings, FoundCorrection? correction) => Of(answers, findings.Found, findings.Measured, findings.Others, correction);
+
+        private static FoundComparison? Of(CheckingAnswers answers, FoundByModel? found, FoundBox? measured, IReadOnlyList<FoundBox> otherBoxes, FoundCorrection? correction)
         {
-            if (findings.Found is not { } found || findings.Measured is not { } measured || !answers.AreAllGiven) return null;
+            if (found == null || measured == null || !answers.AreAllGiven) return null;
             var ofThePlaces = correction?.IsOf(found) == true ? correction : null;
             var canCorrectHead = answers.Head?.Seen == PartSeen.Visible && found.Head.IsClear;
             var head = canCorrectHead && ofThePlaces?.Head is { } correctedHead ? correctedHead : HeadOf(answers.Head, found.Head);
@@ -57,9 +61,9 @@ namespace FDR.Tuning
             var canCorrectEye = answers.Eye?.Seen == PartSeen.Visible && head != FoundResult.WrongAnimal;
             FoundResult? eye = !canCorrectEye ? null : ofThePlaces?.Eye ?? (IsAtTheEye(answers.Eye!, found, measured) ? FoundResult.Right : FoundResult.Wrong);
             // That both say there are some doesn't tell whether the model means the real ones, or only a reflection
-            var canCorrectOthers = answers.HasOtherAnimals == true && found.OthersSeen && findings.Others.Count > 0;
+            var canCorrectOthers = answers.HasOtherAnimals == true && found.OthersSeen && otherBoxes.Count > 0;
             FoundResult? others = answers.HasOtherAnimals is not { } hasOthers ? null : hasOthers != found.OthersSeen ? FoundResult.Wrong
-                : canCorrectOthers && correction?.IsOf(findings.Others) == true ? correction.Others : FoundResult.Right;
+                : canCorrectOthers && correction?.IsOf(otherBoxes) == true ? correction.Others : FoundResult.Right;
             return new FoundComparison(head, eye, others, canCorrectHead, canCorrectEye, canCorrectOthers, TextsOf(answers, found, head, canCorrectHead, canCorrectOthers ? null : others).ToList());
         }
 

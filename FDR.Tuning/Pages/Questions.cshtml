@@ -49,8 +49,12 @@ else
     </div>
     <div class="btn-group btn-group-sm mb-3">
         <a class="btn btn-outline-secondary @(Model.Answered ? "" : "active")" asp-page="/Questions" asp-all-route-data="addressOfNotAnswered">Not answered: <span id="CountNotAnswered" data-count="@Model.CountNotAnswered">@Model.CountNotAnswered</span></a>
-        <a class="btn btn-outline-secondary @(Model.Answered ? "active" : "")" asp-page="/Questions" asp-all-route-data="addressOfAnswered">Answered: <span id="CountAnswered" data-count="@Model.CountAnswered">@Model.CountAnswered</span></a>
+        <a class="btn btn-outline-secondary @(Model.Answered && Model.ResultName == null ? "active" : "")" asp-page="/Questions" asp-all-route-data="addressOfAnswered">Answered: <span id="CountAnswered" data-count="@Model.CountAnswered">@Model.CountAnswered</span></a>
     </div>
+    @if (Model.ResultName != null)
+    {
+        <p>@Model.ResultName, @IndexModel.CountOf(Model.CountShown, "photo"). <a class="text-decoration-none" asp-page="/Results">Back to the results</a></p>
+    }
     <div id="Questions" class="photo-grid" data-more="@Model.MoreOfThem" data-next="@Model.NextAddress">
         @foreach (var (n, photo) in Model.Photos.Index())
         {

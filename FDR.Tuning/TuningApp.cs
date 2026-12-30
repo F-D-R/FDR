@@ -43,6 +43,7 @@ namespace FDR.Tuning
             builder.Services.AddSingleton(new LibraryCache());
             // Made by the app, so it's closed with it
             builder.Services.AddSingleton(_ => new ModelSource(configService, platform, GraphicsCards.OfThisComputer));
+            builder.Services.AddSingleton<CheckingLooker>();
 
             beforeBuild?.Invoke(builder);
             var app = builder.Build();

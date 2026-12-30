@@ -105,6 +105,26 @@ namespace FDR.Tuning.Test
             (await FluentActions.Awaiting(SessionNow).Should().ThrowAsync<InvalidDataException>()).Which.Message.Should().StartWith("The AI model can't be used: ").And.Contain("eye.bin");
         }
 
+        // The results are kept by it
+        [Test]
+        public async Task TheVersionIsKnownWithoutOpeningIt()
+        {
+            FluentActions.Invoking(() => source.InstalledVersion).Should().Throw<InvalidDataException>().WithMessage($"The AI model isn't installed in {ModelFolder}");
+
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            source.InstalledVersion.Should().Be(1);
+
+            var descriptionPath = Path.Combine(ModelFolder, AiModel.DescriptionFileName);
+            var description = JObject.Parse(File.ReadAllText(descriptionPath));
+            description["Version"] = 3;
+            File.WriteAllText(descriptionPath, description.ToString());
+            source.InstalledVersion.Should().Be(3);
+            (await SessionNow()).Version.Should().Be(3);
+
+            File.AppendAllText(Path.Combine(ModelFolder, "eye.bin"), "more");
+            FluentActions.Invoking(() => source.InstalledVersion).Should().Throw<InvalidDataException>().Which.Message.Should().StartWith("The AI model can't be used: ").And.Contain("eye.bin");
+        }
+
         [Test]
         public async Task AFailureOfTheModelIsTold()
         {

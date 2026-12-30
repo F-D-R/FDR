@@ -1,0 +1,79 @@
+using System.IO;
+using System.Linq;
+using AwesomeAssertions;
+using FDR.Tools.Library;
+using NUnit.Framework;
+
+namespace FDR.Tuning.Test
+{
+    public class FoundStoreTest : TuningTestBase
+    {
+        private static readonly KeptFindings Kept = new("a41f", 1, Measuring.Version, new FoundByModel(1, new FoundHead(1000, 800, 177, 5.123, true), [new FoundEye(1040.1, 780.2, 3.4)], true), new FoundBox(1040, 780, 40, 40), [new FoundBox(1000.5, 1600, 300, 200)]);
+
+        private FoundStore NewStore() => new(Path.Combine(tempFolderPath, "work"));
+
+        [Test]
+        public void ItsKeptAsItWasFound()
+        {
+            var nothing = new KeptFindings("b52e", 1, Measuring.Version, null, null, []);
+            var store = NewStore();
+            store.Load(1).Should().BeEmpty();
+            store.Add(Kept);
+            store.Add(nothing);
+
+            foreach (var read in new[] { store.Load(1), NewStore().Load(1) })
+            {
+                read.Keys.Should().BeEquivalentTo("a41f", "b52e");
+                read["a41f"].Should().BeEquivalentTo(Kept);
+                read["b52e"].Should().BeEquivalentTo(nothing);
+            }
+        }
+
+        [Test]
+        public void AllThatIsComparedIsKept()
+        {
+            KeptFindings.Of("a41f", 1, new PhotoFindings(6000, 4000, [], Kept.Found, Kept.Measured, Kept.Others, ["Head 5.1, clear"])).Should().Be(Kept);
+        }
+
+        [Test]
+        public void OnlyWhatThisVersionFoundCounts()
+        {
+            var store = NewStore();
+            store.Add(Kept);
+            store.Add(Kept with { ModelVersion = 2, Others = [] });
+            store.Add(Kept with { Sample = "b52e", MeasuringVersion = Measuring.Version - 1 });
+
+            store.Load(1).Values.Should().ContainSingle().Which.Others.Should().HaveCount(1);
+            store.Load(2).Values.Should().ContainSingle().Which.Others.Should().BeEmpty();
+            store.Load(3).Should().BeEmpty();
+        }
+
+        // As when the program was stopped while writing it
+        [Test]
+        public void ALineThatCantBeReadIsLeftOut()
+        {
+            var store = NewStore();
+            store.Add(Kept);
+            File.AppendAllText(store.FilePath, $$"""
+                {"sample":"b52e","modelVersion":1,"meas
+                {"modelVersion":1,"measuringVersion":{{Measuring.Version}},"others":[]}
+                {"sample":"d74c","modelVersion":1,"measuringVersion":{{Measuring.Version}}}
+                """);
+            NewStore().Add(Kept with { Sample = "c63d" });
+
+            foreach (var read in new[] { store, NewStore() }) read.Load(1).Keys.Should().BeEquivalentTo("a41f", "c63d");
+        }
+
+        [Test]
+        public void ItCanBeDeleted()
+        {
+            var store = NewStore();
+            store.Add(Kept);
+            File.Delete(store.FilePath);
+
+            store.Load(1).Should().BeEmpty();
+            store.Add(Kept);
+            store.Load(1).Keys.Single().Should().Be("a41f");
+        }
+    }
+}

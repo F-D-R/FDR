@@ -1,0 +1,101 @@
+@page
+@model ResultsModel
+@{
+    ViewData["Title"] = "Results";
+}
+<style>
+    .results td, .results th {
+        padding-right: 2rem;
+        vertical-align: top;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The results can't be shown: @Model.Error</p>
+}
+else if (Model.Answered == 0)
+{
+    <p>There are no results yet. They come from your answers on the page <a class="text-decoration-none" asp-page="/Questions">Questions</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">How often version @Model.ModelVersion of the AI model is right, by your answers about @IndexModel.CountOf(Model.Answered, "photo"). Click a number to see its photos. If a result isn't correct there, you can change it.</p>
+        <p class="mb-1">The head is also right if there's none to see and the model finds no clear one. The eye is compared wherever it can be seen, but not on a wrong animal. If the head isn't found, its eye counts here too, though Rate doesn't use it then. The other animals are right if the model sees some where there are some, and none where there are none.</p>
+        <p class="mb-1">The real value is likely to be in the range in brackets. The fewer photos there are, the wider it is, so the totals are surer than the single kinds. A photo of two kinds counts for both, but only once in a total.</p>
+    </div>
+    if (Model.Missing > 0)
+    {
+        <p id="Looking" data-missing="@Model.Missing" data-all="@Model.Answered" role="status"></p>
+        <form id="Changes" method="post"></form>
+    }
+    if (Model.Kinds.Any(kind => kind.Photos.Samples > 0))
+    {
+        <div class="table-responsive">
+            <table class="table table-sm w-auto results" id="Results">
+                <thead>
+                    <tr>
+                        <th>Kind</th>
+                        <th class="text-end">Photos</th>
+                        @foreach (var part in Enum.GetValues<ResultPart>())
+                        {
+                            var name = ResultsModel.NameOf(part);
+                            <th>@(char.ToUpperInvariant(name[0]) + name[1..])</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var kind in Model.Kinds)
+                    {
+                        <tr>
+                            <th scope="row" class="@(kind.IsTotal ? "" : "fw-normal ps-4")">@kind.Name@(kind.IsOfTheOthers ? CheckingResults.OthersText : "")</th>
+                            <td class="text-end text-nowrap">@kind.Photos.Samples<div class="small text-body-secondary">@IndexModel.CountOf(kind.Photos.Days, "day")</div></td>
+                            @foreach (var part in Enum.GetValues<ResultPart>())
+                            {
+                                var results = kind.Parts[part];
+                                <td>
+                                    @if (results.Likely is { } likely)
+                                    {
+                                        <span class="@(kind.IsTotal ? "fw-bold" : "")">@ResultsModel.PercentOf(likely.Percent)%</span>
+                                        <span class="small text-body-secondary">(@ResultsModel.PercentOf(likely.Low)–@ResultsModel.PercentOf(likely.High)%)</span>
+                                        <div class="small">
+                                            @foreach (var (n, (result, count)) in ResultsModel.CountsOf(results).Index())
+                                            {
+                                                @(n > 0 ? " · " : "")<a class="text-decoration-none text-nowrap" asp-page="/Questions" asp-route-Part="@part" asp-route-Result="@result" asp-route-Kind="@kind.Code" asp-route-Total="@(kind.IsTotal ? "true" : null)">@count @result.GetDisplayName().ToLowerInvariant()</a>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        @("–")
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    if (Model.NotAnswered > 0)
+    {
+        <p><a class="text-decoration-none" asp-page="/Questions">@IndexModel.CountOf(Model.NotAnswered, "chosen photo")</a> @(Model.NotAnswered == 1 ? "isn't" : "aren't") answered yet.</p>
+    }
+    if (Model.NothingFound > 0)
+    {
+        <p>In @IndexModel.CountOf(Model.NothingFound, "photo") the model had nowhere to start from, so @(Model.NothingFound == 1 ? "it isn't" : "they aren't") counted.</p>
+    }
+    if (Model.ChangedLater > 0)
+    {
+        <p>You changed your answers about @IndexModel.CountOf(Model.ChangedLater, "photo") after seeing what the model found. @(Model.ChangedLater == 1 ? "It's" : "They're") counted with the new ones.</p>
+    }
+}
+
+@section Scripts {
+    <script src="~/js/kept.js" asp-append-version="true"></script>
+    <script src="~/js/results.js" asp-append-version="true"></script>
+}

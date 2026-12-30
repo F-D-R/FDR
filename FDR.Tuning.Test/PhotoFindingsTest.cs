@@ -97,6 +97,33 @@ namespace FDR.Tuning.Test
             PhotoFindings.Of(model, copy, "240517_001.CR3").Should().BeEquivalentTo(PhotoFindings.Of(model, path));
         }
 
+        private static IEnumerable<TestCaseData> Kept()
+        {
+            yield return new TestCaseData(TestAnimals.Picture(true, true, TestAnimals.Another), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle).SetArgDisplayNames("two animals");
+            yield return new TestCaseData(TestAnimals.Picture(false), TestCanonAutofocus.MakerNote(), TestCanonAutofocus.TimedMetadata(TestCanonAutofocus.Animal, TestCanonAutofocus.Eye, 3300, 2500, 400, 300)).SetArgDisplayNames("without a head");
+        }
+
+        // So the results and the photos they're of always show the same
+        [TestCaseSource(nameof(Kept))]
+        public void WhatWasKeptGivesTheSameWithoutTheModel(Image<Rgb24> picture, byte[] makerNote, byte[] timedMetadata)
+        {
+            var path = RawOf(picture, makerNote, timedMetadata);
+            var findings = PhotoFindings.Of(model, path);
+
+            PhotoFindings.Of(KeptFindings.Of("a41f", model.Version, findings), new FileParts(File.ReadAllBytes(path)), "240517_001.CR3").Should().BeEquivalentTo(findings, options => options.WithStrictOrdering());
+        }
+
+        // Its orientation is turned by 90 degrees
+        [Test]
+        public void WithoutAFocusPlaceTheKeptOneIsTheSameToo()
+        {
+            var raw = TestRaws.Cr3(TestRaws.Jpeg(90, 60), 6);
+            var findings = PhotoFindings.Of(model, new FileParts(raw), "240517_002.CR3");
+            (findings.Width, findings.Height).Should().Be((60, 90));
+
+            PhotoFindings.Of(KeptFindings.Of("a41f", model.Version, findings), new FileParts(raw), "240517_002.CR3").Should().BeEquivalentTo(findings);
+        }
+
         [Test]
         public void WhatWasFoundIsToldInWords()
         {

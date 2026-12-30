@@ -15,18 +15,34 @@ namespace FDR.Tuning.Pages
         private readonly WorkFolder workFolder;
         private readonly LibrarySource library;
         private readonly ModelSource model;
+        private readonly CheckingLooker looker;
         private Samples samples = Samples.None;
 
-        public QuestionsModel(WorkFolder workFolder, LibrarySource library, ModelSource model)
+        public QuestionsModel(WorkFolder workFolder, LibrarySource library, ModelSource model, CheckingLooker looker)
         {
             this.workFolder = workFolder;
             this.library = library;
             this.model = model;
+            this.looker = looker;
         }
 
         // The ones with all their answers, or the ones without
         [BindProperty(SupportsGet = true)]
         public bool Answered { get; set; }
+
+        // Only the ones behind a number of the page Results: this result of this part. The kind is a line's code, null for all animals, and a total has all
+        // photos of the lines below it too.
+        [BindProperty(SupportsGet = true)]
+        public ResultPart? Part { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public FoundResult? Result { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public string? Kind { get; set; }
+
+        [BindProperty(SupportsGet = true)]
+        public bool Total { get; set; }
 
         // From 1
         [BindProperty(SupportsGet = true)]
@@ -38,19 +54,29 @@ namespace FDR.Tuning.Pages
 
         public int CountNotAnswered { get; private set; }
 
+        // Which result the photos are of, as "Birds, head: wrong", null for all
+        public string? ResultName { get; private set; }
+
+        // On all pages
+        public int CountShown { get; private set; }
+
         public IReadOnlyList<SamplePhoto> Photos { get; private set; } = [];
 
-        public PageLinks Links => new("/Questions", Number, PageLinks.PagesOf(Answered ? CountAnswered : CountNotAnswered, PhotosOnAPage), number => new Dictionary<string, string?>()
+        public PageLinks Links => new("/Questions", Number, PageLinks.PagesOf(CountShown, PhotosOnAPage), number => new Dictionary<string, string?>()
         {
-            [nameof(Answered)] = Answered ? "true" : null,
+            [nameof(Answered)] = Answered && ResultName == null ? "true" : null,
+            [nameof(Part)] = ResultName == null ? null : Part.ToString(),
+            [nameof(Result)] = ResultName == null ? null : Result.ToString(),
+            [nameof(Kind)] = ResultName == null ? null : Kind,
+            [nameof(Total)] = ResultName != null && Total ? "true" : null,
             [nameof(Number)] = number > 1 ? number.ToString(CultureInfo.InvariantCulture) : null
         }.Where(part => part.Value != null).ToDictionary(part => part.Key, part => part.Value!));
 
         // The page with the ones after these. While they're being answered it's this one again, as the answered ones leave it.
-        public string? NextAddress => Answered ? Url.Page("/Questions", new { Answered, Number = Number + 1 }) : null;
+        public string? NextAddress => Answered ? Url.Page("/Questions", Links.AddressOf(Number + 1)) : null;
 
         // After the ones on this page
-        public int MoreOfThem => Math.Max(0, (Answered ? CountAnswered : CountNotAnswered) - Number * PhotosOnAPage);
+        public int MoreOfThem => Math.Max(0, CountShown - Number * PhotosOnAPage);
 
         // Null without any
         public IEnumerable<CheckingAnswers?> AnswersOnThem => Photos.Select(photo => samples.Answers.GetValueOrDefault(photo.Id));
@@ -60,13 +86,24 @@ namespace FDR.Tuning.Pages
             try
             {
                 // The samples get their photos' new names with it
-                library.Load();
-                samples = workFolder.Open()?.Load() ?? Samples.None;
+                var photos = library.Load() ?? PhotoLibrary.None;
+                var store = workFolder.Open();
+                samples = store?.Load() ?? Samples.None;
                 // By their identity, which comes from their picture, so the kinds and the days are mixed, and the ones answered so far are some of each
                 var all = new CheckingSet(samples).Photos.OrderBy(photo => photo.Id, StringComparer.Ordinal).ToLookup(photo => samples.Answers.GetValueOrDefault(photo.Id)?.AreAllGiven == true);
                 (CountAnswered, CountNotAnswered) = (all[true].Count(), all[false].Count());
+                var shown = all[Answered];
+                if (store != null && Part is { } part && Result is { } result)
+                {
+                    var results = new CheckingResults(samples, photos, store.Found.Load(model.InstalledVersion));
+                    var ofResult = results.PhotosOf(Kind, Total, part, result).Select(photo => photo.Id).ToHashSet();
+                    Answered = true;
+                    ResultName = $"{results.NameOf(Kind, Total) ?? Kind}, {ResultsModel.NameOf(part)}: {result.GetDisplayName().ToLowerInvariant()}";
+                    shown = all[true].Where(photo => ofResult.Contains(photo.Id));
+                }
+                CountShown = shown.Count();
                 Number = Math.Clamp(Number, 1, Links.Pages);
-                Photos = all[Answered].Skip((Number - 1) * PhotosOnAPage).Take(PhotosOnAPage).ToList();
+                Photos = shown.Skip((Number - 1) * PhotosOnAPage).Take(PhotosOnAPage).ToList();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
@@ -80,8 +117,7 @@ namespace FDR.Tuning.Pages
             try
             {
                 var (store, photo) = Find(sample);
-                var copy = new FileParts(SmallCopy.Unzip(store.CopyPathOf(photo)!));
-                return new JsonResult(await model.Look(session => PhotoFindings.Of(session, copy, photo.Name), HttpContext.RequestAborted));
+                return new JsonResult(await looker.Look(store, photo, HttpContext.RequestAborted));
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings() || ex is ImageFormatException)
             {
