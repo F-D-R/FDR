@@ -39,7 +39,7 @@ namespace FDR.Tuning
             var eyes = new[] { animal.Eye, animal.SecondEye }.OfType<EyeSpot>().Select(eye => new FoundEye(Math.Round(eye.X, 1), Math.Round(eye.Y, 1), Math.Round(eye.Score, 3))).ToList();
             var square = Measuring.SquareAt(animal.Eye.X, animal.Eye.Y, picture.Size, turn);
             double across = (double)picture.Width / outline.FrameColumns, down = (double)picture.Height / outline.FrameRows;
-            var others = outline.Others.Select(piece => new FoundBox((piece.X + piece.Width / 2.0) * across, (piece.Y + piece.Height / 2.0) * down, piece.Width * across, piece.Height * down))
+            var others = outline.Others.Select(piece => new FoundBox(Math.Round((piece.X + piece.Width / 2.0) * across, 1), Math.Round((piece.Y + piece.Height / 2.0) * down, 1), Math.Round(piece.Width * across, 1), Math.Round(piece.Height * down, 1)))
                 .Concat(AnimalHead.OtherHeadsOf(model, outline, model.HeadScoresOf(outline.SquarePatches), animal.X, animal.Y, animal.Size).Select(other => new FoundBox(other.X, other.Y, other.Size, other.Size))).ToList();
             return new PhotoFindings(picture.Width, picture.Height, focus, new FoundByModel(model.Version, head, eyes, animal.OthersSeen), new FoundBox(square.X + square.Width / 2, square.Y + square.Height / 2, square.Width, square.Height), others,
             [

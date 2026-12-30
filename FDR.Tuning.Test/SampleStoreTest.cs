@@ -139,6 +139,53 @@ namespace FDR.Tuning.Test
             new SampleStore(store.WorkFolderPath).Load().Checking.Should().BeEquivalentTo(store.Load().Checking).And.HaveCount(1);
         }
 
+        [Test]
+        public void TheAnswersForCheckingAreAsSettled()
+        {
+            var store = NewStore();
+            var given = new DateTime(2026, 12, 30, 1, 2, 3);
+            store.Add(new CheckingAnswers("a41f", new PartPlace(PartSeen.Visible, 10, 20), null, null, null, null, given));
+            store.Add(new CheckingAnswers("a41f", new PartPlace(PartSeen.Visible, 10, 20), new PartPlace(PartSeen.NotSure), SharpnessAnswer.VerySharp, true, null, given) { ChangedLater = true });
+            store.Add(new CheckingAnswers("b52e", null, null, null, null, WithoutAnimalAnswer.Person, given));
+            store.Add(new FoundCorrection("a41f", new FoundByModel(1, new FoundHead(1, 2, 3, 4.5, true), [new FoundEye(5.5, 6, 7)], false), FoundResult.WrongAnimal, null, given));
+
+            File.ReadAllLines(store.FilePath).Should().Equal(
+                """{"type":"checking_answers","sample":"a41f","head":{"seen":"visible","x":10,"y":20},"given":"2026-12-30T01:02:03","changedLater":false}""",
+                """{"type":"checking_answers","sample":"a41f","head":{"seen":"visible","x":10,"y":20},"eye":{"seen":"not_sure"},"sharpness":"very_sharp","hasOtherAnimals":true,"given":"2026-12-30T01:02:03","changedLater":true}""",
+                """{"type":"checking_answers","sample":"b52e","withoutAnimal":"person","given":"2026-12-30T01:02:03","changedLater":false}""",
+                """{"type":"found_correction","sample":"a41f","found":{"modelVersion":1,"head":{"x":1,"y":2,"size":3,"score":4.5,"isClear":true},"eyes":[{"x":5.5,"y":6.0,"score":7.0}],"othersSeen":false},"head":"wrong_animal","given":"2026-12-30T01:02:03"}""");
+            var read = new SampleStore(store.WorkFolderPath).Load();
+            read.Answers.Should().BeEquivalentTo(store.Load().Answers).And.HaveCount(2);
+            read.Answers["a41f"].Should().Be(store.Load().Answers["a41f"]).And.Match<CheckingAnswers>(answers => answers.AreAllGiven);
+            read.Corrections.Should().BeEquivalentTo(store.Load().Corrections).And.HaveCount(1);
+        }
+
+        [Test]
+        public void TheWordOnTheOtherAnimalsIsKeptWithTheirBoxes()
+        {
+            var store = NewStore();
+            var correction = new FoundCorrection("a41f", new FoundByModel(1, new FoundHead(1, 2, 3, 4.5, true), [], true), null, null, new DateTime(2026, 12, 30, 1, 2, 3)) { Others = FoundResult.Wrong, OtherBoxes = [new FoundBox(585.1, 20, 3, 4)] };
+            store.Add(correction);
+
+            File.ReadAllText(store.FilePath).TrimEnd().Should().EndWith(""","given":"2026-12-30T01:02:03","others":"wrong","otherBoxes":[{"x":585.1,"y":20.0,"width":3.0,"height":4.0}]}""");
+            new SampleStore(store.WorkFolderPath).Load().Corrections["a41f"].Should().BeEquivalentTo(correction);
+        }
+
+        [Test]
+        public void WithTheLastAnswerTakenBackTheUsersWordGoesToo()
+        {
+            var store = NewStore();
+            var answers = new CheckingAnswers("a41f", new PartPlace(PartSeen.Visible, 10, 20), null, null, null, null, default);
+            store.Add(new FoundCorrection("a41f", new FoundByModel(1, new FoundHead(1, 2, 3, 4.5, true), [], true), FoundResult.Wrong, null, default));
+
+            store.Add(answers);
+            store.Load().Corrections.Should().HaveCount(1);
+            store.Add(answers with { Sample = "b52e", Head = null });
+            store.Load().Corrections.Should().HaveCount(1, "that was another photo");
+            store.Add(answers with { Head = null });
+            (store.Load().Corrections.Count, new SampleStore(store.WorkFolderPath).Load().Corrections.Count).Should().Be((0, 0));
+        }
+
         // They were chosen by chance from the whole library, in a trial
         [Test]
         public void TheFirstPhotosChosenForCheckingDontCount()

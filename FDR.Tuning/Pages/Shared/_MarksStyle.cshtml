@@ -1,0 +1,115 @@
+@* The marks drawn over a photo, their buttons, and a bar of buttons for the user's answers *@
+<style>
+    .marks {
+        pointer-events: none;
+    }
+
+    .marks :is(rect, circle, path) {
+        fill: none;
+        vector-effect: non-scaling-stroke;
+    }
+
+    /* A dark edge, so they can be seen on any photo */
+    .marks .mark-edge {
+        stroke: rgba(0, 0, 0, 0.7);
+        stroke-width: 5px;
+    }
+
+    .marks .mark-line {
+        stroke-width: 2px;
+    }
+
+    .marks .is-doubtful {
+        stroke-dasharray: 7 5;
+    }
+
+    /* Told apart by color-blind people too */
+    [data-mark="focus"] {
+        --mark-color: #f0e442;
+    }
+
+    [data-mark="head"] {
+        --mark-color: #56b4e9;
+    }
+
+    :is([data-mark="eye"], [data-mark="measured"]) {
+        --mark-color: #ff7a33;
+    }
+
+    [data-mark="others"] {
+        --mark-color: #ff9ed8;
+    }
+
+    /* Where the user says it is */
+    .marks .is-given {
+        --mark-color: #3ddc84;
+    }
+
+    .marks .mark-line {
+        stroke: var(--mark-color);
+    }
+
+    .marks :is([data-mark="others"], [data-mark="measured"]) .mark-line {
+        stroke-width: 1px;
+    }
+
+    .marks :is([data-mark="others"], [data-mark="measured"]) .mark-edge {
+        stroke-width: 3px;
+    }
+
+    /* Before the zoom's pointers, which come later on the page */
+    .large-photo-picture.can-zoom.is-waiting-for-a-place:not(.is-dragged) {
+        cursor: crosshair;
+    }
+
+    .marks-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 1rem;
+        padding: 0.25rem 0.75rem;
+        min-height: 2.5rem;
+        font-size: 0.875rem;
+    }
+
+    .marks-bar .btn {
+        --bs-btn-active-color: var(--bs-white);
+        --bs-btn-active-bg: var(--bs-gray-700);
+        --bs-btn-hover-color: var(--bs-white);
+        --bs-btn-hover-bg: var(--bs-gray-800);
+        border-color: var(--bs-gray-600);
+    }
+
+    .marks-bar .btn:not(.active) {
+        opacity: 0.6;
+    }
+
+    .marks-bar .btn svg {
+        width: 1rem;
+        height: 1rem;
+        vertical-align: -0.15rem;
+        fill: none;
+        stroke: var(--mark-color);
+        stroke-width: 2px;
+    }
+
+    .feedback-bar .btn {
+        --bs-btn-active-color: var(--bs-black);
+        --bs-btn-active-bg: #3ddc84;
+        --bs-btn-disabled-color: var(--bs-gray-500);
+    }
+
+    .feedback-bar .btn:not(.active) {
+        opacity: 1;
+    }
+
+    .feedback-bar .btn.is-wanted:not(.active) {
+        color: var(--bs-white);
+        background-color: rgba(61, 220, 132, 0.35);
+        border-color: #3ddc84;
+    }
+
+    .feedback-bar .btn:disabled {
+        opacity: 0.5;
+    }
+</style>

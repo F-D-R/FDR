@@ -8,112 +8,50 @@
 
     const large = document.getElementById('LargePhoto');
     const largePicture = large.querySelector('.large-photo-picture');
-    const template = document.getElementById('MarksTemplate').content;
-    const marks = template.querySelector('.marks');
-    const bar = template.querySelector('.marks-bar');
-    const about = bar.querySelector('.marks-about');
     // Not there without a work folder
-    const feedbackBar = template.querySelector('.feedback-bar');
+    const feedbackBar = document.getElementById('MarksTemplate').content.querySelector('.feedback-bar');
+    const marks = MakeMarks();
+    const { bar, about } = marks;
+    const finder = MakeFinder(n => photos[n].dataset.findings, n => {
+        if (n === shown) show();
+    });
+    const { findingsOf } = finder;
     const message = feedbackBar?.querySelector('.feedback-message');
     large.querySelector('.modal-content').append(...[bar, feedbackBar].filter(element => element !== null));
 
-    // The marks that are turned off stay so on the next photos, and the next time
-    const savedAs = 'marksTurnedOff';
-    const turnedOff = new Set((localStorage.getItem(savedAs) ?? '').split(' ').filter(mark => mark !== ''));
-
-    // What was found in each photo, or the request for it
-    const found = new Map();
-    const asked = new Map();
     let shown = null;
     let waiting = null;
 
-    // Each photo's feedback as it's shown, and as it was saved last. Of one that isn't in them it's null.
-    const given = new Map(JSON.parse(document.getElementById('FeedbackOnThem').textContent).map((feedback, n) => [n, feedback]));
-    const saved = new Map(given);
-    let saving = Promise.resolve();
-    let waitingToBeSaved = 0;
+    // The first feedback on a photo takes a while to save, as its copy is made
+    const given = MakeKept(JSON.parse(document.getElementById('FeedbackOnThem').textContent).map((feedback, n) => [n, feedback]), save, {
+        changed: n => {
+            if (n === shown) show();
+            showCount();
+            showSign(n);
+        },
+        failed: (n, error) => {
+            if (n !== shown) return;
+            stopWanting();
+            tell(`It wasn't saved: ${error}`, true);
+        }
+    });
     // The part whose place the next click on the photo gives, 'head' or 'eye', the answer on it, and the button that asked for it
     let wanted = null;
 
-    function shapeOf(name, attributes, isDoubtful) {
-        return ['mark-edge', 'mark-line'].map(part => {
-            const shape = document.createElementNS('http://www.w3.org/2000/svg', name);
-            for (const [attribute, value] of Object.entries(attributes)) shape.setAttribute(attribute, value);
-            shape.classList.add(part);
-            shape.classList.toggle('is-doubtful', isDoubtful);
-            return shape;
-        });
-    }
-
-    function groupOf(mark, shapes, isGiven = false) {
-        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        group.dataset.mark = mark;
-        group.classList.toggle('is-given', isGiven);
-        group.append(...shapes.flat());
-        return group;
-    }
-
-    // Four lines around an eye, so it isn't covered, and slanting ones around the second spot that looks like one
-    function crossOf({ x, y }, inner, length, isSecond = false) {
-        const directions = isSecond ? [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
-        const outer = inner + length;
-        return shapeOf('path', { d: directions.map(([across, down]) => `M${x + across * inner} ${y + down * inner}L${x + across * outer} ${y + down * outer}`).join('') }, false);
-    }
-
-    const boxOf = box => shapeOf('rect', { x: box.x - box.width / 2, y: box.y - box.height / 2, width: box.width, height: box.height }, false);
-
     // Where the user clicked
     function givenPlaceOf(part) {
-        const place = given.get(shown)?.[part];
+        const place = given.of(shown)?.[part];
         return typeof place?.x === 'number' ? place : null;
     }
 
-    function draw(findings) {
-        const { width, height, focus, found, measured, others } = findings;
-        const crossSize = Math.max(width, height) * 0.015;
-        const [inner, length] = [crossSize * 0.4, crossSize * 0.6];
-        marks.setAttribute('viewBox', `0 0 ${width} ${height}`);
-        const groups = [groupOf('focus', focus.map(boxOf)), groupOf('others', others.map(boxOf))];
-        if (found) {
-            const { head, eyes } = found;
-            // Of the head's area
-            const radius = head.size / Math.sqrt(Math.PI);
-            groups.push(
-                groupOf('head', [shapeOf('circle', { cx: head.x, cy: head.y, r: radius }, !head.isClear)]),
-                // The first one's lines start at the square that's measured
-                groupOf('eye', eyes.map((eye, n) => n > 0 ? crossOf(eye, inner, length, true) : crossOf(eye, measured.width / 2, length))),
-                groupOf('measured', [boxOf(measured)]));
-            const givenHead = givenPlaceOf('head');
-            const givenEye = givenPlaceOf('eye');
-            if (givenHead) groups.push(groupOf('head', [shapeOf('circle', { cx: givenHead.x, cy: givenHead.y, r: radius }, false)], true));
-            if (givenEye) groups.push(groupOf('eye', [crossOf(givenEye, inner, length)], true));
-        }
-        marks.replaceChildren(...groups);
-        showTurnedOn();
-    }
-
-    function showTurnedOn() {
-        for (const group of marks.children) group.classList.toggle('d-none', turnedOff.has(group.dataset.mark === 'measured' ? 'eye' : group.dataset.mark));
-        for (const button of bar.querySelectorAll('[data-mark]')) {
-            button.classList.toggle('active', !turnedOff.has(button.dataset.mark));
-            button.setAttribute('aria-pressed', !turnedOff.has(button.dataset.mark));
-        }
-    }
-
-    function turn(mark) {
-        if (!turnedOff.delete(mark)) turnedOff.add(mark);
-        localStorage.setItem(savedAs, [...turnedOff].join(' '));
-        showTurnedOn();
-    }
-
     function show() {
-        const findings = found.get(shown);
+        const findings = finder.answerOf(shown);
         about.classList.toggle('text-warning', findings?.error !== undefined);
         if (findings && !findings.error) {
-            draw(findings);
+            marks.draw(findings, givenPlaceOf('head'), givenPlaceOf('eye'));
             about.textContent = findings.about.join(' · ');
         } else {
-            marks.replaceChildren();
+            marks.clear();
             about.textContent = findings?.error ?? 'Looking…';
         }
         showFeedback();
@@ -127,7 +65,7 @@
 
     function showSign(n) {
         const sign = photos[n].querySelector('.feedback-sign');
-        const feedback = given.get(n);
+        const feedback = given.of(n);
         const nameOf = { Right: 'right', Wrong: 'wrong', NotVisible: 'not visible', NotSure: 'not sure', Person: 'no animal, a person', Neither: 'neither an animal nor a person' };
         sign.className = 'feedback-sign';
         if (!feedback) {
@@ -146,7 +84,7 @@
     function showFeedback() {
         if (!feedbackBar) return;
         const found = findingsOf(shown)?.found;
-        const feedback = given.get(shown);
+        const feedback = given.of(shown);
         const press = (button, isPressed) => {
             button.disabled = !found;
             button.classList.toggle('active', isPressed);
@@ -164,8 +102,6 @@
         allRight.title = found && !found.head.isClear ? "The head isn't clear for the model: say whether it's at the right place, not visible, or whether there's no animal" : `The head and the eye are right, and there ${found?.othersSeen ? 'are other animals' : 'is no other animal'} (R)`;
         feedbackBar.querySelector('[data-take-back]').classList.toggle('d-none', !feedback);
     }
-
-    const findingsOf = n => found.get(n)?.error === undefined ? found.get(n) : undefined;
 
     function tell(text, isError = false) {
         if (!message) return;
@@ -189,7 +125,7 @@
     function want(part, answer = 'Wrong') {
         const findings = findingsOf(shown);
         // Then the eye is the right one's too
-        if (part === 'eye' && isOfTheWrongAnimal(given.get(shown)?.head)) answer = 'WrongAnimal';
+        if (part === 'eye' && isOfTheWrongAnimal(given.of(shown)?.head)) answer = 'WrongAnimal';
         const buttons = { Right: '[data-middle]', Wrong: `[data-part="${part}"][data-answer="Wrong"]`, WrongAnimal: '[data-wrong-animal]' };
         const animal = answer === 'WrongAnimal' ? ' of the right animal' : '';
         setWanted({ part, answer, button: feedbackBar.querySelector(buttons[answer]) });
@@ -199,7 +135,7 @@
             if (answer === 'WrongAnimal') largeView.showWhole();
             return;
         }
-        const isAnswered = given.get(shown)?.eye?.answer === 'Wrong';
+        const isAnswered = given.of(shown)?.eye?.answer === 'Wrong';
         const otherwise = answer === 'Right' ? '' : isAnswered ? ', or press Esc if you can\'t tell where it is' : answer === 'Wrong' ? ', or only choose an answer for it' : ', or choose "Not visible" or "Not sure"';
         tell(`Click the middle of the eye${animal} on the photo${otherwise} (drag: move the photo${isAnswered ? '' : ', Esc: stop'})`);
         if (largeView.isZoomed()) return;
@@ -220,7 +156,7 @@
         const answer = isElsewhere ? 'Wrong' : wanted.answer;
         keep({ [part]: { answer, ...place } });
         // The eye is mostly wrong too then
-        if (part === 'head' && !given.get(shown)?.eye) {
+        if (part === 'head' && !given.of(shown)?.eye) {
             want('eye');
             return true;
         }
@@ -229,69 +165,37 @@
         return true;
     }
 
-    // Shown at once, and saved one after the other: the first one of a photo takes a while, as its copy is made
     function keep(changes) {
         const n = shown;
         const { found } = findingsOf(n);
         // Without an animal there's nothing else to say
-        let { head = null, eye = null, hasOtherAnimals = null, withoutAnimal = null } = changes.withoutAnimal ? changes : { ...given.get(n), withoutAnimal: null, ...changes };
+        let { head = null, eye = null, hasOtherAnimals = null, withoutAnimal = null } = changes.withoutAnimal ? changes : { ...given.of(n), withoutAnimal: null, ...changes };
         // It's about another animal's eye now
-        if (isOfTheWrongAnimal(head) !== isOfTheWrongAnimal(given.get(n)?.head) && !('eye' in changes)) eye = null;
+        if (isOfTheWrongAnimal(head) !== isOfTheWrongAnimal(given.of(n)?.head) && !('eye' in changes)) eye = null;
         // Then it's the right animal after all
         if (isOfTheWrongAnimal(head) && eye?.answer === 'Right') head = null;
         const feedback = head || eye || hasOtherAnimals !== null || withoutAnimal ? { head, eye, hasOtherAnimals, withoutAnimal, found } : null;
-        given.set(n, feedback);
-        show();
-        showCount();
-        showSign(n);
-        waitingToBeSaved++;
-        saving = saving.then(async () => {
-            const error = await save(n, feedback, found);
-            waitingToBeSaved--;
-            if (error === undefined) saved.set(n, feedback);
-            // A later one shows its own outcome
-            if (error === undefined || given.get(n) !== feedback) return;
-            given.set(n, saved.get(n));
-            showCount();
-            showSign(n);
-            if (n !== shown) return;
-            stopWanting();
-            show();
-            tell(`It wasn't saved: ${error}`, true);
-        });
+        given.keep(n, feedback, found);
     }
-
-    window.addEventListener('beforeunload', event => {
-        if (waitingToBeSaved > 0) event.preventDefault();
-    });
 
     // Undefined, or why it couldn't be
     async function save(n, feedback, found) {
         const { id, file } = photos[n].dataset;
-        try {
-            const answer = await fetch('/LibraryPhotos?handler=Feedback', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', RequestVerificationToken: document.querySelector('#Changes [name="__RequestVerificationToken"]').value },
-                body: JSON.stringify({ id: Number(id), name: file, head: feedback?.head, eye: feedback?.eye, hasOtherAnimals: feedback?.hasOtherAnimals, withoutAnimal: feedback?.withoutAnimal, found })
-            });
-            return answer.ok ? (await answer.json()).error : 'reload the page.';
-        } catch {
-            return "the program isn't running.";
-        }
+        const answer = await SendToProgram('/LibraryPhotos?handler=Feedback', { id: Number(id), name: file, head: feedback?.head, eye: feedback?.eye, hasOtherAnimals: feedback?.hasOtherAnimals, withoutAnimal: feedback?.withoutAnimal, found });
+        return answer.error;
     }
 
     // The page has only some of the photos, so only what changed on it is counted
     const count = document.getElementById('FeedbackCount');
-    const countOnThePage = () => [...given.values()].filter(feedback => feedback).length;
-    const countElsewhere = Number(count?.textContent) - countOnThePage();
+    const countElsewhere = Number(count?.textContent) - given.count();
 
     function showCount() {
-        count.textContent = countElsewhere + countOnThePage();
+        count.textContent = countElsewhere + given.count();
     }
 
     // With the middle, if the user clicked it already on this animal
     function withPlace(part, answer) {
-        const before = given.get(shown)?.[part];
+        const before = given.of(shown)?.[part];
         const place = givenPlaceOf(part);
         return place && !isOfTheWrongAnimal(before) ? { answer, x: place.x, y: place.y } : { answer };
     }
@@ -302,11 +206,11 @@
     }
 
     function answer(part, value) {
-        const before = given.get(shown)?.[part];
+        const before = given.of(shown)?.[part];
         // The click is only needed if the middle isn't known yet, or to correct it
         if (value === 'Wrong' && (before?.answer !== 'Right' || givenPlaceOf(part) === null)) {
             // It stays without the place if the user can't tell where it is. For the wrong animal it asks for the right one's eye.
-            if (before?.answer !== 'Wrong' && !(part === 'eye' && isOfTheWrongAnimal(given.get(shown)?.head))) keep({ [part]: { answer: value } });
+            if (before?.answer !== 'Wrong' && !(part === 'eye' && isOfTheWrongAnimal(given.of(shown)?.head))) keep({ [part]: { answer: value } });
             want(part);
             return;
         }
@@ -328,7 +232,7 @@
         } else if ('allRight' in button.dataset) sayAllRight();
         else if ('wrongAnimal' in button.dataset) want('head', 'WrongAnimal');
         // After "Wrong" the middle was clicked already, so this corrects it
-        else if ('middle' in button.dataset) want('eye', given.get(shown)?.eye?.answer === 'Wrong' ? 'Wrong' : 'Right');
+        else if ('middle' in button.dataset) want('eye', given.of(shown)?.eye?.answer === 'Wrong' ? 'Wrong' : 'Right');
         else {
             stopWanting();
             // The button goes, and the keys go to what has the focus
@@ -337,38 +241,15 @@
         }
     });
 
-    // The program looks at one photo at a time, so only the ones that are still needed are asked for, in their order
-    async function ask(needed) {
-        for (const [n, request] of asked)
-            if (!needed.includes(n)) {
-                asked.delete(n);
-                request.abort();
-            }
-        const n = needed.find(one => !found.has(one));
-        if (n === undefined || asked.has(n)) return;
-        const request = new AbortController();
-        asked.set(n, request);
-        let findings;
-        try {
-            const answer = await fetch(photos[n].dataset.findings, { signal: request.signal });
-            findings = answer.ok ? await answer.json() : { error: "It couldn't be looked at: reload the page." };
-        } catch {
-            findings = { error: "The program isn't running" };
-        }
-        if (asked.get(n) !== request) return;
-        asked.delete(n);
-        found.set(n, findings);
-        if (n === shown) show();
-        ask(needed);
-    }
-
     large.addEventListener('keydown', event => {
         const key = event.key.toLowerCase();
-        const mark = { f: 'focus', h: 'head', e: 'eye', o: 'others' }[key];
         if (event.repeat || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey) return;
+        if (marks.turnByKey(key)) {
+            event.preventDefault();
+            return;
+        }
         const button = [...feedbackBar?.querySelectorAll('[data-key]') ?? []].find(button => button.dataset.key === key);
-        if (mark) turn(mark);
-        else if (button?.disabled === false) button.click();
+        if (button?.disabled === false) button.click();
         // Why "All right" can't be chosen
         else if (button && findingsOf(shown)?.found) tell(button.title, true);
         else return;
@@ -380,14 +261,12 @@
         event.stopImmediatePropagation();
         stopWanting();
     }, true);
-    for (const button of bar.querySelectorAll('[data-mark]')) button.addEventListener('click', () => turn(button.dataset.mark));
-    showTurnedOn();
-    for (const n of given.keys()) showSign(n);
+    for (const n of given.numbers()) showSign(n);
 
     const largeView = MakePhotosLarge(list, {
         photoOf: n => ({ baseName: photos[n].dataset.name, time: photos[n].dataset.time ?? '', folder: photos[n].dataset.folder ?? '', photo: photos[n].querySelector('.small-photo').href }),
         numbersOf: () => photos.map(photo => Number(photo.dataset.n)),
-        over: marks,
+        over: marks.marks,
         canZoom: true,
         takes,
         showing: (n, ahead) => {
@@ -396,13 +275,13 @@
             show();
             clearTimeout(waiting);
             // Not for each photo of quick steps
-            waiting = setTimeout(() => ask([n, ...ahead]), 150);
+            waiting = setTimeout(() => finder.ask([n, ...ahead]), 150);
         },
         closed: last => {
             stopWanting();
             shown = null;
             clearTimeout(waiting);
-            ask([]);
+            finder.ask([]);
             const link = photos[last].querySelector('.small-photo');
             link.scrollIntoView({ block: 'nearest' });
             return link;

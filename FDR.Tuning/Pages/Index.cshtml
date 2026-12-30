@@ -314,7 +314,7 @@ else
     {
         var canChoose = Model.CheckedKinds.Sum(kind => kind.CanChoose);
         <h2 class="fs-5 mt-4">Photos to check the model with</h2>
-        <p class="form-text mt-0">They tell how often the model is right, for each kind of animals. @AnimalKinds.ForChecking of each kind with enough photos are chosen by chance, whatever they look like, but from as many days as possible, at least @AnimalKinds.Between.TotalMinutes minutes apart, and none of a day the model has learned from already. You'll answer questions about them without seeing what the model finds, so they aren't on the page Photos.</p>
+        <p class="form-text mt-0">They tell how often the model is right, for each kind of animals. @AnimalKinds.ForChecking of each kind with enough photos are chosen by chance, whatever they look like, but from as many days as possible, at least @AnimalKinds.Between.TotalMinutes minutes apart, and none of a day the model has learned from already. You answer the questions about them on the page <a class="text-decoration-none" asp-page="/Questions">Questions</a> without seeing what the model finds, so they aren't on the page Photos.</p>
         <p class="form-text mt-0">The model may not learn from these photos, or from any taken less than @AnimalKinds.Between.TotalMinutes minutes before or after one of them. If you give keywords to more photos later, more kinds can get enough, and the photos already chosen stay.</p>
         if (Model.CheckedKinds.Count > 0)
         {

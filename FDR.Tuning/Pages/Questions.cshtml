@@ -1,0 +1,127 @@
+@page
+@using System.Globalization
+@model QuestionsModel
+@{
+    ViewData["Title"] = "Questions";
+    var addressOfNotAnswered = new Dictionary<string, string>();
+    var addressOfAnswered = new Dictionary<string, string>() { [nameof(Model.Answered)] = "true" };
+}
+<partial name="_PhotoGridStyle" />
+<partial name="_MarksStyle" />
+<style>
+    /* Beside the place it shows, which is mostly in the middle */
+    .closer {
+        position: absolute;
+        right: 1rem;
+        bottom: 5rem;
+        border: 2px solid #3ddc84;
+        pointer-events: none;
+    }
+
+    .closer.is-on-the-left {
+        right: auto;
+        left: 1rem;
+    }
+
+    .question-bar .question {
+        font-size: 1rem;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The photos can't be shown: @Model.Error</p>
+}
+else if (Model.CountAnswered + Model.CountNotAnswered == 0)
+{
+    <p>No photos are chosen yet to check the model with. You can choose them on the page <a asp-page="/Index">Samples</a>.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">Your answers about the photos chosen to check the model with. They tell how often the model finds the right head and eye, so you only see what it finds after you have answered all the questions about a photo.</p>
+        <p class="mb-1">Click a photo to start. Always answer about the animal the photo should be judged by, usually the sharpest one. A click gives the middle of the head, then the middle of the eye, and a drag moves the photo. The underlined letters and the numbers on the buttons are their keys, and Backspace goes back to the question before.</p>
+        <p class="mb-1">After the last answer you see what the model finds, and whether it's right by the places you clicked. Where that isn't correct, you can change it there. For the other animals only the yes or no is compared, so look whether the boxes are really on animals. Enter goes to the next photo, and "Undo all" takes all your answers about the photo back.</p>
+        <p class="mb-1">The photos come in a mixed order, so you can stop any time. Each answer is saved at once. The model learns nothing from them.</p>
+    </div>
+    <div class="btn-group btn-group-sm mb-3">
+        <a class="btn btn-outline-secondary @(Model.Answered ? "" : "active")" asp-page="/Questions" asp-all-route-data="addressOfNotAnswered">Not answered: <span id="CountNotAnswered" data-count="@Model.CountNotAnswered">@Model.CountNotAnswered</span></a>
+        <a class="btn btn-outline-secondary @(Model.Answered ? "active" : "")" asp-page="/Questions" asp-all-route-data="addressOfAnswered">Answered: <span id="CountAnswered" data-count="@Model.CountAnswered">@Model.CountAnswered</span></a>
+    </div>
+    <div id="Questions" class="photo-grid" data-more="@Model.MoreOfThem">
+        @foreach (var (n, photo) in Model.Photos.Index())
+        {
+            var time = photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            <div data-n="@n" data-id="@photo.Id" data-name="@photo.Name" data-folder="@photo.Folder" data-time="@time" data-findings="@Url.Page("/Questions", "Findings", new { sample = photo.Id })">
+                <a class="small-photo" href="@Url.Page("/Photos", "Picture", new { id = photo.Id })" target="_blank"><img src="@Url.Page("/Photos", "Picture", new { id = photo.Id, small = "true" })" alt="@photo.Name" loading="lazy"></a>
+                <div class="small text-truncate" title="@photo.Folder/@photo.Name"><span class="answers-sign"></span>@(time ?? photo.Name)</div>
+            </div>
+        }
+    </div>
+    <partial name="_PageLinks" model="Model.Links" />
+    <form id="Changes" method="post"></form>
+    <script type="application/json" id="AnswersOnThem">@Json.Serialize(Model.AnswersOnThem)</script>
+    <partial name="_LargePhoto" />
+    <template id="MarksTemplate">
+        <partial name="_Marks" />
+        <div class="marks-bar feedback-bar question-bar">
+            <div class="d-flex flex-wrap align-items-center gap-2" data-question="head">
+                <span class="question">Click the middle of the head, without the beak</span>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="head" data-value="@PartSeen.NotVisible" data-key="v" title="There's an animal, but its head is hidden or not in the photo (V)">Not <u>v</u>isible</button>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="withoutAnimal" data-value="@WithoutAnimalAnswer.Person" data-key="p" title="There's no animal in the photo, but a person (P)"><u>P</u>erson</button>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="withoutAnimal" data-value="@WithoutAnimalAnswer.Neither" data-key="n" title="There's neither an animal nor a person in the photo (N)"><u>N</u>either</button>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2" data-question="eye">
+                <span class="question">Click the middle of its eye</span>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="eye" data-value="@PartSeen.NotVisible" data-key="v" title="The eye is hidden, for example because the head is turned away (V)">Not <u>v</u>isible</button>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="eye" data-value="@PartSeen.NotSure" data-key="s" title="The eye should be there, but you can't tell where, for example in a silhouette (S)">Not <u>s</u>ure</button>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2" data-question="sharpness">
+                <span class="question">How sharp is the <span class="judged-part"></span>?</span>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Sharpness">
+                    @foreach (var (n, answer) in Enum.GetValues<SharpnessAnswer>().Index())
+                    {
+                        <button type="button" class="btn btn-outline-light" data-answer-to="sharpness" data-value="@answer" data-key="@(n + 1)"><u>@(n + 1)</u> @answer.GetDisplayName()</button>
+                    }
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2" data-question="others">
+                <span class="question">Is there another animal whose head can be seen?</span>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="others" data-value="true" data-key="y" title="At least one more (Y)"><u>Y</u>es</button>
+                <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="others" data-value="false" data-key="n" title="None at all, only very blurred ones, or only a reflection (N)"><u>N</u>o</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-light back" data-key="backspace" title="Take the last answer back (Backspace)">Back</button>
+            <div class="question-message text-warning text-break" role="status"></div>
+        </div>
+        <div class="marks-bar feedback-bar result-bar">
+            <button type="button" class="btn btn-sm btn-outline-light go-on" data-key="enter" title="Go to the next photo (Enter)">Next</button>
+            <button type="button" class="btn btn-sm btn-outline-light back" data-key="backspace" title="Take the last answer back (Backspace)">Back</button>
+            <button type="button" class="btn btn-sm btn-outline-light undo" data-key="u" title="Take all your answers about this photo back, so it isn't answered any more (U)"><u>U</u>ndo all</button>
+            <div class="result text-break" role="status"></div>
+            @foreach (var (part, name) in new[] { ("head", "Head"), ("eye", "Eye"), ("others", "Others") })
+            {
+                <div class="d-flex align-items-center gap-2" data-correct="@part">
+                    <span>@name</span>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="@name">
+                        @foreach (var result in part == "head" ? new[] { FoundResult.Right, FoundResult.Wrong, FoundResult.WrongAnimal } : [FoundResult.Right, FoundResult.Wrong])
+                        {
+                            var isWrongAnimal = result == FoundResult.WrongAnimal;
+                            <button type="button" class="btn btn-outline-light" data-part="@part" data-result="@result" data-key="@(isWrongAnimal ? "w" : null)" title="@QuestionsModel.HintOf(part, result)">@if (isWrongAnimal) {<text><u>W</u>rong animal</text>} else {@result.GetDisplayName()}</button>
+                        }
+                    </div>
+                </div>
+            }
+            <div class="question-message text-warning text-break" role="status"></div>
+        </div>
+        <canvas class="closer d-none" aria-hidden="true"></canvas>
+    </template>
+}
+
+@section Scripts {
+    <script src="~/js/marks.js" asp-append-version="true"></script>
+    <script src="~/js/kept.js" asp-append-version="true"></script>
+    <script src="~/js/questions.js" asp-append-version="true"></script>
+}

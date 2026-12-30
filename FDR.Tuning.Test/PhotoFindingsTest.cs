@@ -87,6 +87,16 @@ namespace FDR.Tuning.Test
             TestAnimals.Another[0].Place.Contains(findings.Found!.Head.X, findings.Found.Head.Y).Should().BeTrue();
         }
 
+        // The questions are answered on these, as the photos can be gone
+        [Test]
+        public void ASamplesCopyGivesTheSame()
+        {
+            var path = RawOf(TestAnimals.Picture(true, true, TestAnimals.Another), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle);
+            var copy = new FileParts(SmallCopy.Of(new FileInfo(path)).Unzip());
+
+            PhotoFindings.Of(model, copy, "240517_001.CR3").Should().BeEquivalentTo(PhotoFindings.Of(model, path));
+        }
+
         [Test]
         public void WhatWasFoundIsToldInWords()
         {

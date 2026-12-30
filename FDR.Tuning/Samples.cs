@@ -111,6 +111,11 @@ namespace FDR.Tuning
         // The ones to check the model with, by the sample
         public ImmutableDictionary<string, CheckingPhoto> Checking { get; private init; } = ImmutableDictionary<string, CheckingPhoto>.Empty;
 
+        // The user's answers about those, also the ones taken back, and the corrections of what was found in them
+        public ImmutableDictionary<string, CheckingAnswers> Answers { get; private init; } = ImmutableDictionary<string, CheckingAnswers>.Empty;
+
+        public ImmutableDictionary<string, FoundCorrection> Corrections { get; private init; } = ImmutableDictionary<string, FoundCorrection>.Empty;
+
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
         // Taken out by the user, or never taken
@@ -134,6 +139,9 @@ namespace FDR.Tuning
             },
             PhotoFeedback feedback => this with { Feedback = feedback.IsTakenBack ? Feedback.Remove(feedback.Sample) : Feedback.SetItem(feedback.Sample, feedback.WithoutPlacesFound()) },
             CheckingPhoto photo => this with { Checking = Checking.SetItem(photo.Sample, photo) },
+            // The user's word on what was found goes with the last answer taken back
+            CheckingAnswers answers => this with { Answers = Answers.SetItem(answers.Sample, answers), Corrections = answers.IsTakenBack ? Corrections.Remove(answers.Sample) : Corrections },
+            FoundCorrection correction => this with { Corrections = Corrections.SetItem(correction.Sample, correction) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },
             _ => this
