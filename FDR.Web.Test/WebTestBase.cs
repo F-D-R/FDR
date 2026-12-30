@@ -260,6 +260,14 @@ namespace FDR.Web.Test
             }
         }
 
+        // As the form sends them, each as "name=value", without its security code
+        protected static string[] SentFieldsOf(IHtmlFormElement form)
+        {
+            using var reader = new StreamReader(form.GetSubmission()!.Body, Encoding.UTF8);
+            return QueryHelpers.ParseQuery(reader.ReadToEnd()).Where(field => field.Key != "__RequestVerificationToken")
+                .SelectMany(field => field.Value.Select(value => $"{field.Key}={value}")).ToArray();
+        }
+
         protected static void Tick(IHtmlFormElement form, string name, bool ticked)
         {
             var box = form.Elements.OfType<IHtmlInputElement>().FirstOrDefault(input => input.Type == "checkbox" && input.Name == name);
@@ -297,6 +305,14 @@ namespace FDR.Web.Test
             var run = RunsOfTheWeb.Get(id)!;
             await run.Task.WaitAsync(TimeSpan.FromMinutes(1));
             return run;
+        }
+
+        // The page the run was started on, as the link in the run's result line opens it
+        protected async Task<IHtmlDocument> PageBehindTheLinkOf(Run run)
+        {
+            var link = (await OpenPage($"/Output?id={run.Id}")).QuerySelector("#page-of-run");
+            link.Should().NotBeNull("the run should have a link to its page");
+            return await OpenPage(link!.GetAttribute("href")!);
         }
 
         // What the Output page's script gets for the run: its lines, its result and its duration

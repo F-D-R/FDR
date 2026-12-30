@@ -170,6 +170,27 @@ namespace FDR.Web.Test
             ShouldHaveEndedWell(output);
         }
 
+        // Turned off in the file since the run, so the page can't take the run's options any more and shows the file's
+        [Test]
+        public async Task ThePageOfARunWithOptionsThatCantBeChangedAnyMoreShowsTheFiles()
+        {
+            TurnFastStonesMarksOn();
+            var folder = NewFolder("Rate " + Guid.NewGuid());
+            var (run, _) = await Run("/Rate", form =>
+            {
+                Fill(form, "Folder", folder);
+                ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = "CsvList.Write", Value = "true" }, new { Setting = Write, Value = "false" } });
+            });
+            ((IHtmlInputElement)RateFieldOf(await PageBehindTheLinkOf(run), "CsvList.Write")).IsChecked.Should().BeTrue();
+            WriteTheConfigurationsFile(TestConfigurations);
+
+            var page = await PageBehindTheLinkOf(run);
+
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeFalse();
+            ValueOf(FormOf(page), "Folder").Should().Be(folder);
+            ErrorsOf(page).Should().BeEmpty();
+        }
+
         // Kept on, as the switch is usable while on: the page lets it through unchanged, and Rate stops at the start, as the web
         // says it isn't on Windows, before it asks for FastStone or its database
         [Test]

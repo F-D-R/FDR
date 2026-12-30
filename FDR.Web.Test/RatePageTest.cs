@@ -231,6 +231,27 @@ namespace FDR.Web.Test
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
+        // Behind the link in the run's result line; an option the page didn't send is the file's
+        [Test]
+        public async Task ThePageOfARunShowsItsOptions()
+        {
+            var (run, _) = await Run(Address, form =>
+            {
+                Fill(form, "Folder", FolderWithAPhoto());
+                Tick(form, "Force", true);
+                SetOptions(form, OptionsOf(("CsvList.Write", "true"), ("CsvList.Name", "page.csv")));
+            });
+            ChangeTheRateSettings(settings => settings["XmpSidecars"] = new JObject { ["PoseKeywords"] = true });
+
+            var page = await PageBehindTheLinkOf(run);
+
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Write")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)RateFieldOf(page, "CsvList.Name")).Value.Should().Be("page.csv");
+            ((IHtmlInputElement)RateFieldOf(page, "XmpSidecars.PoseKeywords")).IsChecked.Should().BeTrue();
+            ((IHtmlInputElement)page.QuerySelector("input[type=checkbox][name=Force]")!).IsChecked.Should().BeTrue();
+            ErrorsOf(page).Should().BeEmpty();
+        }
+
         // It's for the photos an older AI model measured; the test has no model, so the run says that it changed nothing
         [Test]
         public async Task MeasureAgainReachesTheRun()

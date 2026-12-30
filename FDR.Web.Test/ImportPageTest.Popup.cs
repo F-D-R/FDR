@@ -397,6 +397,47 @@ namespace FDR.Web.Test
             ((int?)TheConfigurationsFile["ResizeConfigs"]!["web"]!["MaxHeight"]).Should().Be(150);
         }
 
+        // Behind the link in the run's result line, marked as before the run (see PageOfARunTest for the other fields)
+        [Test]
+        public async Task ThePageOfARunKeepsTheListsAndTheConfigurationsMadeAndEditedOnIt()
+        {
+            var (dcim, _) = WriteCard();
+            var page = await OpenPage(Address);
+            Fill(FormOf(page), "Folder", dcim);
+            Fill(FormOf(page), "RulesAsJson", """[{"Type":"contains_folder","Param":"100CANON"}]""");
+            Fill(FormOf(page), "ActionsAsJson", """[{"Type":"rename","Config":"test-rename"},{"Type":"rename","Config":""}]""");
+            ((IHtmlInputElement)FormOf(page).Elements.Single(element => element.GetAttribute("name") == "ActionsSavedAs")).Value = "[0,null]";
+            await EditInThePopup(page, "rename", "test-rename", ("FilenamePattern", "edited_{name}"));
+            await EditOwnInThePopup(page, 1, "rename", ("FilenamePattern", "own_{name}"));
+            var sent = SentFieldsOf(FormOf(page));
+            using var response = await SendForm(FormOf(page));
+            var run = await RunStartedBy(response);
+
+            var after = await PageBehindTheLinkOf(run);
+
+            SentFieldsOf(FormOf(after)).Should().Equal(sent);
+            after.GetElementById("UnnamedConfigsAsJson")!.GetAttribute("data-texts").Should().Be("""[null,"own_{name}"]""");
+            ConfigsOfTheList(after, "rename").Should().Contain("""["test-rename","edited_{name}",[]]""");
+        }
+
+        // The import itself as saved
+        [Test]
+        public async Task ThePageOfARunCanSaveTheConfigurationEditedOnIt()
+        {
+            var (dcim, _) = WriteCard();
+            var page = await OpenPage(Address);
+            Fill(FormOf(page), "Folder", dcim);
+            await EditInThePopup(page, "rename", "test-rename", ("FilenamePattern", "edited_{name}"));
+            using var response = await SendForm(FormOf(page));
+
+            var after = await PageBehindTheLinkOf(await RunStartedBy(response));
+
+            after.QuerySelector("#ConfigSaveButton")!.HasAttribute("disabled").Should().BeFalse();
+            using var saved = await Press(OverwriteButtonOf(after));
+            ErrorsOf(await PageAfter(saved)).Should().BeEmpty();
+            SavedPatternOf("test-rename").Should().Be("edited_{name}");
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public async Task AnActionsOwnConfigurationIsntSavedWithoutAName(bool saveAs)
