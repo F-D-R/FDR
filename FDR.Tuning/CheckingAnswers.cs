@@ -26,6 +26,9 @@ namespace FDR.Tuning
     // the eye can't be seen. Of a photo without an animal that's the only answer, and also of one where it can't be told which animal that is.
     public sealed record CheckingAnswers(string Sample, PartPlace? Head, PartPlace? Eye, SharpnessAnswer? Sharpness, bool? HasOtherAnimals, WithoutAnimalAnswer? WithoutAnimal, DateTime Given)
     {
+        // The same animal's second one where both are clearly visible, so the model is right with either. The sharpness is only of the first one.
+        public PartPlace? OtherEye { get; init; }
+
         // As in a flock where none stands out, so there's no right head or eye
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
         public bool CantTellWhich { get; init; }
@@ -52,7 +55,7 @@ namespace FDR.Tuning
         // In the order they're asked, each only with the ones before it. A head that can't be seen has no eye that can be.
         [JsonIgnore]
         public bool AreWhole => (!IsTheOnlyOne || IsWithoutAnswersOnAnAnimal) && (WithoutAnimal == null || !CantTellWhich) && Head?.IsWhole != false && Head?.Seen != PartSeen.NotSure && Eye?.IsWhole != false
-            && (Eye == null || Head != null) && (Head?.Seen != PartSeen.NotVisible || Eye?.Seen is null or PartSeen.NotVisible)
+            && (OtherEye == null || OtherEye is { Seen: PartSeen.Visible, IsWhole: true } && Eye?.Seen == PartSeen.Visible) && (Eye == null || Head != null) && (Head?.Seen != PartSeen.NotVisible || Eye?.Seen is null or PartSeen.NotVisible)
             && (Sharpness == null || Eye != null && HasAPlace) && (HasOtherAnimals == null || Eye != null && (Sharpness != null || !HasAPlace));
 
         // In place of the ones before

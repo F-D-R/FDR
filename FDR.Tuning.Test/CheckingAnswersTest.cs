@@ -51,6 +51,22 @@ namespace FDR.Tuning.Test
             foreach (var more in new[] { answers with { Head = NotVisible }, answers with { HasOtherAnimals = false }, answers with { Eye = NotSure }, answers with { Sharpness = SharpnessAnswer.Trash } }) more.AreWhole.Should().BeFalse();
         }
 
+        // Where both are clearly visible, any time after the first one
+        [Test]
+        public void TheOtherEyeHasAPlaceAndOnlyComesWithTheFirstOne()
+        {
+            var other = new PartPlace(PartSeen.Visible, 300, 200);
+            CheckingAnswers[] with = [Answers(Place, Place), Answers(Place, Place, SharpnessAnswer.Soft), Answers(Place, Place, SharpnessAnswer.Soft, false)];
+            foreach (var answers in with)
+            {
+                var more = answers with { OtherEye = other };
+                (more.AreWhole, more.AreAllGiven, more.IsTakenBack).Should().Be((true, answers.AreAllGiven, false));
+                foreach (var place in new[] { NotVisible, NotSure, new PartPlace(PartSeen.Visible, 300) }) (answers with { OtherEye = place }).AreWhole.Should().BeFalse();
+            }
+            CheckingAnswers[] without = [Answers(), Answers(Place), Answers(Place, NotVisible), Answers(Place, NotSure), Answers(NotVisible, NotVisible), Answers(null, null, null, null, WithoutAnimalAnswer.Person), Answers() with { CantTellWhich = true }];
+            foreach (var answers in without) (answers with { OtherEye = other }).AreWhole.Should().BeFalse();
+        }
+
         // As in a flock where none stands out
         [Test]
         public void WhereItCantBeToldWhichAnimalCountsThereIsNothingElseToSay()

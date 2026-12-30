@@ -73,6 +73,16 @@ namespace FDR.Tuning.Test
             Compare(Answers(At(1000, 800), At(x, y)), Found(Head)).Eye.Should().Be(result);
         }
 
+        // The model's first one is at 1040, 780, whichever of them was clicked first
+        [Test]
+        public void EitherEyeIsRightWhereBothAreMarked()
+        {
+            var (found, far, further) = (At(1050, 785), At(900, 780), At(1300, 780));
+            FoundResult? EyeOf(PartPlace eye, PartPlace? other) => Compare(Answers(At(1000, 800), eye) with { OtherEye = other }, Found(Head)).Eye;
+
+            (EyeOf(far, null), EyeOf(far, found), EyeOf(found, far), EyeOf(far, further)).Should().Be((FoundResult.Wrong, FoundResult.Right, FoundResult.Right, FoundResult.Wrong));
+        }
+
         [Test]
         public void AnEyeThatCantBeSeenIsntCompared()
         {

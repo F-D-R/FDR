@@ -20,6 +20,8 @@
 
     let shown = null;
     let waiting = null;
+    // Only of the photo shown, until its place is clicked
+    let asksForTheOtherEye = false;
     // The photos' sizes in pixels, as the places clicked are in them
     const sizes = new Map();
     // What was found beside the answers, or the request for it
@@ -43,8 +45,8 @@
     });
 
     async function save(n, answers) {
-        const { head = null, eye = null, sharpness = null, hasOtherAnimals = null, withoutAnimal = null, cantTellWhich = false } = answers ?? {};
-        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, sharpness, hasOtherAnimals, withoutAnimal, cantTellWhich })).error;
+        const { head = null, eye = null, sharpness = null, hasOtherAnimals = null, withoutAnimal = null, otherEye = null, cantTellWhich = false } = answers ?? {};
+        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, sharpness, hasOtherAnimals, withoutAnimal, otherEye, cantTellWhich })).error;
     }
 
     const placeOf = part => part?.seen === 'Visible' ? part : null;
@@ -58,19 +60,29 @@
         return typeof answers.hasOtherAnimals === 'boolean' ? null : 'others';
     }
 
+    // Answered by a click on the photo
+    const isAPlace = question => ['head', 'eye', 'otherEye'].includes(question);
+
+    const askedNow = () => asksForTheOtherEye ? 'otherEye' : questionOf(given.of(shown));
+
     function tell(text) {
         for (const message of large.querySelectorAll('.question-message')) message.textContent = text;
     }
 
     function show() {
         const answers = given.of(shown);
-        const question = questionOf(answers);
+        const question = askedNow();
         questionBar.classList.toggle('d-none', question === null);
         for (const bar of [marks.bar, resultBar]) bar.classList.toggle('d-none', question !== null);
         for (const part of questionBar.querySelectorAll('[data-question]')) part.classList.toggle('d-none', part.dataset.question !== question);
         questionBar.querySelector('.back').classList.toggle('d-none', question === 'head');
         for (const name of questionBar.querySelectorAll('.judged-part')) name.textContent = placeOf(answers?.eye) ? 'eye' : 'head';
-        largePicture.classList.toggle('is-waiting-for-a-place', question === 'head' || question === 'eye');
+        for (const button of large.querySelectorAll('.other-eye')) {
+            button.classList.toggle('d-none', !placeOf(answers?.eye));
+            button.classList.toggle('active', Boolean(answers?.otherEye));
+            button.setAttribute('aria-pressed', Boolean(answers?.otherEye));
+        }
+        largePicture.classList.toggle('is-waiting-for-a-place', isAPlace(question));
         showCloser();
 
         // Until then nothing covers what is asked about, not even the places clicked
@@ -80,7 +92,7 @@
         }
         const findings = finder.answerOf(shown);
         const found = finder.findingsOf(shown);
-        if (found) marks.draw(found, placeOf(answers.head), placeOf(answers.eye));
+        if (found) marks.draw(found, placeOf(answers.head), placeOf(answers.eye), placeOf(answers.otherEye));
         else marks.clear();
         marks.about.classList.toggle('text-warning', findings?.error !== undefined);
         marks.about.textContent = findings?.error ?? findings?.about.join(' · ') ?? 'Looking…';
@@ -90,8 +102,8 @@
     // To answer it well
     function lookAtTheQuestion() {
         const answers = given.of(shown);
-        const question = questionOf(answers);
-        const place = question === 'eye' ? placeOf(answers.head) : question === 'sharpness' ? placeOf(answers.eye) ?? placeOf(answers.head) : null;
+        const question = askedNow();
+        const place = question === 'eye' || question === 'otherEye' ? placeOf(answers.head) : question === 'sharpness' ? placeOf(answers.eye) ?? placeOf(answers.head) : null;
         const size = sizes.get(shown);
         if (place && size) largeView.zoomTo(place.x / size.width, place.y / size.height);
         else largeView.showWhole();
@@ -105,7 +117,7 @@
         const answers = given.of(shown);
         const place = placeOf(answers?.eye) ?? placeOf(answers?.head);
         const photo = photoShown();
-        const isAsked = questionOf(answers) === 'sharpness' && place !== null && isLoaded(photo);
+        const isAsked = askedNow() === 'sharpness' && place !== null && isLoaded(photo);
         closer.classList.toggle('d-none', !isAsked);
         if (!isAsked) return;
         // Near an edge of the photo the place isn't in the middle
@@ -174,16 +186,29 @@
     }
 
     function answer(changes) {
-        given.keep(shown, { head: null, eye: null, sharpness: null, hasOtherAnimals: null, withoutAnimal: null, cantTellWhich: false, ...given.of(shown), ...changes });
+        given.keep(shown, { head: null, eye: null, sharpness: null, hasOtherAnimals: null, withoutAnimal: null, otherEye: null, cantTellWhich: false, ...given.of(shown), ...changes });
+    }
+
+    function askForTheOtherEye(asks) {
+        asksForTheOtherEye = asks;
+        // The buttons change, and the keys go to what has the focus
+        large.focus();
+        show();
+        lookAtTheQuestion();
     }
 
     // The last answer is taken back, so it's asked again
     function goBack() {
         const answers = given.of(shown);
         if (!answers) return;
+        if (asksForTheOtherEye) {
+            askForTheOtherEye(false);
+            return;
+        }
         if (answers.withoutAnimal || answers.cantTellWhich) answer({ withoutAnimal: null, cantTellWhich: false });
         else if (typeof answers.hasOtherAnimals === 'boolean') answer({ hasOtherAnimals: null });
         else if (answers.sharpness) answer({ sharpness: null });
+        else if (answers.otherEye) answer({ otherEye: null });
         // The eye of a head that can't be seen wasn't asked
         else if (answers.eye && answers.head.seen === 'Visible') answer({ eye: null });
         else if (answers.head) answer({ head: null, eye: null });
@@ -195,13 +220,14 @@
     }
 
     function takes(x, y) {
-        const question = questionOf(given.of(shown));
-        if (question !== 'head' && question !== 'eye') return false;
+        const question = askedNow();
+        if (!isAPlace(question)) return false;
         const size = sizes.get(shown);
         if (!size) {
             tell('Wait until the photo is there.');
             return true;
         }
+        asksForTheOtherEye = false;
         answer({ [question]: { seen: 'Visible', x: Math.round(x * size.width), y: Math.round(y * size.height) } });
         return true;
     }
@@ -235,6 +261,7 @@
         else if (button.dataset.part) correct(button.dataset.part, button.dataset.result);
         else if (button.classList.contains('back')) goBack();
         else if (button.classList.contains('undo')) undo();
+        else if (button.classList.contains('other-eye')) given.of(shown).otherEye ? answer({ otherEye: null }) : askForTheOtherEye(true);
         else if (button.classList.contains('go-on')) goOn();
     }
 
@@ -247,7 +274,7 @@
     // Before a button that has the focus gets it
     large.addEventListener('keydown', event => {
         if (event.repeat || event.altKey || event.ctrlKey || event.shiftKey || event.metaKey || shown === null) return;
-        const isDone = questionOf(given.of(shown)) === null;
+        const isDone = askedNow() === null;
         const button = [...(isDone ? resultBar : questionBar).querySelectorAll('[data-key]')].find(button => button.dataset.key === event.key.toLowerCase() && button.closest('.d-none') === null);
         if (button) press(button);
         else if (!isDone || !marks.turnByKey(event.key.toLowerCase())) return;
@@ -286,6 +313,7 @@
         takes,
         showing: (n, ahead) => {
             shown = n;
+            asksForTheOtherEye = false;
             tell('');
             show();
             if (sizes.has(n)) lookAtTheQuestion();

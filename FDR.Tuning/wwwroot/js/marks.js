@@ -37,7 +37,7 @@ function MakeMarks() {
     const boxOf = box => shapeOf('rect', { x: box.x - box.width / 2, y: box.y - box.height / 2, width: box.width, height: box.height }, false);
 
     // With the places the user clicked, null without them
-    function draw({ width, height, focus, found, measured, others }, givenHead, givenEye) {
+    function draw({ width, height, focus, found, measured, others }, givenHead, ...givenEyes) {
         const crossSize = Math.max(width, height) * 0.015;
         const [inner, length] = [crossSize * 0.4, crossSize * 0.6];
         // Of the head's area
@@ -53,7 +53,7 @@ function MakeMarks() {
                 groupOf('measured', [boxOf(measured)]));
         }
         if (givenHead) groups.push(groupOf('head', [shapeOf('circle', { cx: givenHead.x, cy: givenHead.y, r: radius }, false)], true));
-        if (givenEye) groups.push(groupOf('eye', [crossOf(givenEye, inner, length)], true));
+        for (const eye of givenEyes) if (eye) groups.push(groupOf('eye', [crossOf(eye, inner, length)], true));
         marks.replaceChildren(...groups);
         showTurnedOn();
     }

@@ -67,7 +67,7 @@ namespace FDR.Tuning
             FoundResult? head = answers.CantTellWhich ? null : canCorrectHead && ofThePlaces?.Head is { } correctedHead ? correctedHead : HeadOf(answers.Head, found.Head);
             // The eye of another animal says nothing about finding this one's
             var canCorrectEye = answers.Eye?.Seen == PartSeen.Visible && head != FoundResult.WrongAnimal;
-            FoundResult? eye = !canCorrectEye ? null : ofThePlaces?.Eye ?? (IsAtTheEye(answers.Eye!, found, measured) ? FoundResult.Right : FoundResult.Wrong);
+            FoundResult? eye = !canCorrectEye ? null : ofThePlaces?.Eye ?? (IsAtTheEye(answers.Eye!, found, measured) || answers.OtherEye is { } other && IsAtTheEye(other, found, measured) ? FoundResult.Right : FoundResult.Wrong);
             // That both say there are some doesn't tell whether the model means the real ones, or only a reflection
             var canCorrectOthers = answers.AreOthersThere == true && found.OthersSeen && otherBoxes.Count > 0;
             FoundResult? others = answers.AreOthersThere is not { } hasOthers ? null : hasOthers != found.OthersSeen ? FoundResult.Wrong
