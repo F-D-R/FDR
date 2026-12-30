@@ -10,11 +10,10 @@ namespace FDR.Tuning
         Others
     }
 
-    // How often each result came about one of the parts
-    public sealed record PartResults(IReadOnlyDictionary<FoundResult, int> Counts)
+    // How often each result came about one of the parts. All is how many photos it was compared in, which can be fewer than the counts together, as the other
+    // animals of a photo can be both missed and seen without need.
+    public sealed record PartResults(int All, IReadOnlyDictionary<FoundResult, int> Counts)
     {
-        public int All => Counts.Values.Sum();
-
         public int Right => Counts.GetValueOrDefault(FoundResult.Right);
 
         // How often it's right in percent, and between what it's likely to be for all such photos, 95% sure (Wilson's interval, which also holds for few
@@ -86,7 +85,7 @@ namespace FDR.Tuning
 
         // The photos behind one of the numbers
         public IEnumerable<SamplePhoto> PhotosOf(string? code, bool isTotal, ResultPart part, FoundResult result) =>
-            (code == null ? compared : isTotal ? OfTotal(code) : OfKind(code)).Where(one => ResultOf(one.Comparison, part) == result).Select(one => one.Photo);
+            (code == null ? compared : isTotal ? OfTotal(code) : OfKind(code)).Where(one => ResultsOf(one.Comparison, part).Contains(result)).Select(one => one.Photo);
 
         // As the table names it, null if the list has no such line any more
         public string? NameOf(string? code, bool isTotal) =>
@@ -101,8 +100,18 @@ namespace FDR.Tuning
         private IEnumerable<Compared> OfKind(string code) => compared.Where(one => one.Kinds.Any(kind => countedAs.GetValueOrDefault(kind) == code));
 
         private static KindResults Results(string? code, string name, bool isTotal, bool isOfTheOthers, IReadOnlyList<Compared> photos) => new(code, name, isTotal, isOfTheOthers, SampleCount.Of(photos.Select(one => one.Photo).ToList()),
-            Enum.GetValues<ResultPart>().ToDictionary(part => part, part => new PartResults(photos.Select(one => ResultOf(one.Comparison, part)).OfType<FoundResult>().CountBy(result => result).ToDictionary())));
+            Enum.GetValues<ResultPart>().ToDictionary(part => part, part => ResultsOf(photos, part)));
 
-        private static FoundResult? ResultOf(FoundComparison comparison, ResultPart part) => part switch { ResultPart.Head => comparison.Head, ResultPart.Eye => comparison.Eye, _ => comparison.Others };
+        private static PartResults ResultsOf(IReadOnlyList<Compared> photos, ResultPart part)
+        {
+            var results = photos.Select(one => ResultsOf(one.Comparison, part)).Where(ofOne => ofOne.Count > 0).ToList();
+            return new PartResults(results.Count, results.SelectMany(ofOne => ofOne).CountBy(result => result).ToDictionary());
+        }
+
+        // Empty if the part isn't compared
+        private static IReadOnlyList<FoundResult> ResultsOf(FoundComparison comparison, ResultPart part) =>
+            part switch { ResultPart.Head => ListOf(comparison.Head), ResultPart.Eye => ListOf(comparison.Eye), _ => comparison.OthersInDetail };
+
+        private static IReadOnlyList<FoundResult> ListOf(FoundResult? result) => result is { } one ? [one] : [];
     }
 }

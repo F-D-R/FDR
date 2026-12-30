@@ -90,6 +90,7 @@ namespace FDR.Tuning.Test
             var comparison = Compare(Answers(At(1000, 800), NotVisible, there), Found(Head, seen));
 
             (comparison.Others, comparison.CanCorrectOthers).Should().Be((there == seen ? FoundResult.Right : FoundResult.Wrong, there && seen));
+            comparison.OthersInDetail.Should().Equal(there == seen ? FoundResult.Right : there ? FoundResult.Missed : FoundResult.SeenWithoutNeed);
         }
 
         // Both say there are some, but the box is on a reflection, and the real one wasn't found
@@ -101,6 +102,7 @@ namespace FDR.Tuning.Test
 
             var told = Told(true, true, Head, correction);
             (told.Head, told.Eye, told.Others, told.CanCorrectOthers).Should().Be((FoundResult.Right, FoundResult.Right, FoundResult.Wrong, true));
+            told.OthersInDetail.Should().Equal(FoundResult.Missed, FoundResult.SeenWithoutNeed);
             Told(true, true, Head, correction with { Others = FoundResult.Right }).Others.Should().Be(FoundResult.Right);
             Told(true, true, Head with { X = 1001 }, correction).Others.Should().Be(FoundResult.Wrong, "the boxes are the same");
             Told(true, true, Head, correction with { OtherBoxes = [Reflection with { X = 900 }] }).Others.Should().Be(FoundResult.Right, "that was about another box");

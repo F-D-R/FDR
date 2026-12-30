@@ -154,8 +154,9 @@ namespace FDR.Tuning.Pages
         // The user's own word on the head, the eye or the other animals that were found. The part that isn't sent stays as it is.
         public JsonResult OnPostCorrect([FromBody] SentCorrection? sent)
         {
-            if (sent is not { Sample: not null, Found: { Head: not null, Eyes: not null } } || sent.Head == null && sent.Eye == null && sent.Others == null || sent.Head == FoundResult.NotFound
-                || sent.Eye is FoundResult.NotFound or FoundResult.WrongAnimal || sent.Others is FoundResult.NotFound or FoundResult.WrongAnimal || (sent.Others != null) != (sent.OtherBoxes is { Count: > 0 })) return ReloadThePage();
+            if (sent is not { Sample: not null, Found: { Head: not null, Eyes: not null } } || sent.Head == null && sent.Eye == null && sent.Others == null
+                || sent.Head is not (null or FoundResult.Right or FoundResult.Wrong or FoundResult.WrongAnimal) || sent.Eye is not (null or FoundResult.Right or FoundResult.Wrong)
+                || sent.Others is not (null or FoundResult.Right or FoundResult.Wrong) || (sent.Others != null) != (sent.OtherBoxes is { Count: > 0 })) return ReloadThePage();
             return Answer(() =>
             {
                 var (store, photo) = Find(sent.Sample);

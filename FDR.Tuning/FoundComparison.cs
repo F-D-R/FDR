@@ -16,7 +16,12 @@ namespace FDR.Tuning
         WrongAnimal,
         // There's a head, but none was clear for the model, so Rate wouldn't use it
         [Display(Name = "Not found")]
-        NotFound
+        NotFound,
+        // There are other animals, but the model saw none of them
+        Missed,
+        // What the model saw as other animals isn't one, or only a very blurred one
+        [Display(Name = "Seen without need")]
+        SeenWithoutNeed
     }
 
     // The user's own word on what the model found, where the answers tell it wrong, or can't, as for the wrong animal. A part without one is null. It only
@@ -46,6 +51,9 @@ namespace FDR.Tuning
         // At the user's first right eyes the middle was at most this part of the head's size from the measured square
         private const double FromTheSquare = 0.15;
 
+        // What's wrong about the others, which is both if the model only saw something else than the real ones. Empty where they aren't compared.
+        internal IReadOnlyList<FoundResult> OthersInDetail { get; private init; } = [];
+
         // Null without anything found, or while answers are missing
         internal static FoundComparison? Of(CheckingAnswers answers, PhotoFindings findings, FoundCorrection? correction) => Of(answers, findings.Found, findings.Measured, findings.Others, correction);
 
@@ -64,7 +72,15 @@ namespace FDR.Tuning
             var canCorrectOthers = answers.AreOthersThere == true && found.OthersSeen && otherBoxes.Count > 0;
             FoundResult? others = answers.AreOthersThere is not { } hasOthers ? null : hasOthers != found.OthersSeen ? FoundResult.Wrong
                 : canCorrectOthers && correction?.IsOf(otherBoxes) == true ? correction.Others : FoundResult.Right;
-            return new FoundComparison(head, eye, others, canCorrectHead, canCorrectEye, canCorrectOthers, TextsOf(answers, found, head, canCorrectHead, canCorrectOthers ? null : others).ToList());
+            return new FoundComparison(head, eye, others, canCorrectHead, canCorrectEye, canCorrectOthers, TextsOf(answers, found, head, canCorrectHead, canCorrectOthers ? null : others).ToList()) { OthersInDetail = DetailsOf(others, answers.AreOthersThere == true, found.OthersSeen).ToList() };
+        }
+
+        private static IEnumerable<FoundResult> DetailsOf(FoundResult? others, bool areThere, bool areSeen)
+        {
+            if (others == FoundResult.Right) yield return FoundResult.Right;
+            if (others != FoundResult.Wrong) yield break;
+            if (areThere) yield return FoundResult.Missed;
+            if (areSeen) yield return FoundResult.SeenWithoutNeed;
         }
 
         // The circle that's drawn has the head's area

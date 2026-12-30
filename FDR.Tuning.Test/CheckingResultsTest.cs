@@ -165,6 +165,41 @@ namespace FDR.Tuning.Test
             all.Parts[ResultPart.Eye].All.Should().Be(0, "it's of another animal");
         }
 
+        // As where the only box is on a reflection, and the real one has none
+        [Test]
+        public void OthersCanBeMissedAndSeenWithoutNeedInOnePhoto()
+        {
+            AddToLibrary("ABD");
+            FoundBox[] box = [new(100, 200, 50, 60)];
+            void SeesSome(string name) => found[name] = found[name] with { Found = Found with { OthersSeen = true }, Others = box };
+            AddChosen("missed", AtTheHead, AtTheEye, true, "ABD");
+            SeesSome(AddChosen("blurred", AtTheHead, AtTheEye, false, "ABD"));
+            SeesSome(AddChosen("right", AtTheHead, AtTheEye, true, "ABD"));
+            SeesSome(AddChosen("reflection", AtTheHead, AtTheEye, true, "ABD"));
+            lines.Add(new FoundCorrection("reflection", Found with { OthersSeen = true }, null, null, default) { Others = FoundResult.Wrong, OtherBoxes = box });
+
+            var results = Results;
+
+            var others = results.Kinds()[^1].Parts[ResultPart.Others];
+            others.Counts.Should().BeEquivalentTo(new Dictionary<FoundResult, int>() { [FoundResult.Right] = 1, [FoundResult.Missed] = 2, [FoundResult.SeenWithoutNeed] = 2 });
+            (others.All, others.Right, others.Likely!.Value.Percent).Should().Be((4, 1, 25));
+            string[] PhotosOf(FoundResult result) => results.PhotosOf(null, true, ResultPart.Others, result).Select(photo => photo.Id).ToArray();
+            PhotosOf(FoundResult.Missed).Should().Equal("missed", "reflection");
+            PhotosOf(FoundResult.SeenWithoutNeed).Should().Equal("blurred", "reflection");
+        }
+
+        // It isn't compared then, on the page it has a dash
+        [Test]
+        public void APartThatIsntComparedHasNoResults()
+        {
+            AddToLibrary("ABD");
+            lines.Add(new CheckingAnswers(AddChosen("person", AtTheHead, AtTheEye, false, "ABD"), null, null, null, null, WithoutAnimalAnswer.Person, default));
+
+            var all = Results.Kinds()[^1];
+
+            foreach (var part in new[] { ResultPart.Eye, ResultPart.Others }) (all.Parts[part].All, all.Parts[part].Counts.Count, all.Parts[part].Likely).Should().Be((0, 0, null));
+        }
+
         [Test]
         public void EachNumberHasItsPhotos()
         {
@@ -184,7 +219,7 @@ namespace FDR.Tuning.Test
             results.PhotosOf("AB", true, ResultPart.Head, FoundResult.Wrong).Select(photo => photo.Id).Should().Equal("duck 2", "swan");
             results.PhotosOf("AB", false, ResultPart.Head, FoundResult.Wrong).Select(photo => photo.Id).Should().Equal("swan");
             results.PhotosOf("ABD", false, ResultPart.Head, FoundResult.Wrong).Select(photo => photo.Id).Should().Equal("duck 2");
-            results.PhotosOf(null, true, ResultPart.Others, FoundResult.Wrong).Select(photo => photo.Id).Should().Equal("duck 2", "owl");
+            results.PhotosOf(null, true, ResultPart.Others, FoundResult.Missed).Select(photo => photo.Id).Should().Equal("duck 2", "owl");
         }
 
         // The values of Wilson's interval
@@ -194,7 +229,7 @@ namespace FDR.Tuning.Test
         [TestCase(210, 90, 70, 64.6, 74.9)]
         public void FewPhotosAreLessSure(int right, int wrong, double percent, double low, double high)
         {
-            var likely = new PartResults(new Dictionary<FoundResult, int>() { [FoundResult.Right] = right, [FoundResult.Wrong] = wrong }).Likely!.Value;
+            var likely = new PartResults(right + wrong, new Dictionary<FoundResult, int>() { [FoundResult.Right] = right, [FoundResult.Wrong] = wrong }).Likely!.Value;
 
             likely.Percent.Should().BeApproximately(percent, 0.05);
             likely.Low.Should().BeApproximately(low, 0.05);
@@ -204,7 +239,7 @@ namespace FDR.Tuning.Test
         [Test]
         public void WithoutPhotosNothingIsLikely()
         {
-            new PartResults(new Dictionary<FoundResult, int>()).Likely.Should().BeNull();
+            new PartResults(0, new Dictionary<FoundResult, int>()).Likely.Should().BeNull();
             Results.Kinds().Should().ContainSingle().Which.Photos.Samples.Should().Be(0);
         }
     }
