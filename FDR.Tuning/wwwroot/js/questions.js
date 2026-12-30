@@ -221,7 +221,8 @@
         }
         await given.whenSaved();
         sessionStorage.setItem(goesOnAs, 'true');
-        location.reload();
+        if (list.dataset.next) location.assign(list.dataset.next);
+        else location.reload();
     }
 
     function press(button) {

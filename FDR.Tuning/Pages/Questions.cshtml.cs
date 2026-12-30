@@ -46,6 +46,9 @@ namespace FDR.Tuning.Pages
             [nameof(Number)] = number > 1 ? number.ToString(CultureInfo.InvariantCulture) : null
         }.Where(part => part.Value != null).ToDictionary(part => part.Key, part => part.Value!));
 
+        // The page with the ones after these. While they're being answered it's this one again, as the answered ones leave it.
+        public string? NextAddress => Answered ? Url.Page("/Questions", new { Answered, Number = Number + 1 }) : null;
+
         // After the ones on this page
         public int MoreOfThem => Math.Max(0, (Answered ? CountAnswered : CountNotAnswered) - Number * PhotosOnAPage);
 

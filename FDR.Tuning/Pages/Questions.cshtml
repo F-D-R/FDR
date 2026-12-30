@@ -51,7 +51,7 @@ else
         <a class="btn btn-outline-secondary @(Model.Answered ? "" : "active")" asp-page="/Questions" asp-all-route-data="addressOfNotAnswered">Not answered: <span id="CountNotAnswered" data-count="@Model.CountNotAnswered">@Model.CountNotAnswered</span></a>
         <a class="btn btn-outline-secondary @(Model.Answered ? "active" : "")" asp-page="/Questions" asp-all-route-data="addressOfAnswered">Answered: <span id="CountAnswered" data-count="@Model.CountAnswered">@Model.CountAnswered</span></a>
     </div>
-    <div id="Questions" class="photo-grid" data-more="@Model.MoreOfThem">
+    <div id="Questions" class="photo-grid" data-more="@Model.MoreOfThem" data-next="@Model.NextAddress">
         @foreach (var (n, photo) in Model.Photos.Index())
         {
             var time = photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
