@@ -2,28 +2,9 @@
 @model PhotosModel
 @{
     ViewData["Title"] = $"Samples: {Model.Subject}";
-
-    async Task Pages()
-    {
-        if (Model.Pages == 1) return;
-        <nav aria-label="Pages" class="d-flex align-items-center gap-3 my-3">
-            <a class="btn btn-sm btn-outline-primary @(Model.Number == 1 ? "disabled" : "")" asp-page="/Photos" asp-all-route-data="Model.AddressOf(Model.Number - 1)"><span class="fa fa-chevron-left"></span> Previous</a>
-            <span>Page @Model.Number of @Model.Pages</span>
-            <a class="btn btn-sm btn-outline-primary @(Model.Number == Model.Pages ? "disabled" : "")" asp-page="/Photos" asp-all-route-data="Model.AddressOf(Model.Number + 1)">Next <span class="fa fa-chevron-right"></span></a>
-        </nav>
-    }
 }
+<partial name="_PhotoGridStyle" />
 <style>
-    .samples {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-        gap: 1rem;
-    }
-
-    .samples .small-photo {
-        max-width: none;
-    }
-
     .sample.is-taken-out .small-photo img {
         opacity: 0.35;
     }
@@ -65,7 +46,7 @@ else
         }
     </div>
     <p class="form-text mt-0">Click a photo to see it large. Take out one that is no use, e.g. as its keywords are wrong: it isn't counted or offered again, and you can put it back until its copy is deleted on the Samples page.</p>
-    <div id="Samples" class="samples">
+    <div id="Samples" class="photo-grid">
         @foreach (var (n, photo) in Model.Photos.Index())
         {
             <div class="sample @(Model.TakenOut ? "is-taken-out" : "")" data-n="@n" data-id="@photo.Id" data-name="@photo.Name" data-folder="@photo.Folder" data-time="@photo.Taken?.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)">
@@ -78,7 +59,7 @@ else
             </div>
         }
     </div>
-    await Pages();
+    <partial name="_PageLinks" model="Model.Links" />
     <form id="Changes" method="post"></form>
     <partial name="_LargePhoto" />
 }

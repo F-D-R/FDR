@@ -1,0 +1,137 @@
+@page
+@using System.Globalization
+@using FDR.Web.Shared
+@using FDR.Web.Shared.Pages.Library
+@model LibraryPhotosModel
+@{
+    ViewData["Title"] = "Photos";
+}
+<partial name="_PhotoGridStyle" />
+<style>
+    .marks {
+        pointer-events: none;
+    }
+
+    .marks :is(rect, circle, path) {
+        fill: none;
+        vector-effect: non-scaling-stroke;
+    }
+
+    /* A dark edge, so they can be seen on any photo */
+    .marks .mark-edge {
+        stroke: rgba(0, 0, 0, 0.7);
+        stroke-width: 5px;
+    }
+
+    .marks .mark-line {
+        stroke-width: 2px;
+    }
+
+    .marks .is-doubtful {
+        stroke-dasharray: 7 5;
+    }
+
+    /* Told apart by color-blind people too */
+    [data-mark="focus"] {
+        --mark-color: #f0e442;
+    }
+
+    [data-mark="head"] {
+        --mark-color: #56b4e9;
+    }
+
+    [data-mark="eye"] {
+        --mark-color: #ff7a33;
+    }
+
+    .marks .mark-line {
+        stroke: var(--mark-color);
+    }
+
+    .marks-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.25rem 1rem;
+        padding: 0.25rem 0.75rem;
+        min-height: 2.5rem;
+        font-size: 0.875rem;
+    }
+
+    .marks-bar .btn {
+        --bs-btn-active-color: var(--bs-white);
+        --bs-btn-active-bg: var(--bs-gray-700);
+        --bs-btn-hover-color: var(--bs-white);
+        --bs-btn-hover-bg: var(--bs-gray-800);
+        border-color: var(--bs-gray-600);
+    }
+
+    .marks-bar .btn:not(.active) {
+        opacity: 0.6;
+    }
+
+    .marks-bar .btn svg {
+        width: 1rem;
+        height: 1rem;
+        vertical-align: -0.15rem;
+        fill: none;
+        stroke: var(--mark-color);
+        stroke-width: 2px;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The photos can't be shown: @Model.Error</p>
+}
+else if (Model.Filters == null)
+{
+    <p>The photo library has no RAW of a @string.Join(" or a ", PhotosToLookAt.CameraNames) yet.</p>
+}
+else
+{
+    <div class="form-text mt-0 mb-3">
+        <p class="mb-1">The library's photos, with what the camera focused on, and the animal's head and eye that the AI model finds from there. Click a photo to see them on it.</p>
+        <p class="mb-1">Only pictures with a RAW of a @string.Join(" or a ", PhotosToLookAt.CameraNames) are here, as the model starts from the place the camera focused at, and that's read only from their RAWs. The photo shown is the one in the RAW, not its JPG.</p>
+    </div>
+    <partial name="_LibraryFilters" model="Model.Filters" />
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <strong class="me-auto">@IndexModel.CountOf(Model.Found, "picture")</strong>
+        <div class="btn-group btn-group-sm">
+            @foreach (var order in Enum.GetValues<PictureOrder>())
+            {
+                <a class="btn btn-outline-secondary @(order == Model.Order ? "active" : "")" asp-page="/LibraryPhotos" asp-all-route-data="Model.Filters.With(nameof(Model.Order), order == PictureOrder.Random ? null : order.ToString())" title="@(order == PictureOrder.Random ? "One picture of each day first, then a second one of each. Each click makes a new order." : null)">@order.GetDisplayName()</a>
+            }
+        </div>
+    </div>
+    <div id="LibraryPhotos" class="photo-grid">
+        @foreach (var (n, photo) in Model.Photos.Index())
+        {
+            var time = photo.Taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            <div data-n="@n" data-name="@photo.Name" data-folder="@Model.FolderOf(photo)" data-time="@time" data-findings="@Url.Page("/LibraryPhotos", "Findings", new { id = photo.Raw.ID, name = photo.Raw.Name })">
+                <a class="small-photo" href="@PhotoModel.AddressOf(Url, photo.Raw, false)" target="_blank"><img src="@PhotoModel.AddressOf(Url, photo.Raw, true)" alt="@photo.Name" loading="lazy"></a>
+                <div class="small text-truncate" title="@Model.FolderOf(photo)/@photo.Name">@(time ?? photo.Name)</div>
+            </div>
+        }
+    </div>
+    <partial name="_PageLinks" model="Model.Links" />
+    <partial name="_LargePhoto" />
+    <template id="MarksTemplate">
+        <svg class="marks" aria-hidden="true"></svg>
+        <div class="marks-bar">
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-outline-light" data-mark="focus" title="Show or hide where the camera focused (F)"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" /></svg> Focus</button>
+                <button type="button" class="btn btn-outline-light" data-mark="head" title="Show or hide the head (H)"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /></svg> Head</button>
+                <button type="button" class="btn btn-outline-light" data-mark="eye" title="Show or hide the eye (E)"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1V6M8 10V15M1 8H6M10 8H15" /></svg> Eye</button>
+            </div>
+            <div class="marks-about text-break" role="status"></div>
+        </div>
+    </template>
+}
+
+@section Scripts {
+    <script src="~/js/libraryPhotos.js" asp-append-version="true"></script>
+}

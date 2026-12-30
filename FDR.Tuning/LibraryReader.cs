@@ -8,7 +8,7 @@ namespace FDR.Tuning
         // Null if there's no library yet
         public static PhotoLibrary? Read(string libraryPath, AppConfig configurations, GroupKeywords groupKeywords) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
         {
-            if (database.IsOfAnEarlierVersion) throw new InvalidDataException($"The photo library {libraryPath} was made by an earlier version: open its page in the web first, which brings it up to date.");
+            CheckVersion(database, libraryPath);
             var libraryFolders = new LibraryFolders(configurations);
             // One whose variable has no value on this computer is left out, as its photos can't be opened
             var roots = database.Roots().Select(root => (root.ID, libraryFolders.FolderOf(root).Path)).Where(root => root.Path != null).ToDictionary(root => root.ID, root => WrittenOf(configurations, root.Path!));
@@ -31,6 +31,18 @@ namespace FDR.Tuning
             }
             return new PhotoLibrary(photos.Select(folder => new LibraryFolder(folder.Key, folder.Value)));
         });
+
+        // Before anything else reads it, as that would convert it
+        public static void CheckVersion(string libraryPath) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
+        {
+            CheckVersion(database, libraryPath);
+            return true;
+        });
+
+        private static void CheckVersion(LibraryDatabase database, string libraryPath)
+        {
+            if (database.IsOfAnEarlierVersion) throw new InvalidDataException($"The photo library {libraryPath} was made by an earlier version: open its page in the web first, which brings it up to date.");
+        }
 
         // The folders added to the library, with their variables
         public static IReadOnlyList<string> FoldersOf(string libraryPath) => LibraryDatabase.ReadAsItIs(libraryPath, database => database.Roots().Select(root => root.Path).ToList()) ?? [];

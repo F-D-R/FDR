@@ -1,0 +1,33 @@
+using FDR.Tools.Library;
+
+namespace FDR.Tuning
+{
+    // A picture of the library with its RAW, whose own picture the found places fit, not its JPG, which may be cropped
+    public sealed record PhotoToLookAt(string Name, DateTime? Taken, PhotoFile Raw);
+
+    // The pictures the AI model can look at: it starts from where the camera focused, which is only read from some cameras' RAWs
+    internal static class PhotosToLookAt
+    {
+        public static IReadOnlyList<string> CameraNames { get; } = AutofocusReaders.All.SelectMany(reader => reader.Cameras).Select(camera => camera.Name).ToList();
+
+        // As the library has them
+        private static readonly HashSet<string> Cameras = AutofocusReaders.All.SelectMany(reader => reader.Cameras).Select(camera => camera.Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        public static LibraryPictures Among(LibraryPictures pictures) =>
+            new(pictures.All.Where(picture => picture.Camera is { } camera && Cameras.Contains(camera) && picture.FileTypes?.Contains("RAW", StringComparison.Ordinal) == true).ToList(), []) { Roots = pictures.Roots };
+
+        // In the order of the names, without the ones that have no RAW any more
+        public static IReadOnlyList<PhotoToLookAt> Read(string libraryPath, IReadOnlyList<string> pictureIDs) => LibraryDatabase.ReadAsItIs(libraryPath, database =>
+        {
+            var photos = new List<PhotoToLookAt>();
+            database.InTransaction(() =>
+            {
+                var roots = database.Roots().ToDictionary(root => root.ID, root => root.Path);
+                foreach (var id in pictureIDs)
+                    if (LibraryContent.BestFirst(database.FilesOf(id).Where(file => file.MissingSince == null && RawContent.CanRead(file.Name))).FirstOrDefault() is { } raw)
+                        photos.Add(new PhotoToLookAt(id, database.Picture(id)?.Info.Captured, PhotoFile.Of(raw, roots[raw.RootID])));
+            }, true);
+            return photos;
+        }) ?? [];
+    }
+}

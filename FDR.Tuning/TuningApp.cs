@@ -38,6 +38,9 @@ namespace FDR.Tuning
             builder.Services.AddSingleton(library);
             builder.Services.AddSingleton(new SampleTaker(configService, workFolder, library, Random.Shared));
             builder.Services.AddSingleton(new FDR.Web.Shared.SelectedFolder());
+            builder.Services.AddSingleton(new LibraryCache());
+            // Made by the app, so it's closed with it
+            builder.Services.AddSingleton(_ => new ModelSource(configService, platform, GraphicsCards.OfThisComputer));
 
             beforeBuild?.Invoke(builder);
             var app = builder.Build();

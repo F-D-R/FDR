@@ -1,0 +1,10 @@
+@using System.Globalization
+@model PageLinks
+@if (Model.Pages > 1)
+{
+    <nav aria-label="Pages" class="d-flex align-items-center gap-3 my-3">
+        <a class="btn btn-sm btn-outline-primary @(Model.Number == 1 ? "disabled" : "")" asp-page="@Model.Page" asp-all-route-data="Model.AddressOf(Model.Number - 1)"><span class="fa fa-chevron-left"></span> Previous</a>
+        <span>Page @Model.Number.ToString("N0", CultureInfo.InvariantCulture) of @Model.Pages.ToString("N0", CultureInfo.InvariantCulture)</span>
+        <a class="btn btn-sm btn-outline-primary @(Model.Number == Model.Pages ? "disabled" : "")" asp-page="@Model.Page" asp-all-route-data="Model.AddressOf(Model.Number + 1)">Next <span class="fa fa-chevron-right"></span></a>
+    </nav>
+}

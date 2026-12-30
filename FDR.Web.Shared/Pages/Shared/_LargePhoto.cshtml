@@ -84,10 +84,11 @@
 
     // Opens the photo of a clicked .small-photo in the list, which is in the element with the photo's number (data-n). numbersOf gives
     // the numbers of all the photos in their order, photoOf what's shown of one (baseName, time, folder, and photo, its address), and
-    // closed the link that gets the focus afterwards.
+    // closed the link that gets the focus afterwards. A page can have an element put over the photo (over), and be told which photo is
+    // shown and which are the next two in the direction of the steps (showing).
     // The small copy is there at once, then the photo itself. The two next ones in the direction of the steps and the one behind are
     // loaded ahead, one after the other, and more of the small copies, for a key held down.
-    function MakePhotosLarge(list, { photoOf, numbersOf, closed }) {
+    function MakePhotosLarge(list, { photoOf, numbersOf, closed, over = null, showing = () => { } }) {
         const large = document.getElementById('LargePhoto');
         const largePicture = large.querySelector('.large-photo-picture');
         const loadedAhead = new Map();
@@ -103,9 +104,11 @@
 
         const besideOf = (n, step) => numbers[numbers.indexOf(n) + step] ?? null;
 
+        const put = photo => largePicture.replaceChildren(...[photo, over].filter(element => element !== null));
+
         function putLarge(n) {
             const { photo, isFailed } = loadedAhead.get(n);
-            largePicture.replaceChildren(photo);
+            put(photo);
             if (isFailed) ShowWhyNoPicture(photo);
         }
 
@@ -178,7 +181,8 @@
             while (needed.length <= mostSmallAhead && besideOf(needed.at(-1), direction) !== null) needed.push(besideOf(needed.at(-1), direction));
             loadSmall(needed);
             if (loadedAhead.get(n)?.isReady) putLarge(n);
-            else largePicture.replaceChildren(smallAhead.get(n));
+            else put(smallAhead.get(n));
+            showing(n, needed.slice(1, 3));
         }
 
         function goLarge(step, isHeld = false) {

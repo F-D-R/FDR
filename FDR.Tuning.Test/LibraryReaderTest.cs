@@ -184,7 +184,8 @@ namespace FDR.Tuning.Test
             TestFastStone.Execute(LibraryPath, "pragma user_version = 1");
             var before = File.ReadAllBytes(LibraryPath);
 
-            FluentActions.Invoking(() => Read()).Should().Throw<InvalidDataException>().WithMessage($"The photo library {LibraryPath} was made by an earlier version*");
+            foreach (var read in new[] { () => { Read(); }, () => LibraryReader.CheckVersion(LibraryPath) })
+                read.Should().Throw<InvalidDataException>().WithMessage($"The photo library {LibraryPath} was made by an earlier version*");
 
             File.ReadAllBytes(LibraryPath).Should().Equal(before);
         }
@@ -196,6 +197,7 @@ namespace FDR.Tuning.Test
 
             LibraryReader.Read(path, ConfigurationsWith(), Keywords).Should().BeNull();
             LibraryReader.FoldersOf(path).Should().BeEmpty();
+            FluentActions.Invoking(() => LibraryReader.CheckVersion(path)).Should().NotThrow();
 
             Directory.Exists(Path.GetDirectoryName(path)).Should().BeFalse();
         }

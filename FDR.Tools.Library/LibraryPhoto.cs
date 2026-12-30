@@ -35,6 +35,8 @@ namespace FDR.Tools.Library
             Version = VersionOf(file.Length, file.LastWriteTimeUtc);
         }
 
+        public string Path => file.FullName;
+
         public string Version { get; }
 
         // Another one after an edit, so a browser can keep the picture of each

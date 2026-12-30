@@ -55,7 +55,7 @@ namespace FDR.Tuning.Pages
 
         public SampleCount Count { get; private set; } = new(0, 0);
 
-        public int Pages => Math.Max(1, (Count.Samples + PhotosOnAPage - 1) / PhotosOnAPage);
+        public PageLinks Links => new("/Photos", Number, PageLinks.PagesOf(Count.Samples, PhotosOnAPage), AddressOf);
 
         // What they are, for the title
         public string Subject => TakenOut ? "Taken out" : string.Join(", ", new[] { Group?.GetDisplayName() ?? "All", Camera, Orientation switch { LibraryStatistics.Portrait => "standing", LibraryStatistics.Landscape => "lying", _ => null } }.OfType<string>());
@@ -73,7 +73,7 @@ namespace FDR.Tuning.Pages
                 var groups = new SampleGroups(samples, photos);
                 var all = TakenOut ? SampleChoice.TakenOutOf(samples) : Choice.Of(samples, groups);
                 Count = SampleCount.Of(all) with { More = TakenOut || Group == null ? 0 : Choice.MoreOf(groups).Count };
-                Number = Math.Clamp(Number, 1, Pages);
+                Number = Math.Clamp(Number, 1, Links.Pages);
                 Photos = all.Skip((Number - 1) * PhotosOnAPage).Take(PhotosOnAPage).ToList();
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
@@ -124,14 +124,14 @@ namespace FDR.Tuning.Pages
             }
         }
 
-        public Dictionary<string, string?> AddressOf(int number) => new Dictionary<string, string?>()
+        public Dictionary<string, string> AddressOf(int number) => new Dictionary<string, string?>()
         {
             [nameof(Group)] = Group?.ToString(),
             [nameof(Camera)] = Camera,
             [nameof(Orientation)] = Orientation,
             [nameof(TakenOut)] = TakenOut ? "true" : null,
             [nameof(Number)] = number > 1 ? number.ToString(CultureInfo.InvariantCulture) : null
-        }.Where(part => part.Value != null).ToDictionary();
+        }.Where(part => part.Value != null).ToDictionary(part => part.Key, part => part.Value!);
 
         private ContentResult Problem(int status, string text)
         {

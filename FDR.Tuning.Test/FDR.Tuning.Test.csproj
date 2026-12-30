@@ -10,6 +10,8 @@
 	<ItemGroup>
 		<PackageReference Include="AwesomeAssertions" Version="9.6.0" />
 		<PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.15" />
+		<!-- Its native library, which the tests put into their own model folders -->
+		<PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
 		<PackageReference Include="nunit" Version="5.0.0" />
 		<PackageReference Include="NUnit3TestAdapter" Version="6.3.1" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
@@ -27,6 +29,10 @@
 		<!-- RAW files of the real structures, as the library's tests make them -->
 		<Compile Include="..\FDR.Tools.Library.Test\TestRaws.cs" Link="TestRaws.cs" />
 		<Compile Include="..\FDR.Tools.Library.Test\TestCanonAutofocus.cs" Link="TestCanonAutofocus.cs" />
+		<!-- A made-up animal and a small model that finds it -->
+		<Compile Include="..\FDR.Tools.Library.Test\TestAnimals.cs" Link="TestAnimals.cs" />
+		<Compile Include="..\FDR.Tools.Library.Test\TestModelFolders.cs" Link="TestModelFolders.cs" />
+		<Compile Include="..\FDR.Tools.Library.Test\OnnxRuntimeSetUp.cs" Link="OnnxRuntimeSetUp.cs" />
 		<!-- Changes a made-up library's file by hand -->
 		<Compile Include="..\FDR.Tools.Library.Test\TestFastStone.cs" Link="TestFastStone.cs" />
 	</ItemGroup>
