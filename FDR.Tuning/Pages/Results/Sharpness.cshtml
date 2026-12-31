@@ -19,6 +19,10 @@
         width: 100%;
     }
 
+    #MeasuredAt {
+        white-space: pre-line;
+    }
+
     #Histograms {
         min-width: 0;
     }
@@ -121,7 +125,7 @@ else
         <p class="mt-2 mb-1">Each bar tells how many eyes have a sharpness in its range. A click beside the bars or on the scale shows the eyes of all words with that sharpness, each with your word, and with the level from the limits if it's another one. Move the limits, with their sliders or in the picture, to see which eyes would get another level than yours. "Same level" is how many percent get yours.</p>
         <p class="mb-1">A larger animal or eye and more fine detail make the sharpness higher, a higher ISO makes it lower, by the number you set for each doubling. "Apart" tells how well two words are apart: of one eye of each, how often the one you found sharper has the higher sharpness. 100% means that they don't overlap, 50% that they're all mixed. If it grows with one of these, that one plays a role. The limits don't change it.</p>
         <p class="mb-1">The size of the eye is known only for the ones you marked on the page <a class="text-decoration-none" asp-page="/EyeSize">Eye size</a>. Once you move its slider, only those are counted, also in the numbers in brackets, so you can compare them with and without it.</p>
-        <p class="mb-1">"Measure only the marked eye" takes only the edges in a circle around the line you drew, 30% larger than the eye, so the beak, the feathers and the outline of the head don't count. Edges beside burnt-out light, as of the sun reflected in the eye, don't count either, as they look sharp even in a soft photo. If the eye has fewer clear edges than needed, the large square around it counts instead, which is mostly the head, but only for eyes smaller than you set: on a large head the eye and the rest can be sharp differently. The others aren't counted then.</p>
+        <p class="mb-1">"Measure only the marked eye" takes only the edges in a circle around the line you drew, 30% larger than the eye, so the beak, the feathers and the outline of the head don't count. Edges beside burnt-out light, as of the sun reflected in the eye, don't count either, as they look sharp even in a soft photo. If the eye has fewer clear edges than needed, the large square around it counts instead, which is mostly the head, but only for eyes smaller than you set: on a large head the eye and the rest can be sharp differently. The others aren't counted then. An eye with only a few clear edges is too small or too soft to be called sharp, so it gets at most the level "@SharpnessAnswer.Soft.GetDisplayName()", whatever is measured. "Apart" doesn't change with that, as it only compares the sharpness.</p>
         <p class="mb-1">In brackets are the original values, the ones your photos are rated with. Nothing here changes those. "Original" shows everything with them, "Changed" with what you set here, and "Reset" sets all back to the original.</p>
     </details>
     if (Model.WithoutSize > 0 || Model.NotMeasuredOnTheEye > 0)
@@ -215,7 +219,7 @@ else
         }
         <p class="mb-1 d-none" id="WithoutSize"></p>
     </div>
-    <script type="application/json" id="Words">@Json.Serialize(SharpnessResultsModel.Words.Select(word => new { word, name = word.GetDisplayName() }))</script>
+    <script type="application/json" id="Words" data-soft="@SharpnessResultsModel.Words.ToList().IndexOf(SharpnessAnswer.Soft)">@Json.Serialize(SharpnessResultsModel.Words.Select(word => new { word, name = word.GetDisplayName() }))</script>
     <script type="application/json" id="EyesJudged">@Json.Serialize(Model.Eyes)</script>
 }
 

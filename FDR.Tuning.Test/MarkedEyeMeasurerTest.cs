@@ -78,6 +78,20 @@ namespace FDR.Tuning.Test
             measured.Value.Sharpness.Steepness.Should().BeGreaterThan(0.4);
         }
 
+        // Up to 15 pixels even a sharp eye has fewer than the large square needs. The circles have the radius of 2.5 and 0.6 pixels, so 4 and 2 rows of the
+        // side.
+        [TestCase(298.1, 301.9, 8, true)]
+        [TestCase(300.05, 300.95, 2, false)]
+        public async Task ATinyEyeIsMeasuredFromThreeEdgesOn(double fromX, double toX, int edges, bool isMeasured)
+        {
+            AddMarked(1, new EyeLine(fromX, 240, toX, 240));
+
+            await MeasureMore();
+
+            var sharpness = Store.MarkedEyes.Load().Values.Single().Sharpness;
+            (sharpness.StrongEdges, sharpness.Steepness > 0.4).Should().Be((edges, isMeasured));
+        }
+
         [Test]
         public async Task TheCircleIsAroundTheLineNotTheClick()
         {

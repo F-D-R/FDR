@@ -136,7 +136,7 @@ namespace FDR.Tools.Library
         private const int Reach = 5;
         private const int LeastRise = 24;
         private const int Along = 2;
-        internal const int LeastEdges = 12;
+        private const int LeastEdges = 12;
         private const int LeastEdgesOfADirection = 6;
         private const double Part = 0.9;
         private const int Border = Reach + 2;
@@ -224,8 +224,8 @@ namespace FDR.Tools.Library
         }
 
         // The steepness only in a circle, as around an eye marked by hand, all in the upright picture's pixels. The edges beside burnt-out light are left out:
-        // it's cut off at the brightest the picture can show, so its edge looks steep even if it's soft.
-        internal static SharpnessMeasure InCircle(Image<Rgb24> picture, double x, double y, double radius, RotateMode turn)
+        // it's cut off at the brightest the picture can show, so its edge looks steep even if it's soft. Null with fewer edges than asked for.
+        internal static SharpnessMeasure InCircle(Image<Rgb24> picture, double x, double y, double radius, int leastEdges, RotateMode turn)
         {
             ArgumentNullException.ThrowIfNull(picture);
             var view = new View(picture);
@@ -235,7 +235,7 @@ namespace FDR.Tools.Library
             var sharpness = new SharpnessMeasure((int)centreX, (int)centreY, null, 0);
             if (partAcross.Length <= 0 || partDown.Length <= 0) return view.InPicture(sharpness);
             var gray = view.Gray(partAcross, partDown);
-            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(centreX, centreY, inView, gray);
+            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(centreX, centreY, inView, leastEdges, gray);
             return view.InPicture(sharpness with { Steepness = steepness, StrongEdges = strongEdges });
         }
 
@@ -713,15 +713,15 @@ namespace FDR.Tools.Library
                     for (int cellX = Math.Max(0, (fromX - left) / Step); cellX <= Math.Min(cells.GetLength(0) - 1, (toX - 1 - left) / Step); cellX++)
                         if (cells[cellX, cellY] is { } points)
                             edges.AddRange(points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY));
-                return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges), edges.Count);
+                return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges, LeastEdges), edges.Count);
             }
 
             // The steepness of the edges whose pixel's middle is in the circle, and how many they are, without the ones with burnt-out light in their rise
-            public (double? Steepness, int StrongEdges) SteepnessWithin(double centreX, double centreY, double radius, GrayArea gray)
+            public (double? Steepness, int StrongEdges) SteepnessWithin(double centreX, double centreY, double radius, int leastEdges, GrayArea gray)
             {
                 var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Where(edge =>
                     Math.Pow(edge.X + 0.5 - centreX, 2) + Math.Pow(edge.Y + 0.5 - centreY, 2) <= radius * radius && !IsBesideBurntOut(gray, edge.X, edge.Y)).ToList();
-                return (SteepnessOf(edges), edges.Count);
+                return (SteepnessOf(edges, leastEdges), edges.Count);
             }
 
             private static bool IsBesideBurntOut(GrayArea gray, int x, int y)
@@ -732,9 +732,9 @@ namespace FDR.Tools.Library
                 return false;
             }
 
-            private static double? SteepnessOf(List<(int X, int Y, double Steepness, int Direction)> edges)
+            private static double? SteepnessOf(List<(int X, int Y, double Steepness, int Direction)> edges, int leastEdges)
             {
-                if (edges.Count < LeastEdges) return null;
+                if (edges.Count < leastEdges) return null;
                 var directions = Enumerable.Range(0, 4).Select(direction => edges.Where(edge => edge.Direction == direction).Select(edge => edge.Steepness).ToList());
                 var measured = directions.Where(direction => direction.Count >= LeastEdgesOfADirection).DefaultIfEmpty(edges.Select(edge => edge.Steepness).ToList());
                 return Math.Round(measured.Average(direction => Percentile(direction.Order().ToArray(), Part)), 4);

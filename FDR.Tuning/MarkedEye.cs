@@ -6,7 +6,10 @@ namespace FDR.Tuning
     internal sealed record MarkedEye(string Sample, EyeLine Line, int MeasuringVersion, SharpnessMeasure Sharpness)
     {
         // Raised when it's measured another way
-        public const int Version = 1;
+        public const int Version = 2;
+
+        // Up to about 15 pixels even a sharp eye has fewer than the large square needs, and with these the sharpness of an eye can still be told
+        public const int LeastEdges = 3;
 
         // The circle against the line's length: a little more than the eye, as there's hardly any detail inside it
         private const double Around = 1.3;
@@ -16,7 +19,7 @@ namespace FDR.Tuning
             ArgumentNullException.ThrowIfNull(store);
             var line = LineOf(eye) ?? throw new ArgumentException("The eye isn't marked.", nameof(eye));
             var (picture, turn) = EyePicture.Open(store, eye.Photo);
-            using (picture) return new MarkedEye(eye.Photo.Id, line, Version, Measuring.InCircle(picture, (line.FromX + line.ToX) / 2, (line.FromY + line.ToY) / 2, line.Length * Around / 2, turn));
+            using (picture) return new MarkedEye(eye.Photo.Id, line, Version, Measuring.InCircle(picture, (line.FromX + line.ToX) / 2, (line.FromY + line.ToY) / 2, line.Length * Around / 2, LeastEdges, turn));
         }
 
         // Null without a size

@@ -19,7 +19,7 @@ namespace FDR.Tuning
     // Counts is how many times it's doubled from the value that changes nothing, with the sign it has in the sharpness
     public sealed record FactorValue(double Value, double Counts);
 
-    // Measured only at the eye the user marked, in thousandths. Null if it has too few clear edges.
+    // Measured only at the eye the user marked, in thousandths. Null if it has too few clear edges for that.
     public sealed record SharpnessOnTheEye(double? Sharpness, int Edges);
 
     // An eye the user found trash, soft, sharp or very sharp. The sharpness is in thousandths, as measured, without any factor. A factor that isn't known

@@ -47,8 +47,14 @@ namespace FDR.Tuning.Pages
 
         public IReadOnlyList<Slider> Limits { get; private set; } = [];
 
-        // When the eye alone is enough, and up to which length of the eye, in pixels, the head counts if it isn't
-        public static IReadOnlyList<Slider> OnTheEye { get; } = [new Slider("LeastEdges", "Edges needed on the eye", Measuring.LeastEdges, 60, Measuring.LeastEdges), new Slider("HeadBelow", "Else the head, for eyes below", 0, 100, 35)];
+        // When the eye alone is enough, up to which length of the eye, in pixels, the head counts if it isn't, and which eyes are too small or too soft to be
+        // called sharp, whatever is measured
+        public static IReadOnlyList<Slider> OnTheEye { get; } =
+        [
+            new Slider("LeastEdges", "Edges needed on the eye", MarkedEye.LeastEdges, 60, MarkedEye.LeastEdges),
+            new Slider("HeadBelow", "Else the head, for eyes below", 0, 100, 35),
+            new Slider("MoreThanSoftFrom", $"Edges needed for more than {SharpnessAnswer.Soft.GetDisplayName()}", 0, 60, 12)
+        ];
 
         // Thousandths for each doubling
         public static IReadOnlyList<Slider> Factors { get; } = Enum.GetValues<SharpnessFactor>().Select(factor => new Slider(factor.ToString(), factor.GetDisplayName(), 0, 40, factor == SharpnessFactor.Size ? (int)AnimalSize.ForEachDoubling : 0)).ToList();

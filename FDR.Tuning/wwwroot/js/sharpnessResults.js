@@ -3,6 +3,7 @@
     const place = document.getElementById('Histograms');
     if (!place) return;
     const words = JSON.parse(document.getElementById('Words').textContent);
+    const soft = Number(document.getElementById('Words').dataset.soft);
     const eyes = JSON.parse(document.getElementById('EyesJudged').textContent).map(eye => ({ ...eye, word: words.findIndex(word => word.word === eye.word) }));
     const sliders = [...document.querySelectorAll('#Settings input[type="range"]')];
     const limits = sliders.filter(slider => slider.dataset.type === 'limit');
@@ -54,15 +55,21 @@
         const factor = eye.factors[id];
         return sum + (factor ? Math.round(values[id] * factor.counts) : 0);
     }, 0));
-    const levelOf = (sharpness, values) => limits.filter(({ id }) => sharpness >= values[id]).length;
+    const isAtMostSoft = (eye, values) => values.OnlyTheEye && eye.onTheEye.edges < values.MoreThanSoftFrom;
+    const levelOf = (eye, values) => {
+        const sharpness = sharpnessOf(eye, values);
+        const level = limits.filter(({ id }) => sharpness >= values[id]).length;
+        return isAtMostSoft(eye, values) ? Math.min(level, soft) : level;
+    };
     const inPercent = share => Number.isFinite(share) ? `${Math.round(100 * share)}%` : '–';
 
     // As at the sliders, with the original in brackets
     const inBoth = (share, originalShare) => `<b>${inPercent(share)}</b> (${inPercent(originalShare)})`;
 
     function outcomeOf(values) {
-        const ofWords = words.map((_, word) => counted().filter(eye => eye.word === word).map(eye => sharpnessOf(eye, values)));
-        const same = ofWords.map((ofWord, word) => ofWord.filter(sharpness => levelOf(sharpness, values) === word).length / ofWord.length);
+        const eyesOf = words.map((_, word) => counted().filter(eye => eye.word === word));
+        const ofWords = eyesOf.map(ofWord => ofWord.map(eye => sharpnessOf(eye, values)));
+        const same = eyesOf.map((ofWord, word) => ofWord.filter(eye => levelOf(eye, values) === word).length / ofWord.length);
         const judged = same.filter(Number.isFinite);
         const apart = ofWords.slice(1).map((upper, lower) => {
             let inOrder = 0;
@@ -131,7 +138,8 @@
         const measured = marked.map(eye => measuredOf(eye, values));
         const ofTheHead = measured.filter(at => at?.isOfTheHead).length;
         const none = measured.filter(at => !at).length;
-        measuredAt.textContent = `Eye: ${measured.length - ofTheHead - none}, head: ${ofTheHead}, not counted: ${none}`;
+        const atMostSoft = values.OnlyTheEye ? marked.filter((eye, n) => measured[n] && isAtMostSoft(eye, values)).length : 0;
+        measuredAt.textContent = `Eye: ${measured.length - ofTheHead - none}, head: ${ofTheHead}, not counted: ${none}\nAt most ${words[soft].name}: ${atMostSoft}`;
     }
 
     function setChanged(values) {
@@ -216,7 +224,7 @@
             const sharpness = sharpnessOf(eye, values);
             const bar = barOf(sharpness, step);
             if (!inBars[eye.word].has(bar)) inBars[eye.word].set(bar, []);
-            inBars[eye.word].get(bar).push({ eye, sharpness, isSame: levelOf(sharpness, values) === eye.word });
+            inBars[eye.word].get(bar).push({ eye, sharpness, isSame: levelOf(eye, values) === eye.word });
         }
         // Behind the bars, so a click beside them or on the scale is for the eyes of all words
         const all = Map.groupBy(inBars.flatMap(ofWord => [...ofWord]), ([bar]) => bar);
@@ -256,8 +264,8 @@
 
     // The user's word where the eyes of all words are shown, and the level from the limits where it's another one. The limits can be moved meanwhile.
     function tellLevels(values) {
-        for (const { place, eye, sharpness } of shownLevels) {
-            const level = levelOf(sharpness, values);
+        for (const { place, eye } of shownLevels) {
+            const level = levelOf(eye, values);
             place.replaceChildren();
             if (chosen.word === null) {
                 const key = document.createElement('span');
@@ -314,10 +322,11 @@
             about.className = 'about small';
             const level = document.createElement('div');
             about.append(level);
-            shownLevels.push({ place: level, eye, sharpness });
-            const measured = measuredOf(eye, isOriginalShown ? original : changed);
+            shownLevels.push({ place: level, eye });
+            const values = isOriginalShown ? original : changed;
+            const measured = measuredOf(eye, values);
             const { Size: size, EyeSize: across, Iso: iso, Detail: detail } = eye.factors;
-            const facts = [eye.words.length > 1 ? `Your words: ${eye.words.join(', ')}` : null, `Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
+            const facts = [eye.words.length > 1 ? `Your words: ${eye.words.join(', ')}` : null, `Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), isAtMostSoft(eye, values) ? `At most ${words[soft].name} with so few edges` : null, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
             for (const fact of facts.filter(fact => fact)) {
                 const line = document.createElement('div');
                 line.textContent = fact;

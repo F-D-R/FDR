@@ -436,10 +436,10 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        private static SharpnessMeasure InCircle(Func<int, int, byte> brightness, double x, double y, double radius)
+        private static SharpnessMeasure InCircle(Func<int, int, byte> brightness, double x, double y, double radius, int leastEdges = 12)
         {
             using var picture = TestPictures.Gray(400, 300, brightness);
-            return Measuring.InCircle(picture, x, y, radius, RotateMode.None);
+            return Measuring.InCircle(picture, x, y, radius, leastEdges, RotateMode.None);
         }
 
         // Soft around the place, over 5 pixels, and a sharp edge 30 pixels beside it, which decides in the square
@@ -472,6 +472,13 @@ namespace FDR.Tools.Library.Test
             InCircle(Step, x, y, radius).Should().Be(new SharpnessMeasure((int)x, (int)y, strongEdges >= 12 ? 0.5 : null, strongEdges));
         }
 
+        // The circle has 8. In the square 12 are needed, whatever the circle asks for.
+        [TestCase(3, 0.5)]
+        [TestCase(8, 0.5)]
+        [TestCase(9, null)]
+        public void TheCircleNeedsAsManyEdgesAsAskedFor(int leastEdges, double? steepness) =>
+            InCircle(Step, 200, 150, 2.5, leastEdges).Should().Be(new SharpnessMeasure(200, 150, steepness, 8));
+
         // Light that's burnt out is cut off in the picture, so its edge looks steep even if it's soft. The edges are at the columns 199 and 200, 20 in each,
         // and see 5 pixels far.
         [TestCase(200, 249, 40)]
@@ -495,11 +502,11 @@ namespace FDR.Tools.Library.Test
         public void TheCircleIsFoundInATurnedPictureToo([Values] RotateMode turn)
         {
             using var picture = TestPictures.Gray(400, 300, (x, y) => (byte)(x < 100 || y < 90 ? 50 : 180));
-            var upright = Measuring.InCircle(picture, 104.5, 97, 14.2, RotateMode.None);
+            var upright = Measuring.InCircle(picture, 104.5, 97, 14.2, 12, RotateMode.None);
             upright.StrongEdges.Should().BeGreaterThan(30);
 
             picture.Mutate(context => context.Rotate((RotateMode)((360 - (int)turn) % 360)));
-            var turned = Measuring.InCircle(picture, 104.5, 97, 14.2, turn);
+            var turned = Measuring.InCircle(picture, 104.5, 97, 14.2, 12, turn);
 
             (turned.Steepness, turned.StrongEdges).Should().Be((upright.Steepness, upright.StrongEdges));
         }
@@ -512,10 +519,10 @@ namespace FDR.Tools.Library.Test
             using var picture = TestPictures.Gray(width, height, (x, y) => (byte)((((x / 3 * 73856093L) ^ (y / 3 * 19349663L)) >> 4) & 127));
             using var scaled = picture.Clone(context => context.Resize(width / 2, height / 2, KnownResamplers.Bicubic));
 
-            var expected = Measuring.InCircle(scaled, 140, 4000, 30, RotateMode.None);
+            var expected = Measuring.InCircle(scaled, 140, 4000, 30, 12, RotateMode.None);
 
             expected.StrongEdges.Should().BeGreaterThan(50);
-            Measuring.InCircle(picture, 280, 8000, 60, RotateMode.None).Should().Be(expected with { CentreX = 280, CentreY = 8000 });
+            Measuring.InCircle(picture, 280, 8000, 60, 12, RotateMode.None).Should().Be(expected with { CentreX = 280, CentreY = 8000 });
         }
 
         // A picture is scaled by its rows before it was turned

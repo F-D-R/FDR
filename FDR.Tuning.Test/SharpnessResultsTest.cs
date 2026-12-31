@@ -88,11 +88,11 @@ namespace FDR.Tuning.Test
             object[] MarkedBy(string sample, EyeLine? longest) => [.. Judged(sample, SharpnessAnswer.Soft), new EyeSize(sample, 1000, 800, longest, default)];
             MarkedEye At(string sample, EyeLine ofLine, double? steepness, int edges) => new(sample, ofLine, MarkedEye.Version, new SharpnessMeasure(1, 2, steepness, edges));
             var samples = SamplesOf([.. MarkedBy("a", line), .. MarkedBy("b", line), .. MarkedBy("c", another), .. MarkedBy("d", null), .. Judged("e", SharpnessAnswer.Soft)]);
-            MarkedEye[] marked = [At("a", line, 0.23456, 40), At("b", line, null, 11), At("c", line, 0.3, 40), At("d", line, 0.3, 40), At("e", line, 0.3, 40)];
+            MarkedEye[] marked = [At("a", line, 0.23456, 40), At("b", line, null, 2), At("c", line, 0.3, 40), At("d", line, 0.3, 40), At("e", line, 0.3, 40)];
 
             var results = new SharpnessResults(samples, "abcde".Select(sample => Measured(sample.ToString())).ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), marked.ToDictionary(eye => (eye.Sample, eye.Line)), new Dictionary<string, KeptFindings>());
 
-            results.Eyes.Select(eye => eye.OnTheEye).Should().Equal(new SharpnessOnTheEye(234.6, 40), new SharpnessOnTheEye(null, 11), null, null, null);
+            results.Eyes.Select(eye => eye.OnTheEye).Should().Equal(new SharpnessOnTheEye(234.6, 40), new SharpnessOnTheEye(null, 2), null, null, null);
             results.Eyes.Should().OnlyContain(eye => eye.Sharpness == 281.6);
         }
 
