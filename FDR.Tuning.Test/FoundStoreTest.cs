@@ -32,7 +32,20 @@ namespace FDR.Tuning.Test
         [Test]
         public void AllThatIsComparedIsKept()
         {
-            KeptFindings.Of("a41f", 1, new PhotoFindings(6000, 4000, [], Kept.Found, Kept.Measured, Kept.Others, ["Head 5.1, clear"])).Should().Be(Kept);
+            KeptFindings.Of("a41f", 1, new PhotoFindings(6000, 4000, [], Kept.Found, Kept.Measured, Kept.Others, ["Head 5.1, clear"]) { AnimalSize = 640.5 }).Should().Be(Kept with { AnimalSize = 640.5 });
+        }
+
+        // The ones of before have none
+        [Test]
+        public void TheSizeIsKeptIfItsKnown()
+        {
+            var store = NewStore();
+            store.Add(Kept);
+            store.Add(Kept with { Sample = "b52e", AnimalSize = 640.5 });
+
+            File.ReadAllLines(store.FilePath).Select(line => line.Contains("animalSize") || line.Contains("hasSize")).Should().Equal(false, true);
+            var read = NewStore().Load(1);
+            (read["a41f"].AnimalSize, read["a41f"].HasSize, read["b52e"].AnimalSize, read["b52e"].HasSize).Should().Be((null, false, 640.5, true));
         }
 
         [Test]

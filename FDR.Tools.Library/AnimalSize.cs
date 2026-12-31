@@ -9,18 +9,23 @@ namespace FDR.Tools.Library
         // Fitted on the user's judgements of eyes, until the tuning tool's rounds set them: the thousandths for each doubling, the size
         // that changes nothing, and the sizes that were judged, beyond which it doesn't grow, as nothing is known of those and a wrong
         // outline does less harm so
-        private const double ForEachDoubling = 15;
-        private const double ChangesNothing = 700;
+        internal const double ForEachDoubling = 15;
+        internal const double ChangesNothing = 700;
         private const double Smallest = 200;
         private const double Largest = 1400;
 
-        // In whole thousandths, by the size in the pixels the sharpness is measured in; 0 if the size isn't known
+        // In the pixels the sharpness is measured in; 0 if it isn't known
+        internal static double Of(int headSize, int bodySize, int pictureHeight) =>
+            headSize <= 0 || bodySize <= 0 ? 0 : Math.Sqrt((double)headSize * bodySize) * Measuring.ScaleOf(pictureHeight);
+
+        // From the size that changes nothing, less than 0 for a smaller one, and 0 for one that isn't known
+        internal static double DoublingsOf(double size) => size <= 0 ? 0 : Math.Log2(Math.Clamp(size, Smallest, Largest) / ChangesNothing);
+
+        // In whole thousandths
         internal static int CorrectionOf(AnimalMeasure animal, int pictureHeight)
         {
             ArgumentNullException.ThrowIfNull(animal);
-            if (animal.HeadSize <= 0 || animal.BodySize <= 0) return 0;
-            var size = Math.Sqrt((double)animal.HeadSize * animal.BodySize) * Measuring.ScaleOf(pictureHeight);
-            return (int)Math.Round(ForEachDoubling * Math.Log2(Math.Clamp(size, Smallest, Largest) / ChangesNothing));
+            return (int)Math.Round(ForEachDoubling * DoublingsOf(Of(animal.HeadSize, animal.BodySize, pictureHeight)));
         }
     }
 }

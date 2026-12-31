@@ -1,0 +1,190 @@
+@page
+@model SharpnessResultsModel
+@{
+    ViewData["Title"] = "Results";
+}
+<partial name="_EyePicturesStyle" />
+<style>
+    #Settings {
+        width: 20rem;
+    }
+
+    #Settings label {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    #Settings input {
+        display: block;
+        width: 100%;
+    }
+
+    #Histograms {
+        min-width: 0;
+    }
+
+    #Histograms svg {
+        display: block;
+        font-size: 0.8125rem;
+        user-select: none;
+    }
+
+    .level-key {
+        display: inline-block;
+        width: 0.7rem;
+        height: 0.7rem;
+        margin-right: 0.35rem;
+        border-radius: 2px;
+    }
+
+    .same-level {
+        fill: #257de0;
+        background: #257de0;
+    }
+
+    .other-level {
+        fill: #a3adb7;
+        background: #a3adb7;
+    }
+
+    .bar-place {
+        fill: transparent;
+        cursor: pointer;
+        outline: none;
+    }
+
+    .bar-place:focus-visible {
+        stroke: #343a40;
+    }
+
+    .bar-place:hover {
+        fill: rgba(33, 37, 41, 0.06);
+    }
+
+    .bar-place.is-chosen {
+        fill: rgba(253, 170, 20, 0.15);
+        stroke: #e08e00;
+        stroke-width: 1.5;
+    }
+
+    .limit {
+        cursor: ew-resize;
+        touch-action: none;
+    }
+
+    .is-original-shown .limit {
+        pointer-events: none;
+    }
+
+    .limit line {
+        stroke: #343a40;
+        stroke-width: 1.5;
+        stroke-dasharray: 6 4;
+    }
+
+    .limit rect {
+        fill: #343a40;
+    }
+
+    .limit text {
+        fill: #fff;
+    }
+
+    #ChosenEyes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 2 * var(--side) + 9rem), 1fr));
+        gap: 1.25rem 1.5rem;
+    }
+
+    #ChosenEyes .about {
+        width: 7.5rem;
+        overflow-wrap: anywhere;
+    }
+</style>
+
+<h1 class="page-title">@ViewData["Title"]</h1>
+<hr>
+<partial name="_ResultsTabs" />
+
+@if (Model.Error != null)
+{
+    <p class="text-danger text-break">The results can't be shown: @Model.Error</p>
+}
+else if (Model.Eyes.Count == 0)
+{
+    <p>There are no results yet. They come from your choices on the page <a class="text-decoration-none" asp-page="/Sharpness">Sharpness</a>.</p>
+}
+else
+{
+    <details class="form-text mt-0 mb-3">
+        <summary>How your words go with the sharpness measured, for the @IndexModel.CountOf(Model.Eyes.Count, "eye") you judged. Click a bar to see its eyes, or the scale below for the ones of all words. <span class="text-primary">How to read it</span></summary>
+        <p class="mt-2 mb-1">Each bar tells how many eyes have a sharpness in its range. A click beside the bars or on the scale shows the eyes of all words with that sharpness, each with your word, and with the level from the limits if it's another one. Move the limits, with their sliders or in the picture, to see which eyes would get another level than yours. "Same level" is how many percent get yours.</p>
+        <p class="mb-1">A larger animal and more fine detail make the sharpness higher, a higher ISO makes it lower, by the number you set for each doubling. "Apart" tells how well two words are apart: of one eye of each, how often the one you found sharper has the higher sharpness. 100% means that they don't overlap, 50% that they're all mixed. If it grows with one of these, that one plays a role. The limits don't change it.</p>
+        <p class="mb-1">In brackets are the original values, the ones your photos are rated with. Nothing here changes those. "Original" shows everything with them, "Changed" with what you set here, and "Reset" sets all back to the original.</p>
+    </details>
+    if (Model.WithoutSize > 0)
+    {
+        <p id="Looking" data-missing="@Model.WithoutSize" role="status"></p>
+        <form id="Changes" method="post"></form>
+    }
+    else if (Model.ModelError != null)
+    {
+        <p class="text-danger text-break">The sizes of the animals aren't known: @Model.ModelError</p>
+    }
+    <div class="d-flex flex-wrap flex-lg-nowrap gap-4 mb-3">
+        <div id="Settings" class="small flex-shrink-0">
+            <div class="d-flex justify-content-between mb-2">
+                <div class="btn-group btn-group-sm" id="Shown">
+                    <button type="button" class="btn btn-outline-secondary" data-shown="original">Original</button>
+                    <button type="button" class="btn btn-outline-secondary" data-shown="changed">Changed</button>
+                </div>
+                <button type="button" id="Reset" class="btn btn-sm btn-outline-secondary">Reset</button>
+            </div>
+            @foreach (var slider in Model.Limits)
+            {
+                @await Html.PartialAsync("_Slider", (slider, "limit"))
+            }
+            <div class="mt-2 mb-1 text-body-secondary">For each doubling:</div>
+            @foreach (var slider in SharpnessResultsModel.Factors)
+            {
+                @await Html.PartialAsync("_Slider", (slider, "factor"))
+            }
+            @await Html.PartialAsync("_Slider", (new SharpnessResultsModel.Slider("BarWidth", "Width of the bars", 2, 40, 10), "width"))
+        </div>
+        <div class="flex-grow-1" id="Histograms">
+            <div class="small d-flex flex-wrap justify-content-between gap-2 mb-1">
+                <span class="text-body-secondary"><span class="level-key same-level"></span>gets your level from the limits <span class="level-key other-level ms-3"></span>gets another one</span>
+                <span title="Each word counts alike, however many eyes it has">Same level on average of the words: <span id="SameLevel"></span></span>
+            </div>
+        </div>
+    </div>
+    <h2 id="ChosenTitle" class="h5 d-none"></h2>
+    <div id="ChosenEyes" class="eye-list" data-side="@EyePicture.Side" style="--side: @(EyePicture.Side)px"></div>
+    <div class="mt-3">
+        @if (Model.Results!.NotJudged > 0)
+        {
+            <p class="mb-1"><a class="text-decoration-none" asp-page="/Sharpness">@IndexModel.CountOf(Model.Results.NotJudged, "eye")</a> @(Model.Results.NotJudged == 1 ? "isn't" : "aren't") judged yet.</p>
+        }
+        @if (Model.Results.CantJudge > 0)
+        {
+            <p class="mb-1">@IndexModel.CountOf(Model.Results.CantJudge, "eye") you couldn't judge @(Model.Results.CantJudge == 1 ? "isn't" : "aren't") counted.</p>
+        }
+        @if (Model.Results.TooFewEdges > 0)
+        {
+            <p class="mb-1">@IndexModel.CountOf(Model.Results.TooFewEdges, "eye") @(Model.Results.TooFewEdges == 1 ? "has" : "have") too few clear edges for a sharpness, so @(Model.Results.TooFewEdges == 1 ? "it isn't" : "they aren't") counted.</p>
+        }
+        @if (Model.Results.NotMeasured > 0)
+        {
+            <p class="mb-1">The sharpness of @IndexModel.CountOf(Model.Results.NotMeasured, "eye") isn't kept. It's measured again when you open them on the page <a class="text-decoration-none" asp-page="/Sharpness" asp-route-Judged="true">Sharpness</a>.</p>
+        }
+        <p class="mb-1 d-none" id="WithoutSize"></p>
+    </div>
+    <script type="application/json" id="Words">@Json.Serialize(SharpnessResultsModel.Words.Select(word => new { word, name = word.GetDisplayName() }))</script>
+    <script type="application/json" id="EyesJudged">@Json.Serialize(Model.Eyes)</script>
+}
+
+@section Scripts {
+    <script src="~/js/kept.js" asp-append-version="true"></script>
+    <script src="~/js/eyes.js" asp-append-version="true"></script>
+    <script src="~/js/sharpnessResults.js" asp-append-version="true"></script>
+}

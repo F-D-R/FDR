@@ -8,41 +8,12 @@
     var addressOfNotJudged = new Dictionary<string, string>();
     var addressOfJudged = new Dictionary<string, string>() { [nameof(Model.Judged)] = "true" };
 }
+<partial name="_EyePicturesStyle" />
 <style>
     #Eyes {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 2 * var(--side) + 9rem), 1fr));
         gap: 1.25rem 1.5rem;
-    }
-
-    #Eyes .eye {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-start;
-        gap: 0.5rem;
-    }
-
-    .eye-picture {
-        width: var(--side);
-        height: var(--side);
-        overflow: hidden;
-        background: #808080;
-    }
-
-    /* Each pixel of the photo as it is */
-    .eye-picture img {
-        display: block;
-        width: var(--side);
-        height: var(--side);
-        max-width: none;
-        image-rendering: pixelated;
-    }
-
-    /* Its middle at 200% */
-    .eye-picture.is-closer img {
-        width: calc(2 * var(--side));
-        height: calc(2 * var(--side));
-        margin: calc(var(--side) / -2);
     }
 
     .eye .choices {
@@ -107,7 +78,7 @@ else
     }
     else if (!Model.Judged)
     {
-        <p id="AllJudged" class="my-3 @(Model.CountNotJudged == 0 ? "" : "d-none")">You've judged all the eyes.</p>
+        <p id="AllJudged" class="my-3 @(Model.CountNotJudged == 0 ? "" : "d-none")">You've judged all the eyes. <a class="text-decoration-none" asp-page="/Results/Sharpness">See the results</a></p>
     }
     <partial name="_PageLinks" model="Model.Links" />
     <form id="Changes" method="post"></form>
@@ -115,5 +86,6 @@ else
 
 @section Scripts {
     <script src="~/js/kept.js" asp-append-version="true"></script>
+    <script src="~/js/eyes.js" asp-append-version="true"></script>
     <script src="~/js/sharpness.js" asp-append-version="true"></script>
 }

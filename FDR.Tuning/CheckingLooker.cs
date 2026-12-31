@@ -3,7 +3,7 @@ using SixLabors.ImageSharp;
 
 namespace FDR.Tuning
 {
-    // Has the AI model look at the photos the user answered the questions about, for the results
+    // Has the AI model look at the photos the user answered the questions about or whose eye the user judged, for the results
     public sealed class CheckingLooker
     {
         // So the page can tell how far it is
@@ -28,11 +28,23 @@ namespace FDR.Tuning
             return CheckingResults.AnsweredOf(samples).Where(photo => !found.ContainsKey(photo.Id)).ToList();
         }
 
+        // The ones with an eye judged whose animal's size isn't kept for this version of the model yet
+        internal static IReadOnlyList<SamplePhoto> WithoutSizeOf(SampleStore store, int modelVersion)
+        {
+            var found = store.Found.Load(modelVersion);
+            return SharpnessResults.JudgedOf(store.Load()).Select(eye => eye.Photo).Where(photo => found.GetValueOrDefault(photo.Id)?.HasSize != true).ToList();
+        }
+
         // Up to MostAtOnce of them: how many were looked at, and how many are left. An InvalidDataException if none could be, though some are left.
-        public async Task<(int Looked, int Missing)> LookAtMore(CancellationToken token)
+        public Task<(int Looked, int Missing)> LookAtMore(CancellationToken token) => LookAtMore(MissingOf, Look, token);
+
+        // The same for the ones without the size
+        public Task<(int Looked, int Missing)> LookForMoreSizes(CancellationToken token) => LookAtMore(WithoutSizeOf, LookForSize, token);
+
+        private async Task<(int Looked, int Missing)> LookAtMore(Func<SampleStore, int, IReadOnlyList<SamplePhoto>> missingOf, Func<SampleStore, SamplePhoto, CancellationToken, Task> look, CancellationToken token)
         {
             if (workFolder.Open() is not { } store) return (0, 0);
-            var missing = MissingOf(store, model.InstalledVersion);
+            var missing = missingOf(store, model.InstalledVersion);
             var looked = 0;
             var errors = new List<InvalidDataException>();
             foreach (var photo in missing)
@@ -40,7 +52,7 @@ namespace FDR.Tuning
                 if (looked == MostAtOnce || errors.Count == MostUnreadable) break;
                 try
                 {
-                    await Look(store, photo, token);
+                    await look(store, photo, token);
                     looked++;
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ImageFormatException or MetadataExtractor.ImageProcessingException)
@@ -54,11 +66,27 @@ namespace FDR.Tuning
         // What this version of the model found, as it was kept, so it's the same wherever it's shown. It only looks if there's nothing of it yet.
         internal async Task<PhotoFindings> Look(SampleStore store, SamplePhoto photo, CancellationToken token)
         {
-            var copy = new FileParts(SmallCopy.Unzip(store.CopyPathOf(photo) ?? throw new InvalidDataException("it has no copy")));
+            var copy = CopyOf(store, photo);
             if (store.Found.Load(model.InstalledVersion).GetValueOrDefault(photo.Id) is { } kept) return PhotoFindings.Of(kept, copy, photo.Name);
             var (findings, version) = await model.Look(session => (PhotoFindings.Of(session, copy, photo.Name), session.Version), token);
             store.Found.Add(KeptFindings.Of(photo.Id, version, findings));
             return findings;
         }
+
+        // What was kept before the size was stays as it is
+        private async Task LookForSize(SampleStore store, SamplePhoto photo, CancellationToken token)
+        {
+            var kept = store.Found.Load(model.InstalledVersion).GetValueOrDefault(photo.Id);
+            if (kept == null)
+            {
+                await Look(store, photo, token);
+                return;
+            }
+            var copy = CopyOf(store, photo);
+            var findings = await model.Look(session => PhotoFindings.Of(session, copy, photo.Name), token);
+            store.Found.Add(kept with { AnimalSize = findings.AnimalSize ?? 0 });
+        }
+
+        private static FileParts CopyOf(SampleStore store, SamplePhoto photo) => new(SmallCopy.Unzip(store.CopyPathOf(photo) ?? throw new InvalidDataException("it has no copy")));
     }
 }

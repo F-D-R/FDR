@@ -87,6 +87,37 @@ namespace FDR.Tuning.Test
             TestAnimals.Another[0].Place.Contains(findings.Found!.Head.X, findings.Found.Head.Y).Should().BeTrue();
         }
 
+        // Of the drawn animal the head is 140 pixels large and the body about 550
+        [Test]
+        public void TheAnimalsSizeIsTold()
+        {
+            PhotoFindings.Of(model, RawOf(TestAnimals.Picture(true, true), TestCanonAutofocus.MakerNote(), TrackedInTheMiddle)).AnimalSize.Should().BeInRange(230, 330);
+        }
+
+        // The same upright picture of 6,000 rows is measured smaller if the camera had these rows, and not if it was turned
+        [Test]
+        public void TheSizeIsInThePixelsMeasured()
+        {
+            PhotoFindings FindingsOf(RotateMode toTheCameras, ushort orientation, double across, double down)
+            {
+                using var upright = new Image<Rgb24>(TestAnimals.Width, 6000, new Rgb24(0, 255, 0));
+                using var animal = TestAnimals.Picture();
+                upright.Mutate(context => context.DrawImage(animal, new Point(0, 2500), 1).Rotate(toTheCameras));
+                using var stream = new MemoryStream();
+                upright.SaveAsJpeg(stream, new JpegEncoder() { Quality = 100 });
+                var tracked = TestCanonAutofocus.TimedMetadata(TestCanonAutofocus.Animal, TestCanonAutofocus.Eye, (ushort)(TestCanonAutofocus.ImageWidth * across), (ushort)(TestCanonAutofocus.ImageHeight * down), 400, 300);
+                return PhotoFindings.Of(model, new FileParts(TestRaws.Cr3(TestCanonAutofocus.R5MarkII, stream.ToArray(), TestCanonAutofocus.MakerNote(), tracked, orientation)), "240517_001.CR3");
+            }
+
+            var upsideDown = FindingsOf(RotateMode.Rotate180, 3, 0.5, 0.5);
+            var turned = FindingsOf(RotateMode.Rotate270, 6, 0.5, 0.5);
+
+            (turned.Width, turned.Height).Should().Be((TestAnimals.Width, 6000));
+            (upsideDown.Width, upsideDown.Height).Should().Be((TestAnimals.Width, 6000));
+            turned.AnimalSize.Should().BeInRange(200, 400);
+            (upsideDown.AnimalSize / turned.AnimalSize).Should().BeApproximately(Measuring.ReferenceHeight / 6000.0, 0.01);
+        }
+
         // The questions are answered on these, as the photos can be gone
         [Test]
         public void ASamplesCopyGivesTheSame()

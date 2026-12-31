@@ -31,6 +31,19 @@ namespace FDR.Tools.Library.Test
             AnimalSize.CorrectionOf(Animal(headSize, bodySize), 5464).Should().Be(correction);
         }
 
+        // As the tuning tool keeps and shows it
+        [Test]
+        public void TheSizeAndItsDoublingsAreTold()
+        {
+            AnimalSize.Of(350, 1400, 5464).Should().Be(700);
+            AnimalSize.Of(350, 1400, 10928).Should().Be(350);
+            (AnimalSize.Of(0, 1400, 5464), AnimalSize.Of(350, 0, 5464)).Should().Be((0, 0));
+
+            (AnimalSize.DoublingsOf(1400), AnimalSize.DoublingsOf(700), AnimalSize.DoublingsOf(350)).Should().Be((1, 0, -1));
+            (AnimalSize.DoublingsOf(3000), AnimalSize.DoublingsOf(0)).Should().Be((1, 0));
+            AnimalSize.DoublingsOf(50).Should().Be(AnimalSize.DoublingsOf(200)).And.BeApproximately(-1.807, 0.001);
+        }
+
         // A picture of more pixels is measured made smaller, so its animal counts as large as it's there; one of fewer pixels as it is
         [TestCase(10928, 0)]
         [TestCase(5464, 15)]

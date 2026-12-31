@@ -6,10 +6,7 @@
     const countJudged = document.getElementById('CountJudged');
     const countNotJudged = document.getElementById('CountNotJudged');
 
-    // One of the screen's pixels for each of the photo's, whatever the screen's scaling and the browser's zoom
-    const showInFullSize = () => list.style.setProperty('--side', `${list.dataset.side / devicePixelRatio}px`);
-    showInFullSize();
-    window.addEventListener('resize', showInFullSize);
+    ShowEyesInFullSize(list);
 
     async function save(n, sharpness) {
         const { id, x, y } = eyes[n].dataset;
@@ -51,19 +48,7 @@
         kept.keep(n, button.dataset.sharpness);
     });
 
-    // Why a picture can't be shown is the program's answer
-    for (const picture of list.querySelectorAll('.eye-picture:not(.is-closer) img')) {
-        const tell = async () => {
-            const message = picture.closest('.eye').querySelector('.eye-message');
-            try {
-                message.textContent = await (await fetch(picture.src)).text();
-            } catch {
-                message.textContent = "The program isn't running.";
-            }
-        };
-        if (picture.complete && picture.naturalWidth === 0) tell();
-        else picture.addEventListener('error', tell);
-    }
+    for (const eye of eyes) TellWhyNoPicture(eye);
 
     // The next ones are chosen by what's saved
     document.getElementById('NextEyes')?.addEventListener('click', async event => {

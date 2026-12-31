@@ -202,6 +202,12 @@ namespace FDR.Tools.Library.Test
             return Cr3(full, Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, exif, 3);
         }
 
+        // The same held in another way
+        public static byte[] Cr3(string model, byte[] full, byte[] makerNote, byte[]? timedMetadata, ushort orientation)
+        {
+            return Cr3(full, Jpeg(32, 24), Jpeg(16, 12), null, model, makerNote, timedMetadata, [], orientation);
+        }
+
         private static byte[] Cr3(byte[] full, byte[] preview, byte[] thumbnail, ushort? colorSpace, string model, byte[] makerNote, byte[]? timedMetadata, (ushort, ushort, object)[] exif, ushort orientation)
         {
             var cmt1 = new TestTiff(true).Directory("ifd0", null, (0x010F, 2, Make), (0x0110, 2, model), (0x0112, 3, new ushort[] { orientation }), (0x0132, 2, DateTaken)).ToArray();

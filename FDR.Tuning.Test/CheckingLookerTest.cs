@@ -8,6 +8,8 @@ using FDR.Tools.Library;
 using FDR.Tools.Library.Test;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tuning.Test
 {
@@ -38,9 +40,11 @@ namespace FDR.Tuning.Test
         private SampleStore Store => workFolder.Open()!;
 
         // The first is the newest
-        private SamplePhoto AddChosen(int number, bool isAnswered = true)
+        private SamplePhoto AddChosen(int number, bool isAnswered = true) => AddChosen(number, isAnswered, NewRaw("photos", $"{number}.CR3", (byte)(number * 8)));
+
+        private SamplePhoto AddChosen(int number, bool isAnswered, FileInfo raw)
         {
-            var small = SmallCopy.Of(NewRaw("photos", $"{number}.CR3", (byte)(number * 8)));
+            var small = SmallCopy.Of(raw);
             var photo = new SamplePhoto(small.Id, null, $"{number}.CR3", "<library>/photos", small.Camera, Morning.AddDays(-number), default, small.Id + ".cr3.gz");
             Store.Save(photo, small.Zipped);
             Store.Add(new CheckingPhoto(photo.Id, default));
@@ -68,6 +72,85 @@ namespace FDR.Tuning.Test
             var expected = await model.Look(session => PhotoFindings.Of(session, copy, "4.CR3"), CancellationToken.None);
             expected.Found.Should().NotBeNull();
             found[photos[3].Id].Should().BeEquivalentTo(KeptFindings.Of(photos[3].Id, model.InstalledVersion, expected));
+        }
+
+        // With an animal on it, on which the camera focused
+        private FileInfo RawOfAnAnimal()
+        {
+            using var picture = TestAnimals.Picture();
+            using var stream = new MemoryStream();
+            picture.Mutate(context => context.Rotate(RotateMode.Rotate180));
+            picture.SaveAsJpeg(stream);
+            var path = Path.Combine(NewFolder("photos"), "animal.CR3");
+            File.WriteAllBytes(path, TestCanonAutofocus.Cr3(stream.ToArray(), TestCanonAutofocus.MakerNote(), TestCanonAutofocus.TimedMetadata(TestCanonAutofocus.Animal, TestCanonAutofocus.Eye, TestCanonAutofocus.ImageWidth / 2, TestCanonAutofocus.ImageHeight / 2, 400, 300)));
+            return new FileInfo(path);
+        }
+
+        private void Judge(SamplePhoto photo, SharpnessAnswer word)
+        {
+            Store.Add(new EarlierEye(photo.Id, 5, 6));
+            Store.Add(new EyeSharpness(photo.Id, 5, 6, word, default));
+        }
+
+        [Test]
+        public async Task TheSizesAreLookedForWhereAnEyeWasJudged()
+        {
+            var photos = Enumerable.Range(1, 9).Select(number => number == 3 ? AddChosen(number, false, RawOfAnAnimal()) : AddChosen(number, false)).ToList();
+            foreach (var photo in photos.Take(7)) Judge(photo, SharpnessAnswer.Soft);
+            Judge(photos[7], SharpnessAnswer.CantJudge);
+            CheckingLooker.WithoutSizeOf(Store, model.InstalledVersion).Should().BeEquivalentTo(photos.Take(7));
+
+            (await looker.LookForMoreSizes(CancellationToken.None)).Should().Be((5, 2));
+            (await looker.LookForMoreSizes(CancellationToken.None)).Should().Be((2, 0));
+            (await looker.LookForMoreSizes(CancellationToken.None)).Should().Be((0, 0));
+
+            var found = Store.Found.Load(model.InstalledVersion);
+            found.Keys.Should().BeEquivalentTo(photos.Take(7).Select(photo => photo.Id));
+            found.Values.Should().OnlyContain(one => one.Found != null && one.HasSize);
+            found[photos[2].Id].AnimalSize.Should().BeGreaterThan(200);
+            found[photos[0].Id].AnimalSize.Should().Be(0, "there's no animal on it");
+        }
+
+        // The model finds another head here, and what was found when the user answered the questions has to stay
+        [Test]
+        public async Task OnlyTheSizeIsAddedToWhatWasKeptBefore()
+        {
+            var photo = AddChosen(1, true, RawOfAnAnimal());
+            Judge(photo, SharpnessAnswer.Soft);
+            var kept = new KeptFindings(photo.Id, 1, Measuring.Version, new FoundByModel(1, new FoundHead(7, 8, 9, 4.2, true), [new FoundEye(5, 6, 3.1)], true), new FoundBox(5, 6, 128, 128), [new FoundBox(1, 2, 3, 4)]);
+            Store.Found.Add(kept);
+
+            (await looker.LookForMoreSizes(CancellationToken.None)).Should().Be((1, 0));
+
+            var now = Store.Found.Load(1)[photo.Id];
+            now.AnimalSize.Should().BeGreaterThan(200);
+            (now with { AnimalSize = null }).Should().BeEquivalentTo(kept);
+        }
+
+        // It has no size then, and isn't asked for again and again
+        [Test]
+        public void WhereNothingWasFoundNoSizeIsMissing()
+        {
+            var photo = AddChosen(1);
+            Judge(photo, SharpnessAnswer.Soft);
+            Store.Found.Add(new KeptFindings(photo.Id, 1, Measuring.Version, null, null, []));
+
+            CheckingLooker.WithoutSizeOf(Store, 1).Should().BeEmpty();
+        }
+
+        // Its copy has no place the camera focused at, so nothing is found now, though something was before
+        [Test]
+        public async Task ASizeThatCantBeFoundIsKeptAsNotKnown()
+        {
+            var path = Path.Combine(NewFolder("photos"), "1.CR3");
+            File.WriteAllBytes(path, TestRaws.Cr3(TestRaws.Jpeg(90, 60), 1));
+            var photo = AddChosen(1, true, new FileInfo(path));
+            Judge(photo, SharpnessAnswer.Soft);
+            Store.Found.Add(new KeptFindings(photo.Id, 1, Measuring.Version, new FoundByModel(1, new FoundHead(7, 8, 9, 4.2, true), [], false), null, []));
+
+            (await looker.LookForMoreSizes(CancellationToken.None)).Should().Be((1, 0));
+
+            Store.Found.Load(1)[photo.Id].AnimalSize.Should().Be(0);
         }
 
         // The rest are looked at all the same, and it's told only when nothing else is left

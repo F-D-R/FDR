@@ -1,0 +1,5 @@
+@model (SharpnessResultsModel.Slider Slider, string Type)
+<div class="mb-1">
+    <label for="@Model.Slider.Id"><span>@Model.Slider.Name</span><span><output for="@Model.Slider.Id" class="fw-bold"></output> <span class="text-body-secondary">(@Model.Slider.Original)</span></span></label>
+    <input type="range" id="@Model.Slider.Id" data-type="@Model.Type" min="@Model.Slider.Least" max="@Model.Slider.Most" value="@Model.Slider.Original" data-original="@Model.Slider.Original" autocomplete="off">
+</div>

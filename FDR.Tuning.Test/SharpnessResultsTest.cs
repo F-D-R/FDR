@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using AwesomeAssertions;
+using FDR.Tools.Library;
+using NUnit.Framework;
+
+namespace FDR.Tuning.Test
+{
+    public class SharpnessResultsTest
+    {
+        private static SamplePhoto Sample(string id, int? iso = null) => new(id, null, id + ".CR3", null, "a camera", null, default, id + ".gz", new PhotoData(6000, 4000, 1, "a lens", iso, null, null, null, null));
+
+        private static object[] Judged(string sample, SharpnessAnswer word, int? iso = null) => [Sample(sample, iso), new EarlierEye(sample, 1000, 800), new EyeSharpness(sample, 1000, 800, word, default)];
+
+        private static Samples SamplesOf(params object[] lines) => lines.Aggregate(Samples.None, (samples, line) => samples.With(line));
+
+        private static MeasuredEye Measured(string sample, double? steepness = 0.2816, double detail = 0) => new(sample, 1000, 800, Measuring.Version, new SharpnessMeasure(1000, 800, steepness, 50), new LightMeasure(1, 2, 0, 0), detail);
+
+        private static KeptFindings Found(string sample, double? size, int headX = 1000, int headY = 800) =>
+            new(sample, 1, Measuring.Version, new FoundByModel(1, new FoundHead(headX, headY, 300, 5, true), [], false), null, []) { AnimalSize = size };
+
+        private static SharpnessResults ResultsOf(Samples samples, IEnumerable<MeasuredEye> measured, params KeptFindings[] found) =>
+            new(samples, measured.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), found.ToDictionary(one => one.Sample));
+
+        [Test]
+        public void TheWordIsBesideWhatWasMeasuredAtTheEye()
+        {
+            var eye = ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.VerySharp)), [Measured("a")]).Eyes.Should().ContainSingle().Subject;
+
+            eye.Should().BeEquivalentTo(new { Sample = "a", X = 1000, Y = 800, Word = SharpnessAnswer.VerySharp, Sharpness = 281.6, Name = "a.CR3", Camera = "a camera", Lens = "a lens" });
+            eye.Factors.Should().BeEmpty("nothing else is known");
+        }
+
+        [Test]
+        public void TheOnesThatCantBeCountedAreTold()
+        {
+            var results = ResultsOf(SamplesOf([.. Judged("a", SharpnessAnswer.Soft), .. Judged("b", SharpnessAnswer.CantJudge), .. Judged("c", SharpnessAnswer.Trash), .. Judged("d", SharpnessAnswer.Sharp), .. Judged("e", SharpnessAnswer.Sharp), Sample("f"), new EarlierEye("f", 1, 2), .. Judged("g", SharpnessAnswer.CantJudge)]),
+                [Measured("a"), Measured("b"), Measured("c", null), Measured("d") with { X = 1001 }]);
+
+            results.Eyes.Select(eye => eye.Sample).Should().Equal("a");
+            (results.CantJudge, results.TooFewEdges, results.NotMeasured, results.NotJudged).Should().Be((2, 1, 2, 1));
+        }
+
+        // Of the ISO a higher one makes it less sharp
+        [TestCase(1000, 70, 0, 0)]
+        [TestCase(4000, 280, -2, 2)]
+        [TestCase(500, 35, 1, -1)]
+        public void TheIsoAndTheDetailCountByTheirDoublings(int iso, double detail, double isoCounts, double detailCounts)
+        {
+            var factors = ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft, iso)), [Measured("a", 0.3, detail)]).Eyes.Single().Factors;
+
+            factors.Should().BeEquivalentTo(new Dictionary<SharpnessFactor, FactorValue>() { [SharpnessFactor.Iso] = new(iso, isoCounts), [SharpnessFactor.Detail] = new(detail, detailCounts) });
+        }
+
+        [Test]
+        public void TheSizeCountsAsInRate()
+        {
+            foreach (var (size, counts) in new[] { (700.0, 0.0), (1400, 1), (350, -1), (5000, 1) })
+                ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), [Measured("a")], Found("a", size)).Eyes.Single().Factors.Should().BeEquivalentTo(new Dictionary<SharpnessFactor, FactorValue>() { [SharpnessFactor.Size] = new(size, counts) });
+        }
+
+        // The head is 300 pixels large
+        [TestCase(1300, 800, true)]
+        [TestCase(1301, 800, false)]
+        [TestCase(700, 800, true)]
+        [TestCase(699, 800, false)]
+        [TestCase(1000, 1100, true)]
+        [TestCase(1000, 1101, false)]
+        [TestCase(1000, 499, false)]
+        public void TheSizeOfAnotherAnimalDoesntCount(int headX, int headY, bool isKnown)
+        {
+            ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), [Measured("a")], Found("a", 700, headX, headY)).Eyes.Single().Factors.ContainsKey(SharpnessFactor.Size).Should().Be(isKnown);
+        }
+
+        [Test]
+        public void ASizeThatIsntKnownIsntThere()
+        {
+            foreach (var found in new[] { Found("a", null), Found("a", 0), Found("a", 700) with { Found = null }, Found("b", 700) })
+                ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), [Measured("a")], found).Eyes.Single().Factors.Should().BeEmpty();
+        }
+    }
+}

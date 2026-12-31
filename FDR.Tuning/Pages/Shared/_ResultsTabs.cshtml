@@ -1,0 +1,9 @@
+@{
+    var shown = (string?)ViewContext.RouteData.Values["page"];
+}
+<div class="btn-group btn-group-sm mb-3">
+    @foreach (var (address, name) in new[] { ("/Results", "AI model"), ("/Results/Sharpness", "Sharpness") })
+    {
+        <a class="btn btn-outline-secondary @(address == shown ? "active" : "")" asp-page="@address">@name</a>
+    }
+</div>

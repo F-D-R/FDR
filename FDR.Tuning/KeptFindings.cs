@@ -1,11 +1,18 @@
 using FDR.Tools.Library;
+using Newtonsoft.Json;
 
 namespace FDR.Tuning
 {
     // What a version of the AI model found in a sample's copy, by a version of the measuring. Without a place to start from nothing was found.
     public sealed record KeptFindings(string Sample, int ModelVersion, int MeasuringVersion, FoundByModel? Found, FoundBox? Measured, IReadOnlyList<FoundBox> Others)
     {
-        internal static KeptFindings Of(string sample, int modelVersion, PhotoFindings findings) => new(sample, modelVersion, Measuring.Version, findings.Found, findings.Measured, findings.Others);
+        // As it counts in Rate, 0 if it isn't known (see AnimalSize). Null if it wasn't kept yet when this was.
+        public double? AnimalSize { get; init; }
+
+        [JsonIgnore]
+        public bool HasSize => Found == null || AnimalSize != null;
+
+        internal static KeptFindings Of(string sample, int modelVersion, PhotoFindings findings) => new(sample, modelVersion, Measuring.Version, findings.Found, findings.Measured, findings.Others) { AnimalSize = findings.AnimalSize };
     }
 
     // Also for the photos looked at with another version, which are looked at again

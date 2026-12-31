@@ -1,0 +1,72 @@
+using System.ComponentModel.DataAnnotations;
+using FDR.Tools.Library;
+
+namespace FDR.Tuning
+{
+    // What may play a role in how sharp an eye looks, beside the sharpness measured
+    public enum SharpnessFactor
+    {
+        [Display(Name = "Size of the animal")]
+        Size,
+        [Display(Name = "ISO")]
+        Iso,
+        [Display(Name = "Fine detail around the eye")]
+        Detail
+    }
+
+    // Counts is how many times it's doubled from the value that changes nothing, with the sign it has in the sharpness
+    public sealed record FactorValue(double Value, double Counts);
+
+    // An eye the user found trash, soft, sharp or very sharp. The sharpness is in thousandths, as measured, without any factor. A factor that isn't known
+    // isn't there.
+    public sealed record JudgedEye(string Sample, int X, int Y, SharpnessAnswer Word, double Sharpness, IReadOnlyDictionary<SharpnessFactor, FactorValue> Factors, string Name, string? Camera, string? Lens);
+
+    // The user's words about the eyes beside what was measured at them, all from what's kept
+    internal sealed class SharpnessResults
+    {
+        // About the middle ones of the eyes judged, so the limits stay where they are with these factors
+        private const double IsoThatChangesNothing = 1000;
+        private const double DetailThatChangesNothing = 70;
+
+        public SharpnessResults(Samples samples, IReadOnlyDictionary<(string Sample, int X, int Y), MeasuredEye> measured, IReadOnlyDictionary<string, KeptFindings> found)
+        {
+            var all = EyeToJudge.AllOf(samples);
+            NotJudged = all.Count(eye => eye.Sharpness == null);
+            CantJudge = all.Count(eye => eye.Sharpness == SharpnessAnswer.CantJudge);
+            var eyes = new List<JudgedEye>();
+            foreach (var eye in JudgedOf(samples))
+            {
+                if (measured.GetValueOrDefault((eye.Photo.Id, eye.X, eye.Y)) is not { } at) NotMeasured++;
+                else if (at.Sharpness.Steepness is not { } steepness) TooFewEdges++;
+                else eyes.Add(new JudgedEye(eye.Photo.Id, eye.X, eye.Y, eye.Sharpness!.Value, Math.Round(steepness * 1000, 1), FactorsOf(eye, at, found.GetValueOrDefault(eye.Photo.Id)), eye.Photo.Name, eye.Photo.Camera, eye.Photo.Data?.Lens));
+            }
+            Eyes = eyes;
+        }
+
+        public IReadOnlyList<JudgedEye> Eyes { get; }
+
+        public int NotJudged { get; }
+
+        public int CantJudge { get; }
+
+        public int NotMeasured { get; }
+
+        public int TooFewEdges { get; }
+
+        // The ones with a word that is a level
+        internal static IEnumerable<EyeToJudge> JudgedOf(Samples samples) => EyeToJudge.AllOf(samples).Where(eye => eye.Sharpness is not (null or SharpnessAnswer.CantJudge));
+
+        private static Dictionary<SharpnessFactor, FactorValue> FactorsOf(EyeToJudge eye, MeasuredEye measured, KeptFindings? found)
+        {
+            var factors = new Dictionary<SharpnessFactor, FactorValue>();
+            if (SizeOf(eye, found) is { } size) factors[SharpnessFactor.Size] = new FactorValue(size, AnimalSize.DoublingsOf(size));
+            if (eye.Photo.Data?.Iso is { } iso and > 0) factors[SharpnessFactor.Iso] = new FactorValue(iso, -Math.Log2(iso / IsoThatChangesNothing));
+            if (measured.Detail > 0) factors[SharpnessFactor.Detail] = new FactorValue(measured.Detail, Math.Log2(measured.Detail / DetailThatChangesNothing));
+            return factors;
+        }
+
+        // Only if it's the animal of this eye that the model found
+        private static double? SizeOf(EyeToJudge eye, KeptFindings? found) =>
+            found is { Found.Head: { } head, AnimalSize: { } size and > 0 } && Math.Abs(eye.X - head.X) <= head.Size && Math.Abs(eye.Y - head.Y) <= head.Size ? size : null;
+    }
+}

@@ -21,6 +21,9 @@ namespace FDR.Tuning
     // whose sharpness counts, Others are the places taken for other animals. About tells it in words.
     public sealed record PhotoFindings(int Width, int Height, IReadOnlyList<FoundBox> Focus, FoundByModel? Found, FoundBox? Measured, IReadOnlyList<FoundBox> Others, IReadOnlyList<string> About)
     {
+        // Of what the model just found, see KeptFindings
+        internal double? AnimalSize { get; init; }
+
         internal static PhotoFindings Of(AiModelSession model, string rawPath)
         {
             // The user may rename or delete it meanwhile
@@ -42,7 +45,10 @@ namespace FDR.Tuning
             double across = (double)picture.Width / outline.FrameColumns, down = (double)picture.Height / outline.FrameRows;
             var others = outline.Others.Select(piece => new FoundBox(Math.Round((piece.X + piece.Width / 2.0) * across, 1), Math.Round((piece.Y + piece.Height / 2.0) * down, 1), Math.Round(piece.Width * across, 1), Math.Round(piece.Height * down, 1)))
                 .Concat(AnimalHead.OtherHeadsOf(model, outline, model.HeadScoresOf(outline.SquarePatches), animal.X, animal.Y, animal.Size).Select(other => new FoundBox(other.X, other.Y, other.Size, other.Size))).ToList();
-            return Of(picture.Size, turn, place, whyNoPlace, new FoundByModel(model.Version, head, eyes, animal.OthersSeen), new FoundBox(square.X + square.Width / 2, square.Y + square.Height / 2, square.Width, square.Height), others);
+            return Of(picture.Size, turn, place, whyNoPlace, new FoundByModel(model.Version, head, eyes, animal.OthersSeen), new FoundBox(square.X + square.Width / 2, square.Y + square.Height / 2, square.Width, square.Height), others) with
+            {
+                AnimalSize = Math.Round(Tools.Library.AnimalSize.Of(animal.Size, animal.BodySize, turn is RotateMode.Rotate90 or RotateMode.Rotate270 ? picture.Width : picture.Height), 1)
+            };
         }
 
         // What was kept of it, without the model, as the file tells the rest
