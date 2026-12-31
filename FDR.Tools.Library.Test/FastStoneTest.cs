@@ -64,6 +64,56 @@ namespace FDR.Tools.Library.Test
             FilesOf(files).Should().Equal((true, jpgChosen), (false, rawChosen));
         }
 
+        // Each file's on its own, one of the others by its name after the RAW's; two notes with the same marks are the same, in any
+        // order, so the measurements aren't written again for them, and one taken away leaves nothing behind
+        [Test]
+        public void APhotosNoteKeepsEachFilesOwn()
+        {
+            var (jpg, raw, crop, second) = (NoteOf("1>0")!, NoteOf("2>0")!, NoteOf("3>0")!, NoteOf("4>0")!);
+
+            var note = new Note(null, null).With(true, null, jpg).With(false, null, raw).With(true, "c.jpg", crop).With(true, "m2.jpg", second);
+
+            (note.Of(true, null), note.Of(false, null), note.Of(true, "c.jpg"), note.Of(true, "m2.jpg"), note.Of(true, "m.jpg")).Should().Be((jpg, raw, crop, second, null));
+            var same = new Note(jpg, raw, new Dictionary<string, FileNote> { ["m2.jpg"] = second, ["c.jpg"] = crop });
+            (note == same, note.GetHashCode() == same.GetHashCode()).Should().Be((true, true));
+            (note == same.With(true, "c.jpg", second), note == same.With(true, "c.jpg", null), note.With(true, "c.jpg", null) == same, note == same.With(true, "c.jpg", null).With(true, "c2.jpg", crop)).Should().Be((false, false, false, false));
+            (note == same.With(true, null, null), note == same.With(false, null, null)).Should().Be((false, false));
+            note.With(true, "c.jpg", null).With(true, "m2.jpg", null).OtherJpgs.Should().BeNull();
+            note.Of(true, "c.jpg").Should().Be(crop, "a note taken away is taken from a copy");
+        }
+
+        [TestCase("Best", false, null)]
+        [TestCase("Sharp", false, null)]
+        [TestCase("Soft", false, null)]
+        [TestCase("Trash", false, "a modified JPG never gets the one for Trash")]
+        [TestCase("Sharp", true, "it's a panorama, and the level is of its first photo alone")]
+        [TestCase("Trash", true, "it's a panorama, and the level is of its first photo alone")]
+        public void AModifiedJpgOrAPanoramaMayNotGetTheMark(string level, bool panorama, string? why)
+        {
+            WhyNoMark(Enum.Parse<Level>(level), panorama).Should().Be(why);
+        }
+
+        // By the range of its photos' numbers, the second as long as the first and higher
+        [TestCase("250607_010-015p", "250607_010", true)]
+        [TestCase("250607_010-015p2", "250607_010", true)]
+        [TestCase("250607_0998-1002p", "250607_0998", true)]
+        [TestCase("IMG_0010-0015", "IMG_0010", true)]
+        [TestCase("IMG_0001-2", "IMG_0001", false)]
+        [TestCase("IMG_0001-00015", "IMG_0001", false)]
+        [TestCase("250607_010-010", "250607_010", false)]
+        [TestCase("250607_010-005", "250607_010", false)]
+        [TestCase("250607_010-Edit", "250607_010", false)]
+        [TestCase("250607_010-", "250607_010", false)]
+        [TestCase("250607_010_015p", "250607_010", false)]
+        [TestCase("250607_010c-015", "250607_010", false)]
+        [TestCase("250607_010m015", "250607_010", false)]
+        [TestCase("250607_010", "250607_010", false)]
+        [TestCase("heron-2", "heron", false)]
+        public void APanoramaIsNamedByItsPhotosNumbers(string jpgName, string rawName, bool panorama)
+        {
+            Raw.IsPanoramaFrom(jpgName, rawName).Should().Be(panorama);
+        }
+
         // In capitals, letter for letter, with a backslash at the end; a \\server\share path first by the drive letter mapped to
         // it, the longest share first, and as given
         [TestCase(@"F:\FDR\2026\260802_Pacsmag", "", @"F:\FDR\2026\260802_PACSMAG\")]

@@ -839,10 +839,10 @@ namespace FDR.Tools.Library
             return replaced.Count > 0;
         }
 
-        // Once the levels are known, each photo's files chosen get their level's mark in FastStone's database, all of the folder's
-        // at once, so a folder gets all its marks or none; what each got is noted with the measurements after, so a note never tells
-        // of a mark that wasn't set. The files not chosen are looked at too, to put back Rate's earlier marks there. A photo that
-        // can't be measured has neither a level nor a note, so it's left alone.
+        // Once the levels are known, each photo's files chosen, its modified JPGs too, get their level's mark in FastStone's
+        // database, all of the folder's at once, so a folder gets all its marks or none; what each got is noted with the
+        // measurements after, so a note never tells of a mark that wasn't set. The files not chosen are looked at too, to put back
+        // Rate's earlier marks there. A photo that can't be measured has neither a level nor a note, so it's left alone.
         private MarkCounts? WriteFastStoneMarks(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, KeptMeasurements kept)
         {
             var markSettings = settings.FastStoneMarks;
@@ -851,12 +851,21 @@ namespace FDR.Tools.Library
             if (markSettings.Files == MarkedFiles.Raws && photos.All(photo => photo.Raw == null))
                 reporter.Info($"No FastStone marks in {folder}, as it has no RAWs: they're set on the RAWs only");
             var notes = outcomes.Select(outcome => outcome?.Entry is { } entry ? MeasurementsFile.NoteOf<FastStone.Note>(entry, FastStone.NoteName) : null).ToArray();
-            var files = new List<(int Index, bool Jpg, ExifFile File, int? Wanted)>();
+            var files = new List<(int Index, bool Jpg, string? OtherJpg, ExifFile File, int? Wanted, string? WhyNone)>();
             for (int index = 0; index < photos.Count; index++)
             {
                 foreach (var (jpg, chosen) in FastStone.FilesOf(markSettings.Files))
-                    if ((jpg ? photos[index].Jpg : photos[index].Raw) is { } file)
-                        files.Add((index, jpg, file, chosen && levels[index]?.Level is { } level ? markSettings.Marks.Of(level) : null));
+                {
+                    int? wanted = chosen && levels[index]?.Level is { } level ? markSettings.Marks.Of(level) : null;
+                    if ((jpg ? photos[index].Jpg : photos[index].Raw) is { } file) files.Add((index, jpg, null, file, wanted, null));
+                    if (!jpg) continue;
+                    foreach (var other in photos[index].OtherJpgs)
+                    {
+                        var rawName = Path.GetFileNameWithoutExtension(photos[index].Raw!.Name);
+                        var whyNone = wanted != null ? FastStone.WhyNoMark(levels[index]!.Level!.Value, Raw.IsPanoramaFrom(Path.GetFileNameWithoutExtension(other.Name), rawName)) : null;
+                        files.Add((index, true, other.Name[rawName.Length..].ToLowerInvariant(), other, whyNone == null ? wanted : null, whyNone));
+                    }
+                }
             }
             var steps = new FastStone.Step?[files.Count];
             var there = new FastStone.Marks?[files.Count];
@@ -873,11 +882,11 @@ namespace FDR.Tools.Library
                 var ids = found.ToDictionary(pair => pair.Key, pair => pair.Value.ID, StringComparer.OrdinalIgnoreCase);
                 for (int item = 0; item < files.Count; item++)
                 {
-                    var (index, jpg, file, wanted) = files[item];
+                    var (index, jpg, otherJpg, file, wanted, _) = files[item];
                     var name = file.Name.ToUpperInvariant();
                     var row = found[file.DirectoryName!].Rows.GetValueOrDefault(name);
                     there[item] = row?.Marks;
-                    var step = FastStone.StepOf(row?.Marks, wanted, jpg ? notes[index]?.Jpg : notes[index]?.Raw, markSettings.ReplaceMarks);
+                    var step = FastStone.StepOf(row?.Marks, wanted, notes[index]?.Of(jpg, otherJpg), markSettings.ReplaceMarks);
                     steps[item] = step;
                     if (step.To is not { } to) continue;
                     if (row != null)
@@ -908,13 +917,12 @@ namespace FDR.Tools.Library
             var notesAfter = notes.ToArray();
             for (int item = 0; item < files.Count; item++)
             {
-                var (index, jpg, _, _) = files[item];
-                var note = notesAfter[index] ?? new FastStone.Note(null, null);
-                notesAfter[index] = jpg ? note with { Jpg = steps[item]!.Note } : note with { Raw = steps[item]!.Note };
+                var (index, jpg, otherJpg, _, _, _) = files[item];
+                notesAfter[index] = (notesAfter[index] ?? new FastStone.Note(null, null)).With(jpg, otherJpg, steps[item]!.Note);
             }
             for (int index = 0; index < photos.Count; index++)
             {
-                var after = notesAfter[index] is { Jpg: null, Raw: null } ? null : notesAfter[index];
+                var after = notesAfter[index] is { Jpg: null, Raw: null, OtherJpgs: null } ? null : notesAfter[index];
                 if (after != notes[index]) noted[index] = MeasurementsFile.WithNote(outcomes[index]!.Entry!, FastStone.NoteName, after);
             }
             try
@@ -930,8 +938,9 @@ namespace FDR.Tools.Library
             reporter.Info($"FastStone's marks in {folder}: {Described(counts) ?? "none set, as none of its photos has a mark to set"}" + (added ? " (the folder added to FastStone's list)" : ""));
             for (int item = 0; item < files.Count; item++)
             {
+                var (index, _, _, file, wanted, whyNone) = files[item];
+                if (whyNone != null) reporter.Verbose($"No FastStone mark on {file.FullName}: {whyNone}");
                 if (steps[item] is not { Outcome: { } outcome } step) continue;
-                var (index, _, file, wanted) = files[item];
                 reporter.Verbose($"FastStone's mark of {file.FullName}: {MarkDescribed(outcome, step, wanted, levels[index]?.Level, there[item] ?? FastStone.Marks.None)}");
             }
             return counts;

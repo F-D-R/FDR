@@ -155,6 +155,18 @@ namespace FDR.Tools.Library
             return jpgName.Length == rawName.Length || !char.IsDigit(jpgName[rawName.Length]);
         }
 
+        // Whether a JPG of the RAW is a panorama that starts with it, named by the range of its photos' numbers: 250607_010-015p is
+        // one, IMG_0001-2 a second version, as its number is shorter
+        internal static bool IsPanoramaFrom(string jpgName, string rawName)
+        {
+            var first = rawName[rawName.TrimEnd(digits).Length..];
+            if (jpgName.Length == rawName.Length || jpgName[rawName.Length] != '-') return false;
+            var last = new string(jpgName[(rawName.Length + 1)..].TakeWhile(char.IsAsciiDigit).ToArray());
+            return last.Length == first.Length && string.CompareOrdinal(last, first) > 0;
+        }
+
+        private static readonly char[] digits = [.. "0123456789"];
+
         // With simulate, it decides as a cleanup but deletes nothing, and says from the first line to the last what it would do,
         // so its log can't be taken for a cleanup's
         public void CleanupFolder(DirectoryInfo folder, bool simulate, CancellationToken token)

@@ -245,7 +245,7 @@ namespace FDR.Tools.Library
         [FolderSetting]
         public string? DatabaseFolder { get; set; } = "";
 
-        [Display(Name = "Files", Description = "Which files of each photo get the mark.")]
+        [Display(Name = "Files", Description = "Which files of each photo get the mark. The JPGs are its modified ones too, e.g. a crop, but those are never marked as Trash, and a panorama gets no mark.")]
         public MarkedFiles Files { get; set; } = MarkedFiles.Jpgs;
 
         [Display(Name = "Marks", Description = "The mark each level's photos get: the tag, 1 to 5 stars, or (leave alone) to leave their marks as they are.")]

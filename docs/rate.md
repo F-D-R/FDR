@@ -39,7 +39,10 @@ What follows:
 
 A JPG belongs to a RAW if it has the same name, or if its name goes on after the RAW's with anything but a digit. So `IMG_0001c.jpg` and `IMG_0001 crop.jpg` belong to `IMG_0001.CR3`, but `IMG_00012.jpg` is another photo. That's the same rule as in Cleanup: a RAW that Cleanup keeps is a photo you've kept, so Rate has to know it too. Without it, Rate could choose another shot of the pose as the Best, though you've kept and edited a better one.
 
-> **Goal:** FastStone's mark goes on every JPG of the RAW that has none yet, also on the modified ones. Today only the JPG with the RAW's own name gets it. Trash is never set on a modified JPG, as you've put work into it, and a panorama gets no mark at all.
+FastStone's mark for the photo's level goes on every JPG of the RAW, also on the modified ones, if marks on the JPGs are turned on. A mark you've set by hand on one of them counts for that file alone, and it's kept unless you turn on "Replace marks already set". There are two exceptions:
+
+- **A modified JPG is never marked as Trash.** You've put work into it, so you wanted to keep it. And if you deleted it by its mark, Cleanup would delete its RAW too.
+- **A panorama gets no mark.** A single photo's sharpness says nothing about the whole. Rate knows a panorama by its name, if that has the numbers of its first and last photo, e.g. `IMG_0010-0015p.jpg`.
 
 ### A JPG without its RAW
 

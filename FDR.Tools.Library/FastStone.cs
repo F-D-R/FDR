@@ -1,5 +1,7 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Linq;
 
 namespace FDR.Tools.Library
 {
@@ -23,8 +25,35 @@ namespace FDR.Tools.Library
         // What Rate set on a file, a mark of the table, and the marks the file had before
         internal sealed record FileNote(int Mark, Marks Before);
 
-        // A photo's note with its measurements: its JPG's and its RAW's
-        internal sealed record Note(FileNote? Jpg, FileNote? Raw);
+        // A photo's note with its measurements: that of its JPG, of its RAW and of the RAW's other JPGs, by how their names go on
+        // after the RAW's, in small letters ("c.jpg"), so they stay when the photo is renamed
+        internal sealed record Note(FileNote? Jpg, FileNote? Raw, Dictionary<string, FileNote>? OtherJpgs = null)
+        {
+            // One of the other JPGs is named, else it's the photo's own JPG or its RAW
+            internal FileNote? Of(bool jpg, string? otherJpg) => otherJpg != null ? OtherJpgs?.GetValueOrDefault(otherJpg) : jpg ? Jpg : Raw;
+
+            internal Note With(bool jpg, string? otherJpg, FileNote? note)
+            {
+                if (otherJpg == null) return jpg ? this with { Jpg = note } : this with { Raw = note };
+                var others = new Dictionary<string, FileNote>(OtherJpgs ?? []);
+                if (note == null)
+                    others.Remove(otherJpg);
+                else
+                    others[otherJpg] = note;
+                return this with { OtherJpgs = others.Count > 0 ? others : null };
+            }
+
+            // By what the other JPGs' notes are, as an unchanged note isn't written again
+            public bool Equals(Note? other) => other != null && Jpg == other.Jpg && Raw == other.Raw && (OtherJpgs?.Count ?? 0) == (other.OtherJpgs?.Count ?? 0)
+                && (OtherJpgs ?? []).All(note => note.Value == other.OtherJpgs!.GetValueOrDefault(note.Key));
+
+            public override int GetHashCode() => HashCode.Combine(Jpg, Raw, OtherJpgs?.Count ?? 0);
+        }
+
+        // Why one of the RAW's other JPGs doesn't get its level's mark, or null if it does. Work was put into a modified one, and
+        // once it's gone, Cleanup deletes its RAW too.
+        internal static string? WhyNoMark(Level level, bool panorama) => panorama ? "it's a panorama, and the level is of its first photo alone"
+            : level == Level.Trash ? $"a modified JPG never gets the one for {Level.Trash.GetDisplayName()}" : null;
 
         // In the order a folder's line tells them
         internal enum Outcome

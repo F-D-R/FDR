@@ -470,7 +470,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(5);
+            json.Value<int>("format").Should().Be(6);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");
@@ -1954,6 +1954,105 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
             MarkNoteIn(folderPath, "b.cr3").Should().BeNull();
             reporter.Of(MessageType.Error).Should().BeEmpty();
+        }
+
+        // The RAW's modified JPGs too, with or without its own beside them, each with its own note: one rated by hand is kept for itself
+        // alone, and replaced with the replacing on. The next run knows all of Rate's marks again, and leaves the measurements' file as
+        // it is. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void EachJpgOfARawGetsItsLevelsMark(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            var jpgPath = Path.Combine(folderPath, jpgFolder);
+            var rawPath = Path.Combine(folderPath, rawFolder);
+            WriteSharpPhoto(jpgPath, rawPath, "a");
+            WriteSharpPhoto(jpgPath, rawPath, "b");
+            Write(jpgPath, "ac.jpg", "aM.JPG", "am2.jpg");
+            File.Move(Path.Combine(jpgPath, "b.jpg"), Path.Combine(jpgPath, "b crop.jpg"));
+            var database = TestFastStone.Create(FastStoneFolder);
+            TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(jpgPath)), "AC.JPG", 0, 4);
+
+            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            MarksIn(jpgPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 4", "AM.JPG 2", "AM2.JPG 2", "B CROP.JPG 2");
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 4 set, 1 kept as set by hand");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"FastStone's mark of {Path.Combine(jpgPath, "aM.JPG")}: 2 stars (Sharp), was unmarked",
+                $"FastStone's mark of {Path.Combine(jpgPath, "b crop.jpg")}: 2 stars (Sharp), was unmarked", $"FastStone's mark of {Path.Combine(jpgPath, "ac.jpg")}: 4 stars kept, as set by hand, rather than 2 stars (Sharp)" });
+
+            var measurementsPath = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
+            var written = File.GetLastWriteTimeUtc(measurementsPath);
+            reporter = new RecordingReporter();
+            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 4 unchanged, 1 kept as set by hand");
+            File.GetLastWriteTimeUtc(measurementsPath).Should().Be(written);
+
+            RateWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MarksIn(jpgPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 2", "AM.JPG 2", "AM2.JPG 2", "B CROP.JPG 2");
+
+            RateWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MarksIn(jpgPath).Where(marks => marks.Contains(".JPG")).Should().BeEquivalentTo("A.JPG 0", "AC.JPG 4", "AM.JPG 0", "AM2.JPG 0", "B CROP.JPG 0");
+        }
+
+        // "A.JPG 2", "A.JPG T" for the tag, "A.JPG 0" unmarked
+        private string[] MarksIn(string path) => TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(path)).Select(row => $"{row.Name} {(row.Tag == 1 ? "T" : "")}{(row.Tag == 1 && row.Rating == 0 ? "" : row.Rating)}").ToArray();
+
+        // Work was put into it, and Cleanup would delete its RAW too once it's gone; a mark Rate set there before is put back. Its
+        // own JPG gets the mark, and one set by hand on the modified one stays, also with the replacing on.
+        [Test]
+        public void AModifiedJpgIsNeverMarkedAsTrash()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
+            Write(folderPath, "ac.jpg", "am.jpg");
+            var database = TestFastStone.Create(FastStoneFolder);
+            TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(folderPath)), "AC.JPG", 0, 4);
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MarksIn(folderPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 4", "AM.JPG 2");
+
+            reporter = new RecordingReporter();
+            var settings = TrashBelow390();
+            settings.FastStoneMarks.ReplaceMarks = true;
+            RateWithMarks("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            MarksIn(folderPath).Should().BeEquivalentTo("A.JPG T", "AC.JPG 4", "AM.JPG 0");
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set, 1 put back");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"FastStone's mark of {Path.Combine(folderPath, "am.jpg")}: put back as it was before, unmarked",
+                $"No FastStone mark on {Path.Combine(folderPath, "ac.jpg")}: a modified JPG never gets the one for Trash" });
+        }
+
+        // One photo's level says nothing about the whole; its first photo's own JPG and its crop get their marks
+        [Test]
+        public void APanoramaGetsNoMark()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "250607_010");
+            Write(folderPath, "250607_010c.jpg", "250607_010-015p.jpg", "250607_010-015p2.jpg");
+
+            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            MarksIn(folderPath).Should().BeEquivalentTo("250607_010.JPG 2", "250607_010C.JPG 2");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"No FastStone mark on {Path.Combine(folderPath, "250607_010-015p.jpg")}: it's a panorama, and the level is of its first photo alone",
+                $"No FastStone mark on {Path.Combine(folderPath, "250607_010-015p2.jpg")}: it's a panorama, and the level is of its first photo alone" });
+        }
+
+        // A level without a mark is left alone, so there's nothing to say about the files that wouldn't get it
+        [Test]
+        public void ALevelWithoutAMarkSaysNothingOfTheModifiedJpgs()
+        {
+            var folderPath = NewFolder("250607");
+            WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "250607_010");
+            Write(folderPath, "250607_010c.jpg", "250607_010-015p.jpg");
+            var settings = TrashBelow390();
+            settings.FastStoneMarks.Marks.Trash = null;
+
+            RateWithMarks("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: none set, as none of its photos has a mark to set");
+            reporter.Of(MessageType.Verbose).Should().NotContain(message => message.StartsWith("No FastStone mark", StringComparison.Ordinal));
         }
 
         // The RAWs, or both, each file with its own note; the files no longer chosen get back what they had, a row Rate added left
