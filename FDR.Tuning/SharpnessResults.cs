@@ -8,6 +8,8 @@ namespace FDR.Tuning
     {
         [Display(Name = "Size of the animal")]
         Size,
+        [Display(Name = "Size of the eye")]
+        EyeSize,
         [Display(Name = "ISO")]
         Iso,
         [Display(Name = "Fine detail around the eye")]
@@ -24,7 +26,8 @@ namespace FDR.Tuning
     // The user's words about the eyes beside what was measured at them, all from what's kept
     internal sealed class SharpnessResults
     {
-        // About the middle ones of the eyes judged, so the limits stay where they are with these factors
+        // About the middle ones of the eyes judged, so the limits stay where they are with these factors. The eye's size is in pixels.
+        private const double EyeSizeThatChangesNothing = 60;
         private const double IsoThatChangesNothing = 1000;
         private const double DetailThatChangesNothing = 70;
 
@@ -54,12 +57,18 @@ namespace FDR.Tuning
         public int TooFewEdges { get; }
 
         // The ones with a word that is a level
-        internal static IEnumerable<EyeToJudge> JudgedOf(Samples samples) => EyeToJudge.AllOf(samples).Where(eye => eye.Sharpness is not (null or SharpnessAnswer.CantJudge));
+        internal static IEnumerable<EyeToJudge> JudgedOf(Samples samples) => EyeToJudge.AllOf(samples).Where(eye => eye.IsJudged);
 
         private static Dictionary<SharpnessFactor, FactorValue> FactorsOf(EyeToJudge eye, MeasuredEye measured, KeptFindings? found)
         {
             var factors = new Dictionary<SharpnessFactor, FactorValue>();
             if (SizeOf(eye, found) is { } size) factors[SharpnessFactor.Size] = new FactorValue(size, AnimalSize.DoublingsOf(size));
+            // In the pixels the sharpness is measured in, as the animal's
+            if (eye.Size?.Longest?.Length is { } length and > 0)
+            {
+                var inMeasured = Math.Round(length * Measuring.ScaleOf(eye.Photo.Data?.Height ?? 0), 1);
+                factors[SharpnessFactor.EyeSize] = new FactorValue(inMeasured, Math.Log2(inMeasured / EyeSizeThatChangesNothing));
+            }
             if (eye.Photo.Data?.Iso is { } iso and > 0) factors[SharpnessFactor.Iso] = new FactorValue(iso, -Math.Log2(iso / IsoThatChangesNothing));
             if (measured.Detail > 0) factors[SharpnessFactor.Detail] = new FactorValue(measured.Detail, Math.Log2(measured.Detail / DetailThatChangesNothing));
             return factors;

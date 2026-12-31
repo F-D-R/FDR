@@ -9,12 +9,12 @@
         width: 20rem;
     }
 
-    #Settings label {
+    #Settings label:not(.form-check-label) {
         display: flex;
         justify-content: space-between;
     }
 
-    #Settings input {
+    #Settings input[type="range"] {
         display: block;
         width: 100%;
     }
@@ -119,7 +119,8 @@ else
     <details class="form-text mt-0 mb-3">
         <summary>How your words go with the sharpness measured, for the @IndexModel.CountOf(Model.Eyes.Count, "eye") you judged. Click a bar to see its eyes, or the scale below for the ones of all words. <span class="text-primary">How to read it</span></summary>
         <p class="mt-2 mb-1">Each bar tells how many eyes have a sharpness in its range. A click beside the bars or on the scale shows the eyes of all words with that sharpness, each with your word, and with the level from the limits if it's another one. Move the limits, with their sliders or in the picture, to see which eyes would get another level than yours. "Same level" is how many percent get yours.</p>
-        <p class="mb-1">A larger animal and more fine detail make the sharpness higher, a higher ISO makes it lower, by the number you set for each doubling. "Apart" tells how well two words are apart: of one eye of each, how often the one you found sharper has the higher sharpness. 100% means that they don't overlap, 50% that they're all mixed. If it grows with one of these, that one plays a role. The limits don't change it.</p>
+        <p class="mb-1">A larger animal or eye and more fine detail make the sharpness higher, a higher ISO makes it lower, by the number you set for each doubling. "Apart" tells how well two words are apart: of one eye of each, how often the one you found sharper has the higher sharpness. 100% means that they don't overlap, 50% that they're all mixed. If it grows with one of these, that one plays a role. The limits don't change it.</p>
+        <p class="mb-1">The size of the eye is known only for the ones you marked on the page <a class="text-decoration-none" asp-page="/EyeSize">Eye size</a>. Once you move its slider, only those are counted, also in the numbers in brackets, so you can compare them with and without it.</p>
         <p class="mb-1">In brackets are the original values, the ones your photos are rated with. Nothing here changes those. "Original" shows everything with them, "Changed" with what you set here, and "Reset" sets all back to the original.</p>
     </details>
     if (Model.WithoutSize > 0)
@@ -149,6 +150,10 @@ else
             {
                 @await Html.PartialAsync("_Slider", (slider, "factor"))
             }
+            <div id="OnlyMarkedPlace" class="form-check mt-2 mb-2 d-none">
+                <input type="checkbox" id="OnlyMarked" class="form-check-input" autocomplete="off">
+                <label for="OnlyMarked" class="form-check-label d-block"></label>
+            </div>
             @await Html.PartialAsync("_Slider", (new SharpnessResultsModel.Slider("BarWidth", "Width of the bars", 2, 40, 10), "width"))
         </div>
         <div class="flex-grow-1" id="Histograms">
@@ -175,7 +180,11 @@ else
         }
         @if (Model.Results.NotMeasured > 0)
         {
-            <p class="mb-1">The sharpness of @IndexModel.CountOf(Model.Results.NotMeasured, "eye") isn't kept. It's measured again when you open them on the page <a class="text-decoration-none" asp-page="/Sharpness" asp-route-Judged="true">Sharpness</a>.</p>
+            <p class="mb-1">The sharpness of @IndexModel.CountOf(Model.Results.NotMeasured, "eye") isn't kept. It's measured again when you open them on the page <a class="text-decoration-none" asp-page="/Sharpness" asp-route-Done="true">Sharpness</a>.</p>
+        }
+        @if (Model.NotMarked > 0)
+        {
+            <p class="mb-1">The size of <a class="text-decoration-none" asp-page="/EyeSize">@IndexModel.CountOf(Model.NotMarked, "eye")</a> isn't marked yet.</p>
         }
         <p class="mb-1 d-none" id="WithoutSize"></p>
     </div>

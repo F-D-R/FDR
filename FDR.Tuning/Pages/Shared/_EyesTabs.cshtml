@@ -1,0 +1,11 @@
+@model (EyesModel List, string ToDo, string Done)
+@{
+    var addressOfToDo = new Dictionary<string, string>();
+    var addressOfDone = new Dictionary<string, string>() { [nameof(EyesModel.Done)] = "true" };
+}
+<div class="sticky-top bg-body py-2 mb-2">
+    <div class="btn-group btn-group-sm">
+        <a class="btn btn-outline-secondary @(Model.List.Done ? "" : "active")" asp-page="@Model.List.Address" asp-all-route-data="addressOfToDo">@Model.ToDo: <span id="CountToDo" data-count="@Model.List.CountToDo">@Model.List.CountToDo</span></a>
+        <a class="btn btn-outline-secondary @(Model.List.Done ? "active" : "")" asp-page="@Model.List.Address" asp-all-route-data="addressOfDone">@Model.Done: <span id="CountDone" data-count="@Model.List.CountDone">@Model.List.CountDone</span></a>
+    </div>
+</div>

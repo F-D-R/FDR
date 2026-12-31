@@ -8,6 +8,8 @@
     const limits = sliders.filter(slider => slider.dataset.type === 'limit');
     const factors = sliders.filter(slider => slider.dataset.type === 'factor');
     const barWidth = document.getElementById('BarWidth');
+    const eyeSize = document.getElementById('EyeSize');
+    const onlyMarked = document.getElementById('OnlyMarked');
     const sameLevel = document.getElementById('SameLevel');
     const reset = document.getElementById('Reset');
     const tried = [...limits, ...factors];
@@ -24,6 +26,13 @@
     let chosen = null;
     let shownLevels = [];
 
+    // The size of the eye is compared only on the ones that have it
+    const marked = eyes.filter(eye => eye.factors.EyeSize);
+    onlyMarked.checked = marked.length > 0 && changed.EyeSize > 0;
+    onlyMarked.labels[0].textContent = `Only the ${marked.length} eye${marked.length === 1 ? '' : 's'} with the size marked`;
+    document.getElementById('OnlyMarkedPlace').classList.toggle('d-none', marked.length === 0 || marked.length === eyes.length);
+    const counted = () => onlyMarked.checked ? marked : eyes;
+
     // As Rate counts, in whole thousandths
     const sharpnessOf = (eye, values) => Math.floor(eye.sharpness + factors.reduce((sum, { id }) => {
         const factor = eye.factors[id];
@@ -36,13 +45,13 @@
     const inBoth = (share, originalShare) => `<b>${inPercent(share)}</b> (${inPercent(originalShare)})`;
 
     function outcomeOf(values) {
-        const counted = words.map((_, word) => eyes.filter(eye => eye.word === word).map(eye => sharpnessOf(eye, values)));
-        const same = counted.map((ofWord, word) => ofWord.filter(sharpness => levelOf(sharpness, values) === word).length / ofWord.length);
+        const ofWords = words.map((_, word) => counted().filter(eye => eye.word === word).map(eye => sharpnessOf(eye, values)));
+        const same = ofWords.map((ofWord, word) => ofWord.filter(sharpness => levelOf(sharpness, values) === word).length / ofWord.length);
         const judged = same.filter(Number.isFinite);
-        const apart = counted.slice(1).map((upper, lower) => {
+        const apart = ofWords.slice(1).map((upper, lower) => {
             let inOrder = 0;
-            for (const one of counted[lower]) for (const other of upper) inOrder += other > one ? 1 : other === one ? 0.5 : 0;
-            return inOrder / (counted[lower].length * upper.length);
+            for (const one of ofWords[lower]) for (const other of upper) inOrder += other > one ? 1 : other === one ? 0.5 : 0;
+            return inOrder / (ofWords[lower].length * upper.length);
         });
         return { same, apart, average: judged.reduce((sum, share) => sum + share, 0) / judged.length };
     }
@@ -91,6 +100,7 @@
             limits.slice(0, n).forEach(({ id }) => values[id] = Math.min(values[id], values[slider.id]));
             limits.slice(n + 1).forEach(({ id }) => values[id] = Math.max(values[id], values[slider.id]));
         } else choose(null);
+        if (slider === eyeSize && changed.EyeSize === 0 && value > 0 && marked.length > 0) onlyMarked.checked = true;
         setChanged(values);
     }
 
@@ -171,7 +181,7 @@
         drawn('text', { x: 0, y: height + 16, fill: '#6c757d' }, scale, 'Sharpness');
 
         const inBars = words.map(() => new Map());
-        for (const eye of eyes) {
+        for (const eye of counted()) {
             const sharpness = sharpnessOf(eye, values);
             const bar = barOf(sharpness, step);
             if (!inBars[eye.word].has(bar)) inBars[eye.word].set(bar, []);
@@ -184,7 +194,7 @@
         const most = Math.max(1, ...inBars.flatMap(ofWord => [...ofWord.values()].map(inBar => inBar.length)));
         words.forEach(({ name }, word) => {
             const bottom = top + (word + 1) * rowHeight - 4;
-            const count = eyes.filter(eye => eye.word === word).length;
+            const count = counted().filter(eye => eye.word === word).length;
             drawn('text', { x: 0, y: bottom - 46, 'font-weight': 600, fill: '#212529' }, scale, name);
             drawn('text', { x: 0, y: bottom - 27, fill: '#6c757d' }, scale, `${count} eye${count === 1 ? '' : 's'}`);
             drawnShare(0, bottom - 9, 'Same level', same[word], originalOutcome.same[word]);
@@ -268,8 +278,8 @@
             about.append(level);
             shownLevels.push({ place: level, eye, sharpness });
             const measured = Math.floor(eye.sharpness);
-            const { Size: size, Iso: iso, Detail: detail } = eye.factors;
-            const facts = [`Sharpness ${sharpness}`, measured === sharpness ? null : `${measured} as measured`, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
+            const { Size: size, EyeSize: across, Iso: iso, Detail: detail } = eye.factors;
+            const facts = [`Sharpness ${sharpness}`, measured === sharpness ? null : `${measured} as measured`, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
             for (const fact of facts.filter(fact => fact)) {
                 const line = document.createElement('div');
                 line.textContent = fact;
@@ -288,7 +298,7 @@
     }
 
     for (const slider of tried) slider.addEventListener('input', () => move(slider, Number(slider.value)));
-    barWidth.addEventListener('input', () => {
+    for (const input of [barWidth, onlyMarked]) input.addEventListener('input', () => {
         choose(null);
         show();
     });

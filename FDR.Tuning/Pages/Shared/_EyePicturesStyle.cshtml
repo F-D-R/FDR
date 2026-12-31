@@ -1,4 +1,10 @@
 <style>
+    #Eyes {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 2 * var(--side) + 9rem), 1fr));
+        gap: 1.25rem 1.5rem;
+    }
+
     .eye {
         display: flex;
         flex-wrap: wrap;
@@ -27,5 +33,13 @@
         width: calc(2 * var(--side));
         height: calc(2 * var(--side));
         margin: calc(var(--side) / -2);
+    }
+
+    /* A quarter of it at 400%, smoothed, as the edge of a small eye is hard to see among large squares */
+    .eye-picture.is-closest img {
+        width: calc(4 * var(--side));
+        height: calc(4 * var(--side));
+        margin: calc(-1.5 * var(--side));
+        image-rendering: auto;
     }
 </style>

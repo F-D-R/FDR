@@ -60,6 +60,27 @@ namespace FDR.Tuning.Test
                 ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), [Measured("a")], Found("a", size)).Eyes.Single().Factors.Should().BeEquivalentTo(new Dictionary<SharpnessFactor, FactorValue>() { [SharpnessFactor.Size] = new(size, counts) });
         }
 
+        // 36 pixels across and 48 down are 60 of its length
+        [TestCase(36, 48, 4000, 60, 0)]
+        [TestCase(-72, 96, 4000, 120, 1)]
+        [TestCase(0, 30, 5464, 30, -1)]
+        [TestCase(72, 96, 10928, 60, 0)]
+        [TestCase(36, 48, null, 60, 0)]
+        public void TheSizeOfTheEyeCountsByItsLength(double across, double down, int? height, double size, double counts)
+        {
+            var photo = Sample("a") with { Data = new PhotoData(6000, height, 1, null, null, null, null, null, null) };
+            var samples = SamplesOf([.. Judged("a", SharpnessAnswer.Soft), photo, new EyeSize("a", 1000, 800, new EyeLine(1000, 780, 1000 + across, 780 + down), default)]);
+
+            ResultsOf(samples, [Measured("a")]).Eyes.Single().Factors.Should().BeEquivalentTo(new Dictionary<SharpnessFactor, FactorValue>() { [SharpnessFactor.EyeSize] = new(size, counts) }, "it's in the pixels the sharpness is measured in");
+        }
+
+        [Test]
+        public void ASizeOfTheEyeThatCantBeToldIsntThere()
+        {
+            foreach (var line in new[] { null, new EyeLine(1000, 800, 1000, 800) })
+                ResultsOf(SamplesOf([.. Judged("a", SharpnessAnswer.Soft), new EyeSize("a", 1000, 800, line, default)]), [Measured("a")]).Eyes.Single().Factors.Should().BeEmpty();
+        }
+
         // The head is 300 pixels large
         [TestCase(1300, 800, true)]
         [TestCase(1301, 800, false)]

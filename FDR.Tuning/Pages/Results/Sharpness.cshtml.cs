@@ -37,6 +37,9 @@ namespace FDR.Tuning.Pages
         // The photos whose animal's size isn't kept yet, which the page's script asks for
         public int WithoutSize { get; private set; }
 
+        // The eyes whose size the user hasn't said anything about yet
+        public int NotMarked { get; private set; }
+
         public IReadOnlyList<Slider> Limits { get; private set; } = [];
 
         // Thousandths for each doubling
@@ -51,6 +54,7 @@ namespace FDR.Tuning.Pages
             {
                 if (workFolder.Open() is not { } store) return;
                 Results = ResultsOf(store, VersionOfTheModel());
+                NotMarked = SharpnessResults.JudgedOf(store.Load()).Count(eye => eye.Size == null);
                 if (ModelError == null) WithoutSize = CheckingLooker.WithoutSizeOf(store, model.InstalledVersion).Count;
                 var limits = configService.Current.RateSettings.SharpnessLimits.Eye;
                 Limits = [LimitOf(nameof(limits.TrashBelow), limits.TrashBelow ?? 0), LimitOf(nameof(limits.SharpFrom), limits.SharpFrom), LimitOf(nameof(limits.VerySharpFrom), limits.VerySharpFrom)];

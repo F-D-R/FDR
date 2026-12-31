@@ -5,17 +5,9 @@
 @{
     ViewData["Title"] = "Sharpness";
     string? Meaning(SharpnessAnswer choice) => choice.GetAttribute<DisplayAttribute>()?.Description;
-    var addressOfNotJudged = new Dictionary<string, string>();
-    var addressOfJudged = new Dictionary<string, string>() { [nameof(Model.Judged)] = "true" };
 }
 <partial name="_EyePicturesStyle" />
 <style>
-    #Eyes {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 2 * var(--side) + 9rem), 1fr));
-        gap: 1.25rem 1.5rem;
-    }
-
     .eye .choices {
         display: flex;
         flex-direction: column;
@@ -31,7 +23,7 @@
 {
     <p class="text-danger text-break">The eyes can't be shown: @Model.Error</p>
 }
-else if (Model.CountJudged + Model.CountNotJudged == 0)
+else if (Model.CountDone + Model.CountToDo == 0)
 {
     <p>There are no eyes to judge yet. They come from your answers on the page <a asp-page="/Questions">Questions</a>.</p>
 }
@@ -47,12 +39,7 @@ else
         </ul>
         <p class="mb-1">The eyes come in a mixed order, so you can stop any time. Each choice is saved at once, and you can change it. Eyes you click on the page Questions come into this list too.</p>
     </div>
-    <div class="sticky-top bg-body py-2 mb-2">
-        <div class="btn-group btn-group-sm">
-            <a class="btn btn-outline-secondary @(Model.Judged ? "" : "active")" asp-page="/Sharpness" asp-all-route-data="addressOfNotJudged">Not judged: <span id="CountNotJudged" data-count="@Model.CountNotJudged">@Model.CountNotJudged</span></a>
-            <a class="btn btn-outline-secondary @(Model.Judged ? "active" : "")" asp-page="/Sharpness" asp-all-route-data="addressOfJudged">Judged: <span id="CountJudged" data-count="@Model.CountJudged">@Model.CountJudged</span></a>
-        </div>
-    </div>
+    @await Html.PartialAsync("_EyesTabs", ((EyesModel)Model, "Not judged", "Judged"))
     <div id="Eyes" data-side="@EyePicture.Side" style="--side: @(EyePicture.Side)px">
         @foreach (var (n, eye) in Model.Eyes.Index())
         {
@@ -72,16 +59,7 @@ else
             </div>
         }
     </div>
-    @if (Model.AreThereMoreToJudge)
-    {
-        <a id="NextEyes" class="btn btn-sm btn-outline-primary my-3" asp-page="/Sharpness" title="The ones not judged on this page come again">Next eyes <span class="fa fa-chevron-right"></span></a>
-    }
-    else if (!Model.Judged)
-    {
-        <p id="AllJudged" class="my-3 @(Model.CountNotJudged == 0 ? "" : "d-none")">You've judged all the eyes. <a class="text-decoration-none" asp-page="/Results/Sharpness">See the results</a></p>
-    }
-    <partial name="_PageLinks" model="Model.Links" />
-    <form id="Changes" method="post"></form>
+    @await Html.PartialAsync("_EyesEnd", ((EyesModel)Model, "You've judged all the eyes.", "The ones not judged on this page come again"))
 }
 
 @section Scripts {

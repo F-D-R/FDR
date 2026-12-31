@@ -184,6 +184,21 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void TheSizeOfAnEyeIsKeptWithBothItsEnds()
+        {
+            var store = NewStore();
+            var marked = new EyeSize("a41f", 10, 20, new EyeLine(4.5, 16, 7.5, 20), new DateTime(2026, 12, 31, 1, 2, 3));
+            var notTold = new EyeSize("b52e", 30, 40, null, new DateTime(2026, 12, 31, 1, 2, 4));
+            store.Add(marked);
+            store.Add(notTold);
+
+            File.ReadAllLines(store.FilePath).Should().Equal(
+                """{"type":"eye_size","sample":"a41f","x":10,"y":20,"longest":{"fromX":4.5,"fromY":16.0,"toX":7.5,"toY":20.0},"given":"2026-12-31T01:02:03"}""",
+                """{"type":"eye_size","sample":"b52e","x":30,"y":40,"given":"2026-12-31T01:02:04"}""");
+            foreach (var read in new[] { store.Load(), new SampleStore(store.WorkFolderPath).Load() }) read.EyeSizes.Values.Should().BeEquivalentTo([marked, notTold]);
+        }
+
+        [Test]
         public void TheWordOnTheOtherAnimalsIsKeptWithTheirBoxes()
         {
             var store = NewStore();
