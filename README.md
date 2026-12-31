@@ -14,6 +14,7 @@ The commands follow a photo's way from the card to the archive:
 | `-convert` | Makes a JPG of each RAW: the largest JPEG image the camera put inside it, with the RAW's EXIF. Fast, and ready for culling in any viewer. |
 | `-rename` | Names the photos by their shooting time, e.g. `261214_001.cr3`, keeping a RAW and its JPG together. With a folder in the pattern, e.g. `RAW/{name}`, it moves them too. |
 | `-resize` | Makes smaller copies for the web, a TV or social media. |
+| `-rate` | Helps you cull: measures how sharp each photo is where the camera focused, calls it Trash, Soft or Sharp, and finds the best of each pose. It can write this into an Excel list, the RAWs' XMP sidecars and, on Windows, FastStone's marks. It deletes no photos. So far it can judge only those of the Canon EOS R5 and R5 Mark II. More in [How Rate judges a photo](docs/rate.md). |
 | `-cleanup` | After culling the JPGs: deletes the RAWs whose JPG you deleted. Try it with `-simulate` first, which deletes nothing. |
 | `-hash` | Gives each photo a small hash file next to it, after checking that the photo is whole. |
 | `-verify` | Checks the photos against their hash files. A damaged photo gets `_invalid` in its name, and its name back once it's restored. |
