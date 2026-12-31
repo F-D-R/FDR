@@ -119,7 +119,7 @@ namespace FDR.Tuning
 
         public ImmutableDictionary<string, FoundCorrection> Corrections { get; private init; } = ImmutableDictionary<string, FoundCorrection>.Empty;
 
-        // The eyes judged before the tool, and how sharp and how large the user finds the ones judged in it
+        // The eyes judged before the tool, and how sharp the user finds the ones judged in it
         public ImmutableDictionary<string, EarlierEye> EarlierEyes { get; private init; } = ImmutableDictionary<string, EarlierEye>.Empty;
 
         // By the sample and the round
@@ -127,8 +127,6 @@ namespace FDR.Tuning
 
         // The one the eyes are judged in now
         public int SharpnessRound { get; private init; } = 1;
-
-        public ImmutableDictionary<string, EyeSize> EyeSizes { get; private init; } = ImmutableDictionary<string, EyeSize>.Empty;
 
         public static readonly Samples None = new(ImmutableDictionary<string, SamplePhoto>.Empty, ImmutableDictionary<string, CategoryAnswer>.Empty, [], [], 0);
 
@@ -158,7 +156,6 @@ namespace FDR.Tuning
             FoundCorrection correction => this with { Corrections = Corrections.SetItem(correction.Sample, correction) },
             EyeSharpness eye => this with { EyeSharpness = EyeSharpness.SetItem(eye.Sample, EyeSharpness.GetValueOrDefault(eye.Sample, ImmutableSortedDictionary<int, EyeSharpness>.Empty).SetItem(eye.Round, eye)) },
             SharpnessRound round => this with { SharpnessRound = Math.Max(SharpnessRound, round.Number) },
-            EyeSize eye => this with { EyeSizes = EyeSizes.SetItem(eye.Sample, eye) },
             EarlierEye eye => this with { EarlierEyes = EarlierEyes.SetItem(eye.Sample, eye) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },
             LearnedShot shot => this with { LearnedShots = LearnedShots.Add(shot) },

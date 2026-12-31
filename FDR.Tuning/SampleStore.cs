@@ -24,7 +24,6 @@ namespace FDR.Tuning
             ["found_correction"] = typeof(FoundCorrection),
             ["eye_sharpness"] = typeof(EyeSharpness),
             ["sharpness_round"] = typeof(SharpnessRound),
-            ["eye_size"] = typeof(EyeSize),
             ["earlier_answer"] = typeof(EarlierAnswer),
             ["earlier_eye"] = typeof(EarlierEye),
             ["learned"] = typeof(LearnedShot)
@@ -109,8 +108,6 @@ namespace FDR.Tuning
         public void Add(EyeSharpness sharpness) => Append(sharpness);
 
         public void Add(SharpnessRound round) => Append(round);
-
-        public void Add(EyeSize size) => Append(size);
 
         // The copies of the samples taken out: until then one can be put back, even if the photo itself is gone
         public void DeleteCopiesOfTakenOut()

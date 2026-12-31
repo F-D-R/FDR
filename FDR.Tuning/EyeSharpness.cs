@@ -16,14 +16,11 @@ namespace FDR.Tuning
         // By the rounds
         public IReadOnlyList<EyeSharpness> Words { get; init; } = [];
 
-        // Null as long as the user hasn't said anything about it
-        public EyeSize? Size { get; init; }
-
         // The word is a level
         public bool IsJudged => Sharpness is not (null or SharpnessAnswer.CantJudge);
 
         // The one the user clicked on the page Questions, the first of two, else the one of before the tool. An eye clicked elsewhere since is another one,
-        // so it's to be judged and marked again. In the order of the photos' identities, which come from their pictures, so the kinds and the days are mixed.
+        // so it's to be judged again. In the order of the photos' identities, which come from their pictures, so the kinds and the days are mixed.
         internal static IReadOnlyList<EyeToJudge> AllOf(Samples samples)
         {
             ArgumentNullException.ThrowIfNull(samples);
@@ -37,11 +34,7 @@ namespace FDR.Tuning
             var earlier = samples.EarlierEyes.GetValueOrDefault(sample);
             if ((clicked?.X ?? earlier?.X) is not { } x || (clicked?.Y ?? earlier?.Y) is not { } y) return null;
             var words = samples.EyeSharpness.GetValueOrDefault(sample)?.Values.Where(word => word.X == x && word.Y == y).ToList() ?? [];
-            return new EyeToJudge(photo, x, y, SharpnessRounds.WordOf(words))
-            {
-                Words = words,
-                Size = samples.EyeSizes.GetValueOrDefault(sample) is { } size && size.X == x && size.Y == y ? size : null
-            };
+            return new EyeToJudge(photo, x, y, SharpnessRounds.WordOf(words)) { Words = words };
         }
     }
 }

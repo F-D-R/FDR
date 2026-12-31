@@ -106,16 +106,6 @@ namespace FDR.Tuning.Test
             FoundThereOf(samples, AreaOf("a", new EyeArea(850, 790, ["#" + new string('.', 75) + "#"], 3, false)))!.IsAtTheEye.Should().BeFalse();
         }
 
-        // The eye clicked is the one judged, also if the user marked the size of another one in the picture
-        [Test]
-        public void TheAreaIsComparedWithThePlaceClicked()
-        {
-            var samples = SamplesOf([.. Judged("a", SharpnessAnswer.Soft), new EyeSize("a", 1000, 800, new EyeLine(1100, 790, 1160, 810), default)]);
-
-            FoundThereOf(samples, AreaOf("a", new EyeArea(1130, 798, ["#"], 3, false)))!.IsAtTheEye.Should().BeFalse();
-            FoundThereOf(samples, AreaOf("a", new EyeArea(998, 798, ["#"], 3, false)))!.IsAtTheEye.Should().BeTrue();
-        }
-
         [Test]
         public void TheWordsOfTheRoundsAreToldAndHowWellTheyAgree()
         {

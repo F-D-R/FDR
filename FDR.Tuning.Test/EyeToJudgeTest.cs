@@ -80,19 +80,6 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void ItsSizeIsTheOneMarkedLast()
-        {
-            var (first, last) = (new EyeSize("a", 3, 4, new EyeLine(1, 4, 5, 4), default), new EyeSize("a", 3, 4, new EyeLine(0, 4, 6, 4), default));
-            EyeSize? SizeOf(params object[] lines) => EyeToJudge.AllOf(SamplesOf([Sample("a"), new EarlierEye("a", 3, 4), .. lines])).Single().Size;
-
-            SizeOf().Should().BeNull("nothing is said about it");
-            SizeOf(first, last).Should().Be(last);
-            SizeOf(first, new EyeSize("a", 3, 4, null, default)).Should().Be(new EyeSize("a", 3, 4, null, default), "that it can't be told is an answer too");
-            SizeOf(first, Clicked("a", 3, 5)).Should().BeNull("it's another eye");
-            SizeOf(first, Clicked("a", 5, 4)).Should().BeNull("it's another eye");
-        }
-
-        [Test]
         public void OnlyALevelIsAJudgement()
         {
             foreach (var (sharpness, isJudged) in new (SharpnessAnswer?, bool)[] { (null, false), (SharpnessAnswer.CantJudge, false), (SharpnessAnswer.Trash, true), (SharpnessAnswer.VerySharp, true) })

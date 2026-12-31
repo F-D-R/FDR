@@ -35,14 +35,6 @@
         margin: calc(var(--side) / -2);
     }
 
-    /* A quarter of it at 400%, smoothed, as the edge of a small eye is hard to see among large squares */
-    .eye-picture.is-closest img {
-        width: calc(4 * var(--side));
-        height: calc(4 * var(--side));
-        margin: calc(-1.5 * var(--side));
-        image-rendering: auto;
-    }
-
     .eye[data-lighter="1"] .eye-picture img {
         filter: url(#Lighter1);
     }
