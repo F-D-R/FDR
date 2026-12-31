@@ -231,35 +231,39 @@ namespace FDR.Tools.Library
             var view = new View(picture);
             var (across, down) = InPicture(picture.Size, x, y, turn);
             var (centreX, centreY, inView) = (across * view.Width / picture.Width, down * view.Height / picture.Height, radius * ScaleOf(picture.Height));
-            return Within(view, (centreX, centreY), (inView, inView), (edgeX, edgeY) => Math.Pow(edgeX - centreX, 2) + Math.Pow(edgeY - centreY, 2) <= inView * inView, leastEdges);
+            return Within(view, (centreX, centreY), (inView, inView), (edgeX, edgeY) => Math.Sqrt(Math.Pow(edgeX - centreX, 2) + Math.Pow(edgeY - centreY, 2)), [inView], leastEdges)[0];
         }
 
-        // The same in the area of an eye the AI model found
-        internal static SharpnessMeasure InArea(Image<Rgb24> picture, EyeArea area, int leastEdges, RotateMode turn)
+        // The same in the area of an eye the AI model found and as far around it as each of these, in percent of the radius of a circle as large as it
+        internal static IReadOnlyList<SharpnessMeasure> InArea(Image<Rgb24> picture, EyeArea area, IReadOnlyList<int> around, int leastEdges, RotateMode turn)
         {
             ArgumentNullException.ThrowIfNull(picture);
             ArgumentNullException.ThrowIfNull(area);
+            ArgumentNullException.ThrowIfNull(around);
             var view = new View(picture);
             var scale = ScaleOf(picture.Height);
             var (across, down) = InPicture(picture.Size, area.Left + area.Width / 2.0, area.Top + area.Height / 2.0, turn);
             var (width, height) = turn is RotateMode.Rotate90 or RotateMode.Rotate270 ? (area.Height, area.Width) : (area.Width, area.Height);
-            bool IsIn(double edgeX, double edgeY)
+            var distances = around.Select(percent => area.Radius * percent / 100).ToList();
+            var distanceTo = area.Distances();
+            double DistanceTo(double edgeX, double edgeY)
             {
                 var (x, y) = Upright(picture.Size, edgeX * picture.Width / view.Width, edgeY * picture.Height / view.Height, turn);
-                return area.Contains(x, y);
+                return distanceTo(x, y);
             }
-            return Within(view, (across * view.Width / picture.Width, down * view.Height / picture.Height), (width * scale / 2, height * scale / 2), IsIn, leastEdges);
+            var reach = ((width / 2.0 + distances.Max()) * scale, (height / 2.0 + distances.Max()) * scale);
+            return Within(view, (across * view.Width / picture.Width, down * view.Height / picture.Height), reach, DistanceTo, distances, leastEdges);
         }
 
-        // Of the edges whose pixel's middle is inside, all in the view's pixels. Nothing inside is farther from the centre than the reach.
-        private static SharpnessMeasure Within(View view, (double X, double Y) centre, (double Across, double Down) reach, Func<double, double, bool> isInside, int leastEdges)
+        // Of the edges whose pixel's middle is within each distance. The place, the reach and the edges are in the view's pixels, and nothing within the
+        // largest distance is farther from the centre than the reach.
+        private static IReadOnlyList<SharpnessMeasure> Within(View view, (double X, double Y) centre, (double Across, double Down) reach, Func<double, double, double> distanceTo, IReadOnlyList<double> distances, int leastEdges)
         {
             var (across, down) = (PartOf(centre.X, reach.Across, view.Width), PartOf(centre.Y, reach.Down, view.Height));
-            var sharpness = new SharpnessMeasure((int)centre.X, (int)centre.Y, null, 0);
-            if (across.Length <= 0 || down.Length <= 0) return view.InPicture(sharpness);
+            var sharpness = view.InPicture(new SharpnessMeasure((int)centre.X, (int)centre.Y, null, 0));
+            if (across.Length <= 0 || down.Length <= 0) return distances.Select(_ => sharpness).ToList();
             var gray = view.Gray(across, down);
-            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(isInside, leastEdges, gray);
-            return view.InPicture(sharpness with { Steepness = steepness, StrongEdges = strongEdges });
+            return new Edges(gray).SteepnessWithin(distanceTo, distances, leastEdges, gray).Select(within => sharpness with { Steepness = within.Steepness, StrongEdges = within.StrongEdges }).ToList();
         }
 
         // What's needed of a side, with the border its edges are found with
@@ -748,12 +752,17 @@ namespace FDR.Tools.Library
                 return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges, LeastEdges), edges.Count);
             }
 
-            // The steepness of the edges whose pixel's middle is inside, and how many they are, without the ones with burnt-out light in their rise
-            public (double? Steepness, int StrongEdges) SteepnessWithin(Func<double, double, bool> isInside, int leastEdges, GrayArea gray)
+            // The steepness of the edges whose pixel's middle is within each distance, and how many they are, without the ones with burnt-out light in their rise
+            public IReadOnlyList<(double? Steepness, int StrongEdges)> SteepnessWithin(Func<double, double, double> distanceTo, IReadOnlyList<double> distances, int leastEdges, GrayArea gray)
             {
-                var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Where(edge =>
-                    isInside(edge.X + 0.5, edge.Y + 0.5) && !IsBesideBurntOut(gray, edge.X, edge.Y)).ToList();
-                return (SteepnessOf(edges, leastEdges), edges.Count);
+                var farthest = distances.Max();
+                var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Select(edge => (Edge: edge, Distance: distanceTo(edge.X + 0.5, edge.Y + 0.5)))
+                    .Where(at => at.Distance <= farthest && !IsBesideBurntOut(gray, at.Edge.X, at.Edge.Y)).ToList();
+                return distances.Select(distance =>
+                {
+                    var within = edges.Where(at => at.Distance <= distance).Select(at => at.Edge).ToList();
+                    return (SteepnessOf(within, leastEdges), within.Count);
+                }).ToList();
             }
 
             private static bool IsBesideBurntOut(GrayArea gray, int x, int y)

@@ -124,17 +124,24 @@
         visibility: hidden;
     }
 
-    .found-place path {
+    .found-place .outline {
         fill: none;
         stroke: #35c4ff;
         stroke-width: 1.5;
         vector-effect: non-scaling-stroke;
     }
 
-    .found-place path:first-child {
+    .found-place .outline:first-of-type {
         stroke: #000;
         stroke-opacity: 0.45;
         stroke-width: 3.5;
+    }
+
+    /* As wide on both sides as what's measured goes beyond the outline, and a little more, which is all the mask leaves of it */
+    .found-place .around {
+        fill: none;
+        stroke: #ffaa00;
+        stroke-linecap: round;
     }
 
     #ChosenEyes .about {
@@ -162,9 +169,9 @@ else
         <p class="mt-2 mb-1">Each bar tells how many eyes have a sharpness in its range. A click beside the bars or on the scale shows the eyes of all words with that sharpness, each with your word, and with the level from the limits if it's another one. Move the limits, with their sliders or in the picture, to see which eyes would get another level than yours. "Same level" is how many percent get yours.</p>
         <p class="mb-1">A larger animal or eye and more fine detail make the sharpness higher, a higher ISO makes it lower, by the number you set for each doubling. "Apart" tells how well two words are apart: of one eye of each, how often the one you found sharper has the higher sharpness. 100% means that they don't overlap, 50% that they're all mixed. If it grows with one of these, that one plays a role. The limits don't change it.</p>
         <p class="mb-1">You can choose what's measured. "The square around the eye" is the original one, 128 pixels wide, so around a small eye it's mostly the head. "The eye you marked" is a circle around the line you drew on the page <a class="text-decoration-none" asp-page="/EyeSize">Eye size</a>, 30% larger than the eye, so the beak, the feathers and the outline of the head don't count. If it has fewer clear edges than needed, the square counts instead, but only for eyes smaller than you set: on a large head the eye and the rest can be sharp differently. The others aren't counted then.</p>
-        <p class="mb-1">"The eye the AI model found" needs no line from you. The model tells of each small block of the photo, @(EyeArea.BlockSize) pixels wide, how much it looks like an eye, and the ones that do are measured, whatever shape they make. You see their outline on the eyes you open here, and it's hidden while the mouse is over the picture. Where the model took something else for the eye, the eye isn't counted.</p>
-        <p class="mb-1">On the eye itself, edges beside burnt-out light don't count, as of the sun reflected in it, since they look sharp even in a soft photo. An eye with only a few clear edges is too small or too soft to be called sharp, so it gets at most the level "@SharpnessAnswer.Soft.GetDisplayName()", whatever is measured. "Apart" doesn't change with that, as it only compares the sharpness.</p>
-        <p class="mb-1">The size of the eye is the length of the line you drew, so once you move its slider, only the marked eyes are counted, also in the numbers in brackets, and you can compare them with and without it. For the eye the AI model found it's the number of its blocks, so all of them count.</p>
+        <p class="mb-1">"The eye the AI model found" needs no line from you. The model tells of each small block of the photo how much it looks like an eye, and from the ones that do, the colours of the photo tell where the edge of the eye is. That outline, whatever shape it has, is measured with as much around it as you set, in percent of its radius, the one of a circle as large. You see it on the eyes you open here: the blue line is the outline and the orange one how far it's measured. Both are hidden while the mouse is over the picture. Where the model took something else for the eye, the eye isn't counted.</p>
+        <p class="mb-1">On the eye itself, edges beside burnt-out light don't count, as of the sun reflected in it, since they look sharp even in a soft photo. An eye with only a few clear edges is too small or too soft to be called sharp, so it gets at most the level "@SharpnessAnswer.Soft.GetDisplayName()", whatever is measured. For the eye the AI model found, that's counted in its outline alone. "Apart" doesn't change with that, as it only compares the sharpness.</p>
+        <p class="mb-1">The size of the eye is the length of the line you drew, so once you move its slider, only the marked eyes are counted, also in the numbers in brackets, and you can compare them with and without it. For the eye the AI model found it's how wide a circle as large as its outline is, so all of them count. That's a little more than your line, as the rim of the eye belongs to it.</p>
         <p class="mb-1">In brackets are the original values, the ones your photos are rated with. Nothing here changes those. "Original" shows everything with them, "Changed" with what you set here, and "Reset" sets all back to the original.</p>
     </details>
     if (Model.WithoutSize > 0 || Model.WithoutEye > 0 || Model.NotMeasuredOnTheEye > 0)
@@ -236,7 +243,7 @@ else
         </div>
     </div>
     <h2 id="ChosenTitle" class="h5 d-none"></h2>
-    <div id="ChosenEyes" class="eye-list" data-side="@EyePicture.Side" data-block="@EyeArea.BlockSize" style="--side: @(EyePicture.Side)px"></div>
+    <div id="ChosenEyes" class="eye-list" data-side="@EyePicture.Side" data-cell="@EyeArea.CellSize" style="--side: @(EyePicture.Side)px"></div>
     <div class="mt-3">
         @if (Model.Results!.NotJudged > 0)
         {

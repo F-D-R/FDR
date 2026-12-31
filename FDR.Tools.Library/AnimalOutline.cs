@@ -33,7 +33,7 @@ namespace FDR.Tools.Library
         private const int GroupsInside = 5;
         private const int GroupsAround = 6;
         private const double ScoreWeight = 3;
-        private const int FewestCells = 8;
+        internal const int FewestCells = 8;
 
         // A smaller piece of the first look is hardly an animal: none of them had a head in the photos tried
         private const int FewestPatchesOfAnother = 3;
@@ -245,13 +245,13 @@ namespace FDR.Tools.Library
         }
 
         // The square's patch scores less the limit, spread over its pixels, blurred over a patch, each cell's their average
-        internal static double[] SpreadOf(double[] squareScores)
+        internal static double[] SpreadOf(double[] squareScores, double limit = Limit)
         {
             const int Pixels = AiModelSession.SquareSize;
             var patches = Pixels / AiModel.PatchSize;
             var values = new double[Pixels * Pixels];
             for (var y = 0; y < Pixels; y++)
-                for (var x = 0; x < Pixels; x++) values[y * Pixels + x] = squareScores[y / AiModel.PatchSize * patches + x / AiModel.PatchSize] - Limit;
+                for (var x = 0; x < Pixels; x++) values[y * Pixels + x] = squareScores[y / AiModel.PatchSize * patches + x / AiModel.PatchSize] - limit;
             return CellsOf(Blurred(values, Pixels, Pixels, ScoreSpread), Pixels);
         }
 

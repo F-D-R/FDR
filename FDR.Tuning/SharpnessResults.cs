@@ -19,12 +19,12 @@ namespace FDR.Tuning
     // Counts is how many times it's doubled from the value that changes nothing, with the sign it has in the sharpness
     public sealed record FactorValue(double Value, double Counts);
 
-    // Measured only at the eye the user marked, in thousandths. Null if it has too few clear edges for that.
+    // Measured only at the eye the user marked, or the AI model found, in thousandths. Null if it has too few clear edges for that.
     public sealed record SharpnessOnTheEye(double? Sharpness, int Edges);
 
-    // In the area the AI model found the eye in, in thousandths, null if it has too few clear edges. The size is the number of its blocks. Without rows it
-    // found no eye. One elsewhere in the photo isn't the eye the user judged.
-    public sealed record EyeFoundThere(double? Sharpness, int Edges, bool IsAtTheEye, FactorValue? Size, int Left, int Top, IReadOnlyList<string> Rows);
+    // In the area the AI model found the eye in, with as much around it as each of FoundEyeArea.Around. The size is the width of a circle as large as the
+    // area, whose radius is in the photo's own pixels. Without rows it found no eye. One elsewhere in the photo isn't the eye the user judged.
+    public sealed record EyeFoundThere(IReadOnlyList<SharpnessOnTheEye> Around, bool IsAtTheEye, FactorValue? Size, double Radius, int Left, int Top, IReadOnlyList<string> Rows);
 
     // An eye the user found trash, soft, sharp or very sharp. The sharpness is in thousandths, as measured, without any factor. A factor that isn't known
     // isn't there.
@@ -43,9 +43,10 @@ namespace FDR.Tuning
     // The user's words about the eyes beside what was measured at them, all from what's kept
     internal sealed class SharpnessResults
     {
-        // About the middle ones of the eyes judged, so the limits stay where they are with these factors. The eye's size is in pixels.
+        // About the middle ones of the eyes judged, so the limits stay where they are with these factors. The sizes are in pixels, the area's of the same eyes
+        // as the marked line's, as it goes a little beyond the eye.
         private const double EyeSizeThatChangesNothing = 60;
-        private const double BlocksThatChangeNothing = 49;
+        private const double AreaSizeThatChangesNothing = 85;
         private const double IsoThatChangesNothing = 1000;
         private const double DetailThatChangesNothing = 70;
 
@@ -94,29 +95,31 @@ namespace FDR.Tuning
 
         private static double InThousandths(double steepness) => Math.Round(steepness * 1000, 1);
 
+        private static SharpnessOnTheEye InThousandths(SharpnessMeasure at) => new(at.Steepness is { } steepness ? InThousandths(steepness) : null, at.StrongEdges);
+
         private static SharpnessOnTheEye? OnTheEyeOf(EyeToJudge eye, IReadOnlyDictionary<(string Sample, EyeLine Line), MarkedEye> marked) =>
-            MarkedEye.LineOf(eye) is { } line && marked.GetValueOrDefault((eye.Photo.Id, line)) is { } at ? new SharpnessOnTheEye(at.Sharpness.Steepness is { } steepness ? InThousandths(steepness) : null, at.Sharpness.StrongEdges) : null;
+            MarkedEye.LineOf(eye) is { } line && marked.GetValueOrDefault((eye.Photo.Id, line)) is { } at ? InThousandths(at.Sharpness) : null;
 
         private static EyeFoundThere? FoundThereOf(EyeToJudge eye, FoundEyeArea? found)
         {
             if (found == null) return null;
-            if (found is not { Area: { } area, Sharpness: { } sharpness }) return new EyeFoundThere(null, 0, false, null, 0, 0, []);
+            if (found is not { Area: { } area, Sharpness: { } sharpness }) return new EyeFoundThere([], false, null, 0, 0, 0, []);
             var (x, y) = MarkedEye.LineOf(eye)?.Middle ?? (eye.X, eye.Y);
-            // As a square's side, in the pixels the sharpness is measured in
-            var size = new FactorValue(area.Blocks, Math.Log2(Math.Sqrt(area.Blocks / BlocksThatChangeNothing) * Measuring.ScaleOf(eye.Photo.Data?.Height ?? 0)));
-            return new EyeFoundThere(sharpness.Steepness is { } steepness ? InThousandths(steepness) : null, sharpness.StrongEdges, area.DistanceTo(x, y) <= AtTheEye, size, area.Left, area.Top, area.Rows);
+            return new EyeFoundThere(sharpness.Select(InThousandths).ToList(), area.DistanceTo(x, y) <= AtTheEye, EyeSizeOf(2 * area.Radius, eye, AreaSizeThatChangesNothing), Math.Round(area.Radius, 1), area.Left, area.Top, area.Rows);
+        }
+
+        // In the pixels the sharpness is measured in, as the animal's
+        private static FactorValue EyeSizeOf(double pixels, EyeToJudge eye, double thatChangesNothing)
+        {
+            var size = Math.Round(pixels * Measuring.ScaleOf(eye.Photo.Data?.Height ?? 0), 1);
+            return new FactorValue(size, Math.Log2(size / thatChangesNothing));
         }
 
         private static Dictionary<SharpnessFactor, FactorValue> FactorsOf(EyeToJudge eye, MeasuredEye measured, KeptFindings? found)
         {
             var factors = new Dictionary<SharpnessFactor, FactorValue>();
             if (SizeOf(eye, found) is { } size) factors[SharpnessFactor.Size] = new FactorValue(size, AnimalSize.DoublingsOf(size));
-            // In the pixels the sharpness is measured in, as the animal's
-            if (eye.Size?.Longest?.Length is { } length and > 0)
-            {
-                var inMeasured = Math.Round(length * Measuring.ScaleOf(eye.Photo.Data?.Height ?? 0), 1);
-                factors[SharpnessFactor.EyeSize] = new FactorValue(inMeasured, Math.Log2(inMeasured / EyeSizeThatChangesNothing));
-            }
+            if (eye.Size?.Longest?.Length is { } length and > 0) factors[SharpnessFactor.EyeSize] = EyeSizeOf(length, eye, EyeSizeThatChangesNothing);
             if (eye.Photo.Data?.Iso is { } iso and > 0) factors[SharpnessFactor.Iso] = new FactorValue(iso, -Math.Log2(iso / IsoThatChangesNothing));
             if (measured.Detail > 0) factors[SharpnessFactor.Detail] = new FactorValue(measured.Detail, Math.Log2(measured.Detail / DetailThatChangesNothing));
             return factors;

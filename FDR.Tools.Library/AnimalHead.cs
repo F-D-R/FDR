@@ -82,10 +82,13 @@ namespace FDR.Tools.Library
 
         internal static HashSet<int> PatchesOfTheHead(double[] scores, int best, Func<int, bool> allowed) => PatchesJoinedTo(best, scores, HeadPart, PatchesAcross, allowed);
 
+        // What a patch has to score more than, to be joined to one with that score
+        internal static double LeastJoinedTo(double best, double part) => Math.Max(part * best, LeastJoined);
+
         // The best patch and those joined to it, across or down, that score a part of its score
         internal static HashSet<int> PatchesJoinedTo(int best, double[] scores, double part, int across, Func<int, bool> allowed)
         {
-            var least = Math.Max(part * scores[best], LeastJoined);
+            var least = LeastJoinedTo(scores[best], part);
             var joined = new HashSet<int> { best };
             var waiting = new Stack<int>([best]);
             while (waiting.Count > 0)

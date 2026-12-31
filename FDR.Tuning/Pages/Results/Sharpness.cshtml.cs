@@ -25,7 +25,7 @@ namespace FDR.Tuning.Pages
         }
 
         // A value the user can try others for, with the one Rate has
-        public sealed record Slider(string Id, string Name, int Least, int Most, int Original);
+        public sealed record Slider(string Id, string Name, int Least, int Most, int Original, int Step = 1);
 
         public string? Error { get; private set; }
 
@@ -53,10 +53,11 @@ namespace FDR.Tuning.Pages
         // By the names the page's script knows them by, first what Rate measures
         public static IReadOnlyList<(string Id, string Name)> WhatsMeasured { get; } = [("square", "The square around the eye"), ("marked", "The eye you marked"), ("found", "The eye the AI model found")];
 
-        // When the eye alone is enough, up to which length of the eye, in pixels, the head counts if it isn't, and which eyes are too small or too soft to be
-        // called sharp, whatever is measured
+        // How far around the outline the AI model found, when the eye alone is enough, up to which length of the eye, in pixels, the head counts if it isn't, and
+        // which eyes are too small or too soft to be called sharp, whatever is measured
         public static IReadOnlyList<Slider> OnTheEye { get; } =
         [
+            new Slider("Around", "Larger than its outline, in %", 0, FoundEyeArea.MostAround, 60, FoundEyeArea.AroundStep),
             new Slider("LeastEdges", "Edges needed on the eye", MarkedEye.LeastEdges, 60, MarkedEye.LeastEdges),
             new Slider("HeadBelow", "Else the head, for eyes below", 0, 100, 35),
             new Slider("MoreThanSoftFrom", $"Edges needed for more than {SharpnessAnswer.Soft.GetDisplayName()}", 0, 60, 12)

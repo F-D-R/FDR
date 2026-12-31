@@ -9,6 +9,7 @@ using FDR.Tools.Library.Test;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
 namespace FDR.Tuning.Test
@@ -115,9 +116,9 @@ namespace FDR.Tuning.Test
         }
 
         // With an animal on it, on which the camera focused
-        private FileInfo RawOfAnAnimal()
+        private FileInfo RawOfAnAnimal(params (Rectangle Place, Rgb24 Colour)[] more)
         {
-            using var picture = TestAnimals.Picture();
+            using var picture = TestAnimals.Picture(true, false, more);
             using var stream = new MemoryStream();
             picture.Mutate(context => context.Rotate(RotateMode.Rotate180));
             picture.SaveAsJpeg(stream);
@@ -193,11 +194,13 @@ namespace FDR.Tuning.Test
             Store.Found.Load(1)[photo.Id].AnimalSize.Should().Be(0);
         }
 
-        // The eye of the made-up animal is 40 pixels large, and its photo was taken upside down
+        // The eye of the made-up animal is 40 pixels large, and its photo was taken upside down. It's all burnt out, so only the spot beside it has edges that
+        // count.
         [Test]
         public async Task TheEyesAreFoundWhereOneWasJudged()
         {
-            var photos = Enumerable.Range(1, 8).Select(number => number == 3 ? AddChosen(number, false, RawOfAnAnimal()) : AddChosen(number, false)).ToList();
+            var beside = (new Rectangle(TestAnimals.Eye.Right + 8, TestAnimals.Eye.Top, 8, 40), new Rgb24(255, 0, 0));
+            var photos = Enumerable.Range(1, 8).Select(number => number == 3 ? AddChosen(number, false, RawOfAnAnimal(beside)) : AddChosen(number, false)).ToList();
             foreach (var photo in photos.Take(7)) Judge(photo, SharpnessAnswer.Soft);
             CheckingLooker.WithoutEyeOf(Store, model.InstalledVersion).Should().BeEquivalentTo(photos.Take(7));
 
@@ -210,8 +213,10 @@ namespace FDR.Tuning.Test
             var (area, sharpness) = (found[photos[2].Id].Area!, found[photos[2].Id].Sharpness!);
             var middle = TestAnimals.Eye.Location + TestAnimals.Eye.Size / 2;
             area.Contains(middle.X, middle.Y).Should().BeTrue();
+            sharpness.Should().HaveCount(11).And.BeInAscendingOrder(at => at.StrongEdges).And.OnlyContain(at => at.Steepness != null == at.StrongEdges >= 3);
+            sharpness[10].StrongEdges.Should().BeInRange(20, 999);
             (area.Width, area.Height).Should().Match<(int Width, int Height)>(size => size.Width >= 28 && size.Width <= 56 && size.Height >= 28 && size.Height <= 56);
-            (sharpness.CentreX, sharpness.CentreY).Should().Be((TestAnimals.Width - area.Left - area.Width / 2, TestAnimals.Height - area.Top - area.Height / 2), "it's measured as the camera wrote it");
+            (sharpness[0].CentreX, sharpness[0].CentreY).Should().Be((TestAnimals.Width - area.Left - area.Width / 2, TestAnimals.Height - area.Top - area.Height / 2), "it's measured as the camera wrote it");
         }
 
         // From the place the head was found at when the user answered the questions
@@ -253,6 +258,22 @@ namespace FDR.Tuning.Test
 
             CheckingLooker.WithoutEyeOf(Store, 1).Should().BeEmpty();
             CheckingLooker.WithoutEyeOf(Store, 2).Should().ContainSingle();
+        }
+
+        [Test]
+        public void AnEyeNotMeasuredAtEachDistanceIsLookedForAgain()
+        {
+            var photo = AddChosen(1);
+            Judge(photo, SharpnessAnswer.Soft);
+            var sharpness = Enumerable.Repeat(new SharpnessMeasure(1, 2, 0.3, 40), 11).ToList();
+            var area = new EyeArea(1, 2, ["#"], 3, false);
+            var folder = Path.GetDirectoryName(Store.FoundEyes.FilePath)!;
+
+            foreach (var kept in new[] { null, sharpness[1..] }) Store.FoundEyes.Add(new FoundEyeArea(photo.Id, 1, FoundEyeArea.Version, area, kept));
+            new FoundEyeAreaStore(folder).Load(1).Should().BeEmpty();
+
+            Store.FoundEyes.Add(new FoundEyeArea(photo.Id, 1, FoundEyeArea.Version, area, sharpness));
+            new FoundEyeAreaStore(folder).Load(1).Should().ContainKey(photo.Id).WhoseValue.Sharpness.Should().Equal(sharpness);
         }
 
         // The rest are looked at all the same, and it's told only when nothing else is left

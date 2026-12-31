@@ -484,51 +484,71 @@ namespace FDR.Tools.Library.Test
         private static SharpnessMeasure InArea(Func<int, int, byte> brightness, EyeArea area, int leastEdges = 3)
         {
             using var picture = TestPictures.Gray(400, 300, brightness);
-            return Measuring.InArea(picture, area, leastEdges, RotateMode.None);
+            return Measuring.InArea(picture, area, [0], leastEdges, RotateMode.None).Single();
         }
 
-        // Of any shape, block by block. The edges are at the columns 199 and 200, so 28 in a block with both, and the middle is that of the whole.
-        [TestCase(190, 100, 28, "#")]
-        [TestCase(200, 100, 14, "#")]
+        // Of any shape, cell by cell. The edges are at the columns 199 and 200, so 8 in a cell with both, and the middle is that of the whole.
+        [TestCase(198, 100, 8, "#")]
+        [TestCase(200, 100, 4, "#")]
         [TestCase(201, 100, 0, "#")]
-        [TestCase(190, 100, 56, "#", ".", "#")]
-        [TestCase(176, 100, 84, "##", ".#", "#.", ".#")]
-        [TestCase(176, 100, 0, "#.")]
-        [TestCase(190, 279, 28, "#", "#")]
-        [TestCase(190, 293, 0, "#")]
-        [TestCase(190, 400, 0, "#")]
+        [TestCase(198, 100, 16, "#", ".", "#")]
+        [TestCase(194, 100, 24, "##", ".#", "#.", ".#")]
+        [TestCase(194, 100, 0, "#.")]
+        [TestCase(198, 285, 16, "#", "#")]
+        [TestCase(198, 294, 0, "#")]
+        [TestCase(198, 400, 0, "#")]
         [TestCase(-100, 100, 0, "#")]
         public void OnlyTheEdgesInTheAreaCount(int left, int top, int strongEdges, params string[] rows)
         {
             var measured = InArea(Step, Area(left, top, rows));
 
             (measured.StrongEdges, measured.Steepness).Should().Be((strongEdges, strongEdges > 0 ? 0.5 : (double?)null));
-            (measured.CentreX, measured.CentreY).Should().Be((left + rows[0].Length * 7, top + rows.Length * 7));
+            (measured.CentreX, measured.CentreY).Should().Be((left + rows[0].Length * 2, top + rows.Length * 2));
+        }
+
+        // Of 7 x 7 cells, a circle as large has a radius of 15.8 pixels, and the edges' pixels end 20 pixels to the right of the area
+        [Test]
+        public void TheEdgesAroundTheAreaCountUpToAPartOfItsRadius()
+        {
+            using var picture = TestPictures.Gray(400, 300, Step);
+            var area = Area(199 - 20 - 28, 100, [.. Enumerable.Repeat("#######", 7)]);
+
+            var measured = Measuring.InArea(picture, area, [0, 100, 130, 200, 1000], 3, RotateMode.None);
+
+            // Above and below, it's measured from the corners. Ten times the radius is up to the picture's top, where the edges start 7 pixels in, and down to 285.
+            var most = area.Radius * 1.3;
+            int BesideTheArea(double across) => across > most ? 0 : 28 + 2 * (int)Math.Round(Math.Sqrt(most * most - across * across));
+            measured.Select(at => at.StrongEdges).Take(3).Should().Equal(0, 0, BesideTheArea(20.5) + BesideTheArea(21.5));
+            measured[3].StrongEdges.Should().BeGreaterThan(measured[2].StrongEdges);
+            measured[4].StrongEdges.Should().Be(2 * (285 - 7));
+            measured.Select(at => at.Steepness).Should().Equal(null, null, 0.5, 0.5, 0.5);
+            measured.Should().OnlyContain(at => at.CentreX == 199 - 20 - 14 && at.CentreY == 114);
         }
 
         [Test]
         public void TheAreaNeedsAsManyEdgesAsAskedFor()
         {
-            InArea(Step, Area(190, 100, "#"), 28).Steepness.Should().Be(0.5);
-            InArea(Step, Area(190, 100, "#"), 29).Should().Be(new SharpnessMeasure(197, 107, null, 28));
+            InArea(Step, Area(198, 100, "#"), 8).Steepness.Should().Be(0.5);
+            InArea(Step, Area(198, 100, "#"), 9).Should().Be(new SharpnessMeasure(200, 102, null, 8));
         }
 
         [Test]
         public void TheEdgesBesideBurntOutLightDontCountInTheAreaEither() =>
-            InArea((x, y) => x < 200 ? (byte)50 : x < 204 || y < 150 ? (byte)200 : (byte)250, Area(190, 100, "#", "#", "#", "#", "#", "#", "#", "#")).StrongEdges.Should().Be(2 * 45);
+            InArea((x, y) => x < 200 ? (byte)50 : x < 204 || y < 150 ? (byte)200 : (byte)250, Area(198, 100, [.. Enumerable.Repeat("#", 28)])).StrongEdges.Should().Be(2 * 45);
 
         [Test]
         public void TheAreaIsFoundInATurnedPictureToo([Values] RotateMode turn)
         {
             using var picture = TestPictures.Gray(400, 300, (x, y) => (byte)(x < 100 || y < 90 ? 50 : 180));
-            var area = Area(60, 80, "####.", ".####");
-            var upright = Measuring.InArea(picture, area, 3, RotateMode.None);
-            upright.StrongEdges.Should().BeGreaterThan(30);
+            var area = Area(80, 80, "##########.", ".##########", ".##########", ".......####");
+            var upright = Measuring.InArea(picture, area, [0, 50], 3, RotateMode.None);
+            upright.Should().OnlyContain(at => at.StrongEdges > 20);
+            upright[1].StrongEdges.Should().BeGreaterThan(upright[0].StrongEdges);
 
             picture.Mutate(context => context.Rotate((RotateMode)((360 - (int)turn) % 360)));
-            var turned = Measuring.InArea(picture, area, 3, turn);
+            var turned = Measuring.InArea(picture, area, [0, 50], 3, turn);
 
-            (turned.Steepness, turned.StrongEdges).Should().Be((upright.Steepness, upright.StrongEdges));
+            turned.Select(at => (at.Steepness, at.StrongEdges)).Should().Equal(upright.Select(at => (at.Steepness, at.StrongEdges)));
         }
 
         [Test]
@@ -538,10 +558,11 @@ namespace FDR.Tools.Library.Test
             using var picture = TestPictures.Gray(width, height, (x, y) => (byte)((((x / 3 * 73856093L) ^ (y / 3 * 19349663L)) >> 4) & 127));
             using var scaled = picture.Clone(context => context.Resize(width / 2, height / 2, KnownResamplers.Bicubic));
 
-            var expected = Measuring.InArea(scaled, Area(140, 4000, "#"), 3, RotateMode.None);
+            var expected = Measuring.InArea(scaled, Area(140, 4000, "####", "####"), [0, 100], 3, RotateMode.None);
 
-            expected.StrongEdges.Should().BePositive();
-            Measuring.InArea(picture, Area(280, 8000, "##", "##"), 3, RotateMode.None).Should().Be(expected with { CentreX = 294, CentreY = 8014 });
+            expected.Should().OnlyContain(at => at.StrongEdges > 0);
+            expected[1].StrongEdges.Should().BeGreaterThan(expected[0].StrongEdges);
+            Measuring.InArea(picture, Area(280, 8000, [.. Enumerable.Repeat("########", 4)]), [0, 100], 3, RotateMode.None).Should().Equal(expected.Select(at => at with { CentreX = 296, CentreY = 8008 }));
         }
 
         // Light that's burnt out is cut off in the picture, so its edge looks steep even if it's soft. The edges are at the columns 199 and 200, 20 in each,

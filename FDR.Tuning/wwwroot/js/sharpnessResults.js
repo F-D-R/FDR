@@ -13,6 +13,7 @@
     const measuredAt = document.getElementById('MeasuredAt');
     const barWidth = document.getElementById('BarWidth');
     const eyeSize = document.getElementById('EyeSize');
+    const aroundStep = Number(document.getElementById('Around').step);
     const onlyMarked = document.getElementById('OnlyMarked');
     const sameLevel = document.getElementById('SameLevel');
     const reset = document.getElementById('Reset');
@@ -33,6 +34,7 @@
     let isFinding = !!finding;
     let chosen = null;
     let shownLevels = [];
+    let masks = 0;
 
     // The size of the eye is compared only on the ones that have it
     const marked = eyes.filter(eye => eye.factors.EyeSize);
@@ -43,15 +45,18 @@
     onlyMarked.labels[0].textContent = `Only the ${marked.length} eye${marked.length === 1 ? '' : 's'} with the size marked`;
     document.getElementById('OnlyMarkedPlace').classList.toggle('d-none', marked.length === 0 || marked.length === eyes.length);
 
-    // Of the eye alone if that's asked for and it has enough edges. If not, of the square for a small one that's marked, else none.
+    // Of the eye alone if that's asked for and it has enough edges. If not, of the square for a small one that's marked, else none. How many the eye itself
+    // has doesn't change with how far around it is measured.
     function measuredOf(eye, values) {
         if (values.Measured === 'square') return { sharpness: eye.sharpness };
         const isMarked = values.Measured === 'marked';
-        const at = isMarked ? eye.onTheEye : eye.found;
-        if (!at || !isMarked && !at.isAtTheEye) return null;
+        const around = isMarked ? [eye.onTheEye] : eye.found?.isAtTheEye ? eye.found.around : [];
+        const at = around[isMarked ? 0 : values.Around / aroundStep];
+        if (!at) return null;
         const { sharpness, edges } = at;
-        if (sharpness !== null && edges >= values.LeastEdges) return { sharpness, edges };
-        return isMarked && eye.factors.EyeSize.value < values.HeadBelow ? { sharpness: eye.sharpness, edges, isOfTheHead: true } : null;
+        const edgesOfTheEye = around[0].edges;
+        if (sharpness !== null && edges >= values.LeastEdges) return { sharpness, edges, edgesOfTheEye };
+        return isMarked && eye.factors.EyeSize.value < values.HeadBelow ? { sharpness: eye.sharpness, edges, edgesOfTheEye, isOfTheHead: true } : null;
     }
 
     // The size of the eye is that of what's measured
@@ -65,7 +70,7 @@
         const factor = factorOf(eye, id, values);
         return sum + (factor ? Math.round(values[id] * factor.counts) : 0);
     }, 0));
-    const isAtMostSoft = (eye, values) => measuredOf(eye, values).edges < values.MoreThanSoftFrom;
+    const isAtMostSoft = (eye, values) => measuredOf(eye, values).edgesOfTheEye < values.MoreThanSoftFrom;
     const levelOf = (eye, values) => {
         const sharpness = sharpnessOf(eye, values);
         const level = limits.filter(({ id }) => sharpness >= values[id]).length;
@@ -141,6 +146,7 @@
     function tellMeasured(values) {
         document.getElementById('OnTheEye').classList.toggle('d-none', values.Measured === 'square');
         document.getElementById('HeadBelow').parentElement.classList.toggle('d-none', values.Measured !== 'marked');
+        document.getElementById('Around').parentElement.classList.toggle('d-none', values.Measured !== 'found');
         for (const choice of whatsMeasured) {
             choice.checked = choice.value === values.Measured;
             choice.disabled = isOriginalShown || !canBeMeasured[choice.value]();
@@ -305,24 +311,33 @@
         return isOfTheHead ? `${measured} measured on the head, as the eye has only ${clear}` : `${measured} measured on the eye, with ${clear}`;
     }
 
-    // Around the blocks measured, on the part of the photo with the eye in its middle
-    function drawPlaceFound(eye, frame) {
+    // The outline found and how far around it is measured, on the part of the photo with the eye in its middle
+    function drawPlaceFound(eye, frame, around) {
         const side = Number(chosenEyes.dataset.side);
-        const block = Number(chosenEyes.dataset.block);
-        const { left, top, rows } = eye.found;
+        const cell = Number(chosenEyes.dataset.cell);
+        const { left, top, rows, radius } = eye.found;
         const belongs = (column, row) => rows[row]?.[column] === '#';
-        const borders = rows.flatMap((blocks, row) => [...blocks].map((_, column) => {
-            if (!belongs(column, row)) return '';
-            const [x, y] = [left - eye.x + side / 2 + column * block, top - eye.y + side / 2 + row * block];
-            return [
-                belongs(column, row - 1) ? '' : `M${x} ${y}h${block}`,
-                belongs(column, row + 1) ? '' : `M${x} ${y + block}h${block}`,
-                belongs(column - 1, row) ? '' : `M${x} ${y}v${block}`,
-                belongs(column + 1, row) ? '' : `M${x + block} ${y}v${block}`
-            ].join('');
-        })).join('');
+        const cells = rows.flatMap((cellsOfRow, row) => [...cellsOfRow].map((_, column) => ({ column, row, x: left - eye.x + side / 2 + column * cell, y: top - eye.y + side / 2 + row * cell }))).filter(({ column, row }) => belongs(column, row));
+        const borders = cells.map(({ column, row, x, y }) => [
+            belongs(column, row - 1) ? '' : `M${x} ${y}h${cell}`,
+            belongs(column, row + 1) ? '' : `M${x} ${y + cell}h${cell}`,
+            belongs(column - 1, row) ? '' : `M${x} ${y}v${cell}`,
+            belongs(column + 1, row) ? '' : `M${x + cell} ${y}v${cell}`
+        ].join('')).join('');
         const outline = drawn('svg', { class: 'found-place', viewBox: `0 0 ${side} ${side}`, 'aria-hidden': true }, frame);
-        for (let line = 0; line < 2; line++) drawn('path', { d: borders }, outline);
+        const beyond = radius * around / 100;
+        if (beyond > 0) {
+            const whole = { x: 0, y: 0, width: side, height: side };
+            const id = `Around_${++masks}`;
+            const mask = drawn('mask', { id, maskUnits: 'userSpaceOnUse', ...whole }, outline);
+            drawn('rect', { ...whole, fill: '#fff' }, mask);
+            drawn('path', { d: cells.map(({ x, y }) => `M${x} ${y}h${cell}v${cell}h${-cell}z`).join(''), fill: '#000' }, mask);
+            drawn('path', { d: borders, stroke: '#000', 'stroke-width': 2 * beyond, 'stroke-linecap': 'round' }, mask);
+            // 1.5 pixels of the page, as a pixel of the photo is one of the screen's at 100%
+            const line = 1.5 * devicePixelRatio / (frame.classList.contains('is-closer') ? 2 : 1);
+            drawn('path', { class: 'around', d: borders, 'stroke-width': 2 * (beyond + line), mask: `url(#${id})` }, outline);
+        }
+        for (let line = 0; line < 2; line++) drawn('path', { class: 'outline', d: borders }, outline);
     }
 
     // Null shows none, as the eyes have moved to other bars
@@ -362,9 +377,9 @@
             const measured = measuredOf(eye, values);
             const { Size: size, EyeSize: across, Iso: iso, Detail: detail } = eye.factors;
             const isOfTheModel = values.Measured === 'found';
-            const eyesSize = isOfTheModel ? `Eye ${inWords(eye.found.size.value)} block${eye.found.size.value === 1 ? '' : 's'}` : across ? `Eye ${inWords(across.value)} pixels` : null;
-            if (isOfTheModel) for (const frame of shown.querySelectorAll('.eye-picture')) drawPlaceFound(eye, frame);
-            const facts = [eye.words.length > 1 ? `Your words: ${eye.words.join(', ')}` : null, `Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), isAtMostSoft(eye, values) ? `At most ${words[soft].name} with so few edges` : null, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", eyesSize, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
+            const eyesSize = isOfTheModel ? `Outline ${inWords(eye.found.size.value)} pixels` : across ? `Eye ${inWords(across.value)} pixels` : null;
+            if (isOfTheModel) for (const frame of shown.querySelectorAll('.eye-picture')) drawPlaceFound(eye, frame, values.Around);
+            const facts = [eye.words.length > 1 ? `Your words: ${eye.words.join(', ')}` : null, `Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), isAtMostSoft(eye, values) ? `At most ${words[soft].name} with ${measured.edgesOfTheEye === measured.edges ? 'so few edges' : `only ${measured.edgesOfTheEye} in the outline`}` : null, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", eyesSize, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
             for (const fact of facts.filter(fact => fact)) {
                 const line = document.createElement('div');
                 line.textContent = fact;
