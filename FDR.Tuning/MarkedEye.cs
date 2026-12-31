@@ -19,7 +19,7 @@ namespace FDR.Tuning
             ArgumentNullException.ThrowIfNull(store);
             var line = LineOf(eye) ?? throw new ArgumentException("The eye isn't marked.", nameof(eye));
             var (picture, turn) = EyePicture.Open(store, eye.Photo);
-            using (picture) return new MarkedEye(eye.Photo.Id, line, Version, Measuring.InCircle(picture, (line.FromX + line.ToX) / 2, (line.FromY + line.ToY) / 2, line.Length * Around / 2, LeastEdges, turn));
+            using (picture) return new MarkedEye(eye.Photo.Id, line, Version, Measuring.InCircle(picture, line.Middle.X, line.Middle.Y, line.Length * Around / 2, LeastEdges, turn));
         }
 
         // Null without a size

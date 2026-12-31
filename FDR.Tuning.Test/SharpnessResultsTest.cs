@@ -21,7 +21,7 @@ namespace FDR.Tuning.Test
             new(sample, 1, Measuring.Version, new FoundByModel(1, new FoundHead(headX, headY, 300, 5, true), [], false), null, []) { AnimalSize = size };
 
         private static SharpnessResults ResultsOf(Samples samples, IEnumerable<MeasuredEye> measured, params KeptFindings[] found) =>
-            new(samples, measured.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), new Dictionary<(string, EyeLine), MarkedEye>(), found.ToDictionary(one => one.Sample));
+            new(samples, measured.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), new Dictionary<(string, EyeLine), MarkedEye>(), found.ToDictionary(one => one.Sample), new Dictionary<string, FoundEyeArea>());
 
         [Test]
         public void TheWordIsBesideWhatWasMeasuredAtTheEye()
@@ -90,10 +90,78 @@ namespace FDR.Tuning.Test
             var samples = SamplesOf([.. MarkedBy("a", line), .. MarkedBy("b", line), .. MarkedBy("c", another), .. MarkedBy("d", null), .. Judged("e", SharpnessAnswer.Soft)]);
             MarkedEye[] marked = [At("a", line, 0.23456, 40), At("b", line, null, 2), At("c", line, 0.3, 40), At("d", line, 0.3, 40), At("e", line, 0.3, 40)];
 
-            var results = new SharpnessResults(samples, "abcde".Select(sample => Measured(sample.ToString())).ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), marked.ToDictionary(eye => (eye.Sample, eye.Line)), new Dictionary<string, KeptFindings>());
+            var results = new SharpnessResults(samples, "abcde".Select(sample => Measured(sample.ToString())).ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), marked.ToDictionary(eye => (eye.Sample, eye.Line)), new Dictionary<string, KeptFindings>(), new Dictionary<string, FoundEyeArea>());
 
             results.Eyes.Select(eye => eye.OnTheEye).Should().Equal(new SharpnessOnTheEye(234.6, 40), new SharpnessOnTheEye(null, 2), null, null, null);
             results.Eyes.Should().OnlyContain(eye => eye.Sharpness == 281.6);
+        }
+
+        private static FoundEyeArea AreaOf(string sample, EyeArea? area, double? steepness = 0.23456, int edges = 40) =>
+            new(sample, 1, FoundEyeArea.Version, area, area == null ? null : new SharpnessMeasure(1, 2, steepness, edges));
+
+        private static EyeFoundThere? FoundThereOf(Samples samples, params FoundEyeArea[] areas) =>
+            new SharpnessResults(samples, new[] { Measured("a") }.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), new Dictionary<(string, EyeLine), MarkedEye>(), new Dictionary<string, KeptFindings>(), areas.ToDictionary(area => area.Sample)).Eyes.Single().Found;
+
+        [Test]
+        public void WhatsMeasuredInTheAreaTheModelFoundIsBesideTheSquares()
+        {
+            var samples = SamplesOf(Judged("a", SharpnessAnswer.Soft));
+            var area = new EyeArea(993, 790, [".#", "##"], 3, false);
+
+            FoundThereOf(samples, AreaOf("a", area)).Should().BeEquivalentTo(new { Sharpness = 234.6, Edges = 40, area.Left, area.Top, area.Rows, IsAtTheEye = true, Size = new { Value = 3 } });
+            FoundThereOf(samples, AreaOf("a", area, null, 2)).Should().BeEquivalentTo(new { Sharpness = (double?)null, Edges = 2 });
+            FoundThereOf(samples, AreaOf("b", area)).Should().BeNull("it hasn't been looked for yet");
+            FoundThereOf(samples, AreaOf("a", null)).Should().BeEquivalentTo(new { Sharpness = (double?)null, Edges = 0, Rows = Array.Empty<string>(), IsAtTheEye = false }, "none was found");
+        }
+
+        // Of a square with as many blocks, 49 change nothing. In a photo that's measured at half its size they're half as large.
+        [TestCase(7, 7, 4000, 49, 0)]
+        [TestCase(14, 14, 4000, 196, 1)]
+        [TestCase(2, 6.125, 4000, 12, -1.015)]
+        [TestCase(14, 14, 10928, 196, 0)]
+        [TestCase(7, 7, null, 49, 0)]
+        public void TheSizeOfTheAreaCountsByItsBlocks(int down, double across, int? height, int blocks, double counts)
+        {
+            var photo = Sample("a") with { Data = new PhotoData(6000, height, 1, null, null, null, null, null, null) };
+            var area = new EyeArea(950, 750, Enumerable.Repeat(new string('#', (int)across), down).ToArray(), 3, false);
+
+            var size = FoundThereOf(SamplesOf([.. Judged("a", SharpnessAnswer.Soft), photo]), AreaOf("a", area))!.Size!;
+
+            size.Value.Should().Be(blocks);
+            size.Counts.Should().BeApproximately(counts, 0.001);
+        }
+
+        // The eye is at 1000, 800; its area may be 40 pixels away, as the user can click beside the eye
+        [TestCase(960, 786, true)]
+        [TestCase(1040, 800, true)]
+        [TestCase(1041, 800, false)]
+        [TestCase(946, 786, true)]
+        [TestCase(945, 786, false)]
+        [TestCase(1000, 840, true)]
+        [TestCase(1000, 841, false)]
+        [TestCase(1000, 746, true)]
+        [TestCase(1000, 745, false)]
+        [TestCase(1030, 830, false)]
+        public void AnAreaElsewhereIsntTheEye(int left, int top, bool isAtTheEye) =>
+            FoundThereOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), AreaOf("a", new EyeArea(left, top, ["#"], 3, false)))!.IsAtTheEye.Should().Be(isAtTheEye);
+
+        [Test]
+        public void OnlyTheBlocksOfTheAreaCountForItsPlace()
+        {
+            var samples = SamplesOf(Judged("a", SharpnessAnswer.Soft));
+
+            FoundThereOf(samples, AreaOf("a", new EyeArea(930, 790, ["#........#"], 3, false)))!.IsAtTheEye.Should().BeFalse();
+        }
+
+        // The line's middle is where the eye is, wherever the user clicked
+        [Test]
+        public void TheAreaIsComparedWithTheMarkedEye()
+        {
+            object[] MarkedAt(EyeLine? line) => [.. Judged("a", SharpnessAnswer.Soft), new EyeSize("a", 1000, 800, line, default)];
+            var area = AreaOf("a", new EyeArea(1100, 795, ["#"], 3, false));
+
+            FoundThereOf(SamplesOf(MarkedAt(new EyeLine(1060, 790, 1120, 810))), area)!.IsAtTheEye.Should().BeTrue();
+            FoundThereOf(SamplesOf(MarkedAt(null)), area)!.IsAtTheEye.Should().BeFalse();
         }
 
         [Test]

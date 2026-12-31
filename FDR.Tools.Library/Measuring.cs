@@ -231,19 +231,42 @@ namespace FDR.Tools.Library
             var view = new View(picture);
             var (across, down) = InPicture(picture.Size, x, y, turn);
             var (centreX, centreY, inView) = (across * view.Width / picture.Width, down * view.Height / picture.Height, radius * ScaleOf(picture.Height));
-            var (partAcross, partDown) = (PartOf(centreX, inView, view.Width), PartOf(centreY, inView, view.Height));
-            var sharpness = new SharpnessMeasure((int)centreX, (int)centreY, null, 0);
-            if (partAcross.Length <= 0 || partDown.Length <= 0) return view.InPicture(sharpness);
-            var gray = view.Gray(partAcross, partDown);
-            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(centreX, centreY, inView, leastEdges, gray);
+            return Within(view, (centreX, centreY), (inView, inView), (edgeX, edgeY) => Math.Pow(edgeX - centreX, 2) + Math.Pow(edgeY - centreY, 2) <= inView * inView, leastEdges);
+        }
+
+        // The same in the area of an eye the AI model found
+        internal static SharpnessMeasure InArea(Image<Rgb24> picture, EyeArea area, int leastEdges, RotateMode turn)
+        {
+            ArgumentNullException.ThrowIfNull(picture);
+            ArgumentNullException.ThrowIfNull(area);
+            var view = new View(picture);
+            var scale = ScaleOf(picture.Height);
+            var (across, down) = InPicture(picture.Size, area.Left + area.Width / 2.0, area.Top + area.Height / 2.0, turn);
+            var (width, height) = turn is RotateMode.Rotate90 or RotateMode.Rotate270 ? (area.Height, area.Width) : (area.Width, area.Height);
+            bool IsIn(double edgeX, double edgeY)
+            {
+                var (x, y) = Upright(picture.Size, edgeX * picture.Width / view.Width, edgeY * picture.Height / view.Height, turn);
+                return area.Contains(x, y);
+            }
+            return Within(view, (across * view.Width / picture.Width, down * view.Height / picture.Height), (width * scale / 2, height * scale / 2), IsIn, leastEdges);
+        }
+
+        // Of the edges whose pixel's middle is inside, all in the view's pixels. Nothing inside is farther from the centre than the reach.
+        private static SharpnessMeasure Within(View view, (double X, double Y) centre, (double Across, double Down) reach, Func<double, double, bool> isInside, int leastEdges)
+        {
+            var (across, down) = (PartOf(centre.X, reach.Across, view.Width), PartOf(centre.Y, reach.Down, view.Height));
+            var sharpness = new SharpnessMeasure((int)centre.X, (int)centre.Y, null, 0);
+            if (across.Length <= 0 || down.Length <= 0) return view.InPicture(sharpness);
+            var gray = view.Gray(across, down);
+            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(isInside, leastEdges, gray);
             return view.InPicture(sharpness with { Steepness = steepness, StrongEdges = strongEdges });
         }
 
-        // What a circle needs of a side, with the border its edges are found with
-        private static (int Start, int Length) PartOf(double centre, double radius, int side)
+        // What's needed of a side, with the border its edges are found with
+        private static (int Start, int Length) PartOf(double centre, double reach, int side)
         {
-            var start = Math.Max(0, (int)Math.Floor(centre - radius) - Border);
-            return (start, Math.Min(side, (int)Math.Ceiling(centre + radius) + Border) - start);
+            var start = Math.Max(0, (int)Math.Floor(centre - reach) - Border);
+            return (start, Math.Min(side, (int)Math.Ceiling(centre + reach) + Border) - start);
         }
 
         // A place of the upright picture in the picture's own pixels
@@ -252,6 +275,15 @@ namespace FDR.Tools.Library
             RotateMode.Rotate180 => (picture.Width - x, picture.Height - y),
             RotateMode.Rotate90 => (y, picture.Height - x),
             RotateMode.Rotate270 => (picture.Width - y, x),
+            _ => (x, y),
+        };
+
+        // A place in the picture's own pixels in the upright picture
+        private static (double X, double Y) Upright(Size picture, double x, double y, RotateMode turn) => turn switch
+        {
+            RotateMode.Rotate180 => (picture.Width - x, picture.Height - y),
+            RotateMode.Rotate90 => (picture.Height - y, x),
+            RotateMode.Rotate270 => (y, picture.Width - x),
             _ => (x, y),
         };
 
@@ -716,11 +748,11 @@ namespace FDR.Tools.Library
                 return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges, LeastEdges), edges.Count);
             }
 
-            // The steepness of the edges whose pixel's middle is in the circle, and how many they are, without the ones with burnt-out light in their rise
-            public (double? Steepness, int StrongEdges) SteepnessWithin(double centreX, double centreY, double radius, int leastEdges, GrayArea gray)
+            // The steepness of the edges whose pixel's middle is inside, and how many they are, without the ones with burnt-out light in their rise
+            public (double? Steepness, int StrongEdges) SteepnessWithin(Func<double, double, bool> isInside, int leastEdges, GrayArea gray)
             {
                 var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Where(edge =>
-                    Math.Pow(edge.X + 0.5 - centreX, 2) + Math.Pow(edge.Y + 0.5 - centreY, 2) <= radius * radius && !IsBesideBurntOut(gray, edge.X, edge.Y)).ToList();
+                    isInside(edge.X + 0.5, edge.Y + 0.5) && !IsBesideBurntOut(gray, edge.X, edge.Y)).ToList();
                 return (SteepnessOf(edges, leastEdges), edges.Count);
             }
 

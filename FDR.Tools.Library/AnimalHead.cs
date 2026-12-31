@@ -23,7 +23,7 @@ namespace FDR.Tools.Library
         // Python's numbers, which the tuning tool's rounds may change
         private const double AnimalShare = 0.15;
         private const double HeadPart = 0.4;
-        private const double HeadLeast = 0.3;
+        private const double LeastJoined = 0.3;
         private const double EyeReach = 200;
         private const double RefinedWithin = 45;
         private const double RefinedScores = 1.5;
@@ -80,29 +80,28 @@ namespace FDR.Tools.Library
                 (int)Math.Round(Math.Sqrt(PatchesOfTheHead(scores, best, at => allowed[at]).Count) * patch));
         }
 
+        internal static HashSet<int> PatchesOfTheHead(double[] scores, int best, Func<int, bool> allowed) => PatchesJoinedTo(best, scores, HeadPart, PatchesAcross, allowed);
+
         // The best patch and those joined to it, across or down, that score a part of its score
-        internal static HashSet<int> PatchesOfTheHead(double[] scores, int best, Func<int, bool> allowed)
+        internal static HashSet<int> PatchesJoinedTo(int best, double[] scores, double part, int across, Func<int, bool> allowed)
         {
-            var least = Math.Max(HeadPart * scores[best], HeadLeast);
-            var head = new HashSet<int> { best };
+            var least = Math.Max(part * scores[best], LeastJoined);
+            var joined = new HashSet<int> { best };
             var waiting = new Stack<int>([best]);
             while (waiting.Count > 0)
-                foreach (var next in NeighboursOf(waiting.Pop()))
-                    if (allowed(next) && scores[next] > least && head.Add(next)) waiting.Push(next);
-            return head;
+                foreach (var next in NeighboursOf(waiting.Pop(), across))
+                    if (allowed(next) && scores[next] > least && joined.Add(next)) waiting.Push(next);
+            return joined;
         }
 
         // The best patch of the close look near its middle, its place refined by its neighbours scoring nearly as well, and the
         // second one by its patch's centre
         internal static (EyeSpot Eye, EyeSpot? Second) EyesOf(double[] scores, int headX, int headY)
         {
-            double Offset(int patch) => (patch + 0.5) * AiModel.PatchSize - AiModelSession.CloseSize / 2.0;
-            double Across(int at) => Offset(at % ClosePatchesAcross);
-            double Down(int at) => Offset(at / ClosePatchesAcross);
             double Apart(int one, int other) => Math.Sqrt(Math.Pow(Across(one) - Across(other), 2) + Math.Pow(Down(one) - Down(other), 2));
 
-            var near = Enumerable.Range(0, scores.Length).Where(at => Math.Max(Math.Abs(Across(at)), Math.Abs(Down(at))) <= EyeReach).ToList();
-            var best = near.MaxBy(at => scores[at]);
+            var near = NearTheMiddle(scores.Length).ToList();
+            var best = BestEyeOf(scores);
             double weights = 0, x = 0, y = 0;
             foreach (var at in near.Where(at => Apart(at, best) < RefinedWithin))
             {
@@ -121,6 +120,18 @@ namespace FDR.Tools.Library
             return (new EyeSpot(headX + x / weights, headY + y / weights, scores[best]), second);
         }
 
+        // Of the close look near its middle
+        internal static int BestEyeOf(double[] scores) => NearTheMiddle(scores.Length).MaxBy(at => scores[at]);
+
+        private static IEnumerable<int> NearTheMiddle(int patches) => Enumerable.Range(0, patches).Where(at => Math.Max(Math.Abs(Across(at)), Math.Abs(Down(at))) <= EyeReach);
+
+        // From the close look's middle to a patch's
+        private static double Across(int at) => Offset(at % ClosePatchesAcross);
+
+        private static double Down(int at) => Offset(at / ClosePatchesAcross);
+
+        private static double Offset(int patch) => (patch + 0.5) * AiModel.PatchSize - AiModelSession.CloseSize / 2.0;
+
         // The patches with a share of the outline, and the ones touching them across or down
         private static bool[] BesideOrOn(bool[] outline)
         {
@@ -129,15 +140,15 @@ namespace FDR.Tools.Library
                 for (var x = 0; x < AiModelSession.SquareSize; x++)
                     if (outline[y / AnimalOutline.CellSize * AnimalOutline.CellsAcross + x / AnimalOutline.CellSize]) pixels[y / AiModel.PatchSize * PatchesAcross + x / AiModel.PatchSize]++;
             var on = pixels.Select(count => count > AnimalShare * AiModel.PatchSize * AiModel.PatchSize).ToArray();
-            return on.Select((animal, at) => animal || NeighboursOf(at).Any(next => on[next])).ToArray();
+            return on.Select((animal, at) => animal || NeighboursOf(at, PatchesAcross).Any(next => on[next])).ToArray();
         }
 
-        private static IEnumerable<int> NeighboursOf(int at)
+        private static IEnumerable<int> NeighboursOf(int at, int across)
         {
-            if (at >= PatchesAcross) yield return at - PatchesAcross;
-            if (at < PatchesAcross * (PatchesAcross - 1)) yield return at + PatchesAcross;
-            if (at % PatchesAcross > 0) yield return at - 1;
-            if (at % PatchesAcross < PatchesAcross - 1) yield return at + 1;
+            if (at >= across) yield return at - across;
+            if (at < across * (across - 1)) yield return at + across;
+            if (at % across > 0) yield return at - 1;
+            if (at % across < across - 1) yield return at + 1;
         }
 
         // The first of the largest among the allowed, -1 with none

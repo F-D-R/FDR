@@ -7,6 +7,9 @@ namespace FDR.Tuning
     {
         [JsonIgnore]
         public double Length => Math.Sqrt((ToX - FromX) * (ToX - FromX) + (ToY - FromY) * (ToY - FromY));
+
+        [JsonIgnore]
+        public (double X, double Y) Middle => ((FromX + ToX) / 2, (FromY + ToY) / 2);
     }
 
     // The longest way across the whole eye at that place, as it hardly gets shorter when the eye is seen from the side. Null if the user can't tell it.

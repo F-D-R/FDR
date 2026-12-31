@@ -193,6 +193,68 @@ namespace FDR.Tuning.Test
             Store.Found.Load(1)[photo.Id].AnimalSize.Should().Be(0);
         }
 
+        // The eye of the made-up animal is 40 pixels large, and its photo was taken upside down
+        [Test]
+        public async Task TheEyesAreFoundWhereOneWasJudged()
+        {
+            var photos = Enumerable.Range(1, 8).Select(number => number == 3 ? AddChosen(number, false, RawOfAnAnimal()) : AddChosen(number, false)).ToList();
+            foreach (var photo in photos.Take(7)) Judge(photo, SharpnessAnswer.Soft);
+            CheckingLooker.WithoutEyeOf(Store, model.InstalledVersion).Should().BeEquivalentTo(photos.Take(7));
+
+            (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((5, 2));
+            (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((2, 0));
+            (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((0, 0));
+
+            var found = Store.FoundEyes.Load(model.InstalledVersion);
+            found.Keys.Should().BeEquivalentTo(photos.Take(7).Select(photo => photo.Id));
+            var (area, sharpness) = (found[photos[2].Id].Area!, found[photos[2].Id].Sharpness!);
+            var middle = TestAnimals.Eye.Location + TestAnimals.Eye.Size / 2;
+            area.Contains(middle.X, middle.Y).Should().BeTrue();
+            (area.Width, area.Height).Should().Match<(int Width, int Height)>(size => size.Width >= 28 && size.Width <= 56 && size.Height >= 28 && size.Height <= 56);
+            (sharpness.CentreX, sharpness.CentreY).Should().Be((TestAnimals.Width - area.Left - area.Width / 2, TestAnimals.Height - area.Top - area.Height / 2), "it's measured as the camera wrote it");
+        }
+
+        // From the place the head was found at when the user answered the questions
+        [Test]
+        public async Task TheEyeIsLookedForAtTheHeadThatWasKept()
+        {
+            var photo = AddChosen(1, true, RawOfAnAnimal());
+            Judge(photo, SharpnessAnswer.Soft);
+            Store.Found.Add(new KeptFindings(photo.Id, 1, Measuring.Version, new FoundByModel(1, new FoundHead(450, 700, 9, 4.2, true), [], false), null, []));
+
+            (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((1, 0));
+
+            var area = Store.FoundEyes.Load(1)[photo.Id].Area!;
+            (area.Left + area.Width / 2, area.Top + area.Height / 2).Should().Match<(int X, int Y)>(at => Math.Abs(at.X - 450) <= 200 && Math.Abs(at.Y - 700) <= 200);
+            File.ReadAllLines(Store.Found.FilePath).Should().ContainSingle();
+        }
+
+        // And isn't looked for again and again
+        [Test]
+        public async Task WithoutAHeadThereIsNoEye()
+        {
+            var photo = AddChosen(1);
+            Judge(photo, SharpnessAnswer.Soft);
+            Store.Found.Add(new KeptFindings(photo.Id, 1, Measuring.Version, null, null, []));
+
+            (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((1, 0));
+
+            Store.FoundEyes.Load(1)[photo.Id].Should().Be(new FoundEyeArea(photo.Id, 1, FoundEyeArea.Version, null, null));
+            CheckingLooker.WithoutEyeOf(Store, 1).Should().BeEmpty();
+        }
+
+        [Test]
+        public void AnEyeFoundByAnotherVersionIsLookedForAgain()
+        {
+            var photo = AddChosen(1);
+            Judge(photo, SharpnessAnswer.Soft);
+            Store.FoundEyes.Add(new FoundEyeArea(photo.Id, 1, FoundEyeArea.Version, null, null));
+            Store.FoundEyes.Add(new FoundEyeArea(photo.Id, 2, FoundEyeArea.Version - 1, null, null));
+
+            CheckingLooker.WithoutEyeOf(Store, 1).Should().BeEmpty();
+            CheckingLooker.WithoutEyeOf(Store, 2).Should().ContainSingle();
+        }
+
         // The rest are looked at all the same, and it's told only when nothing else is left
         [Test]
         public async Task ACopyThatCantBeReadIsPassedOver()
