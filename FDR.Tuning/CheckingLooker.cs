@@ -14,6 +14,8 @@ namespace FDR.Tuning
         private readonly WorkFolder workFolder;
         private readonly ModelSource model;
 
+        internal TimeSpan AwakeUntilTheNext { get; init; } = TimeSpan.FromSeconds(10);
+
         public CheckingLooker(WorkFolder workFolder, ModelSource model)
         {
             this.workFolder = workFolder;
@@ -45,6 +47,8 @@ namespace FDR.Tuning
         {
             if (workFolder.Open() is not { } store) return (0, 0);
             var missing = missingOf(store, model.InstalledVersion);
+            if (missing.Count == 0) return (0, 0);
+            using var awake = StayAwake();
             var looked = 0;
             var errors = new List<InvalidDataException>();
             foreach (var photo in missing)
@@ -60,7 +64,18 @@ namespace FDR.Tuning
                     errors.Add(new InvalidDataException($"The copy of {photo.Name} can't be looked at: {exception.Message}", exception));
                 }
             }
-            return looked == 0 && errors.Count > 0 ? throw errors[0] : (looked, missing.Count - looked);
+            if (looked == 0 && errors.Count > 0) throw errors[0];
+            if (looked < missing.Count) _ = StayAwakeUntilTheNext();
+            return (looked, missing.Count - looked);
+        }
+
+        // All of them can take many minutes, in which the user does nothing at the computer
+        private static KeepAwake.Request StayAwake() => KeepAwake.While("The AI model is looking at the photos");
+
+        // The page asks for the next ones right after, and the computer mustn't go to sleep in between
+        private async Task StayAwakeUntilTheNext()
+        {
+            using (StayAwake()) await Task.Delay(AwakeUntilTheNext);
         }
 
         // What this version of the model found, as it was kept, so it's the same wherever it's shown. It only looks if there's nothing of it yet.

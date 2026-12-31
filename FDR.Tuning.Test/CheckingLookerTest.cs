@@ -31,7 +31,7 @@ namespace FDR.Tuning.Test
             var configService = NewConfigService();
             workFolder = new WorkFolder(configService, new TuningSettingsFile(configService));
             model = new ModelSource(configService, TestPlatform, null);
-            looker = new CheckingLooker(workFolder, model);
+            looker = new CheckingLooker(workFolder, model) { AwakeUntilTheNext = TimeSpan.Zero };
         }
 
         [TearDown]
@@ -72,6 +72,46 @@ namespace FDR.Tuning.Test
             var expected = await model.Look(session => PhotoFindings.Of(session, copy, "4.CR3"), CancellationToken.None);
             expected.Found.Should().NotBeNull();
             found[photos[3].Id].Should().BeEquivalentTo(KeptFindings.Of(photos[3].Id, model.InstalledVersion, expected));
+        }
+
+        // Both kinds of looks can take many minutes, in which the user does nothing at the computer
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task TheComputerStaysAwakeWhileTheModelLooks(bool forTheSizes)
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows is kept awake; elsewhere there's nothing to hold");
+            Judge(AddChosen(1), SharpnessAnswer.Soft);
+            var before = KeepAwake.Held;
+            using var isBusy = new ManualResetEventSlim();
+            using var isFree = new ManualResetEventSlim();
+            var other = Task.Run(() => model.Look(_ => { isBusy.Set(); return isFree.Wait(10000); }, CancellationToken.None));
+            isBusy.Wait(10000).Should().BeTrue();
+
+            var looking = forTheSizes ? looker.LookForMoreSizes(CancellationToken.None) : LookAtMore();
+            var held = KeepAwake.Held;
+            isFree.Set();
+            await other;
+
+            (await looking).Should().Be((1, 0));
+            held.Should().Be(before + 1);
+            KeepAwake.Held.Should().Be(before);
+        }
+
+        // The page asks for the next ones by itself, a moment later
+        [Test]
+        public async Task TheComputerStaysAwakeUntilTheNextOnesToo()
+        {
+            if (!OperatingSystem.IsWindows()) Assert.Ignore("Only Windows is kept awake; elsewhere there's nothing to hold");
+            foreach (var number in Enumerable.Range(1, 6)) AddChosen(number);
+            var before = KeepAwake.Held;
+            looker = new CheckingLooker(workFolder, model) { AwakeUntilTheNext = TimeSpan.FromSeconds(1) };
+
+            (await LookAtMore()).Should().Be((5, 1));
+            KeepAwake.Held.Should().Be(before + 1);
+            SpinWait.SpinUntil(() => KeepAwake.Held == before, 10000).Should().BeTrue();
+
+            (await LookAtMore()).Should().Be((1, 0));
+            KeepAwake.Held.Should().Be(before, "none is left");
         }
 
         // With an animal on it, on which the camera focused
