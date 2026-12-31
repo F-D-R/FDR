@@ -1,0 +1,21 @@
+using System;
+
+namespace FDR.Tools.Library
+{
+    // How the size of the eye the AI model found counts in the sharpness at its outline: the same blur shows less on an eye large in the
+    // photo than on a small one (see docs/analysis.md, T2)
+    internal static class EyeSize
+    {
+        // Settled with the user on the eyes judged at 200%: the thousandths for each doubling, the size that changes nothing, about the
+        // middle one of those eyes, and the sizes that were judged, beyond which it doesn't grow
+        internal const double ForEachDoubling = 25;
+        internal const double ChangesNothing = 85;
+        private const double Smallest = 20;
+        private const double Largest = 300;
+
+        // In whole thousandths, less than 0 for an eye smaller than the one that changes nothing. The size is in the picture's own pixels
+        // and counts in the ones the sharpness is measured in.
+        internal static int CorrectionOf(double size, int pictureHeight) =>
+            (int)Math.Round(ForEachDoubling * Math.Log2(Math.Clamp(size * Measuring.ScaleOf(pictureHeight), Smallest, Largest) / ChangesNothing));
+    }
+}

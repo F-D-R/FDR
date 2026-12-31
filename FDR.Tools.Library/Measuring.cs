@@ -39,16 +39,35 @@ namespace FDR.Tools.Library
     // energy there
     internal sealed record EyeMeasure(double Score, SharpnessMeasure Sharpness, LightMeasure Light, double Detail);
 
+    // What's measured of the eye itself, on its outline and Measuring.AroundTheEye around it: the sharpness there, null with fewer strong
+    // edges than Measuring.LeastEdgesOfAnEye, and the eye's size, the width of a circle as large as the outline alone, in the picture's pixels
+    internal sealed record EyeOutlineMeasure(SharpnessMeasure Sharpness, double Size);
+
     // The animal the AI model found (see AnimalHead): its head's middle and how much that looks like one, the head's and the body's
     // size, and the measures at its eye and at the second spot if there's one. Of the one the camera focused on also whether other
     // animals were seen (null if measured before that was kept), and the heads the search of the whole picture found, the clear ones
-    // (see AnimalSearch), null if it wasn't searched; and of those, whether one is on another animal than the camera focused on.
+    // (see AnimalSearch), null if it wasn't searched; and of those, whether one is on another animal than the camera focused on. The
+    // outline is that of the eye, null if measured before it was kept.
     internal sealed record AnimalMeasure(int HeadX, int HeadY, double HeadScore, int HeadSize, int BodySize, EyeMeasure Eye, EyeMeasure? SecondEye,
-        bool? OthersSeen = null, AnimalMeasure[]? Others = null, bool? OnAnotherAnimal = null)
+        bool? OthersSeen = null, AnimalMeasure[]? Others = null, bool? OnAnotherAnimal = null, EyeOutlineMeasure? Outline = null)
     {
-        // The steepness at its eye, corrected by the animal's size
+        // Whether the eye itself tells the sharpness: not where nothing looks much like an eye, nor with too few edges on it, then the
+        // square at the place that looks the most like one does
+        [JsonIgnore]
+        public bool AtTheOutline => Outline?.Sharpness.Steepness != null && LooksLikeAnEye;
+
+        [JsonIgnore]
+        public bool LooksLikeAnEye => Eye.Score >= AnimalHead.EyeToSee;
+
+        [JsonIgnore]
+        public SharpnessMeasure Sharpness => AtTheOutline ? Outline!.Sharpness : Eye.Sharpness;
+
+        // In whole thousandths, by the size of the eye, or of the animal where the eye itself doesn't tell the sharpness
+        public int SizeCorrection(int pictureHeight) => AtTheOutline ? EyeSize.CorrectionOf(Outline!.Size, pictureHeight) : AnimalSize.CorrectionOf(this, pictureHeight);
+
+        // The steepness at its eye, corrected by the size
         public double? CorrectedSteepness(int pictureHeight) =>
-            Eye.Sharpness.Steepness is { } steepness ? Math.Max(0, Math.Round(steepness + AnimalSize.CorrectionOf(this, pictureHeight) / 1000.0, 4)) : null;
+            Sharpness.Steepness is { } steepness ? Math.Max(0, Math.Round(steepness + SizeCorrection(pictureHeight) / 1000.0, 4)) : null;
 
         // Another animal's head may tell more where this one's isn't clear, or is under the limit and others were seen beside it. Not
         // searched twice; what wasn't kept whether others were seen may have some.
@@ -78,13 +97,13 @@ namespace FDR.Tools.Library
         public bool JudgedAtTheEyeFound => JudgedAnimal != null;
 
         [JsonIgnore]
-        public SharpnessMeasure? JudgedSharpness => JudgedAnimal != null ? JudgedAnimal.Eye.Sharpness : Sharpness;
+        public SharpnessMeasure? JudgedSharpness => JudgedAnimal != null ? JudgedAnimal.Sharpness : Sharpness;
 
         // In whole thousandths, so the sharpness measured and the one judged by, as shown, differ by it exactly
         [JsonIgnore]
-        public int SizeCorrection => JudgedAnimal != null ? AnimalSize.CorrectionOf(JudgedAnimal, Height) : 0;
+        public int SizeCorrection => JudgedAnimal?.SizeCorrection(Height) ?? 0;
 
-        // What the photo is judged by and compared with the others: the steepness, at the eye found corrected by the animal's size
+        // What the photo is judged by and compared with the others: the steepness, at the eye found corrected by the size
         [JsonIgnore]
         public double? JudgedSteepness => JudgedAnimal != null ? JudgedAnimal.CorrectedSteepness(Height) : Sharpness?.Steepness;
 
@@ -137,6 +156,12 @@ namespace FDR.Tools.Library
         private const int LeastRise = 24;
         private const int Along = 2;
         private const int LeastEdges = 12;
+
+        // What's measured around the eye's outline, in percent of its radius, and the edges that takes at least. Even a sharp eye of up to
+        // about 15 pixels has fewer than the square needs.
+        internal const int AroundTheEye = 50;
+        internal const int LeastEdgesOfAnEye = 3;
+
         private const int LeastEdgesOfADirection = 6;
         private const double Part = 0.9;
         private const int Border = Reach + 2;
@@ -190,20 +215,26 @@ namespace FDR.Tools.Library
                 var (sharpness, light, detail) = AtEye(view, picture.Size, eye.X, eye.Y, turn);
                 return new EyeMeasure(Math.Round(eye.Score, 2), sharpness, light, detail);
             }
-            AnimalMeasure MeasuredHead(int x, int y, double score, int size, int bodySize, EyeSpot eye, EyeSpot? second)
+            // Also where nothing looks much like an eye, so it's there when that limit changes
+            EyeOutlineMeasure OutlineAt(int x, int y, int size, double[] eyeScores)
+            {
+                var area = EyeArea.Of(model, upright, x, y, size, eyeScores);
+                return new EyeOutlineMeasure(InArea(view, picture.Size, area, [AroundTheEye], LeastEdgesOfAnEye, turn).Single(), Math.Round(2 * area.Radius, 1));
+            }
+            AnimalMeasure MeasuredHead(int x, int y, double score, int size, int bodySize, EyeSpot eye, EyeSpot? second, double[] eyeScores)
             {
                 var (headX, headY) = InPicture(picture.Size, x, y, turn);
-                return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null);
+                return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null) { Outline = OutlineAt(x, y, size, eyeScores) };
             }
-            var animal = MeasuredHead(head.X, head.Y, head.Score, head.Size, head.BodySize, head.Eye, head.SecondEye) with { OthersSeen = head.OthersSeen };
+            var animal = MeasuredHead(head.X, head.Y, head.Score, head.Size, head.BodySize, head.Eye, head.SecondEye, head.EyeScores) with { OthersSeen = head.OthersSeen };
             if (!animal.NeedsTheSearch(picture.Height, sharpFrom)) return animal;
             return animal with
             {
                 Others = AnimalSearch.Find(model, upright, outline, animal.HeadScore >= AnimalHead.ClearScore ? head : null).Select(found =>
                 {
                     int x = (int)Math.Round(found.X), y = (int)Math.Round(found.Y);
-                    var (eye, second) = AnimalHead.EyesAt(model, upright, x, y, found.Size);
-                    return MeasuredHead(x, y, found.Score, found.Size, found.BodySize, eye, second) with { OnAnotherAnimal = found.OnAnotherAnimal };
+                    var (eye, second, eyeScores) = AnimalHead.EyesAt(model, upright, x, y, found.Size);
+                    return MeasuredHead(x, y, found.Score, found.Size, found.BodySize, eye, second, eyeScores) with { OnAnotherAnimal = found.OnAnotherAnimal };
                 }).ToArray(),
             };
         }
@@ -231,15 +262,19 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(picture);
             ArgumentNullException.ThrowIfNull(area);
             ArgumentNullException.ThrowIfNull(around);
-            var view = new View(picture);
+            return InArea(new View(picture), picture.Size, area, around, leastEdges, turn);
+        }
+
+        private static IReadOnlyList<SharpnessMeasure> InArea(View view, Size picture, EyeArea area, IReadOnlyList<int> around, int leastEdges, RotateMode turn)
+        {
             var scale = ScaleOf(picture.Height);
-            var (across, down) = InPicture(picture.Size, area.Left + area.Width / 2.0, area.Top + area.Height / 2.0, turn);
+            var (across, down) = InPicture(picture, area.Left + area.Width / 2.0, area.Top + area.Height / 2.0, turn);
             var (width, height) = turn is RotateMode.Rotate90 or RotateMode.Rotate270 ? (area.Height, area.Width) : (area.Width, area.Height);
             var distances = around.Select(percent => area.Radius * percent / 100).ToList();
             var distanceTo = area.Distances();
             double DistanceTo(double edgeX, double edgeY)
             {
-                var (x, y) = Upright(picture.Size, edgeX * picture.Width / view.Width, edgeY * picture.Height / view.Height, turn);
+                var (x, y) = Upright(picture, edgeX * picture.Width / view.Width, edgeY * picture.Height / view.Height, turn);
                 return distanceTo(x, y);
             }
             var reach = ((width / 2.0 + distances.Max()) * scale, (height / 2.0 + distances.Max()) * scale);

@@ -20,6 +20,10 @@ namespace FDR.Tools.Library
         // The score a head has to have to count, Python's, until the tuning tool's rounds set it
         internal const double ClearScore = 2.5;
 
+        // The score of a spot that looks much like an eye. Under it there's mostly no eye to see, as of an animal asleep, and its outline is that
+        // of something else. A first value, too few of them were seen to set it well.
+        internal const double EyeToSee = 1;
+
         // How far from the head's place its eye can be, across and down: in its own sizes, as beyond that it was another animal's or no eye at
         // all in the user's answers, and in pixels, as the close look isn't larger
         private const double EyeReachInHeads = 1.2;
@@ -38,6 +42,9 @@ namespace FDR.Tools.Library
         private const int PatchesAcross = AiModelSession.SquareSize / AiModel.PatchSize;
         private const int ClosePatchesAcross = AiModelSession.CloseSize / AiModel.PatchSize;
 
+        // The close look's scores as an eye, for the outline of the eye
+        public double[] EyeScores { get; private init; } = [];
+
         // The eye is looked for around an unclear head too, so its measures are there when the limit changes
         internal static AnimalHead Of(AiModelSession model, Image<Rgb24> upright, AnimalOutline outline)
         {
@@ -46,9 +53,9 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(outline);
             var scores = model.HeadScoresOf(outline.SquarePatches);
             var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, outline.Picture.Width, outline.Picture.Height);
-            var (eye, secondEye) = EyesAt(model, upright, x, y, size);
+            var (eye, secondEye, eyeScores) = EyesAt(model, upright, x, y, size);
             var othersSeen = outline.Others.Count > 0 || OtherHeadsOf(model, outline, scores, x, y, size).Any();
-            return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen);
+            return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen) { EyeScores = eyeScores };
         }
 
         // The other clear heads in the outline's square than the one at the place, by the square's head scores
@@ -65,8 +72,12 @@ namespace FDR.Tools.Library
         }
 
         // Of a head at the place, in the upright picture looked at closely there
-        internal static (EyeSpot Eye, EyeSpot? Second) EyesAt(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize) =>
-            EyesOf(model.EyeScoresOf(model.LookClosely(upright, headX, headY)), headX, headY, headSize);
+        internal static (EyeSpot Eye, EyeSpot? Second, double[] Scores) EyesAt(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize)
+        {
+            var scores = model.EyeScoresOf(model.LookClosely(upright, headX, headY));
+            var (eye, second) = EyesOf(scores, headX, headY, headSize);
+            return (eye, second, scores);
+        }
 
         // The best patch on the outline or right beside it; if none there is clear, of the whole square within the photo, as the
         // outline may have missed the head. Its size is that of the patches joined to it that score a part of its score.

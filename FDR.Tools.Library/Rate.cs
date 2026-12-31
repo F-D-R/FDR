@@ -395,8 +395,9 @@ namespace FDR.Tools.Library
             model != null && entry.Measures.Animal != null && int.TryParse(entry.Model, NumberStyles.None, CultureInfo.InvariantCulture, out var version) ? Math.Sign(version - model.Version) : 0;
 
         // How a photo of the file gets its measures: again when its file changed since, when it was measured an older way or without
-        // the model when that's used, when an older model measured it and that's asked, or when the model has to look for other heads
-        // by today's limits, but not one older than what measured it, else from the file
+        // the model when that's used, when an older model measured it and that's asked, or, but not with a model older than the one that
+        // measured it, when it was measured before the eye's outline was or the model has to look for other heads by today's limits, else
+        // from the file
         private MeasurementType HowFor(MeasuredPhoto entry, FileInfo file, bool measureAgain, AiModelSession? model, MeasurementType unchanged)
         {
             if (entry.Size != file.Length || entry.LastChange != file.LastWriteTimeUtc) return MeasurementType.Changed;
@@ -405,7 +406,9 @@ namespace FDR.Tools.Library
             if (entry.Model == null) return MeasurementType.WithTheModel;
             var age = AgeOfModel(entry, model);
             if (age < 0 && measureAgain) return MeasurementType.OfAnOlderModel;
-            return age <= 0 && entry.Measures.Animal?.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) == true ? MeasurementType.ForOtherHeads : unchanged;
+            if (age > 0 || entry.Measures.Animal is not { } animal) return unchanged;
+            if (animal.Outline == null) return MeasurementType.OlderWay;
+            return animal.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) ? MeasurementType.ForOtherHeads : unchanged;
         }
 
         // What a run judges the photo by: with the model turned off its AF place, also when the eye was found in an earlier run
@@ -1014,12 +1017,12 @@ namespace FDR.Tools.Library
             var parts = new List<string>();
             if (measures.Place is { } place && measures.JudgedSharpness is { } sharpness)
             {
-                var where = Levels.EyeFoundOf(measures) is { } eyeFound ? $"in the {Measuring.SquareSize}-pixel square at {eyeFound}"
+                var where = Levels.EyeFoundOf(measures) is { } eyeFound ? EyeDescribed(measures.JudgedAnimal!, eyeFound)
                     : place is { TracksAPart: true, TrackedBox: not null }
                     ? place.Tracked == TrackedPart.Eye ? $"in the {Measuring.SquareSize}-pixel square at the eye" : $"at the sharpest spot of {place.Tracked.GetDisplayName()}"
                     : measures.Points is { } points ? $"at the AF points in focus ({SquaresDescribed(points)})" : "at the AF area's centre";
                 var value = sharpness.Steepness is not { } steepness ? "too few clear edges for a sharpness value"
-                    : $"sharpness {Levels.ThousandthsOf(steepness)}" + (measures.SizeCorrection != 0 ? $", corrected to {Levels.ThousandthsOf(measures.JudgedSteepness!.Value)} for the animal's size," : "");
+                    : $"sharpness {Levels.ThousandthsOf(steepness)}" + (measures.SizeCorrection != 0 ? $", corrected to {Levels.ThousandthsOf(measures.JudgedSteepness!.Value)} for {Levels.SizeOf(measures.JudgedAnimal!)}," : "");
                 parts.Add($"{value} {where}, centred at {sharpness.CentreX}, {sharpness.CentreY}");
             }
             if (measures.JudgedLight is { } light) parts.Add($"brightness {light.Median:0} of 255 there");
@@ -1035,6 +1038,15 @@ namespace FDR.Tools.Library
             if (measures.Exposure.FocalLength is { } focalLength) exposure.Add($"{focalLength:0.#} mm");
             if (exposure.Count > 0) parts.Add(string.Join(", ", exposure));
             return parts.Count > 0 ? string.Join("; ", parts) : "nothing to tell";
+        }
+
+        // E.g. "in the outline of the eye the AI model found, about 62 pixels large, and 50% of its radius around it", or the square with why
+        // the eye itself isn't measured, if that's known
+        private static string EyeDescribed(AnimalMeasure animal, string eyeFound)
+        {
+            if (animal.AtTheOutline) return string.Create(CultureInfo.InvariantCulture, $"in the outline of {eyeFound}, about {animal.Outline!.Size:0} pixels large, and {Measuring.AroundTheEye}% of its radius around it");
+            var why = animal.Outline == null ? "" : animal.LooksLikeAnEye ? ", as the eye itself has too few clear edges" : ", as it doesn't look much like an eye";
+            return $"in the {Measuring.SquareSize}-pixel square at {eyeFound}{why}";
         }
 
         // E.g. "the median of the sharpest 3 of 16 squares"

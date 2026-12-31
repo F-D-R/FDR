@@ -216,7 +216,6 @@ In a square of 192 × 192 pixels around the same place:
 >
 > - The steepness and the fine detail together choose between the photos of a pose. Today the steepness alone does. The fine detail is measured already, so nothing has to be measured again.
 > - The fine detail, the ISO and the light value count in the level too. The light value tells how much light there was, worked out from the exposure time, the aperture and the ISO. In low light the noise and the camera's noise reduction smear the fine detail. In a trial of 112 photos this gave the same level as judged by eye in 61%, the steepness alone in 54%. To be confirmed on more photos first.
-> - With the AI model they count together with the animal's size, see [The fine detail and the ISO count too](#the-fine-detail-and-the-iso-count-too).
 
 ## Ideas for part 1
 
@@ -233,7 +232,7 @@ These aren't decided yet.
 
 # Part 2. Measuring with the AI model
 
-The AI model finds the animal, its head and its eye in the picture. Rate then measures the sharpness at that eye, in the same way as in step 4. So the model only says *where* to measure. It doesn't say whether the photo is sharp, or good.
+The AI model finds the animal, its head and its eye in the picture. Rate then measures how sharp the edges of that eye are, as in step 4. So the model only says *where* to measure. It doesn't say whether the photo is sharp, or good.
 
 Steps 1 to 3 are the same with the model: the RAW is still needed, and the model starts its search at the place where the camera focused.
 
@@ -272,11 +271,11 @@ The model looks at each photo at least three times, each time closer: for the an
 | The model runs on | A photo takes |
 |---|---|
 | The computer's processor | about 4 seconds |
-| The computer's separate graphics card, if it has one | about 1.5 seconds |
+| The computer's separate graphics card, if it has one | about 2 seconds |
 
 These are the times on a notebook with an Intel Core i7-10850H processor and an NVIDIA Quadro T2000 graphics card. The measurements are the same on both: 16 photos were measured both ways, and every value was the same. When the graphics card is used, and when it isn't, is in [The AI model](model.md#the-graphics-card).
 
-Some photos take longer: if the head isn't clear, or the eye isn't sharp and there are other animals in the picture, the model searches the whole picture for other heads (step 10). That's six more looks, and one more for the eye of each head found: about 7 seconds more on the processor or 2.5 on the graphics card, and with eight heads found about 12 or 4.
+Some photos take longer: if the head isn't clear, or the eye isn't sharp and there are other animals in the picture, the model searches the whole picture for other heads (step 10). That's six more looks, and one more for the eye of each head found: about 7 seconds more on the processor or 2.5 on the graphics card, and with eight heads found about 14 or 6.
 
 ## Step 5. Finding the animal
 
@@ -302,7 +301,7 @@ The square around the animal (step 5) has 48 × 48 patches. Each gets a second s
 
 1. Of the patches on the animal and those right beside, above or below them, the one with the highest score is the head. A patch is on the animal if more than 15% of it is inside the outline. The middle of the patch chosen is the *head's place*, and its score is the head's score.
 2. If that score is under 2.5, the patch with the highest score in the whole square is taken instead, as the outline may have missed the head. So the head can also be found outside the outline, and then it may be the head of another animal.
-3. The patches joined to this one, side by side or one above the other, belong to the head too if their score is more than 40% of its score. They give the head's size: the square root of their area, in pixels of the photo. So a head of 9 patches, each covering 20 × 20 pixels of the photo, is 60 pixels large. The size is used in step 9.
+3. The patches joined to this one, side by side or one above the other, belong to the head too if their score is more than 40% of its score. They give the head's size: the square root of their area, in pixels of the photo. So a head of 9 patches, each covering 20 × 20 pixels of the photo, is 60 pixels large. The size is used in steps 7 and 9.
 
 A head is *clear* if its score is at least 2.5. Only with a clear head is the photo judged at the eye found (steps 7 and 8). This limit of 2.5 isn't a setting. How well it works, on 232 photos of birds, mostly flying:
 
@@ -329,19 +328,50 @@ A patch of step 6 covers about 19 × 19 pixels of the photo with a small bird, a
 
 The 1.2 comes from 428 photos with a clear head and an eye to see. The model found the right eye in 414 of them, and none of these was farther away than 1.1 times the head's size. Of the 14 wrong places 3 were farther than 1.2 times: once the eye of the animal beside it, twice something that isn't an eye. All three heads were small, 100 to 147 pixels, and on all three the eye is now found on the right head.
 
-The eye's score has no limit yet: with a clear head, the patch with the highest score counts as the eye, even if that score is low. So if the eye is closed or can't be seen, the photo is judged at the place that looks the most like an eye. The eye is looked for around a head that isn't clear too, but then the photo isn't judged there: what's measured at it is only kept.
+### When an eye is seen
+
+An eye is *seen* if its score is at least 1. Under that nothing on the head looks much like an eye, as with a closed eye, or a head that's turned away. The photo is still judged at the place that looks the most like one, but in another way (step 8).
+
+This limit isn't a setting, and it's only a first value. Of 178 eyes found right, 4 scored under 1. So did 3 of the 4 places on heads without an eye to see. That's too few to set it well.
+
+The eye is looked for around a head that isn't clear too, but then the photo isn't judged there: what's measured at it is only kept.
+
+### The outline of the eye
+
+The third look also gives the outline of the eye:
+
+1. The patch with the highest score is part of the eye. So are the patches joined to it, side by side or one above the other, that score more than 60% of its score.
+2. The edge of these patches is made finer by the colours, as the outline of the animal in step 5. The outline is made of small squares of 4 × 4 pixels.
+3. An eye has no dents and no holes. So what the colours left out between its parts belongs to it too, as most of a dark pupil.
+4. A very large eye can go on beyond the 574 × 574 pixels. If it reaches their edge, the model looks once more, with the eye in the middle.
+
+The outline gives the size of the eye: the width of a circle that covers as much as the outline. The eyes checked were 21 to 301 pixels wide.
 
 ## Step 8. Measuring at the eye found
 
-Only the place is different: the sharpness is measured in the same way as at a tracked eye (step 4), in a square of 128 × 128 pixels, but the middle of the square is at the eye the model found.
+With a clear head Rate measures the eye itself, not a square around it:
 
-What follows from the new place:
+1. Only the edges in the eye's outline and close around it count, as far as half of its radius. So around an eye 80 pixels wide 20 more pixels count. The edge of the eye is there, and the finest feathers beside it.
+2. The sharpness comes from these edges in the same way as in step 4.
+3. An edge within 5 pixels of burnt-out light doesn't count, e.g. beside the reflection of the sun in the eye. The light is cut off there at the brightest a picture can show, so its edge looks steep even if it's soft.
+4. Three edges are enough here, instead of the 12 of step 4. Even a sharp eye of up to about 15 pixels has fewer than 12.
+
+The square of step 4 has more in it than the eye: feathers, the beak, and what's behind the head. With a small eye most of the square is something else.
+
+In two cases Rate measures the square of 128 × 128 pixels after all, with its middle at the eye found:
+
+- **No eye is seen** (step 7). Then the outline is that of something else.
+- **The eye has fewer than 3 edges.**
+
+Both are rare: together 2 of 320 photos with a clear head. The two ways can be compared with each other: in 312 photos measured both ways the numbers were less than 20 apart in three of four, and the level was the same in 248. The details of the run's messages tell which way a photo was measured, and why.
+
+What follows from the place:
 
 1. **With a clear head, only the eye found counts**, whatever the camera tracked. It replaces all the places of part 1: the tracked eye, the sharpest place in the box of the face or the head, and the AF points in focus.
 2. **The "Eye" limits always count there.** Without the model, what the camera tracked decides which of the three sets of limits counts: "Eye", "Tracked face or head" or "AF points in focus".
 3. **More photos get a level**: also the ones where the camera tracked only the body, or recorded only the AF area.
 4. **Without a clear head**, in the search of step 10 either, the photo is judged where the camera focused, as in part 1.
-5. **If there are fewer than 12 edges in the square at the eye found**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
+5. **If the square is measured, and has fewer than 12 edges too**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
 6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model, and then by the heads (step 11).
 7. **Both places are measured and kept**, the eye found and the place where the camera focused. So after the "Use AI model" setting is turned off, nothing is measured again: the next run judges the photos where the camera focused. After it's turned on, the next run measures the photos again that were measured without the model.
 
@@ -364,9 +394,10 @@ What the model adds, *kept* and *shown* as in part 1:
 | What | What it's for |
 |---|---|
 | The head's place and score | The eye is looked for around the place, and the score decides whether the photo is judged at the eye found. Kept and shown. |
-| The head's size and the animal's size | The sharpness at the eye found is corrected by them, see step 9. Kept and shown. |
-| The eye's place, and the sharpness and the light there | The level comes from the sharpness, the Best of a pose from both. Kept, and shown if the photo is judged there. |
-| The eye's score | Kept and shown, but not used. |
+| The head's size and the animal's size | The head's size tells how far from its middle the eye can be. The two together correct the sharpness if the square is measured, see step 9. Kept and shown. |
+| The sharpness on the eye, and its size | The level comes from them, and with the light the Best of a pose. Kept, and shown if the photo is judged there. |
+| The eye's place, and the sharpness and the light in the squares there | The light for the Best of a pose, the sharpness if the eye itself can't be measured. Kept, and shown if used. |
+| The eye's score | It tells whether an eye is seen. Kept and shown. |
 | The fine detail at the eye | Kept, but not used. |
 | The second spot's place and score, and the sharpness, the light and the fine detail there | Kept, but not used. |
 | The model's version | It tells whether the photo was measured with the model, and whether with an older one. Kept, and shown if it isn't the installed version. |
@@ -384,7 +415,9 @@ Each photo's measurements say which version of the model measured it. Installing
 
 ### How well it works
 
-These numbers are from before the size counted (step 9). Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
+Checked on 320 photos of animals, mostly birds, each judged by eye at 200%: 219 of them, 68%, got the same level. That's about as often as the same eye gets the same level when it's judged by eye twice, so not much more can be expected. How much the size counts (step 9) was chosen on the same photos, which makes this a little too good.
+
+An older comparison, from when Rate still measured the square at the eye found and no size counted. Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
 
 | What the camera tracked | Right at the camera's place | Right at the eye found |
 |---|---|---|
@@ -393,62 +426,72 @@ These numbers are from before the size counted (step 9). Compared with photos ju
 | The body | none of 47, so they get no level | 70% of 46 |
 
 - **The biggest gain is at a tracked body.** Without the model these photos get no level, and they're 19% of the bird photos (step 3).
-- **At a tracked eye, face or head the eye found isn't better than the camera's place.** The limits were set on these photos at the camera's place, which makes the "Right at the camera's place" column a little too good: on other photos it's about 62% for a tracked eye and 52% for a tracked face or head. At the eye found the "Eye" limits are used, but they weren't set there.
+- **At a tracked eye, face or head the square at the eye found wasn't better than the camera's place.** The limits were set on these photos at the camera's place, which makes the "Right at the camera's place" column a little too good: on other photos it's about 62% for a tracked eye and 52% for a tracked face or head. At the eye found the "Eye" limits were used, though they weren't set there.
 - **At a tracked face or head it orders the photos better.** Take two photos, one judged sharper than the other. The sharper one has the higher number in 91% of these pairs at the eye found, and in 79% at the camera's place. At a tracked eye the two are about the same, 88% and 89%.
 
-> **Goal:** the "Eye" limits set at the eye found, on more photos: other animals, people, and other cameras.
+> **Goal:** the "Eye" limits checked on other animals, people, and other cameras.
 
 The model's known mistakes:
 
 - The model takes something else for the head: the head of another animal beside the one in focus, sharp reeds, or a reflection in the water.
-- The model finds the head, but the eye can't be seen, as it's closed, or the head is turned away or too dark. The photo is still judged at the place taken for the eye.
+- The model finds the head, but the eye can't be seen, as it's closed, or the head is turned away or too dark. The photo is still judged at the place that looks the most like an eye. If the score there is 1 or more, that place is measured as an eye, though it isn't one.
 - The model takes feathers beside the eye for the eye.
 
-## Step 9. Correcting the sharpness by the animal's size
+## Step 9. Correcting the sharpness by the eye's size
 
-The same sharpness doesn't look the same on a small and on a large animal. A bird that fills the picture may be a little soft and still show its feathers. On a small, distant bird that's as soft, they can't be seen any more.
+The same blur doesn't look the same on a small and on a large eye. A large eye can be a little soft and still look sharp. On a small, distant eye that's as soft there's nothing left to see.
 
-So the sharpness measured at the eye found (step 8) is corrected by the size of the animal in the photo:
+So the sharpness measured on the eye (step 8) is corrected by the size of the eye in the photo, the size of its outline (step 7) without what's around it:
 
-1. The size used here is made of the head's size (step 6) and the whole animal's size (step 5), which count equally: they're multiplied, and the square root is taken. So a head of 350 pixels on an animal of 1,400 pixels gives 700 pixels. The head alone would be wrong for a bird with open wings: its head is small, though the bird fills the picture.
-2. At 700 pixels nothing changes. Each time the size doubles, the sharpness gets 15 more. Each time it halves, it gets 15 less.
-3. A size under 200 pixels counts as 200, and one over 1,400 pixels as 1,400. The photos the 15 was set on had hardly any animals smaller or larger than these, so nothing is known about them. And a wrong outline does less harm this way.
+1. An eye of 85 pixels stays as measured, which is about the middle of the eyes checked.
+2. Each time the size doubles, the sharpness gets 25 more. Each time it halves, it gets 25 less.
+3. A size under 20 pixels counts as 20, and one over 300 pixels as 300. No smaller or larger eyes were checked, so nothing is known about them. And a wrong outline does less harm this way.
 
 What it gives:
 
-| The size | The correction | A sharpness of 300 becomes |
+| The size of the eye | The correction | A sharpness of 300 becomes |
 |---|---|---|
-| 200 pixels or less | −27 | 273 |
-| 350 pixels | −15 | 285 |
-| 500 pixels | −7 | 293 |
-| 700 pixels | 0 | 300 |
-| 1,000 pixels | +8 | 308 |
-| 1,400 pixels or more | +15 | 315 |
+| 20 pixels or less | −52 | 248 |
+| 30 pixels | −38 | 262 |
+| 42 pixels | −25 | 275 |
+| 60 pixels | −13 | 287 |
+| 85 pixels | 0 | 300 |
+| 120 pixels | +12 | 312 |
+| 170 pixels | +25 | 325 |
+| 300 pixels or more | +45 | 345 |
 
 What follows:
 
 - **The corrected sharpness is the one that counts**: it's compared with the "Eye" limits, it's what the photos of a pose are compared by, and it's in the "Sharpness" column of the Excel list. The details of the run's messages show both numbers.
-- **It can change the level only within 27 of a limit.** The sharpness itself still counts by far the most.
-- **Only the sharpness at an eye found is corrected.** For a photo judged where the camera focused the size doesn't count.
-- **It isn't a setting**, as it belongs to how the model finds the head and the outline.
-- **The size also depends on the pose.** In the series measured where the outline changed the most, the largest size of a bird was about 1.4 times its smallest, e.g. with open and with closed wings. That changes its sharpness by 7.
+- **It can change the level only within 52 of a limit.** The sharpness itself still counts by far the most.
+- **Only the sharpness at an eye found is corrected.** For a photo judged where the camera focused no size counts.
 - **In a photo of more than 5,464 rows** the size is made smaller too, as the picture is for the measuring (step 4).
 
-> **Goal:** the 700 pixels and the 15 set again on more photos, also of other animals than birds.
+The 25 was chosen on 320 photos judged by eye. With it 219 got the same level as when judged by eye. Without the correction it was 203, with half of it 214, and with twice as much 205.
+
+> **Goal:** the 25 becomes a setting, from 0 to 50. With 0 no size counts.
+
+### Where the eye itself isn't measured
+
+If the square is measured instead of the eye (step 8), there's no size of the eye to go by. Then the size of the animal corrects the sharpness, more roughly:
+
+1. The size is made of the head's size (step 6) and the whole animal's size (step 5), which count equally: they're multiplied, and the square root is taken. So a head of 350 pixels on an animal of 1,400 pixels gives 700 pixels. The head alone would be wrong for a bird with open wings: its head is small, though the bird fills the picture.
+2. At 700 pixels nothing changes. Each time the size doubles, the sharpness gets 15 more. Each time it halves, it gets 15 less.
+3. A size under 200 pixels counts as 200, and one over 1,400 pixels as 1,400. So the correction is from −27 to +15.
 
 ## Step 10. Looking for other heads
 
 Of a flock or a family usually only a few animals are sharp, and the camera may have focused on another one. So the model searches the whole picture for other heads, but only in the photos where that can change the level:
 
 - The head found in step 6 isn't clear.
-- Or its corrected sharpness (step 9) is under the "Sharp from" limit of the eye, or there are fewer than 12 edges, and there are other animals in the picture. There are if the first look has found another piece of at least 3 patches (step 5), or if there's another clear head in the square around the animal, as where two animals touch each other.
+- Or its corrected sharpness (step 9) is under the "Sharp from" limit of the eye, or there are too few edges for a sharpness (step 8), and there are other animals in the picture. There are if the first look has found another piece of at least 3 patches (step 5), or if there's another clear head in the square around the animal, as where two animals touch each other.
 
 How it searches:
 
 1. It looks at six squares of the picture that overlap, three along its longer side and two along its shorter side, each scaled to 672 × 672 pixels. The side of a square is 40% of the longer side: 3,277 pixels in a photo of 8,192 × 5,464.
 2. In each square the patches that score 2.5 or more as a head can be heads, if they're on an animal or touch one, so reeds and branches don't count. The patches at the edge of the square aren't used, as half a head there can look like a whole one. The next square has them farther inside.
 3. Each head is taken once, at its highest score. Two places are the same head if they're nearer to each other than the size of the larger head, or than 3% of the longer side of the picture. The clear head of step 6 isn't taken again, so every head found is taken for another animal's.
-4. The eight heads with the highest scores are kept. The eye of each is looked for (step 7), and the sharpness there is measured (step 8) and corrected by the animal's size (step 9). If the head of step 6 isn't clear, a head found on the same animal is its own, and the animal keeps its size from step 5.
+4. The eight heads with the highest scores are kept. The eye of each is looked for, with its outline (step 7), and the sharpness there is measured (step 8) and corrected (step 9). If the head of step 6 isn't clear, a head found on the same animal is its own, and the animal keeps its size from step 5.
 
 **The sharpest clear head decides**: of the head of step 6, if it's clear, and the heads found here, the one with the highest corrected sharpness. A head found here counts only if its eye scores 1.5 or more. As the sharpest of up to nine heads decides, a mistake, e.g. sharp feathers taken for a head, would easily be that one.
 
@@ -457,7 +500,7 @@ What follows:
 - **The photo can get its level from another animal than the one the camera focused on.** The details of the run's messages and the Excel list say so.
 - **If the head of step 6 is clear, the search can only raise the level**, never lower it.
 - **If it isn't clear, another animal decides even if it's blurred**, and even if the place where the camera focused is sharp. The photo is judged there only if no head found in the whole picture counts.
-- **The sizes are rougher than in steps 5 and 6**, as a square of the search covers much more of the picture. In 45 photos the same head was measured both ways: from the squares a small head came out up to 1.8 times as large, and a large one up to a third smaller. That changes the sharpness by about 6 in most photos.
+- **The sizes of the head and the animal are rougher than in steps 5 and 6**, as a square of the search covers much more of the picture. In 45 photos the same head was measured both ways: from the squares a small head came out up to 1.8 times as large, and a large one up to a third smaller. The eye is looked at in full size here too, so its outline and its size aren't rougher.
 - **In a flock of more than eight the sharpest one can be missed**, as the eight are chosen by the score, not by the sharpness.
 - **A photo is searched only once**, as what was found is kept. If you raise the "Sharp from" limit, the next run measures the photos again that fall under it now and weren't searched yet.
 
@@ -498,20 +541,6 @@ The run's messages say how many pairs of photos aren't of the same pose because 
 
 This is agreed, but the program doesn't do it yet. The numbers come from trials on whole folders of bird photos.
 
-### The fine detail and the ISO count too
-
-> **Goal:** at a clear head two more things count in the level, beside the sharpness at the eye and the size:
->
-> | What | How it counts |
-> |---|---|
-> | The fine detail around the eye | More detail, higher level. It counts more on large animals, as there the feathers can be seen. |
-> | The ISO | A higher one, lower level, but only on large animals: from ISO 800 to 6400 about 0.8 of a level less. The camera's noise reduction smears the fine feathers, and on a small animal they can't be seen anyway. |
->
-> - In a trial the four together got the same level as judged by eye in 63% of the photos, the sharpness alone in 54%.
-> - Both are kept already, so no photo has to be measured again.
-> - How much they count has to be worked out again first, as the sharpness is measured in a new way since then.
-> - They'd correct the sharpness as the size does, so the limits stay as they are.
-
 ### A photo with no head to see
 
 > **Goal:** a photo in which the head is hidden, cut or too dark is Trash, even if something else in it is sharp.
@@ -534,18 +563,13 @@ Today the Best of a pose is its sharpest photo that has the usual light of the p
 
 These aren't decided yet.
 
-1. **A limit for the eye's score.** With a limit, Rate could tell that the eye can't be seen, e.g. on a head turned away.
-2. **The second spot.** Where both eyes can be seen, the sharper one could count. First the feathers taken for an eye have to be told apart.
-3. **The reflection in the water** could decide between photos of the same pose: whole and calm is better than broken by the waves.
-4. **A smaller first look**, 672 × 448 pixels instead of 1008 × 672, would take a third of the time. But then a patch covers 1.5 times as many pixels of the photo in both directions, so a small animal is only a few patches wide. It has to be tried on more photos with small animals first.
-5. **The animal's real size.** The distance the camera focused at and the focal length could tell a small bird from up close from a large one far away. The R5 and the R5 Mark II record the distance, but only in steps of about 15%. The pose changes the size too: an egret is almost twice as tall with its neck stretched. And birds of the same species aren't all the same size. So it could only tell very different sizes apart, e.g. a kingfisher from an egret.
-6. **The size of the eye** will probably correct the sharpness in the long run (step 9), instead of the head's and the animal's. The correction would become a setting too, one that can also turn it off. The sharpness is measured at the eye, so what matters is how large the blur is compared to the eye. Open wings and the proportions of the species wouldn't matter then. But the eye is small, and often it's partly covered or can't be seen. So:
-   - The model would have to learn the edge of the eye.
-   - The size found would be checked against the head's. If it can't be right, or the eye can't be measured, it would be estimated from the head's size.
-   - In a series taken from the same distance, the middle one of the sizes would count for all its photos.
-7. **A quicker search for other heads** (step 10): a closer look only at the animals the first look has found already, instead of the six squares. In a trial that took about 1 second instead of 7 on the processor, and it missed no animal in 50 photos. But 21 of those had only one animal. So it has to be tried on more photos with several, also small ones close together.
-8. **Several sharp animals in one photo** could rate it higher: the model finds the heads and measures each one's sharpness already (step 10). For two birds it can matter a lot whether both are sharp. With three it's still possible, but with more it's very rare that all are. So there could be a limit: only up to two or three sharp animals count, and in a flock the others aren't missed. What it needs:
+1. **The second spot.** Where both eyes can be seen, the sharper one could count. First the feathers taken for an eye have to be told apart.
+2. **The reflection in the water** could decide between photos of the same pose: whole and calm is better than broken by the waves.
+3. **A smaller first look**, 672 × 448 pixels instead of 1008 × 672, would take a third of the time. But then a patch covers 1.5 times as many pixels of the photo in both directions, so a small animal is only a few patches wide. It has to be tried on more photos with small animals first.
+4. **The animal's real size.** The distance the camera focused at and the focal length could tell a small bird from up close from a large one far away. The R5 and the R5 Mark II record the distance, but only in steps of about 15%. The pose changes the size too: an egret is almost twice as tall with its neck stretched. And birds of the same species aren't all the same size. So it could only tell very different sizes apart, e.g. a kingfisher from an egret.
+5. **A quicker search for other heads** (step 10): a closer look only at the animals the first look has found already, instead of the six squares. In a trial that took about 1 second instead of 7 on the processor, and it missed no animal in 50 photos. But 21 of those had only one animal. So it has to be tried on more photos with several, also small ones close together.
+6. **Several sharp animals in one photo** could rate it higher: the model finds the heads and measures each one's sharpness already (step 10). For two birds it can matter a lot whether both are sharp. With three it's still possible, but with more it's very rare that all are. So there could be a limit: only up to two or three sharp animals count, and in a flock the others aren't missed. What it needs:
    - Today the other heads are looked for only if the first one isn't clear or its eye isn't sharp. So photos with one sharp animal and others beside it would have to be searched too, and they'd take longer.
    - It has to be decided what "higher" is: a higher level, or only being preferred as the Best of a pose.
-9. **A setting for comparing the heads** (step 11), so it can be turned off without turning off the model.
-10. **The same square for both photos** when their heads are compared (step 11), where the closer square is much larger in one of them. The model would have to look at one of them once more. In a trial that put right the pair that was taken apart wrongly, but only just.
+7. **A setting for comparing the heads** (step 11), so it can be turned off without turning off the model.
+8. **The same square for both photos** when their heads are compared (step 11), where the closer square is much larger in one of them. The model would have to look at one of them once more. In a trial that put right the pair that was taken apart wrongly, but only just.

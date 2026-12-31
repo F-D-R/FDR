@@ -2,11 +2,12 @@ using System;
 
 namespace FDR.Tools.Library
 {
-    // The size of the animal the AI model found, its head's and its whole body's, half and half, and how it counts in the sharpness at
-    // its eye: the same blur shows less on an animal large in the photo than on a small one (see docs/analysis.md, the model, M6)
+    // The size of the animal the AI model found, its head's and its whole body's, half and half, and how it counts in the sharpness of the
+    // square at its eye, where the eye itself can't be measured: the same blur shows less on an animal large in the photo than on a small
+    // one (see docs/analysis.md, the model, M6)
     internal static class AnimalSize
     {
-        // Fitted on the user's judgements of eyes, until the tuning tool's rounds set them: the thousandths for each doubling, the size
+        // Fitted on the user's judgements of eyes, measured by the square: the thousandths for each doubling, the size
         // that changes nothing, and the sizes that were judged, beyond which it doesn't grow, as nothing is known of those and a wrong
         // outline does less harm so
         internal const double ForEachDoubling = 15;

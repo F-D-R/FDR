@@ -67,14 +67,15 @@ namespace FDR.Tools.Library
 
         private static double Squared(double value) => value * value;
 
-        // At the head's place. The rest of a large eye is found by one more look, with the eye in its middle.
-        internal static EyeArea Of(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize)
+        // At the head's place, by the scores of the close look there if it was looked at already. The rest of a large eye is found by one more look, with
+        // the eye in its middle.
+        internal static EyeArea Of(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize, double[]? scoresThere = null)
         {
             ArgumentNullException.ThrowIfNull(model);
             ArgumentNullException.ThrowIfNull(upright);
             double[] ScoresAt(int x, int y) => model.EyeScoresOf(model.LookClosely(upright, x, y));
             var (x, y, reach) = (headX, headY, AnimalHead.EyeReachOf(headSize));
-            var scores = ScoresAt(x, y);
+            var scores = scoresThere ?? ScoresAt(x, y);
             if (MiddleOfALargeOne(scores, x, y, reach, upright.Size) is { } middle)
             {
                 (x, y, reach) = (middle.X, middle.Y, AnimalHead.EyeReach);

@@ -470,7 +470,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(6);
+            json.Value<int>("format").Should().Be(7);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");

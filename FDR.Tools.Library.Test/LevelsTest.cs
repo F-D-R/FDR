@@ -87,6 +87,44 @@ namespace FDR.Tools.Library.Test
                 .Should().Be(new PhotoLevel(level == null ? null : System.Enum.Parse<Level>(level), verySharp, level == null ? WhyNoLevel.TooFewEdges : null, reason));
         }
 
+        private static PhotoMeasures AtTheEyesOutline(double? steepness, double size, double eyeScore = 3, double? inTheSquare = 0.1, int width = 8192, int height = 5464)
+        {
+            var measures = AtTheEyeFound(inTheSquare, 700, 2800, width, height);
+            var animal = measures.Animal! with { Eye = measures.Animal!.Eye with { Score = eyeScore }, Outline = new EyeOutlineMeasure(new SharpnessMeasure(4010, 3010, steepness, 30), size) };
+            return measures with { Animal = animal, JudgedAnimal = animal };
+        }
+
+        // At the eye's outline its own size counts, 25 more for an eye twice as large, and nothing of the square around it nor of the animal
+        [TestCase(0.2750, 170, "Sharp", false, "sharpness 300 at the eye the AI model found, 275 before the correction for the eye's size, Sharp from 300")]
+        [TestCase(0.2749, 170, "Soft", false, "sharpness 299 at the eye the AI model found, 274 before the correction for the eye's size, Sharp from 300")]
+        [TestCase(0.2549, 42.5, "Trash", false, "sharpness 229 at the eye the AI model found, 254 before the correction for the eye's size, Trash below 230")]
+        [TestCase(0.3400, 85, "Sharp", true, "sharpness 340 at the eye the AI model found, very sharp from 340")]
+        [TestCase(0.0100, 42.5, "Trash", false, "sharpness 0 at the eye the AI model found, 10 before the correction for the eye's size, Trash below 230")]
+        public void TheEyesOwnSizeCountsAtItsOutline(double steepness, double size, string level, bool verySharp, string reason)
+        {
+            Levels.Of(AtTheEyesOutline(steepness, size), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
+        }
+
+        // Where nothing looks much like an eye, or the eye has too few edges, the square and the animal's size count instead, and with
+        // too few edges in the square too there's no level
+        [TestCase(0.4, 1.0, 0.2850, "sharpness 400 at the eye the AI model found, very sharp from 340")]
+        [TestCase(0.4, 0.99, 0.2850, "sharpness 300 at the eye the AI model found, 285 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(null, 3, 0.2850, "sharpness 300 at the eye the AI model found, 285 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(null, 3, null, "too few clear edges at the eye the AI model found for a sharpness value")]
+        [TestCase(0.4, 0.99, null, "too few clear edges at the eye the AI model found for a sharpness value")]
+        public void WithoutAnEyeToMeasureTheSquareAndTheAnimalsSizeCount(double? steepness, double eyeScore, double? inTheSquare, string reason)
+        {
+            Levels.Of(AtTheEyesOutline(steepness, 85, eyeScore, inTheSquare), new RateSettings()).Reason.Should().Be(reason);
+        }
+
+        // As the animal's size
+        [Test]
+        public void TheEyesSizeCountsInThePixelsMeasured()
+        {
+            var place = Tracked(TrackedPart.Body) with { ImageWidth = 16384, ImageHeight = 10928 };
+            Levels.Of(AtTheEyesOutline(0.2850, 170, 3, 0.1, 16384, 10928) with { Place = place }, new RateSettings()).Reason.Should().Be("sharpness 285 at the eye the AI model found, Sharp from 300");
+        }
+
         // Of the measurements kept, a photo of a larger picture has its animal's size in that picture's pixels
         [Test]
         public void TheAnimalsSizeCountsInThePixelsMeasured()

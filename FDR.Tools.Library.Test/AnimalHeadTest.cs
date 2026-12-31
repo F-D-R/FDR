@@ -267,6 +267,19 @@ namespace FDR.Tools.Library.Test
             head.SecondEye?.Y.Should().BeLessThan(490);
         }
 
+        // On a head of 100 pixels an eye at its lower right corner, and below the head a spot that looks more like one
+        [Test]
+        public void TheOutlineIsThatOfTheEyeOnTheHead()
+        {
+            using var model = Model();
+            using var picture = TestAnimals.Picture(false, false, (new(820, 300, 100, 100), new Rgb24(0, 0, 255)), (new(870, 350, 40, 40), new Rgb24(210, 210, 210)), (new(850, 490, 40, 40), TestAnimals.White));
+
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0)!;
+
+            animal.Outline!.Sharpness.CentreX.Should().BeInRange(887, 893);
+            animal.Outline!.Sharpness.CentreY.Should().BeInRange(367, 373);
+        }
+
         // Another animal apart from it in the first look, or another head on it, as where two animals touch; the head stays the one
         // on the animal focused on
         [TestCase(true)]
@@ -302,16 +315,30 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture(true, true);
             picture.Mutate(context => context.Rotate((RotateMode)((360 - (int)turn) % 360)));
-            picture[eyeX, eyeY].Should().Be(new Rgb24(255, 255, 255));
+            picture[eyeX, eyeY].Should().Be(TestAnimals.White);
             picture[secondX, secondY].Should().Be(new Rgb24(255, 255, 150));
 
             var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, 0)!;
 
-            picture[animal.HeadX, animal.HeadY].Should().BeOneOf(new Rgb24(0, 0, 255), new Rgb24(255, 255, 255));
+            picture[animal.HeadX, animal.HeadY].Should().BeOneOf(new Rgb24(0, 0, 255), TestAnimals.White);
             (animal.HeadScore, animal.Eye.Score).Should().Be((3.8, 2.93));
             ShouldBeMeasuredAt(picture, animal.Eye, eyeX, eyeY, 7);
             ShouldBeMeasuredAt(picture, animal.SecondEye!, secondX, secondY, 14);
             animal.Eye.Sharpness.Steepness.Should().BeGreaterThan(0.3);
+            using var upright = TestAnimals.Picture(true, true);
+            ShouldHaveTheOutline(picture, animal, model, upright, turn, eyeX, eyeY);
+        }
+
+        // As far around it as half of its radius
+        private static void ShouldHaveTheOutline(Image<Rgb24> picture, AnimalMeasure animal, AiModelSession model, Image<Rgb24> upright, RotateMode turn, int eyeX, int eyeY)
+        {
+            var (headX, headY, _, headSize) = AnimalHead.HeadOf(model, AnimalOutline.Find(model, upright, TestAnimals.FocusedInTheMiddle(upright.Width, upright.Height), RotateMode.None)!);
+            var area = EyeArea.Of(model, upright, headX, headY, headSize);
+            animal.Outline.Should().Be(new EyeOutlineMeasure(Measuring.InArea(picture, area, [50], 3, turn).Single(), Math.Round(2 * area.Radius, 1)));
+            animal.Outline!.Size.Should().BeInRange(36, 50, "the eye is a square of 40 pixels");
+            animal.Outline!.Sharpness.Steepness.Should().Be(0.5);
+            animal.Outline!.Sharpness.CentreX.Should().BeInRange(eyeX - 3, eyeX + 3);
+            animal.Outline!.Sharpness.CentreY.Should().BeInRange(eyeY - 3, eyeY + 3);
         }
 
         private static void ShouldBeMeasuredAt(Image<Rgb24> picture, EyeMeasure eye, int x, int y, int within)
@@ -337,6 +364,9 @@ namespace FDR.Tools.Library.Test
 
             var (eyeX, eyeY) = MiddleOf(TestAnimals.Eye);
             ShouldBeMeasuredAt(picture, animal.Eye, (int)eyeX, 7000 + (int)eyeY, 12);
+            animal.Outline!.Size.Should().BeInRange(36, 50, "it's in the picture's own pixels");
+            animal.Outline!.Sharpness.CentreX.Should().BeInRange((int)eyeX - 3, (int)eyeX + 3);
+            animal.Outline!.Sharpness.CentreY.Should().BeInRange(7000 + (int)eyeY - 3, 7000 + (int)eyeY + 3);
         }
 
         // An unclear head's eye is measured too, for when the limit changes
@@ -350,6 +380,7 @@ namespace FDR.Tools.Library.Test
 
             animal.HeadScore.Should().BeInRange(2, 2.49);
             animal.Eye.Score.Should().Be(2.93);
+            animal.Outline!.Size.Should().BeInRange(36, 50);
             animal.SecondEye.Should().BeNull();
         }
     }

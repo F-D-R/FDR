@@ -161,7 +161,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture(false, false, TestAnimals.Another);
             picture.Mutate(context => context.Rotate((RotateMode)((360 - (int)turn) % 360)));
-            picture[eyeX, eyeY].Should().Be(new Rgb24(255, 255, 255));
+            picture[eyeX, eyeY].Should().Be(TestAnimals.White);
 
             var animal = AnimalOf(model, picture, 0, turn);
 
@@ -177,6 +177,10 @@ namespace FDR.Tools.Library.Test
             other.Eye.Sharpness.Steepness.Should().BeGreaterThan(0.3);
             other.HeadSize.Should().BeInRange(30, 60);
             other.BodySize.Should().BeInRange(215, 265);
+            other.Outline!.Size.Should().BeInRange(36, 50);
+            other.Outline!.Sharpness.Steepness.Should().Be(0.5);
+            other.Outline!.Sharpness.CentreX.Should().BeInRange(eyeX - 3, eyeX + 3);
+            other.Outline!.Sharpness.CentreY.Should().BeInRange(eyeY - 3, eyeY + 3);
         }
 
         // As at the first one's: its other eye, or another part of a large one. The darker blue belongs to the head, but isn't clear alone.
@@ -297,6 +301,18 @@ namespace FDR.Tools.Library.Test
             if (firstScore < 2.5 && decides == null) animal = animal with { Others = [found] };
 
             animal.Deciding(5464).Should().BeSameAs(decides switch { "first" => animal, "other" => found, _ => null });
+        }
+
+        // The sharpness after the correction by the eye's size, 25 for twice as large, wherever the eye itself is measured
+        [Test]
+        public void TheSharpnessAtTheEyesOutlineTellsWhichDecidesAndWhetherToSearch()
+        {
+            AnimalMeasure WithOutline(double steepness, double size, double inTheSquare) => Measure(3, inTheSquare) with { OthersSeen = true, Outline = new EyeOutlineMeasure(new SharpnessMeasure(4000, 3000, steepness, 30), size) };
+            WithOutline(0.2750, 170, 0.1).NeedsTheSearch(5464, 300).Should().BeFalse("it's 300 at the outline");
+            WithOutline(0.2749, 170, 0.5).NeedsTheSearch(5464, 300).Should().BeTrue("it's 299 at the outline");
+
+            var (small, large) = (WithOutline(0.31, 42.5, 0.5), WithOutline(0.29, 85, 0.1));
+            (small with { Others = [large] }).Deciding(5464).Should().BeSameAs(large);
         }
 
         [Test]

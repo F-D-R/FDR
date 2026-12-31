@@ -286,6 +286,20 @@ namespace FDR.Tools.Library.Test
             (area.Contains(700, 400), area.Contains(700, 560)).Should().Be((atTheHead, !atTheHead));
         }
 
+        // The head's close look isn't taken twice: the scores given count, here with the eye where the photo has none
+        [Test]
+        public void TheScoresOfALookTakenAlreadyCount()
+        {
+            var folder = Path.Combine(tempFolderPath, "Model");
+            TestAnimals.WriteModelFolder(TestPlatform, folder);
+            using var model = AiModelSession.Open(TestPlatform, AiModel.Check(TestPlatform, folder));
+            using var picture = TestAnimals.Picture();
+            var (x, y) = (TestAnimals.Eye.X + 20, TestAnimals.Eye.Y + 20);
+
+            EyeArea.Of(model, picture, x, y, 200, model.EyeScoresOf(model.LookClosely(picture, x, y))).Should().BeEquivalentTo(EyeArea.Of(model, picture, x, y, 200));
+            EyeArea.Of(model, picture, x, y, 200, Scores(-3, (28, 20, 2))).Contains(x + 8 * Patch, y).Should().BeTrue();
+        }
+
         // An eye of 420 by 280 pixels, looked at from its left: the look ends 73 pixels before it does. In the middle of the second look is a dark pupil,
         // which doesn't look like an eye itself.
         [Test]
