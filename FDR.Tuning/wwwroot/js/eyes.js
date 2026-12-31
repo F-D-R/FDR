@@ -22,6 +22,16 @@ function TellWhyNoPicture(eye) {
     else picture.addEventListener('error', tell);
 }
 
+// Both pictures of an eye a step lighter, after the last step as they were
+function ShowEyeLighter(eye, button) {
+    const steps = 3;
+    const step = (Number(eye.dataset.lighter ?? 0) + 1) % (steps + 1);
+    if (step > 0) eye.dataset.lighter = step;
+    else delete eye.dataset.lighter;
+    button.classList.toggle('active', step > 0);
+    button.querySelector('.step').textContent = step > 0 ? step : '';
+}
+
 // A list of eyes the user says something about. Each is saved at once, and the numbers above the list follow.
 function MakeKeptEyes(list, eyes, starting, save, show) {
     const countDone = document.getElementById('CountDone');

@@ -37,6 +37,7 @@ else
                 <li>@choice.GetDisplayName(): @Meaning(choice)</li>
             }
         </ul>
+        <p class="mb-1">If an eye is too dark to judge, "Lighter" shows both pictures lighter, a step more with each click. After the third step they're as they were.</p>
         <p class="mb-1">The eyes come in a mixed order, so you can stop any time. Each choice is saved at once, and you can change it. Eyes you click on the page Questions come into this list too.</p>
     </div>
     @await Html.PartialAsync("_EyesTabs", ((EyesModel)Model, "Not judged", "Judged"))
@@ -54,6 +55,7 @@ else
                     {
                         <button type="button" class="btn btn-sm text-start @(choice == SharpnessAnswer.CantJudge ? "btn-outline-secondary mt-1" : "btn-outline-primary")" data-sharpness="@choice" title="@Meaning(choice)">@choice.GetDisplayName()</button>
                     }
+                    <button type="button" class="lighter btn btn-sm btn-outline-secondary text-start mt-1" title="Shows both pictures lighter, a step more with each click"><span class="fa fa-sun"></span> Lighter <span class="step"></span></button>
                     <div class="eye-message small text-danger text-break" role="status"></div>
                 </div>
             </div>

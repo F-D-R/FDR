@@ -42,4 +42,29 @@
         margin: calc(-1.5 * var(--side));
         image-rendering: auto;
     }
+
+    .eye[data-lighter="1"] .eye-picture img {
+        filter: url(#Lighter1);
+    }
+
+    .eye[data-lighter="2"] .eye-picture img {
+        filter: url(#Lighter2);
+    }
+
+    .eye[data-lighter="3"] .eye-picture img {
+        filter: url(#Lighter3);
+    }
 </style>
+@* It lifts the dark parts and cuts nothing off at the bright end, as more light would *@
+<svg class="position-absolute" width="0" height="0" aria-hidden="true">
+    @foreach (var (step, exponent) in new[] { (1, "0.7"), (2, "0.5"), (3, "0.35") })
+    {
+        <filter id="Lighter@(step)" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+            <feComponentTransfer>
+                <feFuncR type="gamma" exponent="@exponent" />
+                <feFuncG type="gamma" exponent="@exponent" />
+                <feFuncB type="gamma" exponent="@exponent" />
+            </feComponentTransfer>
+        </filter>
+    }
+</svg>
