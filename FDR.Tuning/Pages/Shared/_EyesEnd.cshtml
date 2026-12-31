@@ -5,7 +5,7 @@
 }
 else if (!Model.List.Done)
 {
-    <p id="AllDone" class="my-3 @(Model.List.CountToDo == 0 ? "" : "d-none")">@Model.AllDone <a class="text-decoration-none" asp-page="/Results/Sharpness">See the results</a></p>
+    <p class="when-all-done my-3 @(Model.List.CountToDo == 0 ? "" : "d-none")">@Model.AllDone <a class="text-decoration-none" asp-page="/Results/Sharpness">See the results</a></p>
 }
 <partial name="_PageLinks" model="Model.List.Links" />
 <form id="Changes" method="post"></form>

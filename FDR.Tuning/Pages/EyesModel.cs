@@ -28,7 +28,7 @@ namespace FDR.Tuning.Pages
         [BindProperty(SupportsGet = true)]
         public int Number { get; set; } = 1;
 
-        public string? Error { get; private set; }
+        public string? Error { get; private protected set; }
 
         public int CountDone { get; private set; }
 
@@ -47,6 +47,11 @@ namespace FDR.Tuning.Pages
 
         public bool AreThereMoreToDo => !Done && CountToDo > Eyes.Count;
 
+        // What else the page tells of them
+        private protected virtual void Read(Samples samples)
+        {
+        }
+
         private protected abstract IEnumerable<EyeToJudge> EyesOf(Samples samples);
 
         private protected abstract bool IsDone(EyeToJudge eye);
@@ -55,7 +60,9 @@ namespace FDR.Tuning.Pages
         {
             try
             {
-                var all = EyesOf(WorkFolder.Open()?.Load() ?? Samples.None).ToLookup(IsDone);
+                var samples = WorkFolder.Open()?.Load() ?? Samples.None;
+                Read(samples);
+                var all = EyesOf(samples).ToLookup(IsDone);
                 (CountDone, CountToDo) = (all[true].Count(), all[false].Count());
                 Number = Math.Clamp(Number, 1, Links.Pages);
                 Eyes = all[Done].Skip((Number - 1) * EyesOnAPage).Take(EyesOnAPage).ToList();

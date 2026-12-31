@@ -39,14 +39,19 @@ else
         </ul>
         <p class="mb-1">If an eye is too dark to judge, "Lighter" shows both pictures lighter, a step more with each click. After the third step they're as they were.</p>
         <p class="mb-1">The eyes come in a mixed order, so you can stop any time. Each choice is saved at once, and you can change it. Eyes you click on the page Questions come into this list too.</p>
+        <p class="mb-1">When you've judged them all, you can judge them again in another round, without seeing what you said before. The results count the word in the middle of all your rounds. From the third round on, only the eyes come whose words don't agree yet.</p>
     </div>
+    @if (Model.Round > 1)
+    {
+        <p>Round @Model.Round: @(Model.Round == 2 ? "all the eyes again" : "the eyes whose words don't agree yet"), in another order. "Judged" has only the ones of this round, so your earlier words stay hidden.</p>
+    }
     @await Html.PartialAsync("_EyesTabs", ((EyesModel)Model, "Not judged", "Judged"))
-    <div id="Eyes" data-side="@EyePicture.Side" style="--side: @(EyePicture.Side)px">
+    <div id="Eyes" data-side="@EyePicture.Side" data-round="@Model.Round" style="--side: @(EyePicture.Side)px">
         @foreach (var (n, eye) in Model.Eyes.Index())
         {
             var number = Model.FirstNumber + n;
             var address = Url.Page("/Sharpness", "Eye", new { sample = eye.Photo.Id, x = eye.X, y = eye.Y });
-            <div class="eye" data-id="@eye.Photo.Id" data-x="@eye.X" data-y="@eye.Y" data-sharpness="@eye.Sharpness">
+            <div class="eye" data-id="@eye.Photo.Id" data-x="@eye.X" data-y="@eye.Y" data-sharpness="@Model.WordOf(eye)">
                 <div class="eye-picture"><img src="@address" alt="Eye @number at 100%"></div>
                 <div class="eye-picture is-closer"><img src="@address" alt="Eye @number at 200%"></div>
                 <div class="choices" role="group" aria-label="Eye @number">
@@ -62,6 +67,22 @@ else
         }
     </div>
     @await Html.PartialAsync("_EyesEnd", ((EyesModel)Model, "You've judged all the eyes.", "The ones not judged on this page come again"))
+    @if (!Model.Done && !Model.AreThereMoreToDo)
+    {
+        <div class="when-all-done my-3 @(Model.CountToDo == 0 ? "" : "d-none")">
+            @if (Model.CountToDo == 0 && Model.IsAllSettled)
+            {
+                <p>Each eye has its word now. Another round would change none of them.</p>
+            }
+            else
+            {
+                <form id="Again" method="post" asp-page-handler="Again">
+                    <button class="btn btn-sm btn-outline-primary">Judge @(Model.Round == 1 ? "them all" : "the ones whose words don't agree") again</button>
+                </form>
+                <div class="form-text">@(Model.Round == 1 ? "All the eyes come again" : "They come again"), in another order and without your earlier words. The results count the word in the middle.</div>
+            }
+        </div>
+    }
 }
 
 @section Scripts {

@@ -122,7 +122,11 @@ namespace FDR.Tuning
         // The eyes judged before the tool, and how sharp and how large the user finds the ones judged in it
         public ImmutableDictionary<string, EarlierEye> EarlierEyes { get; private init; } = ImmutableDictionary<string, EarlierEye>.Empty;
 
-        public ImmutableDictionary<string, EyeSharpness> EyeSharpness { get; private init; } = ImmutableDictionary<string, EyeSharpness>.Empty;
+        // By the sample and the round
+        public ImmutableDictionary<string, ImmutableSortedDictionary<int, EyeSharpness>> EyeSharpness { get; private init; } = ImmutableDictionary<string, ImmutableSortedDictionary<int, EyeSharpness>>.Empty;
+
+        // The one the eyes are judged in now
+        public int SharpnessRound { get; private init; } = 1;
 
         public ImmutableDictionary<string, EyeSize> EyeSizes { get; private init; } = ImmutableDictionary<string, EyeSize>.Empty;
 
@@ -152,7 +156,8 @@ namespace FDR.Tuning
             // The user's word on what was found goes with the last answer taken back
             CheckingAnswers answers => this with { Answers = Answers.SetItem(answers.Sample, answers), Corrections = answers.IsTakenBack ? Corrections.Remove(answers.Sample) : Corrections },
             FoundCorrection correction => this with { Corrections = Corrections.SetItem(correction.Sample, correction) },
-            EyeSharpness eye => this with { EyeSharpness = EyeSharpness.SetItem(eye.Sample, eye) },
+            EyeSharpness eye => this with { EyeSharpness = EyeSharpness.SetItem(eye.Sample, EyeSharpness.GetValueOrDefault(eye.Sample, ImmutableSortedDictionary<int, EyeSharpness>.Empty).SetItem(eye.Round, eye)) },
+            SharpnessRound round => this with { SharpnessRound = Math.Max(SharpnessRound, round.Number) },
             EyeSize eye => this with { EyeSizes = EyeSizes.SetItem(eye.Sample, eye) },
             EarlierEye eye => this with { EarlierEyes = EarlierEyes.SetItem(eye.Sample, eye) },
             EarlierAnswer answer => this with { EarlierAnswers = EarlierAnswers.Add(answer) },

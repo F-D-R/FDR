@@ -189,6 +189,14 @@ else
         {
             <p class="mb-1"><a class="text-decoration-none" asp-page="/Sharpness">@IndexModel.CountOf(Model.Results.NotJudged, "eye")</a> @(Model.Results.NotJudged == 1 ? "isn't" : "aren't") judged yet.</p>
         }
+        @if (Model.Results.JudgedTwice > 0)
+        {
+            <p class="mb-1">Of the @IndexModel.CountOf(Model.Results.JudgedTwice, "eye") you judged in more than one round, you gave @(Math.Round(100.0 * Model.Results.SameTwice / Model.Results.JudgedTwice))% the same word the first two times.</p>
+        }
+        @if (Model.Results.NotSettled > 0)
+        {
+            <p class="mb-1">Your words don't agree yet for <a class="text-decoration-none" asp-page="/Sharpness">@IndexModel.CountOf(Model.Results.NotSettled, "eye")</a>, so the later one counts until another round.</p>
+        }
         @if (Model.Results.CantJudge > 0)
         {
             <p class="mb-1">@IndexModel.CountOf(Model.Results.CantJudge, "eye") you couldn't judge @(Model.Results.CantJudge == 1 ? "isn't" : "aren't") counted.</p>

@@ -96,6 +96,26 @@ namespace FDR.Tuning.Test
             results.Eyes.Should().OnlyContain(eye => eye.Sharpness == 281.6);
         }
 
+        [Test]
+        public void TheWordsOfTheRoundsAreToldAndHowWellTheyAgree()
+        {
+            object[] JudgedBy(string sample, params SharpnessAnswer[] words) =>
+                [Sample(sample, null), new EarlierEye(sample, 1000, 800), .. words.Select((word, before) => new EyeSharpness(sample, 1000, 800, word, default) { Round = before + 1 })];
+            var samples = SamplesOf([.. JudgedBy("once", SharpnessAnswer.Soft), .. JudgedBy("the same", SharpnessAnswer.Soft, SharpnessAnswer.Soft), .. JudgedBy("not settled", SharpnessAnswer.Soft, SharpnessAnswer.VerySharp),
+                .. JudgedBy("settled", SharpnessAnswer.Soft, SharpnessAnswer.Trash, SharpnessAnswer.Sharp), .. JudgedBy("not a level", SharpnessAnswer.CantJudge, SharpnessAnswer.CantJudge)]);
+
+            var results = ResultsOf(samples, new[] { "once", "the same", "not settled", "settled" }.Select(sample => Measured(sample)));
+
+            results.Eyes.Should().BeEquivalentTo(new object[]
+            {
+                new { Sample = "once", Word = SharpnessAnswer.Soft, Words = new[] { "Soft" } },
+                new { Sample = "the same", Word = SharpnessAnswer.Soft, Words = new[] { "Soft", "Soft" } },
+                new { Sample = "not settled", Word = SharpnessAnswer.VerySharp, Words = new[] { "Soft", "Very sharp" } },
+                new { Sample = "settled", Word = SharpnessAnswer.Soft, Words = new[] { "Soft", "Trash", "Sharp" } }
+            });
+            (results.JudgedTwice, results.SameTwice, results.NotSettled, results.CantJudge).Should().Be((4, 2, 1, 1));
+        }
+
         // The head is 300 pixels large
         [TestCase(1300, 800, true)]
         [TestCase(1301, 800, false)]

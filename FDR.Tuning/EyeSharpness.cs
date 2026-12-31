@@ -4,11 +4,18 @@ namespace FDR.Tuning
     public sealed record EarlierEye(string Sample, int X, int Y);
 
     // How sharp the user finds the eye shown at that place
-    public sealed record EyeSharpness(string Sample, int X, int Y, SharpnessAnswer Sharpness, DateTime Given);
+    public sealed record EyeSharpness(string Sample, int X, int Y, SharpnessAnswer Sharpness, DateTime Given)
+    {
+        // The lines from before the rounds don't tell it
+        public int Round { get; init; } = 1;
+    }
 
-    // Null as long as it isn't judged
+    // The sharpness is the word that counts of the ones of all rounds, null as long as it isn't judged
     public sealed record EyeToJudge(SamplePhoto Photo, int X, int Y, SharpnessAnswer? Sharpness)
     {
+        // By the rounds
+        public IReadOnlyList<EyeSharpness> Words { get; init; } = [];
+
         // Null as long as the user hasn't said anything about it
         public EyeSize? Size { get; init; }
 
@@ -29,8 +36,10 @@ namespace FDR.Tuning
             var clicked = samples.Answers.GetValueOrDefault(sample)?.Eye;
             var earlier = samples.EarlierEyes.GetValueOrDefault(sample);
             if ((clicked?.X ?? earlier?.X) is not { } x || (clicked?.Y ?? earlier?.Y) is not { } y) return null;
-            return new EyeToJudge(photo, x, y, samples.EyeSharpness.GetValueOrDefault(sample) is { } given && given.X == x && given.Y == y ? given.Sharpness : null)
+            var words = samples.EyeSharpness.GetValueOrDefault(sample)?.Values.Where(word => word.X == x && word.Y == y).ToList() ?? [];
+            return new EyeToJudge(photo, x, y, SharpnessRounds.WordOf(words))
             {
+                Words = words,
                 Size = samples.EyeSizes.GetValueOrDefault(sample) is { } size && size.X == x && size.Y == y ? size : null
             };
         }

@@ -28,6 +28,9 @@ namespace FDR.Tuning
     {
         // Null as long as the eye isn't marked or measured there
         public SharpnessOnTheEye? OnTheEye { get; init; }
+
+        // What the user said in each round, one after the other, by its name
+        public IReadOnlyList<string> Words { get; init; } = [];
     }
 
     // The user's words about the eyes beside what was measured at them, all from what's kept
@@ -43,12 +46,16 @@ namespace FDR.Tuning
             var all = EyeToJudge.AllOf(samples);
             NotJudged = all.Count(eye => eye.Sharpness == null);
             CantJudge = all.Count(eye => eye.Sharpness == SharpnessAnswer.CantJudge);
+            var twice = all.Where(eye => eye.Words.Count > 1).ToList();
+            JudgedTwice = twice.Count;
+            SameTwice = twice.Count(eye => eye.Words[0].Sharpness == eye.Words[1].Sharpness);
+            NotSettled = twice.Count(eye => !SharpnessRounds.IsSettled(eye.Words));
             var eyes = new List<JudgedEye>();
             foreach (var eye in JudgedOf(samples))
             {
                 if (measured.GetValueOrDefault((eye.Photo.Id, eye.X, eye.Y)) is not { } at) NotMeasured++;
                 else if (at.Sharpness.Steepness is not { } steepness) TooFewEdges++;
-                else eyes.Add(new JudgedEye(eye.Photo.Id, eye.X, eye.Y, eye.Sharpness!.Value, InThousandths(steepness), FactorsOf(eye, at, found.GetValueOrDefault(eye.Photo.Id)), eye.Photo.Name, eye.Photo.Camera, eye.Photo.Data?.Lens) { OnTheEye = OnTheEyeOf(eye, marked) });
+                else eyes.Add(new JudgedEye(eye.Photo.Id, eye.X, eye.Y, eye.Sharpness!.Value, InThousandths(steepness), FactorsOf(eye, at, found.GetValueOrDefault(eye.Photo.Id)), eye.Photo.Name, eye.Photo.Camera, eye.Photo.Data?.Lens) { OnTheEye = OnTheEyeOf(eye, marked), Words = eye.Words.Select(word => word.Sharpness.GetDisplayName()).ToList() });
             }
             Eyes = eyes;
         }
@@ -58,6 +65,14 @@ namespace FDR.Tuning
         public int NotJudged { get; }
 
         public int CantJudge { get; }
+
+        public int JudgedTwice { get; }
+
+        // With the same word the first two times
+        public int SameTwice { get; }
+
+        // Judged more than once, but without one word in the middle yet
+        public int NotSettled { get; }
 
         public int NotMeasured { get; }
 

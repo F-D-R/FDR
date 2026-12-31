@@ -23,6 +23,7 @@ namespace FDR.Tuning
             ["checking_answers"] = typeof(CheckingAnswers),
             ["found_correction"] = typeof(FoundCorrection),
             ["eye_sharpness"] = typeof(EyeSharpness),
+            ["sharpness_round"] = typeof(SharpnessRound),
             ["eye_size"] = typeof(EyeSize),
             ["earlier_answer"] = typeof(EarlierAnswer),
             ["earlier_eye"] = typeof(EarlierEye),
@@ -106,6 +107,8 @@ namespace FDR.Tuning
         public void Add(FoundCorrection correction) => Append(correction);
 
         public void Add(EyeSharpness sharpness) => Append(sharpness);
+
+        public void Add(SharpnessRound round) => Append(round);
 
         public void Add(EyeSize size) => Append(size);
 

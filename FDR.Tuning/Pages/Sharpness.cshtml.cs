@@ -21,9 +21,46 @@ namespace FDR.Tuning.Pages
         // The sharpest first
         public static IEnumerable<SharpnessAnswer> Choices => Enum.GetValues<SharpnessAnswer>().Where(answer => answer != SharpnessAnswer.CantJudge).OrderDescending().Append(SharpnessAnswer.CantJudge);
 
-        private protected override IEnumerable<EyeToJudge> EyesOf(Samples samples) => EyeToJudge.AllOf(samples);
+        public int Round { get; private set; } = 1;
 
-        private protected override bool IsDone(EyeToJudge eye) => eye.Sharpness != null;
+        // There's nothing left to judge in this round, and another one would change no eye's word
+        public bool IsAllSettled { get; private set; }
+
+        private protected override void Read(Samples samples)
+        {
+            Round = samples.SharpnessRound;
+            IsAllSettled = AskedIn(Round + 1, samples).Count == 0;
+        }
+
+        private protected override IEnumerable<EyeToJudge> EyesOf(Samples samples) => AskedIn(samples.SharpnessRound, samples);
+
+        private protected override bool IsDone(EyeToJudge eye) => WordOf(eye) != null;
+
+        // Only the one of this round: what was said before isn't shown
+        public SharpnessAnswer? WordOf(EyeToJudge eye) => eye?.Words.FirstOrDefault(word => word.Round == Round)?.Sharpness;
+
+        private static List<EyeToJudge> AskedIn(int round, Samples samples) =>
+            EyeToJudge.AllOf(samples).Where(eye => SharpnessRounds.IsAskedIn(round, eye.Words)).OrderBy(eye => SharpnessRounds.PlaceIn(round, eye.Photo.Id), StringComparer.Ordinal).ToList();
+
+        // Starts the next round if this one is done
+        public IActionResult OnPostAgain()
+        {
+            try
+            {
+                if (WorkFolder.Open() is { } store)
+                {
+                    var samples = store.Load();
+                    var round = samples.SharpnessRound;
+                    if (AskedIn(round, samples).All(eye => eye.Words.Any(word => word.Round == round)) && AskedIn(round + 1, samples).Count > 0) store.Add(new SharpnessRound(round + 1, SampleStore.Now));
+                }
+                return RedirectToPage(Address);
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                Error = ex.Message;
+                return Page();
+            }
+        }
 
         public async Task<IActionResult> OnGetEyeAsync(string sample, int x, int y)
         {
@@ -62,9 +99,13 @@ namespace FDR.Tuning.Pages
 
         public JsonResult OnPostJudge([FromBody] SentJudgement? sent) =>
             sent is { Sample: not null, Sharpness: { } sharpness } && Enum.IsDefined(sharpness)
-                ? Save(sent.Sample, sent.X, sent.Y, (store, eye) => store.Add(new EyeSharpness(eye.Photo.Id, eye.X, eye.Y, sharpness, SampleStore.Now)))
+                ? Save(sent.Sample, sent.X, sent.Y, (store, eye) =>
+                {
+                    if (store.Load().SharpnessRound != sent.Round) throw new InvalidDataException("Another round was started since: reload the page.");
+                    store.Add(new EyeSharpness(eye.Photo.Id, eye.X, eye.Y, sharpness, SampleStore.Now) { Round = sent.Round });
+                })
                 : ReloadThePage();
 
-        public sealed record SentJudgement(string? Sample, int X, int Y, SharpnessAnswer? Sharpness);
+        public sealed record SentJudgement(string? Sample, int X, int Y, int Round, SharpnessAnswer? Sharpness);
     }
 }

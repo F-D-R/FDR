@@ -60,6 +60,26 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
+        public void TheWordInTheMiddleOfTheRoundsCounts()
+        {
+            object[] lines = [Sample("a"), new EarlierEye("a", 3, 4), Judged("a", 3, 4, SharpnessAnswer.Soft), Judged("a", 3, 4, SharpnessAnswer.VerySharp) with { Round = 2 }, Judged("a", 3, 4, SharpnessAnswer.Sharp) with { Round = 3 }];
+
+            var eye = EyeToJudge.AllOf(SamplesOf(lines)).Single();
+
+            eye.Sharpness.Should().Be(SharpnessAnswer.Sharp);
+            eye.Words.Select(word => word.Sharpness).Should().Equal(SharpnessAnswer.Soft, SharpnessAnswer.VerySharp, SharpnessAnswer.Sharp);
+        }
+
+        // The words of the eye clicked before don't tell anything about it
+        [Test]
+        public void OnlyTheWordsAboutThisEyeCount()
+        {
+            var eye = EyeToJudge.AllOf(SamplesOf(Sample("a"), new EarlierEye("a", 3, 4), Judged("a", 3, 4, SharpnessAnswer.Trash), Clicked("a", 5, 4), Judged("a", 5, 4, SharpnessAnswer.Sharp) with { Round = 2 })).Single();
+
+            (eye.Words.Count, eye.Sharpness).Should().Be((1, SharpnessAnswer.Sharp));
+        }
+
+        [Test]
         public void ItsSizeIsTheOneMarkedLast()
         {
             var (first, last) = (new EyeSize("a", 3, 4, new EyeLine(1, 4, 5, 4), default), new EyeSize("a", 3, 4, new EyeLine(0, 4, 6, 4), default));

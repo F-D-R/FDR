@@ -12,8 +12,17 @@
         }
     }
 
-    const kept = MakeKeptEyes(list, eyes, eyes.map(eye => eye.dataset.sharpness || null), sharpness => ({ address: '/Sharpness?handler=Judge', content: { sharpness } }), show);
+    const kept = MakeKeptEyes(list, eyes, eyes.map(eye => eye.dataset.sharpness || null), sharpness => ({ address: '/Sharpness?handler=Judge', content: { sharpness, round: Number(list.dataset.round) } }), show);
     eyes.forEach((_, n) => show(n));
+
+    // The program starts another round only if all of this one are saved
+    document.getElementById('Again')?.addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        form.querySelector('button').disabled = true;
+        await kept.whenSaved();
+        form.submit();
+    });
 
     list.addEventListener('click', event => {
         const button = event.target.closest('button');

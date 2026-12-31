@@ -41,7 +41,7 @@ function MakeKeptEyes(list, eyes, starting, save, show) {
         const more = kept.count() - countAtFirst;
         countDone.textContent = Number(countDone.dataset.count) + more;
         countToDo.textContent = Number(countToDo.dataset.count) - more;
-        document.getElementById('AllDone')?.classList.toggle('d-none', Number(countToDo.textContent) > 0);
+        for (const told of document.querySelectorAll('.when-all-done')) told.classList.toggle('d-none', Number(countToDo.textContent) > 0);
     }
 
     const kept = MakeKept(eyes.map((_, n) => [n, starting[n]]), async (n, value) => {
@@ -70,6 +70,7 @@ function MakeKeptEyes(list, eyes, starting, save, show) {
 
     return {
         of: kept.of,
+        whenSaved: kept.whenSaved,
         keep: (n, value) => {
             eyes[n].querySelector('.eye-message').textContent = '';
             kept.keep(n, value);

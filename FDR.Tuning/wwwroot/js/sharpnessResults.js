@@ -317,7 +317,7 @@
             shownLevels.push({ place: level, eye, sharpness });
             const measured = measuredOf(eye, isOriginalShown ? original : changed);
             const { Size: size, EyeSize: across, Iso: iso, Detail: detail } = eye.factors;
-            const facts = [`Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
+            const facts = [eye.words.length > 1 ? `Your words: ${eye.words.join(', ')}` : null, `Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
             for (const fact of facts.filter(fact => fact)) {
                 const line = document.createElement('div');
                 line.textContent = fact;
