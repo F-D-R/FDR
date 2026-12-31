@@ -223,18 +223,9 @@ namespace FDR.Tools.Library
             return (view.InPicture(sharpness), light, detail);
         }
 
-        // The steepness only in a circle, as around an eye marked by hand, all in the upright picture's pixels. The edges beside burnt-out light are left out:
-        // it's cut off at the brightest the picture can show, so its edge looks steep even if it's soft. Null with fewer edges than asked for.
-        internal static SharpnessMeasure InCircle(Image<Rgb24> picture, double x, double y, double radius, int leastEdges, RotateMode turn)
-        {
-            ArgumentNullException.ThrowIfNull(picture);
-            var view = new View(picture);
-            var (across, down) = InPicture(picture.Size, x, y, turn);
-            var (centreX, centreY, inView) = (across * view.Width / picture.Width, down * view.Height / picture.Height, radius * ScaleOf(picture.Height));
-            return Within(view, (centreX, centreY), (inView, inView), (edgeX, edgeY) => Math.Sqrt(Math.Pow(edgeX - centreX, 2) + Math.Pow(edgeY - centreY, 2)), [inView], leastEdges)[0];
-        }
-
-        // The same in the area of an eye the AI model found and as far around it as each of these, in percent of the radius of a circle as large as it
+        // The steepness only in the area of an eye the AI model found and as far around it as each of these, in percent of the radius of a circle as large as
+        // it. The edges beside burnt-out light are left out: it's cut off at the brightest the picture can show, so its edge looks steep even if it's soft.
+        // Null with fewer edges than asked for.
         internal static IReadOnlyList<SharpnessMeasure> InArea(Image<Rgb24> picture, EyeArea area, IReadOnlyList<int> around, int leastEdges, RotateMode turn)
         {
             ArgumentNullException.ThrowIfNull(picture);

@@ -16,8 +16,8 @@ namespace FDR.Tuning
 
         public static IReadOnlyList<int> Around { get; } = Enumerable.Range(0, MostAround / AroundStep + 1).Select(step => step * AroundStep).ToList();
 
-        // As at the marked eye
-        private const int LeastEdges = MarkedEye.LeastEdges;
+        // Up to about 15 pixels even a sharp eye has fewer than the large square needs, and with these the sharpness of an eye can still be told
+        public const int LeastEdges = 3;
 
         public static FoundEyeArea Of(AiModelSession model, SampleStore store, SamplePhoto photo, FoundHead head)
         {

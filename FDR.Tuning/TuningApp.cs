@@ -44,7 +44,6 @@ namespace FDR.Tuning
             // Made by the app, so it's closed with it
             builder.Services.AddSingleton(_ => new ModelSource(configService, platform, GraphicsCards.OfThisComputer));
             builder.Services.AddSingleton<CheckingLooker>();
-            builder.Services.AddSingleton<MarkedEyeMeasurer>();
 
             beforeBuild?.Invoke(builder);
             var app = builder.Build();

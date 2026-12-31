@@ -436,48 +436,8 @@ namespace FDR.Tools.Library.Test
             }
         }
 
-        private static SharpnessMeasure InCircle(Func<int, int, byte> brightness, double x, double y, double radius, int leastEdges = 12)
-        {
-            using var picture = TestPictures.Gray(400, 300, brightness);
-            return Measuring.InCircle(picture, x, y, radius, leastEdges, RotateMode.None);
-        }
-
         // Soft around the place, over 5 pixels, and a sharp edge 30 pixels beside it, which decides in the square
         private static byte SoftBesideSharp(int x, int y) => x >= 230 ? (byte)50 : (byte)Math.Clamp(50 + 30 * (x - 199), 50, 200);
-
-        [Test]
-        public void OnlyTheEdgesInTheCircleCount()
-        {
-            MeasureAt(SoftBesideSharp, 400, 300, EyeAt(400, 300, 200, 150)).Sharpness!.Steepness.Should().BeGreaterThan(0.4);
-
-            InCircle(SoftBesideSharp, 202, 150, 20).Steepness.Should().Be(0.2);
-            InCircle(SoftBesideSharp, 230, 150, 20).Steepness.Should().Be(0.5);
-        }
-
-        // The edges are the pixels on both sides of the place, so half a pixel from it, in as many rows as the circle has there. 12 are enough. At the
-        // picture's edge there are none.
-        [TestCase(200, 150, 10, 40)]
-        [TestCase(200, 150, 9.4, 36)]
-        [TestCase(200, 150, 2.6, 12)]
-        [TestCase(200, 150, 2.5, 8)]
-        [TestCase(200.5, 150, 2.5, 10)]
-        [TestCase(190, 150, 9.4, 0)]
-        [TestCase(210, 150, 9.4, 0)]
-        [TestCase(200, 280, 20, 66)]
-        [TestCase(200, 330, 20, 0)]
-        [TestCase(-50, 150, 20, 0)]
-        [TestCase(450, 150, 20, 0)]
-        public void TheCircleCountsByThePixelsMiddles(double x, double y, double radius, int strongEdges)
-        {
-            InCircle(Step, x, y, radius).Should().Be(new SharpnessMeasure((int)x, (int)y, strongEdges >= 12 ? 0.5 : null, strongEdges));
-        }
-
-        // The circle has 8. In the square 12 are needed, whatever the circle asks for.
-        [TestCase(3, 0.5)]
-        [TestCase(8, 0.5)]
-        [TestCase(9, null)]
-        public void TheCircleNeedsAsManyEdgesAsAskedFor(int leastEdges, double? steepness) =>
-            InCircle(Step, 200, 150, 2.5, leastEdges).Should().Be(new SharpnessMeasure(200, 150, steepness, 8));
 
         private static EyeArea Area(int left, int top, params string[] rows) => new(left, top, rows, 3, false);
 
@@ -486,6 +446,17 @@ namespace FDR.Tools.Library.Test
             using var picture = TestPictures.Gray(400, 300, brightness);
             return Measuring.InArea(picture, area, [0], leastEdges, RotateMode.None).Single();
         }
+
+        [Test]
+        public void TheEdgesInTheAreaDecide()
+        {
+            MeasureAt(SoftBesideSharp, 400, 300, EyeAt(400, 300, 200, 150)).Sharpness!.Steepness.Should().BeGreaterThan(0.4);
+
+            InArea(SoftBesideSharp, Area(182, 130, SquareOf(10))).Steepness.Should().Be(0.2);
+            InArea(SoftBesideSharp, Area(210, 130, SquareOf(10))).Steepness.Should().Be(0.5);
+        }
+
+        private static string[] SquareOf(int cells) => [.. Enumerable.Repeat(new string('#', cells), cells)];
 
         // Of any shape, cell by cell. The edges are at the columns 199 and 200, so 8 in a cell with both, and the middle is that of the whole.
         [TestCase(198, 100, 8, "#")]
@@ -533,7 +504,7 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheEdgesBesideBurntOutLightDontCountInTheAreaEither() =>
+        public void OnlyTheEdgesBesideBurntOutLightDontCount() =>
             InArea((x, y) => x < 200 ? (byte)50 : x < 204 || y < 150 ? (byte)200 : (byte)250, Area(198, 100, [.. Enumerable.Repeat("#", 28)])).StrongEdges.Should().Be(2 * 45);
 
         [Test]
@@ -577,38 +548,11 @@ namespace FDR.Tools.Library.Test
             byte Lit(int place) => place < 200 ? (byte)50 : place < brightFrom ? (byte)200 : (byte)bright;
 
             // The light on each side of the edge
-            InCircle((x, y) => Lit(x), 200, 150, 10).StrongEdges.Should().Be(strongEdges);
-            InCircle((x, y) => Lit(399 - x), 200, 150, 10).StrongEdges.Should().Be(strongEdges);
-            InCircle((x, y) => Lit(y + 50), 200, 150, 10).StrongEdges.Should().Be(strongEdges);
-            InCircle((x, y) => Lit(349 - y), 200, 150, 10).StrongEdges.Should().Be(strongEdges);
-        }
-
-        // The same place in the picture as the camera wrote it, however it was held
-        [Test]
-        public void TheCircleIsFoundInATurnedPictureToo([Values] RotateMode turn)
-        {
-            using var picture = TestPictures.Gray(400, 300, (x, y) => (byte)(x < 100 || y < 90 ? 50 : 180));
-            var upright = Measuring.InCircle(picture, 104.5, 97, 14.2, 12, RotateMode.None);
-            upright.StrongEdges.Should().BeGreaterThan(30);
-
-            picture.Mutate(context => context.Rotate((RotateMode)((360 - (int)turn) % 360)));
-            var turned = Measuring.InCircle(picture, 104.5, 97, 14.2, 12, turn);
-
-            (turned.Steepness, turned.StrongEdges).Should().Be((upright.Steepness, upright.StrongEdges));
-        }
-
-        // As the square: a picture of more rows is measured scaled down, the circle with it
-        [Test]
-        public void TheCircleOfALargerPictureIsMeasuredScaledDown()
-        {
-            int width = 600, height = 2 * Measuring.ReferenceHeight;
-            using var picture = TestPictures.Gray(width, height, (x, y) => (byte)((((x / 3 * 73856093L) ^ (y / 3 * 19349663L)) >> 4) & 127));
-            using var scaled = picture.Clone(context => context.Resize(width / 2, height / 2, KnownResamplers.Bicubic));
-
-            var expected = Measuring.InCircle(scaled, 140, 4000, 30, 12, RotateMode.None);
-
-            expected.StrongEdges.Should().BeGreaterThan(50);
-            Measuring.InCircle(picture, 280, 8000, 60, 12, RotateMode.None).Should().Be(expected with { CentreX = 280, CentreY = 8000 });
+            var around = Area(190, 140, SquareOf(5));
+            InArea((x, y) => Lit(x), around).StrongEdges.Should().Be(strongEdges);
+            InArea((x, y) => Lit(399 - x), around).StrongEdges.Should().Be(strongEdges);
+            InArea((x, y) => Lit(y + 50), around).StrongEdges.Should().Be(strongEdges);
+            InArea((x, y) => Lit(349 - y), around).StrongEdges.Should().Be(strongEdges);
         }
 
         // A picture is scaled by its rows before it was turned
