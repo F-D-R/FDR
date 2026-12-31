@@ -28,7 +28,18 @@ namespace FDR.Tools.Library.Test
         [TestCase(0, 2800, 0)]
         public void ALargerAnimalGetsMoreASmallerOneLess(int headSize, int bodySize, int correction)
         {
-            AnimalSize.CorrectionOf(Animal(headSize, bodySize), 5464).Should().Be(correction);
+            AnimalSize.CorrectionOf(Animal(headSize, bodySize), 5464, 25).Should().Be(correction);
+        }
+
+        // The setting for the eye's size counts here in proportion, 15 for its 25, and nothing with 0
+        [TestCase(0, 0)]
+        [TestCase(5, 3)]
+        [TestCase(40, 24)]
+        [TestCase(50, 30)]
+        public void TheSettingForTheEyesSizeCountsInProportion(int eyeSizeCorrection, int correction)
+        {
+            AnimalSize.CorrectionOf(Animal(700, 2800), 5464, eyeSizeCorrection).Should().Be(correction);
+            AnimalSize.CorrectionOf(Animal(175, 700), 5464, eyeSizeCorrection).Should().Be(-correction);
         }
 
         // As the tuning tool keeps and shows it
@@ -50,7 +61,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(3000, 15)]
         public void TheSizeCountsInThePixelsMeasured(int pictureHeight, int correction)
         {
-            AnimalSize.CorrectionOf(Animal(700, 2800), pictureHeight).Should().Be(correction);
+            AnimalSize.CorrectionOf(Animal(700, 2800), pictureHeight, 25).Should().Be(correction);
         }
     }
 }

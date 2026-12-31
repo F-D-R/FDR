@@ -2,7 +2,7 @@
 @* All of Rate's settings, in the order Rate works: judging the photos, then the outputs, each output a partial of its own, as the
    Rate page shows them too *@
 @{
-    var limitSets = typeof(SharpnessLimitSets).GetProperties()
+    var limitSets = typeof(SharpnessLimitSets).GetProperties().Where(property => property.PropertyType == typeof(SharpnessLimits))
         .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set.Name)).ToList();
 }
 <h5 class="fw-bold">Judging the photos</h5>
@@ -29,6 +29,10 @@
         }
     </div>
 }
+@* Apart from the rows above, so it isn't taken for a limit of the first column *@
+<div class="pt-3">
+    <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.SharpnessLimits), nameof(SharpnessLimitSets.EyeSizeCorrection)))" />
+</div>
 <h6 class="fw-bold mt-4">@RateSettingFields.NameOf(nameof(RateSettings.Poses))</h6>
 <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.LikenessPercent)), Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.FrameShiftPercent)))" />
 <partial name="/Pages/Shared/RateFields/_RateRow.cshtml" model="Model.Row(Model.Field(nameof(RateSettings.Poses), nameof(PoseSettings.TimeWindowSeconds)))" />

@@ -149,7 +149,7 @@ namespace FDR.Tools.Library.Test
         }
 
         private static AnimalMeasure AnimalOf(AiModelSession model, Image<Rgb24> picture, int sharpFrom, RotateMode turn = RotateMode.None) =>
-            Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, sharpFrom)!;
+            Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, sharpFrom, 25)!;
 
         // The other animal's eye is measured as the first one's, in the picture's own pixels however the camera was held
         [TestCase(RotateMode.None, 1265, 775)]
@@ -271,15 +271,15 @@ namespace FDR.Tools.Library.Test
         [TestCase(2.5, null, false, false)]
         public void TheSearchIsNeededWhereTheHeadIsntClearOrNotSharpBesideOthers(double headScore, double? steepness, bool? othersSeen, bool needed)
         {
-            (Measure(headScore, steepness) with { OthersSeen = othersSeen }).NeedsTheSearch(5464, 300).Should().Be(needed);
-            (Measure(headScore, steepness) with { OthersSeen = othersSeen, Others = [] }).NeedsTheSearch(5464, 300).Should().BeFalse("it was searched already");
+            (Measure(headScore, steepness) with { OthersSeen = othersSeen }).NeedsTheSearch(5464, 300, 25).Should().Be(needed);
+            (Measure(headScore, steepness) with { OthersSeen = othersSeen, Others = [] }).NeedsTheSearch(5464, 300, 25).Should().BeFalse("it was searched already");
         }
 
         [Test]
         public void TheSearchIsNeededByTheSharpnessAfterTheSizeCorrection()
         {
-            (Measure(3, 0.2850, 3, 1400) with { OthersSeen = true }).NeedsTheSearch(5464, 300).Should().BeFalse("it's 300 with the 15 for a size twice as large");
-            (Measure(3, 0.2850, 3, 1400) with { OthersSeen = true }).NeedsTheSearch(10928, 300).Should().BeTrue("it's half as large in the pixels measured");
+            (Measure(3, 0.2850, 3, 1400) with { OthersSeen = true }).NeedsTheSearch(5464, 300, 25).Should().BeFalse("it's 300 with the 15 for a size twice as large");
+            (Measure(3, 0.2850, 3, 1400) with { OthersSeen = true }).NeedsTheSearch(10928, 300, 25).Should().BeTrue("it's half as large in the pixels measured");
         }
 
         // The sharpest of the clear heads after the size correction, the first one with the same; of the others only one with a clear
@@ -300,7 +300,7 @@ namespace FDR.Tools.Library.Test
             var animal = Measure(firstScore, first, 0) with { Others = [Measure(3, 0, 3), found] };
             if (firstScore < 2.5 && decides == null) animal = animal with { Others = [found] };
 
-            animal.Deciding(5464).Should().BeSameAs(decides switch { "first" => animal, "other" => found, _ => null });
+            animal.Deciding(5464, 25).Should().BeSameAs(decides switch { "first" => animal, "other" => found, _ => null });
         }
 
         // The sharpness after the correction by the eye's size, 25 for twice as large, wherever the eye itself is measured
@@ -308,19 +308,35 @@ namespace FDR.Tools.Library.Test
         public void TheSharpnessAtTheEyesOutlineTellsWhichDecidesAndWhetherToSearch()
         {
             AnimalMeasure WithOutline(double steepness, double size, double inTheSquare) => Measure(3, inTheSquare) with { OthersSeen = true, Outline = new EyeOutlineMeasure(new SharpnessMeasure(4000, 3000, steepness, 30), size) };
-            WithOutline(0.2750, 170, 0.1).NeedsTheSearch(5464, 300).Should().BeFalse("it's 300 at the outline");
-            WithOutline(0.2749, 170, 0.5).NeedsTheSearch(5464, 300).Should().BeTrue("it's 299 at the outline");
+            WithOutline(0.2750, 170, 0.1).NeedsTheSearch(5464, 300, 25).Should().BeFalse("it's 300 at the outline");
+            WithOutline(0.2749, 170, 0.5).NeedsTheSearch(5464, 300, 25).Should().BeTrue("it's 299 at the outline");
 
             var (small, large) = (WithOutline(0.31, 42.5, 0.5), WithOutline(0.29, 85, 0.1));
-            (small with { Others = [large] }).Deciding(5464).Should().BeSameAs(large);
+            (small with { Others = [large] }).Deciding(5464, 25).Should().BeSameAs(large);
+        }
+
+        // As much as the setting says, so it can change which head decides and whether the picture has to be searched
+        [Test]
+        public void TheSettingForTheEyesSizeTellsWhichDecidesAndWhetherToSearch()
+        {
+            AnimalMeasure WithOutline(double steepness, double size) => Measure(3, 0.1) with { OthersSeen = true, Outline = new EyeOutlineMeasure(new SharpnessMeasure(4000, 3000, steepness, 30), size) };
+            WithOutline(0.2750, 170).NeedsTheSearch(5464, 300, 24).Should().BeTrue("it's 299");
+            WithOutline(0.3000, 42.5).NeedsTheSearch(5464, 300, 0).Should().BeFalse("no size counts");
+            WithOutline(0.3000, 42.5).NeedsTheSearch(5464, 300, 1).Should().BeTrue("it's 299");
+
+            var (small, large) = (WithOutline(0.31, 42.5), WithOutline(0.29, 85));
+            var animal = small with { Others = [large] };
+            animal.Deciding(5464, 0).Should().BeSameAs(animal);
+            animal.Deciding(5464, 19).Should().BeSameAs(animal);
+            animal.Deciding(5464, 21).Should().BeSameAs(large);
         }
 
         [Test]
         public void WithoutASearchTheFirstHeadDecidesIfItsClear()
         {
             var clear = Measure(2.5, null, 0);
-            clear.Deciding(5464).Should().BeSameAs(clear);
-            Measure(2.49, 0.5).Deciding(5464).Should().BeNull();
+            clear.Deciding(5464, 25).Should().BeSameAs(clear);
+            Measure(2.49, 0.5).Deciding(5464, 25).Should().BeNull();
         }
     }
 }

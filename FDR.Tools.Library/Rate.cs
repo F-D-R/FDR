@@ -359,7 +359,7 @@ namespace FDR.Tools.Library
                         try
                         {
                             // What the model saw is held to compare the heads by, as far as the memory allows; the rest is looked at again
-                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Shown.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom, patches =>
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Shown.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.EyeSizeCorrection, patches =>
                             {
                                 if (Interlocked.Add(ref held, patches.Bytes) <= Common.MemoryForFilesAtATime) seen[item.Index] = patches;
                             });
@@ -408,11 +408,11 @@ namespace FDR.Tools.Library
             if (age < 0 && measureAgain) return MeasurementType.OfAnOlderModel;
             if (age > 0 || entry.Measures.Animal is not { } animal) return unchanged;
             if (animal.Outline == null) return MeasurementType.OlderWay;
-            return animal.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom) ? MeasurementType.ForOtherHeads : unchanged;
+            return animal.NeedsTheSearch(entry.Measures.Height, settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.EyeSizeCorrection) ? MeasurementType.ForOtherHeads : unchanged;
         }
 
         // What a run judges the photo by: with the model turned off its AF place, also when the eye was found in an earlier run
-        private PhotoMeasures? MeasuresToJudge(PhotoOutcome? outcome) => outcome?.Entry?.Measures.ToJudge(settings.AiModel.Use);
+        private PhotoMeasures? MeasuresToJudge(PhotoOutcome? outcome) => outcome?.Entry?.Measures.ToJudge(settings.AiModel.Use, settings.SharpnessLimits.EyeSizeCorrection);
 
         // The measured photos, those taken from the file and the rest of the file's, the ones whose file is gone marked with the
         // time they were found so; a photo that came back loses its mark. Only written when something changed, so an unchanged

@@ -7,9 +7,9 @@ namespace FDR.Tools.Library
     // one (see docs/analysis.md, the model, M6)
     internal static class AnimalSize
     {
-        // Fitted on the user's judgements of eyes, measured by the square: the thousandths for each doubling, the size
-        // that changes nothing, and the sizes that were judged, beyond which it doesn't grow, as nothing is known of those and a wrong
-        // outline does less harm so
+        // Fitted on the user's judgements of eyes, measured by the square: the thousandths for each doubling with the eye's correction as
+        // it is by default, the size that changes nothing, and the sizes that were judged, beyond which it doesn't grow, as nothing is
+        // known of those and a wrong outline does less harm so
         internal const double ForEachDoubling = 15;
         internal const double ChangesNothing = 700;
         private const double Smallest = 200;
@@ -22,11 +22,11 @@ namespace FDR.Tools.Library
         // From the size that changes nothing, less than 0 for a smaller one, and 0 for one that isn't known
         internal static double DoublingsOf(double size) => size <= 0 ? 0 : Math.Log2(Math.Clamp(size, Smallest, Largest) / ChangesNothing);
 
-        // In whole thousandths
-        internal static int CorrectionOf(AnimalMeasure animal, int pictureHeight)
+        // In whole thousandths, in proportion to the setting for the eye's size, so with 0 no size counts
+        internal static int CorrectionOf(AnimalMeasure animal, int pictureHeight, int eyeSizeCorrection)
         {
             ArgumentNullException.ThrowIfNull(animal);
-            return (int)Math.Round(ForEachDoubling * DoublingsOf(Of(animal.HeadSize, animal.BodySize, pictureHeight)));
+            return (int)Math.Round(ForEachDoubling * eyeSizeCorrection / EyeSize.DefaultCorrection * DoublingsOf(Of(animal.HeadSize, animal.BodySize, pictureHeight)));
         }
     }
 }

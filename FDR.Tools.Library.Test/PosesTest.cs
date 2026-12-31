@@ -241,7 +241,7 @@ namespace FDR.Tools.Library.Test
             static PhotoMeasures OfSize(Shot shot, int bodySize)
             {
                 var measures = Measures(shot);
-                return measures with { JudgedAnimal = new AnimalMeasure(400, 240, 3, 700, bodySize, new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100), null) };
+                return measures with { JudgedAnimal = new AnimalMeasure(400, 240, 3, 700, bodySize, new EyeMeasure(3, measures.Sharpness!, measures.Light!, 100), null), EyeSizeCorrection = 25 };
             }
             static PosesFound FoundOfSizes(params (Shot Shot, int BodySize)[] shots) =>
                 Poses.Find(shots.Select(shot => (PhotoMeasures?)OfSize(shot.Shot, shot.BodySize)).ToList(), shots.Select(_ => (PhotoLevel?)Sharp()).ToList(), new RateSettings(), CancellationToken.None);

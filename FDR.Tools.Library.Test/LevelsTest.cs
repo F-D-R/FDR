@@ -55,7 +55,7 @@ namespace FDR.Tools.Library.Test
         {
             var eye = new EyeMeasure(3, new SharpnessMeasure(4000, 3000, steepness, 50), new LightMeasure(100, 200, 0, 0), 100);
             var animal = new AnimalMeasure(4000, 3000, 3, headSize, bodySize, eye, null);
-            return Measured(Tracked(TrackedPart.Body), 0.2, null, width, height) with { Animal = animal, JudgedAnimal = animal };
+            return Measured(Tracked(TrackedPart.Body), 0.2, null, width, height) with { Animal = animal, JudgedAnimal = animal, EyeSizeCorrection = 25 };
         }
 
         // Another animal's eye has the same limits, and the reason tells it
@@ -105,6 +105,29 @@ namespace FDR.Tools.Library.Test
             Levels.Of(AtTheEyesOutline(steepness, size), new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), verySharp, null, reason));
         }
 
+        // As the setting says, where the eye itself is measured and where it isn't; with 0 no size counts, nor is it told
+        [TestCase(3, 40, "Sharp", "sharpness 330 at the eye the AI model found, 290 before the correction for the eye's size, Sharp from 300")]
+        [TestCase(3, 0, "Soft", "sharpness 290 at the eye the AI model found, Sharp from 300")]
+        [TestCase(0.5, 40, "Sharp", "sharpness 309 at the eye the AI model found, 285 before the correction for the animal's size, Sharp from 300")]
+        [TestCase(0.5, 0, "Soft", "sharpness 285 at the eye the AI model found, Sharp from 300")]
+        public void TheSettingTellsHowMuchTheSizeCounts(double eyeScore, int eyeSizeCorrection, string level, string reason)
+        {
+            var judged = AtTheEyesOutline(0.2900, 170, eyeScore, 0.2850).ToJudge(true, eyeSizeCorrection);
+
+            Levels.Of(judged, new RateSettings()).Should().Be(new PhotoLevel(System.Enum.Parse<Level>(level), false, null, reason));
+        }
+
+        // Which of the animals decides too: the small eye measured a little sharper, or the large one once the size counts
+        [TestCase(0, "sharpness 320 at the eye the AI model found, Sharp from 300")]
+        [TestCase(40, "sharpness 310 at the eye the AI model found on another animal, Sharp from 300")]
+        public void TheSettingTellsWhichAnimalDecides(int eyeSizeCorrection, string reason)
+        {
+            var measures = AtTheEyesOutline(0.3200, 42.5);
+            var another = AtTheEyesOutline(0.3100, 85).Animal! with { OnAnotherAnimal = true };
+
+            Levels.Of((measures with { Animal = measures.Animal! with { Others = [another] } }).ToJudge(true, eyeSizeCorrection), new RateSettings()).Reason.Should().Be(reason);
+        }
+
         // Where nothing looks much like an eye, or the eye has too few edges, the square and the animal's size count instead, and with
         // too few edges in the square too there's no level
         [TestCase(0.4, 1.0, 0.2850, "sharpness 400 at the eye the AI model found, very sharp from 340")]
@@ -140,7 +163,7 @@ namespace FDR.Tools.Library.Test
         {
             var measures = Measured(Tracked(TrackedPart.Eye), 0.2850) with { Animal = AtTheEyeFound(0.2850, 700, 2800).Animal! with { HeadScore = withTheModel ? 1 : 3 } };
 
-            var judged = measures.ToJudge(withTheModel);
+            var judged = measures.ToJudge(withTheModel, 25);
 
             (judged.SizeCorrection, judged.JudgedSteepness).Should().Be((0, 0.2850));
             Levels.Of(judged, new RateSettings()).Reason.Should().Be("sharpness 285 at the eye, Sharp from 300");

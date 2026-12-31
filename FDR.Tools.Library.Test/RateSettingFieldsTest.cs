@@ -23,6 +23,7 @@ namespace FDR.Tools.Library.Test
                 "SharpnessLimits.Eye.TrashBelow", "SharpnessLimits.Eye.SharpFrom", "SharpnessLimits.Eye.VerySharpFrom",
                 "SharpnessLimits.TrackedFaceOrHead.TrashBelow", "SharpnessLimits.TrackedFaceOrHead.SharpFrom", "SharpnessLimits.TrackedFaceOrHead.VerySharpFrom",
                 "SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom",
+                "SharpnessLimits.EyeSizeCorrection",
                 "Poses.LikenessPercent", "Poses.FrameShiftPercent", "Poses.TimeWindowSeconds",
                 "Movements.ShortestSeconds", "Movements.BestPerMovement",
                 "ExcelList.Write", "ExcelList.Name",
@@ -58,6 +59,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits.TrackedFaceOrHead.VerySharpFrom", "Very sharp from", "‰", "Very sharp from [‰]", "380 ‰")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", "Trash below", "‰", "Trash below [‰]", "empty")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom", "Very sharp from", "‰", "Very sharp from [‰]", "340 ‰")]
+        [TestCase("SharpnessLimits.EyeSizeCorrection", "An eye twice as large counts as sharper by", "‰", "An eye twice as large counts as sharper by [‰]", "25 ‰")]
         [TestCase("Poses.FrameShiftPercent", "Max frame shift", "%", "Max frame shift [%]", "10%")]
         [TestCase("Poses.TimeWindowSeconds", "Time window", "s", "Time window [s]", "120 s")]
         [TestCase("Poses.LikenessPercent", "Likeness", "%", "Likeness [%]", "90%")]
@@ -107,6 +109,7 @@ namespace FDR.Tools.Library.Test
         // As the configurations file checks them, so the page checks the same while typing
         [TestCase("SharpnessLimits.Eye.TrashBelow", 0, 1000)]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom", 0, 1000)]
+        [TestCase("SharpnessLimits.EyeSizeCorrection", 0, 50)]
         [TestCase("Poses.FrameShiftPercent", 0, 40)]
         [TestCase("Poses.TimeWindowSeconds", 1, 600)]
         [TestCase("Poses.LikenessPercent", 0, 100)]
@@ -121,6 +124,7 @@ namespace FDR.Tools.Library.Test
 
         [TestCase("SharpnessLimits.Eye.TrashBelow", true, true, true, false)]
         [TestCase("SharpnessLimits.Eye.SharpFrom", true, true, false, false)]
+        [TestCase("SharpnessLimits.EyeSizeCorrection", true, true, false, false)]
         [TestCase("Movements.ShortestSeconds", true, false, false, false)]
         [TestCase("XmpSidecars.Ratings.Trash", true, true, false, false)]
         [TestCase("ExcelList.Write", false, false, false, false)]
@@ -271,6 +275,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("SharpnessLimits.TrackedFaceOrHead", "Rating limits, tracked face or head")]
         [TestCase("SharpnessLimits.AutofocusPointsInFocus", "Rating limits, AF points in focus")]
         [TestCase("SharpnessLimits.Eye.TrashBelow", "Rating limits, eye, trash below")]
+        [TestCase("SharpnessLimits.EyeSizeCorrection", "Rating limits, an eye twice as large counts as sharper by")]
         [TestCase("Poses.LikenessPercent", "Same pose, likeness")]
         [TestCase("ExcelList.Name", "Excel list, file name")]
         [TestCase("XmpSidecars.Ratings.Trash", "XMP sidecars, ratings, trash")]
@@ -287,11 +292,18 @@ namespace FDR.Tools.Library.Test
             RateSettingFields.DescriptionOf($"SharpnessLimits.{place}.{limit}").Should().EndWith(". In thousandths.");
         }
 
+        // With the size that changes nothing as it's counted
+        [Test]
+        public void TheHelpOfTheCorrectionForTheEyesSizeTellsTheSizeThatStays()
+        {
+            RateSettingFields.DescriptionOf("SharpnessLimits.EyeSizeCorrection").Should().Contain($" {EyeSize.ChangesNothing} pixels ").And.Contain(" 0 turns it off").And.EndWith(". In thousandths.");
+        }
+
         [Test]
         public void AGroupHasItsNameAndHelpToo()
         {
             RateSettingFields.NameOf("SharpnessLimits.Eye").Should().Be("Eye");
-            RateSettingFields.DescriptionOf("SharpnessLimits.Eye").Should().Be("For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, a large eye counts as a little sharper and a small one as a little less sharp.");
+            RateSettingFields.DescriptionOf("SharpnessLimits.Eye").Should().Be("For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, its size counts too, as the setting below the limits tells.");
             RateSettingFields.NameOf("SharpnessLimits.TrackedFaceOrHead").Should().Be("Tracked face or head");
             RateSettingFields.NameOf("XmpSidecars.Ratings").Should().Be("Ratings");
             RateSettingFields.DescriptionOf("FastStoneMarks.Marks").Should().StartWith("The mark each level's photos get");
@@ -322,6 +334,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("Poses.FrameShiftPercent", 50, 10),
                 new RateSettingChange("SharpnessLimits.Eye.SharpFrom", 400, 300),
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 1200, null),
+                new RateSettingChange("SharpnessLimits.EyeSizeCorrection", 60, 25),
                 new RateSettingChange("Movements.ShortestSeconds", 0.25, 1.5),
                 new RateSettingChange("ExcelList.Name", "list.txt", "ratings.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Soft", 7, 1),
@@ -331,6 +344,7 @@ namespace FDR.Tools.Library.Test
             errors.Should().Equal(
                 "Rating limits, eye: sharp from (400) can't be above very sharp from (340).",
                 "Rating limits, AF points in focus: trash below has to be a number from 0 to 1000, not 1200.",
+                "Rating limits, an eye twice as large counts as sharper by: it has to be from 0 to 50, not 60.",
                 "Same pose, likeness: it has to be from 0 to 100, not 120.",
                 "Same pose, max frame shift: it has to be from 0 to 40, not 50.",
                 "Movement sequences, shortest burst: it has to be from 0.5 to 60, not 0.25.",

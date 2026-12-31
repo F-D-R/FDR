@@ -409,7 +409,7 @@ Each photo's measurements say which version of the model measured it. Installing
 - **Photos measured with an older model** keep their measurements. The run's messages say how many there are in each folder and which versions measured them, and a warning at the end gives their number in all folders.
 - **"Measure again"** on the Rate page, or `-force` on the command line, measures these photos with the installed model, and only these. The others would get the same numbers again. If you stop the run, the next one with "Measure again" goes on with the photos that are left.
 - **New photos** are measured with the installed model. So until you use "Measure again", a folder can have photos measured with two versions, and they're compared with each other.
-- **Without asking**, a photo is measured again with the installed model if it was measured without the model, if its file has changed, if the program measures in a new way since then, or if you raised the "Sharp from" limit and the whole picture has to be searched for that (step 10).
+- **Without asking**, a photo is measured again with the installed model if it was measured without the model, if its file has changed, if the program measures in a new way since then, or if you changed the "Sharp from" limit or how much the eye's size counts, and the whole picture has to be searched for that (step 10).
 - **Photos measured with a newer model** than the installed one, e.g. on another computer, are taken as they are, and the run warns about them. "Measure again" and a raised limit leave them alone, so an older model doesn't replace what a newer one found.
 - **If the model is turned off or can't be used**, "Measure again" measures nothing, and what the model found in earlier runs is kept.
 
@@ -444,7 +444,7 @@ The same blur doesn't look the same on a small and on a large eye. A large eye c
 So the sharpness measured on the eye (step 8) is corrected by the size of the eye in the photo, the size of its outline (step 7) without what's around it:
 
 1. An eye of 85 pixels stays as measured, which is about the middle of the eyes checked.
-2. Each time the size doubles, the sharpness gets 25 more. Each time it halves, it gets 25 less.
+2. Each time the size doubles, the sharpness gets 25 more. Each time it halves, it gets 25 less. This 25 is a setting, see below.
 3. A size under 20 pixels counts as 20, and one over 300 pixels as 300. No smaller or larger eyes were checked, so nothing is known about them. And a wrong outline does less harm this way.
 
 What it gives:
@@ -469,14 +469,14 @@ What follows:
 
 The 25 was chosen on 320 photos judged by eye. With it 219 got the same level as when judged by eye. Without the correction it was 203, with half of it 214, and with twice as much 205.
 
-> **Goal:** the 25 becomes a setting, from 0 to 50. With 0 no size counts.
+**The setting "An eye twice as large counts as sharper by"**, among the rating limits on the Settings page, changes the 25. It can be from 0 to 50. With a higher number small eyes have to be sharper for the same level, and large ones less sharp. With 0 no size counts. After a change nothing has to be measured again, as the sharpness and the size of the eye are kept apart. Only a photo that falls under the "Sharp from" limit by it is looked at once more, if there are other animals in it (step 10).
 
 ### Where the eye itself isn't measured
 
 If the square is measured instead of the eye (step 8), there's no size of the eye to go by. Then the size of the animal corrects the sharpness, more roughly:
 
 1. The size is made of the head's size (step 6) and the whole animal's size (step 5), which count equally: they're multiplied, and the square root is taken. So a head of 350 pixels on an animal of 1,400 pixels gives 700 pixels. The head alone would be wrong for a bird with open wings: its head is small, though the bird fills the picture.
-2. At 700 pixels nothing changes. Each time the size doubles, the sharpness gets 15 more. Each time it halves, it gets 15 less.
+2. At 700 pixels nothing changes. Each time the size doubles, the sharpness gets 15 more. Each time it halves, it gets 15 less. That goes with the setting of the eye's size, 15 with its 25, so 30 with 50 and nothing with 0.
 3. A size under 200 pixels counts as 200, and one over 1,400 pixels as 1,400. So the correction is from −27 to +15.
 
 ## Step 10. Looking for other heads
@@ -502,7 +502,7 @@ What follows:
 - **If it isn't clear, another animal decides even if it's blurred**, and even if the place where the camera focused is sharp. The photo is judged there only if no head found in the whole picture counts.
 - **The sizes of the head and the animal are rougher than in steps 5 and 6**, as a square of the search covers much more of the picture. In 45 photos the same head was measured both ways: from the squares a small head came out up to 1.8 times as large, and a large one up to a third smaller. The eye is looked at in full size here too, so its outline and its size aren't rougher.
 - **In a flock of more than eight the sharpest one can be missed**, as the eight are chosen by the score, not by the sharpness.
-- **A photo is searched only once**, as what was found is kept. If you raise the "Sharp from" limit, the next run measures the photos again that fall under it now and weren't searched yet.
+- **A photo is searched only once**, as what was found is kept. If you raise the "Sharp from" limit, or change how much the eye's size counts (step 9), the next run measures the photos again that fall under the limit now and weren't searched yet.
 
 ## Step 11. Comparing the heads
 

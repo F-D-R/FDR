@@ -87,7 +87,7 @@ namespace FDR.Tools.Library.Test
             var outline = animal.Outline!;
             var eye = outline.Sharpness;
             var measuredValue = Levels.ThousandthsOf(eye.Steepness!.Value);
-            var correction = EyeSize.CorrectionOf(outline.Size, measured["eye"].Measures.Height);
+            var correction = EyeSize.CorrectionOf(outline.Size, measured["eye"].Measures.Height, 25);
             correction.Should().BeNegative("the eye is small");
             var corrected = measuredValue + correction;
             DetailsOf("eye", "measured").Should().Contain($": sharpness {measuredValue}, corrected to {corrected} for the eye's size, in the outline of the eye the AI model found, about {outline.Size:0} pixels large, and 50% of its radius around it, centred at {eye.CentreX}, {eye.CentreY}; brightness {animal.Eye.Light.Median:0} of 255 there; "
@@ -144,6 +144,34 @@ namespace FDR.Tools.Library.Test
             Measured().Should().OnlyContain(photo => (photo.Value.Measures.Animal!.Others != null) == (photo.Key == "two"));
 
             Run(true, null, Raised).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+        }
+
+        // The size counts in each run by what's kept, so with another correction only the photo that has to be searched by it is measured
+        // again; a photo not measured yet is searched by it at once
+        [Test]
+        public void AnotherCorrectionForTheEyesSizeMeasuresOnlyWhatHasToBeSearched()
+        {
+            WritePhoto("alone", TestAnimals.Picture());
+            WritePhoto("two", TestAnimals.Picture(true, false, TestAnimals.Another));
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            var measurementsFile = MeasurementsFile.PathIn(new DirectoryInfo(PhotosPath));
+            var sharpness = Measured().Values.Min(photo => Levels.ThousandthsOf(photo.Measures.Animal!.Outline!.Sharpness.Steepness!.Value));
+            Action<RateSettings> With(int eyeSizeCorrection) => settings =>
+                (settings.SharpnessLimits.EyeSizeCorrection, settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (eyeSizeCorrection, sharpness, sharpness);
+            string LevelOf(string name) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Level of {Path.Combine(PhotosPath, name + ".jpg")}: ", StringComparison.Ordinal));
+
+            Run(true, null, With(0)).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+            LevelOf("alone").Should().Contain($" at the eye the AI model found, very sharp from {sharpness}");
+            Run(false, null, With(50)).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+            Run(true, null, With(50)).Of(MessageType.Info).Should().Contain(Counts("1 measured again to look for other heads, 1 from the earlier measurements"));
+            LevelOf("alone").Should().Contain($" before the correction for the eye's size, Sharp from {sharpness}");
+            Run(true, null, With(50)).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements"));
+
+            File.Delete(measurementsFile);
+            Run(true, null, With(0)).Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.NotContain(line => line.Contains("searched"));
+            File.Delete(measurementsFile);
+            Run(true, null, With(50)).Of(MessageType.Info).Should().Contain(Counts("2 measured")).And.Contain($"Photos searched for other heads in {PhotosPath}: 1");
         }
 
         // Measured before other animals were kept: those with a sharp eye are taken as they are, the others measured once more
@@ -791,7 +819,7 @@ namespace FDR.Tools.Library.Test
             var animal = new AnimalMeasure(890, 370, 3.78, 140, 540, eye, eye with { Score = 2.1 }, true, [other], null, new EyeOutlineMeasure(new SharpnessMeasure(902, 366, 0.4567, 31), 45.1));
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[1]], [[2]], null, animal);
 
-            MeasurementsFile.Write(folder, [new MeasuredPhoto("a.cr3", 1, DateTime.UtcNow, null, DateTime.UtcNow, Measuring.Version, "1", null, measures.ToJudge(true), null)]);
+            MeasurementsFile.Write(folder, [new MeasuredPhoto("a.cr3", 1, DateTime.UtcNow, null, DateTime.UtcNow, Measuring.Version, "1", null, measures.ToJudge(true, 25), null)]);
 
             var read = MeasurementsFile.Read(folder)!.Single().Measures;
             read.Animal.Should().BeEquivalentTo(animal);
@@ -813,7 +841,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[]], [[]],
                 null, new AnimalMeasure(890, 370, 3, 140, 540, eye, null) { Outline = new EyeOutlineMeasure(new SharpnessMeasure(902, 366, steepness, 30), 170) });
 
-            Rate.Described(measures.ToJudge(true)).Should().StartWith(start);
+            Rate.Described(measures.ToJudge(true, 25)).Should().StartWith(start);
         }
 
         // From the head's limit on, and only with the model used
@@ -828,7 +856,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, atThePlace, light, 20, [[]], [[]],
                 new PointsMeasure(1, 1, [atThePlace]), new AnimalMeasure(890, 370, headScore, 140, 540, eye, null));
 
-            var judged = measures.ToJudge(withTheModel);
+            var judged = measures.ToJudge(withTheModel, 25);
 
             (judged.JudgedAtTheEyeFound, judged.JudgedSharpness, judged.JudgedLight, judged.Animal != null).Should().Be((atTheEye, atTheEye ? eye.Sharpness : atThePlace, atTheEye ? eye.Light : light, withTheModel));
             Rate.MeasuredAtOf(judged).Should().Be(atTheEye ? "the eye the AI model found" : "the AF points in focus");
@@ -844,7 +872,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[]], [[]],
                 null, new AnimalMeasure(890, 370, 3, 140, bodySize, eye, null));
 
-            Rate.Described(measures.ToJudge(true)).Should().StartWith(start).And.EndWith(end);
+            Rate.Described(measures.ToJudge(true, 25)).Should().StartWith(start).And.EndWith(end);
         }
 
         // A photo without a head or an AF place: at its AF place, or nowhere
@@ -854,7 +882,7 @@ namespace FDR.Tools.Library.Test
             var atThePlace = new SharpnessMeasure(700, 500, 0.2, 50);
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, atThePlace, null, null, [[]], [[]]);
 
-            (measures.ToJudge(true).JudgedAtTheEyeFound, measures.ToJudge(true).JudgedSharpness).Should().Be((false, atThePlace));
+            (measures.ToJudge(true, 25).JudgedAtTheEyeFound, measures.ToJudge(true, 25).JudgedSharpness).Should().Be((false, atThePlace));
         }
     }
 }

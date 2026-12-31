@@ -274,7 +274,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture(false, false, (new(820, 300, 100, 100), new Rgb24(0, 0, 255)), (new(870, 350, 40, 40), new Rgb24(210, 210, 210)), (new(850, 490, 40, 40), TestAnimals.White));
 
-            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0)!;
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0, 25)!;
 
             animal.Outline!.Sharpness.CentreX.Should().BeInRange(887, 893);
             animal.Outline!.Sharpness.CentreY.Should().BeInRange(367, 373);
@@ -301,7 +301,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model();
             using var picture = TestAnimals.Picture();
 
-            Measuring.AnimalOf(model, picture, null, RotateMode.None, 1000).Should().BeNull();
+            Measuring.AnimalOf(model, picture, null, RotateMode.None, 1000, 25).Should().BeNull();
         }
 
         // The camera's picture lies as the sensor does, however the camera was held; the model looks at it upright, and the places
@@ -318,7 +318,7 @@ namespace FDR.Tools.Library.Test
             picture[eyeX, eyeY].Should().Be(TestAnimals.White);
             picture[secondX, secondY].Should().Be(new Rgb24(255, 255, 150));
 
-            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, 0)!;
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), turn, 0, 25)!;
 
             picture[animal.HeadX, animal.HeadY].Should().BeOneOf(new Rgb24(0, 0, 255), TestAnimals.White);
             (animal.HeadScore, animal.Eye.Score).Should().Be((3.8, 2.93));
@@ -360,7 +360,7 @@ namespace FDR.Tools.Library.Test
             using (var animalsPart = TestAnimals.Picture()) picture.Mutate(context => context.DrawImage(animalsPart, new Point(0, 7000), 1f));
             var place = new AutofocusPlace(TestAnimals.Width, 8000, new AutofocusBox(700, 7500, 100, 100), null, FocusMode.NotRecorded, TrackedPart.NotRecorded, DetectedSubject.NotRecorded, null);
 
-            var animal = Measuring.AnimalOf(model, picture, place, RotateMode.None, 0)!;
+            var animal = Measuring.AnimalOf(model, picture, place, RotateMode.None, 0, 25)!;
 
             var (eyeX, eyeY) = MiddleOf(TestAnimals.Eye);
             ShouldBeMeasuredAt(picture, animal.Eye, (int)eyeX, 7000 + (int)eyeY, 12);
@@ -376,7 +376,7 @@ namespace FDR.Tools.Library.Test
             using var model = Model(0.3f);
             using var picture = TestAnimals.Picture();
 
-            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0)!;
+            var animal = Measuring.AnimalOf(model, picture, TestAnimals.FocusedInTheMiddle(picture.Width, picture.Height), RotateMode.None, 0, 25)!;
 
             animal.HeadScore.Should().BeInRange(2, 2.49);
             animal.Eye.Score.Should().Be(2.93);

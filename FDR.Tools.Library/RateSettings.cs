@@ -43,7 +43,7 @@ namespace FDR.Tools.Library
         // Every error, each naming its setting by its path, e.g. "RateSettings.Poses.LikenessPercent: It has to be from 0 to 100,
         // not 120.", so a page can show them all
         internal IEnumerable<string> Errors() =>
-            AiModel.Errors().Concat(SharpnessLimits.Errors()).Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
+            AiModel.Errors().Concat(SharpnessLimits.Errors()).Concat(RangeErrorsOf(SharpnessLimits, nameof(SharpnessLimits))).Concat(RangeErrorsOf(Poses, nameof(Poses))).Concat(RangeErrorsOf(Movements, nameof(Movements)))
                 .Concat(ExcelList.Errors()).Concat(XmpSidecars.Ratings.Errors()).Concat(FastStoneMarks.Errors());
 
         // As the settings' Range marks give them
@@ -85,7 +85,7 @@ namespace FDR.Tools.Library
     public sealed class SharpnessLimitSets
     {
         // As calibrated on the user's judgements of eyes
-        [Display(Name = "Eye", Description = "For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, a large eye counts as a little sharper and a small one as a little less sharp.")]
+        [Display(Name = "Eye", Description = "For the photos whose sharpness is measured at an eye, the one the AI model found or the camera tracked. At the one the AI model found, its size counts too, as the setting below the limits tells.")]
         public SharpnessLimits Eye { get; } = new(230, 300, 340);
 
         // As calibrated on the user's judgements of faces and heads
@@ -95,6 +95,12 @@ namespace FDR.Tools.Library
         // The eye's until calibrated on shots measured at their points, never Trash until then
         [Display(Name = "AF points in focus", Description = "For the photos whose sharpness is measured at the camera's AF points in focus, as it tracked no eye, face or head.")]
         public SharpnessLimits AutofocusPointsInFocus { get; } = new(null, 300, 340);
+
+        // Of the size of the animal too, where the eye itself can't be measured
+        [Display(Name = "An eye twice as large counts as sharper by", Description = "For the eye the AI model found, as the same blur shows less on a large eye than on a small one. An eye of 85 pixels stays as measured; each time the size doubles the sharpness gets this much more, and each time it halves this much less. 0 turns it off. In thousandths.")]
+        [Unit("‰")]
+        [Range(0, 50)]
+        public int EyeSizeCorrection { get; set; } = EyeSize.DefaultCorrection;
 
         internal IEnumerable<string> Errors() =>
             Eye.Errors($"{nameof(RateSettings.SharpnessLimits)}.{nameof(Eye)}")

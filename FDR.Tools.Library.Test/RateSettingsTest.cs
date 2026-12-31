@@ -33,6 +33,20 @@ namespace FDR.Tools.Library.Test
             Of(settings.SharpnessLimits.Eye).Should().Be((230, 300, 340));
             Of(settings.SharpnessLimits.TrackedFaceOrHead).Should().Be((240, 330, 380));
             Of(settings.SharpnessLimits.AutofocusPointsInFocus).Should().Be(((int?)null, 300, 340));
+            settings.SharpnessLimits.EyeSizeCorrection.Should().Be(25);
+        }
+
+        // From 0, where no size counts, to 50
+        [TestCase(0)]
+        [TestCase(30)]
+        [TestCase(50)]
+        public void TheCorrectionForTheEyesSizeIsSetBesideTheLimits(int eyeSizeCorrection)
+        {
+            var text = $$"""{ "RateSettings": { "SharpnessLimits": { "eyesizecorrection": {{eyeSizeCorrection}} } } }""";
+
+            var settings = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings;
+
+            (settings.SharpnessLimits.EyeSizeCorrection, Of(settings.SharpnessLimits.Eye)).Should().Be((eyeSizeCorrection, (230, 300, 340)));
         }
 
         // A limit given replaces its default only, in any letter case; Trash below empty means never Trash. Equal limits leave a
@@ -83,12 +97,14 @@ namespace FDR.Tools.Library.Test
         [TestCase("Poses", "TimeWindowSeconds", "601", "from 1 to 600, not 601")]
         [TestCase("Poses", "LikenessPercent", "-1", "from 0 to 100, not -1")]
         [TestCase("Poses", "LikenessPercent", "101", "from 0 to 100, not 101")]
+        [TestCase("SharpnessLimits", "EyeSizeCorrection", "-1", "from 0 to 50, not -1")]
+        [TestCase("SharpnessLimits", "EyeSizeCorrection", "51", "from 0 to 50, not 51")]
         [TestCase("Movements", "ShortestSeconds", "0.4", "from 0.5 to 60, not 0.4")]
         [TestCase("Movements", "ShortestSeconds", "60.5", "from 0.5 to 60, not 60.5")]
         [TestCase("Movements", "ShortestSeconds", "NaN", "from 0.5 to 60, not NaN")]
         [TestCase("Movements", "BestPerMovement", "-1", "from 0 to 10, not -1")]
         [TestCase("Movements", "BestPerMovement", "11", "from 0 to 10, not 11")]
-        public void APosesSettingOutOfRangeIsAnError(string group, string setting, string value, string range)
+        public void ASettingOutOfRangeIsAnError(string group, string setting, string value, string range)
         {
             var text = $$"""{ "RateSettings": { "{{group}}": { "{{setting}}": {{value}} } } }""";
 
