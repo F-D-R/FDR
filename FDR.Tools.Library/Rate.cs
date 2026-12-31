@@ -50,11 +50,16 @@ namespace FDR.Tools.Library
 
         internal GraphicsCards GraphicsCards { get; init; } = GraphicsCards.OfThisComputer;
 
-        // A photo: its JPG, and its RAW, which is measured; null in a folder of JPGs only, whose JPG is measured
-        internal sealed record PhotoToRate(ExifFile Jpg, ExifFile? Raw);
+        // A photo: its RAW, which is measured, null in a folder of JPGs only, whose JPG is measured; the JPG of the RAW's name, null
+        // when it was deleted; and the RAW's other JPGs, the modified ones. It has a JPG at least, and is named by its own one, else
+        // by its RAW.
+        internal sealed record PhotoToRate(ExifFile? Jpg, ExifFile? Raw, List<ExifFile> OtherJpgs)
+        {
+            internal ExifFile Shown => Jpg ?? Raw!;
+        }
 
-        // A folder of photos to rate, and what it leaves out: the JPGs without a RAW of the same name (crops, panoramas, a phone's
-        // photos) and the RAWs without their JPG (not converted yet)
+        // A folder of photos to rate, and what it leaves out: the JPGs without a RAW (a phone's photos, panoramas) and the RAWs
+        // without a JPG (not converted yet)
         internal sealed record FolderToRate(DirectoryInfo Folder, List<PhotoToRate> Photos, List<ExifFile> JpgsWithoutRaw, List<ExifFile> RawsWithoutJpg);
 
         // How a photo got its measures in a run, as each folder counts them
@@ -116,15 +121,17 @@ namespace FDR.Tools.Library
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token).Concat(folders.FilesOfTheOtherFolder(folder, token))
                 .Where(file => !Common.IsHiddenByName(file.Name)).ToList();
             var foldersToRate = FoldersToRate(folders.PhotoFolderOfJpgOrRawFolderGiven(folder) ?? folder, files);
-            foreach (var leftOut in foldersToRate)
+            foreach (var folderToRate in foldersToRate)
             {
-                WarnOfLeftOut(leftOut.JpgsWithoutRaw, leftOut.Folder, "JPGs without a RAW of the same name, not rated (e.g. crops, panoramas, a phone's photos)", "Not rated, as it has no RAW");
-                WarnOfLeftOut(leftOut.RawsWithoutJpg, leftOut.Folder, "RAWs without their JPG, not rated until they're converted", "Not rated, as it has no JPG");
+                WarnOfLeftOut(folderToRate.JpgsWithoutRaw, folderToRate.Folder, "JPGs without a RAW, not rated (e.g. a phone's photos, panoramas)", "Not rated, as it has no RAW");
+                WarnOfLeftOut(folderToRate.RawsWithoutJpg, folderToRate.Folder, "RAWs without their JPG, not rated until they're converted", "Not rated, as it has no JPG");
+                foreach (var photo in folderToRate.Photos.Where(photo => photo.Jpg == null))
+                    reporter.Verbose($"Its own JPG is gone, but it's rated, as a modified one is there: {photo.Raw!.FullName} ({string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))})");
             }
             var toRate = foldersToRate.Where(folderToRate => folderToRate.Photos.Count > 0).ToList();
             if (toRate.Count == 0)
             {
-                reporter.Warning($"No photos to rate in {folder.FullName}: a photo to rate is a JPG in the JPG folder ({JpgAndRawFolders.Shown(folders.JpgFolder)}) with its RAW of the same name in the RAW folder ({JpgAndRawFolders.Shown(folders.RawFolder)}).");
+                reporter.Warning($"No photos to rate in {folder.FullName}: a photo to rate is a RAW in the RAW folder ({JpgAndRawFolders.Shown(folders.RawFolder)}) with its JPG, also a modified one, in the JPG folder ({JpgAndRawFolders.Shown(folders.JpgFolder)}).");
                 return;
             }
             foreach (var folderToRate in toRate) reporter.Verbose($"Photos to rate in {folderToRate.Folder.FullName}: {folderToRate.Photos.Count}");
@@ -240,7 +247,7 @@ namespace FDR.Tools.Library
         private static string LowerFirst(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 
         // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
-        private static FileInfo MeasuredFileOf(PhotoToRate photo) => (photo.Raw ?? photo.Jpg).FileInfo;
+        private static FileInfo MeasuredFileOf(PhotoToRate photo) => (photo.Raw ?? photo.Shown).FileInfo;
 
         // The content's hash from the file's hash file (the whole file's in an older one), or null if it has none that can be read
         private static string? HashOf(FileInfo file)
@@ -267,7 +274,7 @@ namespace FDR.Tools.Library
             if (alike.Count == 0) return null;
             try
             {
-                var taken = Measuring.ReadTaken(photo.Raw?.FileInfo, photo.Jpg.FileInfo);
+                var taken = Measuring.ReadTaken(photo.Raw?.FileInfo, photo.Shown.FileInfo);
                 return taken == null ? null : alike.FirstOrDefault(entry => entry.Measures.Taken == taken);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or MetadataExtractor.ImageProcessingException)
@@ -352,7 +359,7 @@ namespace FDR.Tools.Library
                         try
                         {
                             // What the model saw is held to compare the heads by, as far as the memory allows; the rest is looked at again
-                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Jpg.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom, patches =>
+                            var measures = Measuring.Measure(photo.Raw?.FileInfo, photo.Shown.FileInfo, model, settings.SharpnessLimits.Eye.SharpFrom, patches =>
                             {
                                 if (Interlocked.Add(ref held, patches.Bytes) <= Common.MemoryForFilesAtATime) seen[item.Index] = patches;
                             });
@@ -490,12 +497,12 @@ namespace FDR.Tools.Library
                 if (measure.PlaceUnreadable)
                     reporter.Verbose($"Can't read the AF place of {MeasuredFileOf(photo).FullName}: {measure.WhyNoPlace}");
                 else if (measure.Place?.Box is { } box)
-                    reporter.Verbose($"AF place of {photo.Jpg.FullName}: {Described(measure.Place, box, measure.Points)}");
+                    reporter.Verbose($"AF place of {photo.Shown.FullName}: {Described(measure.Place, box, measure.Points)}");
                 else
-                    reporter.Verbose($"No AF place for {photo.Jpg.FullName}: {measure.WhyNoPlace}");
+                    reporter.Verbose($"No AF place for {photo.Shown.FullName}: {measure.WhyNoPlace}");
                 var how = outcome!.How.GetDisplayName() + (outcome.RenamedFrom != null ? $" from {outcome.RenamedFrom}" : "")
                     + (AgeOfModel(outcome.Entry!, model) != 0 ? $", with version {outcome.Entry!.Model} of the AI model" : "");
-                reporter.Verbose($"Measures of {photo.Jpg.FullName}, {how}: {Described(measure)}");
+                reporter.Verbose($"Measures of {photo.Shown.FullName}, {how}: {Described(measure)}");
             }
             return new(older.Count, newer.Count, outcomes.Count(outcome => outcome?.How == MeasurementType.OfAnOlderModel));
         }
@@ -541,12 +548,12 @@ namespace FDR.Tools.Library
             foreach (var pair in found.OtherHeads)
             {
                 var likeness = heads[(pair.First, pair.Other)];
-                reporter.Verbose($"Different heads in {folder}: {photos[pair.First].Jpg.Name} and {photos[pair.Other].Jpg.Name}, {Percent(likeness.Average)} alike on average, {Percent(likeness.LeastAlikeTenth)} in the least alike tenth");
+                reporter.Verbose($"Different heads in {folder}: {photos[pair.First].Shown.Name} and {photos[pair.Other].Shown.Name}, {Percent(likeness.Average)} alike on average, {Percent(likeness.LeastAlikeTenth)} in the least alike tenth");
             }
             for (int number = 0; number < found.Movements.Count; number++)
             {
                 var movement = found.Movements[number];
-                reporter.Verbose($"Movement {number + 1} in {folder}: {movement.Photos.Length} photos in {movement.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s, from {photos[movement.Photos[0]].Jpg.Name} to {photos[movement.Photos[^1]].Jpg.Name}");
+                reporter.Verbose($"Movement {number + 1} in {folder}: {movement.Photos.Length} photos in {movement.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s, from {photos[movement.Photos[0]].Shown.Name} to {photos[movement.Photos[^1]].Shown.Name}");
             }
 
             var counts = Enum.GetValues<Level>().Select(level => (Level: level, Count: levels.Count(photoLevel => photoLevel?.Level == level))).Where(count => count.Count > 0)
@@ -562,11 +569,11 @@ namespace FDR.Tools.Library
                 if (levels[index] is not { } photoLevel || found.Photos[index] is not { } inPoses) continue;
                 var where = $"pose {inPoses.Pose}" + (inPoses.Movement is { } movement ? $", movement {movement}" : "");
                 if (inPoses.Best is { } best)
-                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: Best, {BestDescribed(best)}, {where} ({photoLevel.Reason})");
+                    reporter.Verbose($"Level of {photos[index].Shown.FullName}: Best, {BestDescribed(best)}, {where} ({photoLevel.Reason})");
                 else if (photoLevel.Level is { } level)
-                    reporter.Verbose($"Level of {photos[index].Jpg.FullName}: {level.GetDisplayName()}{(photoLevel.VerySharp ? ", very sharp" : "")}, {where} ({photoLevel.Reason})");
+                    reporter.Verbose($"Level of {photos[index].Shown.FullName}: {level.GetDisplayName()}{(photoLevel.VerySharp ? ", very sharp" : "")}, {where} ({photoLevel.Reason})");
                 else
-                    reporter.Verbose($"No level for {photos[index].Jpg.FullName}, {where}: {photoLevel.Reason}");
+                    reporter.Verbose($"No level for {photos[index].Shown.FullName}, {where}: {photoLevel.Reason}");
             }
             return (found, levels);
         }
@@ -675,7 +682,7 @@ namespace FDR.Tools.Library
             {
                 if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
                 var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
-                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Jpg.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
+                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
             var name = settings.ExcelList.Name;
@@ -1057,11 +1064,11 @@ namespace FDR.Tools.Library
             foreach (var file in files) reporter.Verbose($"{why}: {file.FullName}");
         }
 
-        // Each folder of photos in the listing, the folder and those below: its JPGs are in its JPG folder and its RAWs in its RAW
-        // folder, paired by their names without the extension, in any letter case. One with a photo is rated with its own; one
-        // with RAWs only says they aren't rated (an empty list of photos); one with JPGs only isn't rated, e.g. a resized copy's,
-        // unless it's the folder given, whose JPGs are rated then. The paths are compared in any letter case, as the
-        // listings' are.
+        // Each folder of photos in the listing, the folder and those below: its JPGs are in its JPG folder and its RAWs in its
+        // RAW folder, paired by their names as Cleanup does, so a RAW it keeps for a modified JPG is rated too. One with a photo
+        // is rated with its own; one with RAWs only says they aren't rated (an empty list of photos); one with JPGs only isn't
+        // rated, e.g. a resized copy's, unless it's the folder given, whose JPGs are rated then. The paths are compared in any
+        // letter case, as the listings' are.
         internal List<FolderToRate> FoldersToRate(DirectoryInfo folder, List<ExifFile> files)
         {
             ArgumentNullException.ThrowIfNull(folder);
@@ -1076,18 +1083,29 @@ namespace FDR.Tools.Library
                 var jpgs = jpgsByPhotoFolder[photoFolder].ToList();
                 var raws = rawsByPhotoFolder[photoFolder].ToList();
                 var rawsByName = raws.ToLookup(raw => Path.GetFileNameWithoutExtension(raw.Name), StringComparer.OrdinalIgnoreCase);
-                var jpgNames = jpgs.Select(jpg => Path.GetFileNameWithoutExtension(jpg.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var photos = jpgs.Where(jpg => rawsByName.Contains(Path.GetFileNameWithoutExtension(jpg.Name)))
-                    .Select(jpg => new PhotoToRate(jpg, rawsByName[Path.GetFileNameWithoutExtension(jpg.Name)].First())).ToList();
-                var rawsWithoutJpg = raws.Where(raw => !jpgNames.Contains(Path.GetFileNameWithoutExtension(raw.Name))).ToList();
+                var jpgsByRawName = jpgs.ToLookup(jpg => RawNameOf(Path.GetFileNameWithoutExtension(jpg.Name), rawsByName), StringComparer.OrdinalIgnoreCase);
+                var photos = jpgsByRawName.Where(ofRaw => ofRaw.Key != null).Select(ofRaw =>
+                {
+                    var own = ofRaw.FirstOrDefault(jpg => string.Equals(Path.GetFileNameWithoutExtension(jpg.Name), ofRaw.Key, StringComparison.OrdinalIgnoreCase));
+                    return new PhotoToRate(own, rawsByName[ofRaw.Key!].First(), ofRaw.Where(jpg => jpg != own).ToList());
+                }).ToList();
+                var rawsWithoutJpg = raws.Where(raw => !jpgsByRawName.Contains(Path.GetFileNameWithoutExtension(raw.Name))).ToList();
                 if (photos.Count > 0)
-                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), photos, jpgs.Where(jpg => !rawsByName.Contains(Path.GetFileNameWithoutExtension(jpg.Name))).ToList(), rawsWithoutJpg));
+                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), photos, jpgsByRawName[null].ToList(), rawsWithoutJpg));
                 else if (raws.Count > 0)
                     foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), [], [], rawsWithoutJpg));
                 else if (string.Equals(photoFolder, given, StringComparison.OrdinalIgnoreCase))
-                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), jpgs.Select(jpg => new PhotoToRate(jpg, null)).ToList(), [], []));
+                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), jpgs.Select(jpg => new PhotoToRate(jpg, null, [])).ToList(), [], []));
             }
             return foldersToRate;
+        }
+
+        // The name of the RAW a JPG belongs to, or null: its own, else the longest one it goes on from, as Cleanup takes a modified JPG
+        private static string? RawNameOf(string jpgName, ILookup<string, ExifFile> rawsByName)
+        {
+            for (int length = jpgName.Length; length > 0; length--)
+                if (rawsByName.Contains(jpgName[..length]) && Raw.IsJpgOf(jpgName, jpgName[..length])) return jpgName[..length];
+            return null;
         }
     }
 }

@@ -71,32 +71,98 @@ namespace FDR.Tools.Library.Test
             return rate.FoldersToRate(folder, Common.GetFiles(folder, "*.*", true, token).Where(file => !Common.IsHiddenByName(file.Name)).ToList()).ToArray();
         }
 
-        // Paired by the name in any letter case; a crop's or a phone's JPG has no RAW of its name, a RAW not converted yet no JPG.
+        // Paired by the name in any letter case; a phone's JPG has no RAW, a RAW not converted yet no JPG, and a modified JPG beside
+        // its original is no photo of its own.
         // Hidden files, FDR's own and the videos aren't photos. Each folder says what it leaves out, naming the files in the details.
         // In each of the four ways the JPG and the RAW folders can be set, each empty or named.
         [TestCase("", "RAW")]
         [TestCase("", "")]
         [TestCase("JPG", "RAW")]
         [TestCase("JPG", "")]
-        public void APhotoIsAJpgWithItsRawOfTheSameName(string jpgFolder, string rawFolder)
+        public void APhotoIsARawWithItsJpg(string jpgFolder, string rawFolder)
         {
             var folderPath = NewFolder("250607");
-            Write(Path.Combine(folderPath, jpgFolder), "IMG_0001.jpg", "IMG_0002.JPG", "IMG_0002c.jpg", "phone.jpg", ".IMG_0004.jpg", ".IMG_0001.jpg.md5", "clip.mp4");
+            Write(Path.Combine(folderPath, jpgFolder), "IMG_0001.jpg", "img_0001 crop.jpg", "IMG_0002.JPG", "IMG_0002c.jpg", "phone.jpg", ".IMG_0004.jpg", ".IMG_0001.jpg.md5", "clip.mp4");
             Write(Path.Combine(folderPath, rawFolder), "IMG_0001.cr3", "img_0002.CR3", "IMG_0003.cr3", ".IMG_0004.cr3", ".IMG_0001.cr3.md5");
 
             RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().Equal(
-                $"JPGs without a RAW of the same name, not rated (e.g. crops, panoramas, a phone's photos): 2 in {folderPath}",
+                $"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}",
                 $"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
-                $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "IMG_0002c.jpg")}",
                 $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "phone.jpg")}",
                 $"Not rated, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
                 $"Photos to rate in {folderPath}: 2" });
-            var photos = FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos;
-            photos.Select(photo => (photo.Jpg.Name, photo.Raw?.Name)).Should().Equal(("IMG_0001.jpg", "IMG_0001.cr3"), ("IMG_0002.JPG", "img_0002.CR3"));
+            reporter.Of(MessageType.Verbose).Should().NotContain(message => message.Contains("IMG_0002c") || message.Contains("crop"));
+            PairsIn(jpgFolder, rawFolder, folderPath).Should().BeEquivalentTo(new (string?, string?)[] { ("IMG_0001.jpg", "IMG_0001.cr3"), ("IMG_0002.JPG", "img_0002.CR3") });
+            FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))).Should().BeEquivalentTo("img_0001 crop.jpg", "IMG_0002c.jpg");
+        }
+
+        private (string? Jpg, string? Raw)[] PairsIn(string jpgFolder, string rawFolder, string folderPath) =>
+            FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => (photo.Jpg?.Name, photo.Raw?.Name)).ToArray();
+
+        // Its own JPG deleted, but a modified one kept, so Cleanup keeps the RAW too: a crop, a second version, one named in words, a
+        // panorama that starts with it. A digit after the name is another photo's. In each of the four ways the folders can be set.
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void ARawWithOnlyAModifiedJpgIsRatedToo(string jpgFolder, string rawFolder)
+        {
+            var folderPath = NewFolder("250607");
+            Write(Path.Combine(folderPath, jpgFolder), "IMG_0001c.jpg", "IMG_0001m2.jpg", "img_0002 crop.JPG", "IMG_00030.jpg", "IMG_0004-0006p.jpg");
+            Write(Path.Combine(folderPath, rawFolder), "IMG_0001.cr3", "IMG_0002.cr3", "IMG_0003.cr3", "IMG_0004.cr3");
+
+            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 3, in 1 folder");
+            reporter.Of(MessageType.Warning).Should().Equal(
+                $"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}",
+                $"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] {
+                $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "IMG_00030.jpg")}",
+                $"Not rated, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
+                $"Its own JPG is gone, but it's rated, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0001.cr3")} (IMG_0001c.jpg, IMG_0001m2.jpg)",
+                $"Its own JPG is gone, but it's rated, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0002.cr3")} (img_0002 crop.JPG)" });
+            PairsIn(jpgFolder, rawFolder, folderPath).Should().BeEquivalentTo(new (string?, string?)[] { (null, "IMG_0001.cr3"), (null, "IMG_0002.cr3"), (null, "IMG_0004.cr3") });
+        }
+
+        // The longest name it goes on from, so the other RAW is one whose JPG was deleted
+        [Test]
+        public void AJpgBelongsToOneRawOnly()
+        {
+            var folderPath = NewFolder("250607");
+            Write(folderPath, "IMG_0001a.jpg", "IMG_0002ac.jpg");
+            Write(Path.Combine(folderPath, "RAW"), "IMG_0001.cr3", "IMG_0001a.cr3", "IMG_0002.cr3", "IMG_0002a.cr3");
+
+            PairsIn("", "RAW", folderPath).Should().BeEquivalentTo(new (string?, string?)[] { ("IMG_0001a.jpg", "IMG_0001a.cr3"), (null, "IMG_0002a.cr3") });
+            FoldersToRate(RateWith("", "RAW"), folderPath).Single().RawsWithoutJpg.Select(raw => raw.Name).Should().BeEquivalentTo("IMG_0001.cr3", "IMG_0002.cr3");
+        }
+
+        // Named by its RAW then; its measurements are taken from the file as before, and it keeps its pose and its row of the list
+        [TestCase("", "RAW")]
+        [TestCase("", "")]
+        [TestCase("JPG", "RAW")]
+        [TestCase("JPG", "")]
+        public void APhotoStaysRatedWhenOnlyItsModifiedJpgIsLeft(string jpgFolder, string rawFolder)
+        {
+            var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
+            RateWithList(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            var list = ListIn(folderPath);
+            File.Move(Path.Combine(jpgPath, "b.jpg"), Path.Combine(jpgPath, "bm.jpg"));
+
+            reporter = new RecordingReporter();
+            RateWithList(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+
+            var raw = Path.Combine(rawPath, "b.cr3");
+            reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 2 photos in {folderPath}: 2 from the earlier measurements",
+                $"Poses of the 2 photos measured in {folderPath}: 1 pose of 2 photos; no movement", $"Excel list unchanged in {folderPath}: ratings.xlsx" });
+            reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"Measures of {raw}, from the earlier measurements: {EyeMeasures}",
+                $"No level for {raw}, pose 1: the RAW holds only a small preview, 1024×683 pixels of the camera's 8192×5464" });
+            ListIn(folderPath).Should().Be(list).And.Contain("b");
+            MeasuredIn(folderPath).Select(photo => (photo.File, photo.Gone)).Should().Equal(("a.cr3", null), ("b.cr3", null));
         }
 
         // A day's resized copies aren't rated, without a word, nor with a RAW folder named a panorama's frames, which are beside their
@@ -235,7 +301,7 @@ namespace FDR.Tools.Library.Test
 
             RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Warning).Should().Equal($"No photos to rate in {folderPath}: a photo to rate is a JPG in the JPG folder ({jpgFolderShown}) with its RAW of the same name in the RAW folder ({rawFolderShown}).");
+            reporter.Of(MessageType.Warning).Should().Equal($"No photos to rate in {folderPath}: a photo to rate is a RAW in the RAW folder ({rawFolderShown}) with its JPG, also a modified one, in the JPG folder ({jpgFolderShown}).");
             reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("Photos to rate"));
         }
 
@@ -276,7 +342,7 @@ namespace FDR.Tools.Library.Test
             RateWith("JPG", rawFolder).RateFolder(new DirectoryInfo(jpgFolderPath), false, token);
 
             reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 1, in 1 folder");
-            reporter.Of(MessageType.Warning).Should().Equal($"JPGs without a RAW of the same name, not rated (e.g. crops, panoramas, a phone's photos): 1 in {folderPath}");
+            reporter.Of(MessageType.Warning).Should().Equal($"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}");
         }
 
         // As its folder of photos given, which then is a folder of JPGs only, though the RAW folder is there; in the four ways a

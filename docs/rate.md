@@ -31,14 +31,21 @@ What follows:
 |---|---|
 | A JPG and its RAW, with the same name | It's rated. The JPG only shows that the photo is still there; nothing is measured on it. |
 | The same, but the RAW has only a small preview in it | It gets no level, as the sharpness of a small picture can't be compared. Small means under 90% of the camera's own picture size. |
-| A RAW without its JPG | It isn't rated. Its JPG may have been deleted while culling, and the RAW not yet, or it isn't converted yet. |
-| A JPG without its RAW, e.g. a crop, a panorama, a phone's photo or a resized copy | It gets no level, as only the RAW tells where the camera focused. More about it below. |
+| A RAW whose own JPG was deleted, but a modified one of it is there, e.g. a crop | It's rated the same way, as you've kept the photo. More about it below. |
+| A RAW without any JPG | It isn't rated. Its JPG may have been deleted while culling, and the RAW not yet, or it isn't converted yet. |
+| A JPG without a RAW, e.g. a phone's photo, a panorama or a resized copy | It gets no level, as only the RAW tells where the camera focused. More about it below. |
+
+### The modified JPGs of a RAW
+
+A JPG belongs to a RAW if it has the same name, or if its name goes on after the RAW's with anything but a digit. So `IMG_0001c.jpg` and `IMG_0001 crop.jpg` belong to `IMG_0001.CR3`, but `IMG_00012.jpg` is another photo. That's the same rule as in Cleanup: a RAW that Cleanup keeps is a photo you've kept, so Rate has to know it too. Without it, Rate could choose another shot of the pose as the Best, though you've kept and edited a better one.
+
+> **Goal:** FastStone's mark goes on every JPG of the RAW that has none yet, also on the modified ones. Today only the JPG with the RAW's own name gets it. Trash is never set on a modified JPG, as you've put work into it, and a panorama gets no mark at all.
 
 ### A JPG without its RAW
 
 It gets no level, not even with the AI model turned on, and without a level it can't be Best. What happens to it depends on its folder:
 
-- **The folder has RAWs too**, e.g. crops and panoramas among the photos: these JPGs are left out, and Rate says how many.
+- **The folder has RAWs too**, e.g. a phone's photos among the camera's: these JPGs are left out, and Rate says how many.
 - **The folder has no RAWs**, e.g. resized copies or a phone's photos: it's rated only if it's the folder you chose. Its photos are only grouped into poses and movements, which are found by comparing the pictures and their shooting times. Only the Excel list gets these: the XMP sidecars are for RAWs only, and FastStone has no place for poses.
 
 > **Goal**, for a folder without RAWs:

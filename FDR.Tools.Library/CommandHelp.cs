@@ -67,7 +67,7 @@ namespace FDR.Tools.Library
                 Operation.Rate =>
                 [
                     .. RateSummary,
-                    "Each folder of photos is rated on its own: its photos are the JPGs of its JPG folder that have a RAW of the same name in its RAW folder. Its other JPGs aren't rated (crops, panoramas, a phone's photos), nor its RAWs without their JPG, which have to be converted first; each is warned of. A folder of JPGs only, e.g. of resized copies, is rated only when it's the folder given itself.",
+                    "Each folder of photos is rated on its own: its photos are the RAWs of its RAW folder that still have a JPG in its JPG folder, their own or a modified one, as Cleanup takes them: IMG_0001c.jpg belongs to IMG_0001.CR3, as no digit follows the RAW's name in it. A RAW without any JPG isn't rated, as it has to be converted first, nor a JPG without a RAW (e.g. a phone's photo, a panorama); each is warned of. A folder of JPGs only, e.g. of resized copies, is rated only when it's the folder given itself.",
                     "Given a RAW or a JPG folder itself, it rates its folder of photos, the one above, as if that was given, without the folder's other subfolders.",
                     WhereTheFoldersAre,
                     "Where the camera focused, its AF place, is read from the photo's RAW: the box of what the camera tracked (the eye, the face, the head or the body), else its AF area, in pixels from the picture's top left corner. Each folder says what its photos' AF places are, each photo's in the details.",
@@ -120,7 +120,7 @@ namespace FDR.Tools.Library
         private static IReadOnlyList<string> RateSummary =>
         [
             "Rates the photos of the folder, subfolders included, by how sharp they are, and finds the best of each pose.",
-            "A photo to rate is a JPG of the JPG folder with its RAW of the same name in the RAW folder, as the settings set them; each folder of photos is rated on its own.",
+            "A photo to rate is a RAW of the RAW folder with its JPG, also a modified one, in the JPG folder, as the settings set them; each folder of photos is rated on its own.",
             $"The sharpness is measured on the RAW: at the eye of the animal the AI model finds, if it's installed, else where the camera focused: at the eye, the face, the head or the body it tracked, else in its AF area. Each photo gets a level, {LevelsDescription}, by the limits in the settings; the sharpest shot of each pose is {Level.Best.GetDisplayName()}.",
             "The measurements are kept in each folder, and the next run takes them while the photos are unchanged.",
             "Its outputs, each turned on in the settings: an Excel list in each folder, the ratings and the poses as keywords in the RAWs' XMP sidecars, and FastStone's marks, on Windows."
