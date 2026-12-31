@@ -21,7 +21,7 @@ namespace FDR.Tuning.Test
             new(sample, 1, Measuring.Version, new FoundByModel(1, new FoundHead(headX, headY, 300, 5, true), [], false), null, []) { AnimalSize = size };
 
         private static SharpnessResults ResultsOf(Samples samples, IEnumerable<MeasuredEye> measured, params KeptFindings[] found) =>
-            new(samples, measured.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), found.ToDictionary(one => one.Sample));
+            new(samples, measured.ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), new Dictionary<(string, EyeLine), MarkedEye>(), found.ToDictionary(one => one.Sample));
 
         [Test]
         public void TheWordIsBesideWhatWasMeasuredAtTheEye()
@@ -79,6 +79,21 @@ namespace FDR.Tuning.Test
         {
             foreach (var line in new[] { null, new EyeLine(1000, 800, 1000, 800) })
                 ResultsOf(SamplesOf([.. Judged("a", SharpnessAnswer.Soft), new EyeSize("a", 1000, 800, line, default)]), [Measured("a")]).Eyes.Single().Factors.Should().BeEmpty();
+        }
+
+        [Test]
+        public void WhatsMeasuredOnTheMarkedEyeIsBesideTheSquares()
+        {
+            EyeLine line = new(980, 800, 1020, 800), another = new(980, 800, 1021, 800);
+            object[] MarkedBy(string sample, EyeLine? longest) => [.. Judged(sample, SharpnessAnswer.Soft), new EyeSize(sample, 1000, 800, longest, default)];
+            MarkedEye At(string sample, EyeLine ofLine, double? steepness, int edges) => new(sample, ofLine, MarkedEye.Version, new SharpnessMeasure(1, 2, steepness, edges));
+            var samples = SamplesOf([.. MarkedBy("a", line), .. MarkedBy("b", line), .. MarkedBy("c", another), .. MarkedBy("d", null), .. Judged("e", SharpnessAnswer.Soft)]);
+            MarkedEye[] marked = [At("a", line, 0.23456, 40), At("b", line, null, 11), At("c", line, 0.3, 40), At("d", line, 0.3, 40), At("e", line, 0.3, 40)];
+
+            var results = new SharpnessResults(samples, "abcde".Select(sample => Measured(sample.ToString())).ToDictionary(eye => (eye.Sample, eye.X, eye.Y)), marked.ToDictionary(eye => (eye.Sample, eye.Line)), new Dictionary<string, KeptFindings>());
+
+            results.Eyes.Select(eye => eye.OnTheEye).Should().Equal(new SharpnessOnTheEye(234.6, 40), new SharpnessOnTheEye(null, 11), null, null, null);
+            results.Eyes.Should().OnlyContain(eye => eye.Sharpness == 281.6);
         }
 
         // The head is 300 pixels large

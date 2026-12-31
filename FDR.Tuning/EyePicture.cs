@@ -20,10 +20,8 @@ namespace FDR.Tuning
         {
             ArgumentNullException.ThrowIfNull(store);
             ArgumentNullException.ThrowIfNull(eye);
-            var file = new FileParts(SmallCopy.Unzip(store.CopyPathOf(eye.Photo) ?? throw new InvalidDataException("it has no copy")));
-            var content = RawContent.Read(file, eye.Photo.Name, true);
-            var turn = AiModelSession.TurnOf(content.Metadata);
-            using var picture = Image.Load<Rgb24>(content.ReadLargestJpeg(file, out _, out _, out _));
+            var (picture, turn) = Open(store, eye.Photo);
+            using var opened = picture;
             if (!IsMeasured(store, eye))
             {
                 var (sharpness, light, detail) = Measuring.AtEye(picture, eye.X, eye.Y, turn);
@@ -34,6 +32,14 @@ namespace FDR.Tuning
             using var png = new MemoryStream();
             part.SaveAsPng(png, new PngEncoder() { ColorType = PngColorType.Rgb, CompressionLevel = PngCompressionLevel.BestSpeed });
             return png.ToArray();
+        }
+
+        // As the camera wrote it, with the turn that makes it upright
+        public static (Image<Rgb24> Picture, RotateMode Turn) Open(SampleStore store, SamplePhoto photo)
+        {
+            var file = new FileParts(SmallCopy.Unzip(store.CopyPathOf(photo) ?? throw new InvalidDataException("it has no copy")));
+            var content = RawContent.Read(file, photo.Name, true);
+            return (Image.Load<Rgb24>(content.ReadLargestJpeg(file, out _, out _, out _)), AiModelSession.TurnOf(content.Metadata));
         }
 
         public static bool IsMeasured(SampleStore store, EyeToJudge eye) => store.MeasuredEyes.Load().ContainsKey((eye.Photo.Id, eye.X, eye.Y));

@@ -136,11 +136,12 @@ namespace FDR.Tools.Library
         private const int Reach = 5;
         private const int LeastRise = 24;
         private const int Along = 2;
-        private const int LeastEdges = 12;
+        internal const int LeastEdges = 12;
         private const int LeastEdgesOfADirection = 6;
         private const double Part = 0.9;
         private const int Border = Reach + 2;
         private const int PatchSize = SquareSize + 2 * Border;
+        private const int BurntOutFrom = 250;
 
         private const ushort ExposureTimeTag = 0x829A;
         private const ushort FNumberTag = 0x829D;
@@ -220,6 +221,29 @@ namespace FDR.Tools.Library
             var sharpness = AtBox(view, new AutofocusBox((int)Math.Round(across * view.Width / picture.Width), (int)Math.Round(down * view.Height / picture.Height), 1, 1), false);
             var (light, detail) = Around(view, sharpness);
             return (view.InPicture(sharpness), light, detail);
+        }
+
+        // The steepness only in a circle, as around an eye marked by hand, all in the upright picture's pixels. The edges beside burnt-out light are left out:
+        // it's cut off at the brightest the picture can show, so its edge looks steep even if it's soft.
+        internal static SharpnessMeasure InCircle(Image<Rgb24> picture, double x, double y, double radius, RotateMode turn)
+        {
+            ArgumentNullException.ThrowIfNull(picture);
+            var view = new View(picture);
+            var (across, down) = InPicture(picture.Size, x, y, turn);
+            var (centreX, centreY, inView) = (across * view.Width / picture.Width, down * view.Height / picture.Height, radius * ScaleOf(picture.Height));
+            var (partAcross, partDown) = (PartOf(centreX, inView, view.Width), PartOf(centreY, inView, view.Height));
+            var sharpness = new SharpnessMeasure((int)centreX, (int)centreY, null, 0);
+            if (partAcross.Length <= 0 || partDown.Length <= 0) return view.InPicture(sharpness);
+            var gray = view.Gray(partAcross, partDown);
+            var (steepness, strongEdges) = new Edges(gray).SteepnessWithin(centreX, centreY, inView, gray);
+            return view.InPicture(sharpness with { Steepness = steepness, StrongEdges = strongEdges });
+        }
+
+        // What a circle needs of a side, with the border its edges are found with
+        private static (int Start, int Length) PartOf(double centre, double radius, int side)
+        {
+            var start = Math.Max(0, (int)Math.Floor(centre - radius) - Border);
+            return (start, Math.Min(side, (int)Math.Ceiling(centre + radius) + Border) - start);
         }
 
         // A place of the upright picture in the picture's own pixels
@@ -468,7 +492,7 @@ namespace FDR.Tools.Library
                 {
                     var value = gray.At(x, y);
                     values[count++] = value;
-                    if (gray.BrightestAt(x, y) >= 250) burnt++;
+                    if (gray.BrightestAt(x, y) >= BurntOutFrom) burnt++;
                     if (value < 25) dark++;
                 }
             Array.Sort(values);
@@ -684,19 +708,36 @@ namespace FDR.Tools.Library
                 var (patchLeft, patchWidth) = Place(centreX, PatchSize, pictureWidth);
                 var (patchTop, patchHeight) = Place(centreY, PatchSize, pictureHeight);
                 int fromX = patchLeft + Border, toX = patchLeft + patchWidth - Border, fromY = patchTop + Border, toY = patchTop + patchHeight - Border;
-                var values = new List<double>();
-                var byDirection = new List<double>[] { [], [], [], [] };
+                var edges = new List<(int X, int Y, double Steepness, int Direction)>();
                 for (int cellY = Math.Max(0, (fromY - top) / Step); cellY <= Math.Min(cells.GetLength(1) - 1, (toY - 1 - top) / Step); cellY++)
                     for (int cellX = Math.Max(0, (fromX - left) / Step); cellX <= Math.Min(cells.GetLength(0) - 1, (toX - 1 - left) / Step); cellX++)
                         if (cells[cellX, cellY] is { } points)
-                            foreach (var point in points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY))
-                            {
-                                values.Add(point.Steepness);
-                                byDirection[point.Direction].Add(point.Steepness);
-                            }
-                var directions = byDirection.Where(direction => direction.Count >= LeastEdgesOfADirection).DefaultIfEmpty(values);
-                double? steepness = values.Count >= LeastEdges ? Math.Round(directions.Average(direction => Percentile(direction.Order().ToArray(), Part)), 4) : null;
-                return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, steepness, values.Count);
+                            edges.AddRange(points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY));
+                return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges), edges.Count);
+            }
+
+            // The steepness of the edges whose pixel's middle is in the circle, and how many they are, without the ones with burnt-out light in their rise
+            public (double? Steepness, int StrongEdges) SteepnessWithin(double centreX, double centreY, double radius, GrayArea gray)
+            {
+                var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Where(edge =>
+                    Math.Pow(edge.X + 0.5 - centreX, 2) + Math.Pow(edge.Y + 0.5 - centreY, 2) <= radius * radius && !IsBesideBurntOut(gray, edge.X, edge.Y)).ToList();
+                return (SteepnessOf(edges), edges.Count);
+            }
+
+            private static bool IsBesideBurntOut(GrayArea gray, int x, int y)
+            {
+                for (var row = y - Reach; row <= y + Reach; row++)
+                    for (var column = x - Reach; column <= x + Reach; column++)
+                        if (gray.At(column, row) >= BurntOutFrom) return true;
+                return false;
+            }
+
+            private static double? SteepnessOf(List<(int X, int Y, double Steepness, int Direction)> edges)
+            {
+                if (edges.Count < LeastEdges) return null;
+                var directions = Enumerable.Range(0, 4).Select(direction => edges.Where(edge => edge.Direction == direction).Select(edge => edge.Steepness).ToList());
+                var measured = directions.Where(direction => direction.Count >= LeastEdgesOfADirection).DefaultIfEmpty(edges.Select(edge => edge.Steepness).ToList());
+                return Math.Round(measured.Average(direction => Percentile(direction.Order().ToArray(), Part)), 4);
             }
 
             // Each value's highest (or lowest) within reach across and down, taking only the values inside

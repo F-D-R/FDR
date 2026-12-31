@@ -13,13 +13,15 @@ namespace FDR.Tuning.Pages
         private readonly ConfigService configService;
         private readonly ModelSource model;
         private readonly CheckingLooker looker;
+        private readonly MarkedEyeMeasurer measurer;
 
-        public SharpnessResultsModel(WorkFolder workFolder, ConfigService configService, ModelSource model, CheckingLooker looker)
+        public SharpnessResultsModel(WorkFolder workFolder, ConfigService configService, ModelSource model, CheckingLooker looker, MarkedEyeMeasurer measurer)
         {
             this.workFolder = workFolder;
             this.configService = configService;
             this.model = model;
             this.looker = looker;
+            this.measurer = measurer;
         }
 
         // A value the user can try others for, with the one Rate has
@@ -40,7 +42,13 @@ namespace FDR.Tuning.Pages
         // The eyes whose size the user hasn't said anything about yet
         public int NotMarked { get; private set; }
 
+        // The marked eyes not measured on their own yet, which the page's script asks for
+        public int NotMeasuredOnTheEye { get; private set; }
+
         public IReadOnlyList<Slider> Limits { get; private set; } = [];
+
+        // When the eye alone is enough, and up to which length of the eye, in pixels, the head counts if it isn't
+        public static IReadOnlyList<Slider> OnTheEye { get; } = [new Slider("LeastEdges", "Edges needed on the eye", Measuring.LeastEdges, 60, Measuring.LeastEdges), new Slider("HeadBelow", "Else the head, for eyes below", 0, 100, 35)];
 
         // Thousandths for each doubling
         public static IReadOnlyList<Slider> Factors { get; } = Enum.GetValues<SharpnessFactor>().Select(factor => new Slider(factor.ToString(), factor.GetDisplayName(), 0, 40, factor == SharpnessFactor.Size ? (int)AnimalSize.ForEachDoubling : 0)).ToList();
@@ -54,6 +62,7 @@ namespace FDR.Tuning.Pages
             {
                 if (workFolder.Open() is not { } store) return;
                 Results = ResultsOf(store, VersionOfTheModel());
+                NotMeasuredOnTheEye = MarkedEyeMeasurer.MissingOf(store).Count;
                 NotMarked = SharpnessResults.JudgedOf(store.Load()).Count(eye => eye.Size == null);
                 if (ModelError == null) WithoutSize = CheckingLooker.WithoutSizeOf(store, model.InstalledVersion).Count;
                 var limits = configService.Current.RateSettings.SharpnessLimits.Eye;
@@ -79,6 +88,20 @@ namespace FDR.Tuning.Pages
             }
         }
 
+        public async Task<JsonResult> OnPostMeasureAsync()
+        {
+            try
+            {
+                var missing = await measurer.MeasureMore(HttpContext.RequestAborted);
+                var eyes = workFolder.Open() is { } store ? ResultsOf(store, null).Eyes.Where(eye => eye.OnTheEye != null).ToDictionary(eye => eye.Sample, eye => eye.OnTheEye) : [];
+                return new JsonResult(new { missing, eyes });
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return new JsonResult(new { error = ex.Message });
+            }
+        }
+
         private static Slider LimitOf(string limit, int original) => new(limit, SharpnessLimits.DisplayNameOf(limit), 100, 450, original);
 
         // The rest is shown without the model too
@@ -96,6 +119,6 @@ namespace FDR.Tuning.Pages
         }
 
         private static SharpnessResults ResultsOf(SampleStore store, int? modelVersion) =>
-            new(store.Load(), store.MeasuredEyes.Load(), modelVersion is { } version ? store.Found.Load(version) : new Dictionary<string, KeptFindings>());
+            new(store.Load(), store.MeasuredEyes.Load(), store.MarkedEyes.Load(), modelVersion is { } version ? store.Found.Load(version) : new Dictionary<string, KeptFindings>());
     }
 }

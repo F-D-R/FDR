@@ -40,6 +40,7 @@ namespace FDR.Tuning
             file = new JsonLinesFile(FilePath);
             Found = new FoundStore(workFolderPath);
             MeasuredEyes = new MeasuredEyeStore(workFolderPath);
+            MarkedEyes = new MarkedEyeStore(workFolderPath);
         }
 
         public string WorkFolderPath { get; }
@@ -50,6 +51,8 @@ namespace FDR.Tuning
         public FoundStore Found { get; }
 
         internal MeasuredEyeStore MeasuredEyes { get; }
+
+        internal MarkedEyeStore MarkedEyes { get; }
 
         public string CopiesFolderPath => Path.Combine(WorkFolderPath, CopiesFolderName);
 

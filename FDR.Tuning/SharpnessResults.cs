@@ -19,9 +19,16 @@ namespace FDR.Tuning
     // Counts is how many times it's doubled from the value that changes nothing, with the sign it has in the sharpness
     public sealed record FactorValue(double Value, double Counts);
 
+    // Measured only at the eye the user marked, in thousandths. Null if it has too few clear edges.
+    public sealed record SharpnessOnTheEye(double? Sharpness, int Edges);
+
     // An eye the user found trash, soft, sharp or very sharp. The sharpness is in thousandths, as measured, without any factor. A factor that isn't known
     // isn't there.
-    public sealed record JudgedEye(string Sample, int X, int Y, SharpnessAnswer Word, double Sharpness, IReadOnlyDictionary<SharpnessFactor, FactorValue> Factors, string Name, string? Camera, string? Lens);
+    public sealed record JudgedEye(string Sample, int X, int Y, SharpnessAnswer Word, double Sharpness, IReadOnlyDictionary<SharpnessFactor, FactorValue> Factors, string Name, string? Camera, string? Lens)
+    {
+        // Null as long as the eye isn't marked or measured there
+        public SharpnessOnTheEye? OnTheEye { get; init; }
+    }
 
     // The user's words about the eyes beside what was measured at them, all from what's kept
     internal sealed class SharpnessResults
@@ -31,7 +38,7 @@ namespace FDR.Tuning
         private const double IsoThatChangesNothing = 1000;
         private const double DetailThatChangesNothing = 70;
 
-        public SharpnessResults(Samples samples, IReadOnlyDictionary<(string Sample, int X, int Y), MeasuredEye> measured, IReadOnlyDictionary<string, KeptFindings> found)
+        public SharpnessResults(Samples samples, IReadOnlyDictionary<(string Sample, int X, int Y), MeasuredEye> measured, IReadOnlyDictionary<(string Sample, EyeLine Line), MarkedEye> marked, IReadOnlyDictionary<string, KeptFindings> found)
         {
             var all = EyeToJudge.AllOf(samples);
             NotJudged = all.Count(eye => eye.Sharpness == null);
@@ -41,7 +48,7 @@ namespace FDR.Tuning
             {
                 if (measured.GetValueOrDefault((eye.Photo.Id, eye.X, eye.Y)) is not { } at) NotMeasured++;
                 else if (at.Sharpness.Steepness is not { } steepness) TooFewEdges++;
-                else eyes.Add(new JudgedEye(eye.Photo.Id, eye.X, eye.Y, eye.Sharpness!.Value, Math.Round(steepness * 1000, 1), FactorsOf(eye, at, found.GetValueOrDefault(eye.Photo.Id)), eye.Photo.Name, eye.Photo.Camera, eye.Photo.Data?.Lens));
+                else eyes.Add(new JudgedEye(eye.Photo.Id, eye.X, eye.Y, eye.Sharpness!.Value, InThousandths(steepness), FactorsOf(eye, at, found.GetValueOrDefault(eye.Photo.Id)), eye.Photo.Name, eye.Photo.Camera, eye.Photo.Data?.Lens) { OnTheEye = OnTheEyeOf(eye, marked) });
             }
             Eyes = eyes;
         }
@@ -58,6 +65,11 @@ namespace FDR.Tuning
 
         // The ones with a word that is a level
         internal static IEnumerable<EyeToJudge> JudgedOf(Samples samples) => EyeToJudge.AllOf(samples).Where(eye => eye.IsJudged);
+
+        private static double InThousandths(double steepness) => Math.Round(steepness * 1000, 1);
+
+        private static SharpnessOnTheEye? OnTheEyeOf(EyeToJudge eye, IReadOnlyDictionary<(string Sample, EyeLine Line), MarkedEye> marked) =>
+            MarkedEye.LineOf(eye) is { } line && marked.GetValueOrDefault((eye.Photo.Id, line)) is { } at ? new SharpnessOnTheEye(at.Sharpness.Steepness is { } steepness ? InThousandths(steepness) : null, at.Sharpness.StrongEdges) : null;
 
         private static Dictionary<SharpnessFactor, FactorValue> FactorsOf(EyeToJudge eye, MeasuredEye measured, KeptFindings? found)
         {

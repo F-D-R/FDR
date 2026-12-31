@@ -7,22 +7,27 @@
     const sliders = [...document.querySelectorAll('#Settings input[type="range"]')];
     const limits = sliders.filter(slider => slider.dataset.type === 'limit');
     const factors = sliders.filter(slider => slider.dataset.type === 'factor');
+    const eyeSettings = sliders.filter(slider => slider.dataset.type === 'eye');
+    const onlyTheEye = document.getElementById('OnlyTheEye');
+    const measuredAt = document.getElementById('MeasuredAt');
     const barWidth = document.getElementById('BarWidth');
     const eyeSize = document.getElementById('EyeSize');
     const onlyMarked = document.getElementById('OnlyMarked');
     const sameLevel = document.getElementById('SameLevel');
     const reset = document.getElementById('Reset');
-    const tried = [...limits, ...factors];
+    const tried = [...limits, ...factors, ...eyeSettings];
     const chosenTitle = document.getElementById('ChosenTitle');
     const chosenEyes = document.getElementById('ChosenEyes');
     const [from, to] = [100, 450];
     const [left, right, top, rowHeight, barHeight] = [158, 12, 26, 96, 72];
 
-    // By the ids of the sliders
-    const original = Object.fromEntries(tried.map(slider => [slider.id, Number(slider.dataset.original)]));
+    // By the ids of the sliders and of the box
+    const original = { ...Object.fromEntries(tried.map(slider => [slider.id, Number(slider.dataset.original)])), OnlyTheEye: false };
     const keptAs = 'SharpnessResults';
     let changed = { ...original, ...JSON.parse(sessionStorage.getItem(keptAs) ?? '{}') };
     let isOriginalShown = false;
+    const measuring = document.getElementById('MeasuringTheEyes');
+    let isMeasuring = !!measuring;
     let chosen = null;
     let shownLevels = [];
 
@@ -31,10 +36,21 @@
     onlyMarked.checked = marked.length > 0 && changed.EyeSize > 0;
     onlyMarked.labels[0].textContent = `Only the ${marked.length} eye${marked.length === 1 ? '' : 's'} with the size marked`;
     document.getElementById('OnlyMarkedPlace').classList.toggle('d-none', marked.length === 0 || marked.length === eyes.length);
-    const counted = () => onlyMarked.checked ? marked : eyes;
+
+    // Of the eye alone if that's asked for and it has enough edges, of the large square if it's a small one, else none
+    function measuredOf(eye, values) {
+        if (!values.OnlyTheEye) return { sharpness: eye.sharpness };
+        if (!eye.onTheEye) return null;
+        const { sharpness, edges } = eye.onTheEye;
+        if (sharpness !== null && edges >= values.LeastEdges) return { sharpness, edges };
+        return eye.factors.EyeSize.value < values.HeadBelow ? { sharpness: eye.sharpness, edges, isOfTheHead: true } : null;
+    }
+
+    // The same ones for the numbers in brackets
+    const counted = () => (onlyMarked.checked ? marked : eyes).filter(eye => measuredOf(eye, changed));
 
     // As Rate counts, in whole thousandths
-    const sharpnessOf = (eye, values) => Math.floor(eye.sharpness + factors.reduce((sum, { id }) => {
+    const sharpnessOf = (eye, values) => Math.floor(measuredOf(eye, values).sharpness + factors.reduce((sum, { id }) => {
         const factor = eye.factors[id];
         return sum + (factor ? Math.round(values[id] * factor.counts) : 0);
     }, 0));
@@ -104,6 +120,20 @@
         setChanged(values);
     }
 
+    // The words can only be compared on the ones measured
+    function tellMeasured(values) {
+        document.getElementById('OnTheEye').classList.toggle('d-none', !values.OnlyTheEye);
+        const isUsed = changed.OnlyTheEye;
+        onlyTheEye.checked = values.OnlyTheEye;
+        onlyTheEye.disabled = isOriginalShown || isMeasuring || marked.length === 0;
+        onlyMarked.disabled = isUsed;
+        if (isUsed) onlyMarked.checked = true;
+        const measured = marked.map(eye => measuredOf(eye, values));
+        const ofTheHead = measured.filter(at => at?.isOfTheHead).length;
+        const none = measured.filter(at => !at).length;
+        measuredAt.textContent = `Eye: ${measured.length - ofTheHead - none}, head: ${ofTheHead}, not counted: ${none}`;
+    }
+
     function setChanged(values) {
         changed = values;
         sessionStorage.setItem(keptAs, JSON.stringify(changed));
@@ -117,7 +147,8 @@
             slider.value = values[slider.id];
             slider.disabled = isOriginalShown;
         }
-        reset.disabled = isOriginalShown || tried.every(({ id }) => changed[id] === original[id]);
+        tellMeasured(values);
+        reset.disabled = isOriginalShown || Object.keys(original).every(id => changed[id] === original[id]);
         picture.classList.toggle('is-original-shown', isOriginalShown);
         for (const slider of sliders) slider.labels[0].querySelector('output').textContent = values[slider.id] ?? slider.value;
         for (const button of document.querySelectorAll('#Shown button')) {
@@ -244,6 +275,13 @@
         }
     }
 
+    function toldOf({ sharpness, edges, isOfTheHead }) {
+        const measured = Math.floor(sharpness);
+        const clear = `${edges} clear edge${edges === 1 ? '' : 's'}`;
+        if (edges === undefined) return `${measured} as measured`;
+        return isOfTheHead ? `${measured} measured on the head, as the eye has only ${clear}` : `${measured} measured on the eye, with ${clear}`;
+    }
+
     // Null shows none, as the eyes have moved to other bars
     function choose(bar) {
         chosen = bar;
@@ -277,9 +315,9 @@
             const level = document.createElement('div');
             about.append(level);
             shownLevels.push({ place: level, eye, sharpness });
-            const measured = Math.floor(eye.sharpness);
+            const measured = measuredOf(eye, isOriginalShown ? original : changed);
             const { Size: size, EyeSize: across, Iso: iso, Detail: detail } = eye.factors;
-            const facts = [`Sharpness ${sharpness}`, measured === sharpness ? null : `${measured} as measured`, size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
+            const facts = [`Sharpness ${sharpness}`, measured.edges === undefined && Math.floor(measured.sharpness) === sharpness ? null : toldOf(measured), size ? `Animal ${inWords(size.value)} pixels` : "Animal's size not known", across ? `Eye ${inWords(across.value)} pixels` : null, iso ? `ISO ${inWords(iso.value)}` : null, detail ? `Fine detail ${inWords(detail.value)}` : null, eye.camera, eye.lens, eye.name];
             for (const fact of facts.filter(fact => fact)) {
                 const line = document.createElement('div');
                 line.textContent = fact;
@@ -301,6 +339,10 @@
     for (const input of [barWidth, onlyMarked]) input.addEventListener('input', () => {
         choose(null);
         show();
+    });
+    onlyTheEye.addEventListener('input', () => {
+        choose(null);
+        setChanged({ ...changed, OnlyTheEye: onlyTheEye.checked });
     });
     document.getElementById('Shown').addEventListener('click', event => {
         const button = event.target.closest('button');
@@ -349,7 +391,31 @@
         tellWithoutSize();
     }
 
+    // Once for each eye marked, as its whole photo has to be opened
+    async function measureTheEyes() {
+        const atFirst = Number(measuring.dataset.missing);
+        const start = performance.now();
+        let missing = atFirst;
+        while (missing > 0) {
+            const minutes = missing < atFirst ? Math.ceil((performance.now() - start) / (atFirst - missing) * missing / 60000) : 0;
+            measuring.textContent = `The marked eyes are being measured on their own: ${missing} to go${minutes ? `, about ${minutes} minute${minutes === 1 ? '' : 's'}` : ''}. "Measure only the marked eye" can be used after that.`;
+            const answer = await SendToProgram('/Results/Sharpness?handler=Measure', {});
+            if (answer.error) {
+                measuring.classList.add('text-danger');
+                measuring.textContent = `${missing} marked eye${missing === 1 ? '' : 's'} couldn't be measured on ${missing === 1 ? 'its' : 'their'} own: ${answer.error}`;
+                break;
+            }
+            for (const eye of eyes) if (answer.eyes[eye.sample]) eye.onTheEye = answer.eyes[eye.sample];
+            missing = answer.missing;
+        }
+        if (missing === 0) measuring.remove();
+        isMeasuring = false;
+        if (changed.OnlyTheEye) choose(null);
+        show();
+    }
+
     show();
+    if (measuring) measureTheEyes();
     if (document.getElementById('Looking')) lookForSizes();
     else tellWithoutSize();
 })();
