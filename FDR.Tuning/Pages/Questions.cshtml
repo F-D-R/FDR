@@ -9,20 +9,6 @@
 <partial name="_PhotoGridStyle" />
 <partial name="_MarksStyle" />
 <style>
-    /* Beside the place it shows, which is mostly in the middle */
-    .closer {
-        position: absolute;
-        right: 1rem;
-        bottom: 5rem;
-        border: 2px solid #3ddc84;
-        pointer-events: none;
-    }
-
-    .closer.is-on-the-left {
-        right: auto;
-        left: 1rem;
-    }
-
     .question-bar .question {
         font-size: 1rem;
     }
@@ -43,7 +29,7 @@ else
 {
     <div class="form-text mt-0 mb-3">
         <p class="mb-1">Your answers about the photos chosen to check the model with. They tell how often the model finds the right head and eye, so you only see what it finds after you have answered all the questions about a photo.</p>
-        <p class="mb-1">Click a photo to start. Always answer about the animal the photo should be judged by, usually the sharpest one. If there are several and none stands out, press "Can't tell which" instead of choosing one. A click gives the middle of the head, then the middle of the eye, and a drag moves the photo. If both eyes are clearly visible, click the one the photo should be judged by, usually the sharper one, then press "Other eye too" and click the other one. When you're asked how sharp the eye is, the photo is at 100%, and the small picture shows the eye at 200%. The underlined letters and the numbers on the buttons are their keys, and Backspace goes back to the question before.</p>
+        <p class="mb-1">Click a photo to start. Always answer about the animal the photo should be judged by, usually the sharpest one. If there are several and none stands out, press "Can't tell which" instead of choosing one. A click gives the middle of the head, then the middle of the eye, and a drag moves the photo. If both eyes are clearly visible, click the one the photo should be judged by, usually the sharper one, then press "Other eye too" and click the other one. How sharp the eye is, you judge on the page <a class="text-decoration-none" asp-page="/Sharpness">Sharpness</a>. The underlined letters on the buttons are their keys, and Backspace goes back to the question before.</p>
         <p class="mb-1">After the last answer you see what the model finds, and whether it's right by the places you clicked. Where that isn't correct, you can change it there. For the other animals only the yes or no is compared, so look whether the boxes are really on animals. Enter goes to the next photo, and "Undo all" takes all your answers about the photo back.</p>
         <p class="mb-1">The photos come in a mixed order, so you can stop any time. Each answer is saved at once. The model learns nothing from them.</p>
     </div>
@@ -85,20 +71,11 @@ else
                 <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="eye" data-value="@PartSeen.NotSure" data-key="s" title="The eye should be there, but you can't tell where, for example in a silhouette (S)">Not <u>s</u>ure</button>
             </div>
             <div data-question="otherEye"><span class="question">Click the middle of its other eye</span></div>
-            <div class="d-flex flex-wrap align-items-center gap-2" data-question="sharpness">
-                <span class="question">How sharp is the <span class="judged-part"></span>?</span>
-                <div class="btn-group btn-group-sm" role="group" aria-label="Sharpness">
-                    @foreach (var (n, answer) in Enum.GetValues<SharpnessAnswer>().Index())
-                    {
-                        <button type="button" class="btn btn-outline-light" data-answer-to="sharpness" data-value="@answer" data-key="@(n + 1)"><u>@(n + 1)</u> @answer.GetDisplayName()</button>
-                    }
-                </div>
-                <button type="button" class="btn btn-sm btn-outline-light other-eye" data-key="t" title="The animal's other eye is clearly visible too, so the model is right with either one. Press it again to take that eye back. (T)">Other eye <u>t</u>oo</button>
-            </div>
             <div class="d-flex flex-wrap align-items-center gap-2" data-question="others">
                 <span class="question">Is there another animal whose head can be seen?</span>
                 <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="others" data-value="true" data-key="y" title="At least one more (Y)"><u>Y</u>es</button>
                 <button type="button" class="btn btn-sm btn-outline-light" data-answer-to="others" data-value="false" data-key="n" title="None at all, only very blurred ones, or only a reflection (N)"><u>N</u>o</button>
+                <button type="button" class="btn btn-sm btn-outline-light other-eye" data-key="t" title="The animal's other eye is clearly visible too, so the model is right with either one. Press it again to take that eye back. (T)">Other eye <u>t</u>oo</button>
             </div>
             <button type="button" class="btn btn-sm btn-outline-light back" data-key="backspace" title="Take the last answer back (Backspace)">Back</button>
             <div class="question-message text-warning text-break" role="status"></div>
@@ -124,7 +101,6 @@ else
             }
             <div class="question-message text-warning text-break" role="status"></div>
         </div>
-        <canvas class="closer d-none" aria-hidden="true"></canvas>
     </template>
 }
 

@@ -22,11 +22,12 @@ namespace FDR.Tuning
     }
 
     // What the user says about a photo to check the AI model with, before seeing what the model finds. One without an answer yet is null, and with none
-    // at all they were taken back. The head and the eye are of the animal the photo should be judged by, and the sharpness is the eye's, or the head's if
-    // the eye can't be seen. Of a photo without an animal that's the only answer, and also of one where it can't be told which animal that is.
+    // at all they were taken back. The head and the eye are of the animal the photo should be judged by. Of a photo without an animal that's the only
+    // answer, and also of one where it can't be told which animal that is. The sharpness isn't asked here any more (see EyeSharpness), and the answers
+    // given before are kept to compare.
     public sealed record CheckingAnswers(string Sample, PartPlace? Head, PartPlace? Eye, SharpnessAnswer? Sharpness, bool? HasOtherAnimals, WithoutAnimalAnswer? WithoutAnimal, DateTime Given)
     {
-        // The same animal's second one where both are clearly visible, so the model is right with either. The sharpness is only of the first one.
+        // The same animal's second one where both are clearly visible, so the model is right with either
         public PartPlace? OtherEye { get; init; }
 
         // As in a flock where none stands out, so there's no right head or eye
@@ -36,9 +37,7 @@ namespace FDR.Tuning
         // Changed after all were given, so after the user had seen what the model found
         public bool ChangedLater { get; init; }
 
-        private bool IsWithoutAnswersOnAnAnimal => Head == null && Eye == null && Sharpness == null && HasOtherAnimals == null;
-
-        private bool HasAPlace => Head?.Seen == PartSeen.Visible || Eye?.Seen == PartSeen.Visible;
+        private bool IsWithoutAnswersOnAnAnimal => Head == null && Eye == null && HasOtherAnimals == null;
 
         private bool IsTheOnlyOne => WithoutAnimal != null || CantTellWhich;
 
@@ -50,15 +49,18 @@ namespace FDR.Tuning
 
         // Nothing is left to ask
         [JsonIgnore]
-        public bool AreAllGiven => IsTheOnlyOne || Head != null && Eye != null && HasOtherAnimals != null && (Sharpness != null || !HasAPlace);
+        public bool AreAllGiven => IsTheOnlyOne || Head != null && Eye != null && HasOtherAnimals != null;
 
         // In the order they're asked, each only with the ones before it. A head that can't be seen has no eye that can be.
         [JsonIgnore]
         public bool AreWhole => (!IsTheOnlyOne || IsWithoutAnswersOnAnAnimal) && (WithoutAnimal == null || !CantTellWhich) && Head?.IsWhole != false && Head?.Seen != PartSeen.NotSure && Eye?.IsWhole != false
-            && (OtherEye == null || OtherEye is { Seen: PartSeen.Visible, IsWhole: true } && Eye?.Seen == PartSeen.Visible) && (Eye == null || Head != null) && (Head?.Seen != PartSeen.NotVisible || Eye?.Seen is null or PartSeen.NotVisible)
-            && (Sharpness == null || Eye != null && HasAPlace) && (HasOtherAnimals == null || Eye != null && (Sharpness != null || !HasAPlace));
+            && (OtherEye == null || OtherEye is { Seen: PartSeen.Visible, IsWhole: true } && Eye?.Seen == PartSeen.Visible) && (Eye == null || Head != null) && (Head?.Seen != PartSeen.NotVisible || Eye?.Seen is null or PartSeen.NotVisible) && (HasOtherAnimals == null || Eye != null);
 
-        // In place of the ones before
-        internal CheckingAnswers After(CheckingAnswers? before) => this with { ChangedLater = before is { AreAllGiven: true } or { ChangedLater: true } };
+        // In place of the ones before. What was said about the sharpness is about the places clicked then.
+        internal CheckingAnswers After(CheckingAnswers? before) => this with
+        {
+            ChangedLater = before is { AreAllGiven: true } or { ChangedLater: true },
+            Sharpness = before?.Head == Head && before?.Eye == Eye ? before?.Sharpness : null
+        };
     }
 }

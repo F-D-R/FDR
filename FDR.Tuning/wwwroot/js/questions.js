@@ -11,12 +11,11 @@
     const template = document.getElementById('MarksTemplate').content;
     const questionBar = template.querySelector('.question-bar');
     const resultBar = template.querySelector('.result-bar');
-    const closer = template.querySelector('.closer');
     const marks = MakeMarks();
     const finder = MakeFinder(n => photos[n].dataset.findings, n => {
         if (n === shown) show();
     });
-    large.querySelector('.modal-content').append(questionBar, marks.bar, resultBar, closer);
+    large.querySelector('.modal-content').append(questionBar, marks.bar, resultBar);
 
     let shown = null;
     let waiting = null;
@@ -45,8 +44,8 @@
     });
 
     async function save(n, answers) {
-        const { head = null, eye = null, sharpness = null, hasOtherAnimals = null, withoutAnimal = null, otherEye = null, cantTellWhich = false } = answers ?? {};
-        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, sharpness, hasOtherAnimals, withoutAnimal, otherEye, cantTellWhich })).error;
+        const { head = null, eye = null, hasOtherAnimals = null, withoutAnimal = null, otherEye = null, cantTellWhich = false } = answers ?? {};
+        return (await SendToProgram('/Questions?handler=Answer', { sample: photos[n].dataset.id, head, eye, hasOtherAnimals, withoutAnimal, otherEye, cantTellWhich })).error;
     }
 
     const placeOf = part => part?.seen === 'Visible' ? part : null;
@@ -56,7 +55,6 @@
         if (answers?.withoutAnimal || answers?.cantTellWhich) return null;
         if (!answers?.head) return 'head';
         if (!answers.eye) return 'eye';
-        if (!answers.sharpness && (placeOf(answers.eye) ?? placeOf(answers.head))) return 'sharpness';
         return typeof answers.hasOtherAnimals === 'boolean' ? null : 'others';
     }
 
@@ -76,14 +74,12 @@
         for (const bar of [marks.bar, resultBar]) bar.classList.toggle('d-none', question !== null);
         for (const part of questionBar.querySelectorAll('[data-question]')) part.classList.toggle('d-none', part.dataset.question !== question);
         questionBar.querySelector('.back').classList.toggle('d-none', question === 'head');
-        for (const name of questionBar.querySelectorAll('.judged-part')) name.textContent = placeOf(answers?.eye) ? 'eye' : 'head';
         for (const button of large.querySelectorAll('.other-eye')) {
             button.classList.toggle('d-none', !placeOf(answers?.eye));
             button.classList.toggle('active', Boolean(answers?.otherEye));
             button.setAttribute('aria-pressed', Boolean(answers?.otherEye));
         }
         largePicture.classList.toggle('is-waiting-for-a-place', isAPlace(question));
-        showCloser();
 
         // Until then nothing covers what is asked about, not even the places clicked
         if (question !== null) {
@@ -103,7 +99,7 @@
     function lookAtTheQuestion() {
         const answers = given.of(shown);
         const question = askedNow();
-        const place = question === 'eye' || question === 'otherEye' ? placeOf(answers.head) : question === 'sharpness' ? placeOf(answers.eye) ?? placeOf(answers.head) : null;
+        const place = question === 'eye' || question === 'otherEye' ? placeOf(answers.head) : null;
         const size = sizes.get(shown);
         if (place && size) largeView.zoomTo(place.x / size.width, place.y / size.height);
         else largeView.showWhole();
@@ -111,24 +107,6 @@
 
     const photoShown = () => largePicture.querySelector('img');
     const isLoaded = photo => photo?.naturalWidth > 0 && !new URL(photo.src).searchParams.has('small');
-
-    // The part whose sharpness is asked, with two of the screen's pixels for each of the photo's, beside the photo itself with one
-    function showCloser() {
-        const answers = given.of(shown);
-        const place = placeOf(answers?.eye) ?? placeOf(answers?.head);
-        const photo = photoShown();
-        const isAsked = askedNow() === 'sharpness' && place !== null && isLoaded(photo);
-        closer.classList.toggle('d-none', !isAsked);
-        if (!isAsked) return;
-        // Near an edge of the photo the place isn't in the middle
-        closer.classList.toggle('is-on-the-left', place.x > photo.naturalWidth / 2);
-        const side = Math.round(Math.min(largePicture.clientWidth * 0.4, largePicture.clientHeight * 0.6) * devicePixelRatio);
-        closer.width = closer.height = side;
-        closer.style.width = closer.style.height = `${side / devicePixelRatio}px`;
-        const context = closer.getContext('2d');
-        context.imageSmoothingQuality = 'high';
-        context.drawImage(photo, place.x - side / 4, place.y - side / 4, side / 2, side / 2, 0, 0, side, side);
-    }
 
     // The photo itself comes after its small copy
     new MutationObserver(() => {
@@ -139,7 +117,7 @@
         if (isNew) {
             show();
             lookAtTheQuestion();
-        } else showCloser();
+        }
     }).observe(largePicture, { childList: true });
 
     function showResult(found) {
@@ -186,7 +164,7 @@
     }
 
     function answer(changes) {
-        given.keep(shown, { head: null, eye: null, sharpness: null, hasOtherAnimals: null, withoutAnimal: null, otherEye: null, cantTellWhich: false, ...given.of(shown), ...changes });
+        given.keep(shown, { head: null, eye: null, hasOtherAnimals: null, withoutAnimal: null, otherEye: null, cantTellWhich: false, ...given.of(shown), ...changes });
     }
 
     function askForTheOtherEye(asks) {
@@ -207,7 +185,6 @@
         }
         if (answers.withoutAnimal || answers.cantTellWhich) answer({ withoutAnimal: null, cantTellWhich: false });
         else if (typeof answers.hasOtherAnimals === 'boolean') answer({ hasOtherAnimals: null });
-        else if (answers.sharpness) answer({ sharpness: null });
         else if (answers.otherEye) answer({ otherEye: null });
         // The eye of a head that can't be seen wasn't asked
         else if (answers.eye && answers.head.seen === 'Visible') answer({ eye: null });

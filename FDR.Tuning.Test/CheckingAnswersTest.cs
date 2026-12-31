@@ -17,20 +17,31 @@ namespace FDR.Tuning.Test
         [Test]
         public void EachStepIsWholeAndOnlyTheLastOneHasAll()
         {
-            CheckingAnswers[] steps = [Answers(), Answers(Place), Answers(Place, Place), Answers(Place, Place, SharpnessAnswer.Soft), Answers(Place, Place, SharpnessAnswer.Soft, false)];
+            CheckingAnswers[] steps = [Answers(), Answers(Place), Answers(Place, Place), Answers(Place, Place, null, false)];
 
             foreach (var step in steps) (step.AreWhole, step.AreAllGiven, step.IsTakenBack).Should().Be((true, step == steps[^1], step == steps[0]));
         }
 
-        // The head is judged where the eye can't be
         [Test]
-        public void WithoutAnEyeTheSharpnessIsAskedToo()
+        public void WithoutAnEyeOnlyTheOtherAnimalsAreAsked()
         {
             foreach (var eye in new[] { NotVisible, NotSure })
             {
-                (Answers(Place, eye, null, true).AreWhole, Answers(Place, eye, null, true).AreAllGiven).Should().Be((false, false));
-                (Answers(Place, eye, SharpnessAnswer.CantJudge, true).AreWhole, Answers(Place, eye, SharpnessAnswer.CantJudge, true).AreAllGiven).Should().Be((true, true));
+                (Answers(Place, eye).AreWhole, Answers(Place, eye).AreAllGiven).Should().Be((true, false));
+                (Answers(Place, eye, null, true).AreWhole, Answers(Place, eye, null, true).AreAllGiven).Should().Be((true, true));
             }
+        }
+
+        // It isn't asked any more, and what was said is about the places clicked then
+        [Test]
+        public void AnEarlierAnswerOnTheSharpnessIsKeptAsLongAsThePlacesAreTheSame()
+        {
+            var before = Answers(Place, Place, SharpnessAnswer.Soft, false);
+            var elsewhere = new PartPlace(PartSeen.Visible, 101, 200);
+
+            foreach (var same in new[] { Answers(Place, Place), Answers(Place, Place, null, true), Answers(Place, Place) with { OtherEye = elsewhere } }) same.After(before).Sharpness.Should().Be(SharpnessAnswer.Soft);
+            foreach (var other in new[] { Answers(), Answers(Place), Answers(Place, elsewhere), Answers(elsewhere, Place), Answers(Place, NotSure) }) other.After(before).Sharpness.Should().BeNull();
+            Answers(Place, Place).After(null).Sharpness.Should().BeNull();
         }
 
         [Test]
@@ -38,7 +49,6 @@ namespace FDR.Tuning.Test
         {
             (Answers(NotVisible, NotVisible).AreWhole, Answers(NotVisible, NotVisible).AreAllGiven).Should().Be((true, false));
             (Answers(NotVisible, NotVisible, null, true).AreWhole, Answers(NotVisible, NotVisible, null, true).AreAllGiven).Should().Be((true, true));
-            Answers(NotVisible, NotVisible, SharpnessAnswer.Sharp).AreWhole.Should().BeFalse();
             foreach (var eye in new[] { Place, NotSure }) Answers(NotVisible, eye).AreWhole.Should().BeFalse();
         }
 
@@ -48,7 +58,7 @@ namespace FDR.Tuning.Test
             var answers = Answers(null, null, null, null, withoutAnimal);
 
             (answers.AreWhole, answers.AreAllGiven, answers.IsTakenBack).Should().Be((true, true, false));
-            foreach (var more in new[] { answers with { Head = NotVisible }, answers with { HasOtherAnimals = false }, answers with { Eye = NotSure }, answers with { Sharpness = SharpnessAnswer.Trash } }) more.AreWhole.Should().BeFalse();
+            foreach (var more in new[] { answers with { Head = NotVisible }, answers with { HasOtherAnimals = false }, answers with { Eye = NotSure } }) more.AreWhole.Should().BeFalse();
         }
 
         // Where both are clearly visible, any time after the first one
@@ -56,7 +66,7 @@ namespace FDR.Tuning.Test
         public void TheOtherEyeHasAPlaceAndOnlyComesWithTheFirstOne()
         {
             var other = new PartPlace(PartSeen.Visible, 300, 200);
-            CheckingAnswers[] with = [Answers(Place, Place), Answers(Place, Place, SharpnessAnswer.Soft), Answers(Place, Place, SharpnessAnswer.Soft, false)];
+            CheckingAnswers[] with = [Answers(Place, Place), Answers(Place, Place, null, false)];
             foreach (var answers in with)
             {
                 var more = answers with { OtherEye = other };
@@ -75,14 +85,14 @@ namespace FDR.Tuning.Test
 
             (answers.AreWhole, answers.AreAllGiven, answers.IsTakenBack, answers.AreOthersThere).Should().Be((true, true, false, true));
             foreach (var more in new[] { answers with { Head = Place }, answers with { Head = NotVisible, Eye = NotVisible }, answers with { HasOtherAnimals = true }, answers with { WithoutAnimal = WithoutAnimalAnswer.Neither } }) more.AreWhole.Should().BeFalse();
-            (Answers().AreOthersThere, Answers(Place, Place, SharpnessAnswer.Soft, false).AreOthersThere, Answers(Place, Place, SharpnessAnswer.Soft, true).AreOthersThere).Should().Be((null, false, true));
+            (Answers().AreOthersThere, Answers(Place, Place, null, false).AreOthersThere, Answers(Place, Place, null, true).AreOthersThere).Should().Be((null, false, true));
             Answers(Place).After(answers).ChangedLater.Should().BeTrue();
         }
 
         [Test]
         public void NoAnswerIsWithoutTheOnesBeforeIt()
         {
-            foreach (var answers in new[] { Answers(null, Place), Answers(Place, null, SharpnessAnswer.Sharp), Answers(Place, null, null, true), Answers(Place, Place, null, true), Answers(null, null, null, true) }) answers.AreWhole.Should().BeFalse();
+            foreach (var answers in new[] { Answers(null, Place), Answers(Place, null, null, true), Answers(null, null, null, true) }) answers.AreWhole.Should().BeFalse();
         }
 
         [Test]
@@ -100,10 +110,10 @@ namespace FDR.Tuning.Test
         [Test]
         public void ItsKeptThatTheyWereChangedAfterAllWereGiven()
         {
-            var all = Answers(Place, Place, SharpnessAnswer.Soft, false);
-            var back = Answers(Place, Place, SharpnessAnswer.Soft);
+            var all = Answers(Place, Place, null, false);
+            var back = Answers(Place, Place);
 
-            (Answers(Place).After(null).ChangedLater, back.After(Answers(Place, Place)).ChangedLater).Should().Be((false, false));
+            (Answers(Place).After(null).ChangedLater, back.After(Answers(Place)).ChangedLater).Should().Be((false, false));
             back.After(all).ChangedLater.Should().BeTrue();
             all.After(back.After(all)).ChangedLater.Should().BeTrue("it stays so");
             Answers().After(Answers(null, null, null, null, WithoutAnimalAnswer.Neither)).ChangedLater.Should().BeTrue();

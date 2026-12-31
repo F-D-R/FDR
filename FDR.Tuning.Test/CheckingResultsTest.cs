@@ -51,7 +51,7 @@ namespace FDR.Tuning.Test
             var photo = Photo(name + ".CR3", Morning.AddDays(-1 - lines.Count), kinds);
             photos.Add(photo);
             lines.AddRange([new SamplePhoto(name, null, photo.Name, Folder, photo.Camera, photo.Taken, default, "a.gz"), new CheckingPhoto(name, default),
-                new CheckingAnswers(name, head, eye, head.Seen == PartSeen.Visible ? SharpnessAnswer.Sharp : null, hasOthers, null, default)]);
+                new CheckingAnswers(name, head, eye, null, hasOthers, null, default)]);
             found[name] = new KeptFindings(name, 1, 1, Found, new FoundBox(1040, 780, 40, 40), []);
             return name;
         }
@@ -131,7 +131,7 @@ namespace FDR.Tuning.Test
             var nothing = AddChosen("nothing found", AtTheHead, AtTheEye, false, "ABD");
             found[nothing] = found[nothing] with { Found = null, Measured = null };
             var changed = AddChosen("changed", AtTheHead, AtTheEye, false, "ABD");
-            lines.Add(new CheckingAnswers(changed, AtTheHead, AtTheEye, SharpnessAnswer.Soft, false, null, default) { ChangedLater = true });
+            lines.Add(new CheckingAnswers(changed, AtTheHead, AtTheEye, null, false, null, default) { ChangedLater = true });
 
             var results = Results;
 
