@@ -68,27 +68,27 @@ namespace FDR.Tools.Library
         private static double Squared(double value) => value * value;
 
         // At the head's place. The rest of a large eye is found by one more look, with the eye in its middle.
-        internal static EyeArea Of(AiModelSession model, Image<Rgb24> upright, int headX, int headY)
+        internal static EyeArea Of(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize)
         {
             ArgumentNullException.ThrowIfNull(model);
             ArgumentNullException.ThrowIfNull(upright);
             double[] ScoresAt(int x, int y) => model.EyeScoresOf(model.LookClosely(upright, x, y));
-            var (x, y) = (headX, headY);
+            var (x, y, reach) = (headX, headY, AnimalHead.EyeReachOf(headSize));
             var scores = ScoresAt(x, y);
-            if (MiddleOfALargeOne(scores, x, y, upright.Size) is { } middle)
+            if (MiddleOfALargeOne(scores, x, y, reach, upright.Size) is { } middle)
             {
-                (x, y) = (middle.X, middle.Y);
+                (x, y, reach) = (middle.X, middle.Y, AnimalHead.EyeReach);
                 scores = ScoresAt(x, y);
             }
             using var square = AiModelSession.SquareOf(upright, SquareAt(x, y));
-            return Of(scores, AnimalOutline.ColoursOf(square), x, y, upright.Size);
+            return Of(scores, AnimalOutline.ColoursOf(square), x, y, reach, upright.Size);
         }
 
         // Null if the look saw it whole
-        internal static Point? MiddleOfALargeOne(double[] scores, int x, int y, Size upright)
+        internal static Point? MiddleOfALargeOne(double[] scores, int x, int y, double reach, Size upright)
         {
             ArgumentNullException.ThrowIfNull(scores);
-            var seen = SeenBy(PatchesOf(scores, PartToTellIfWhole, x, y, upright));
+            var seen = SeenBy(PatchesOf(scores, PartToTellIfWhole, x, y, reach, upright));
             if (!ReachesTheEdgeOfTheLook(seen)) return null;
             return new Point(x + (seen.Left + seen.Right) * AiModel.PatchSize / 2 - AiModelSession.CloseSize / 2, y + (seen.Top + seen.Bottom) * AiModel.PatchSize / 2 - AiModelSession.CloseSize / 2);
         }
@@ -101,12 +101,12 @@ namespace FDR.Tools.Library
         }
 
         // By the scores of a close look at a place, and the colours of the square there
-        internal static EyeArea Of(double[] scores, double[] colours, int x, int y, Size upright)
+        internal static EyeArea Of(double[] scores, double[] colours, int x, int y, double reach, Size upright)
         {
             ArgumentNullException.ThrowIfNull(scores);
             ArgumentNullException.ThrowIfNull(colours);
-            var patches = PatchesOf(scores, PartOfTheBest, x, y, upright);
-            var best = scores[AnimalHead.BestEyeOf(scores)];
+            var patches = PatchesOf(scores, PartOfTheBest, x, y, reach, upright);
+            var best = scores[AnimalHead.BestEyeOf(scores, reach)];
             var limit = AnimalHead.LeastJoinedTo(best, PartOfTheBest);
             var scoresOfTheSquare = Enumerable.Repeat(limit - NotSeen, PatchesOfTheSquare * PatchesOfTheSquare).ToArray();
             var piece = new bool[scoresOfTheSquare.Length];
@@ -159,12 +159,12 @@ namespace FDR.Tools.Library
         private static int TurnAt(Point first, Point second, Point third) => (second.X - first.X) * (third.Y - first.Y) - (second.Y - first.Y) * (third.X - first.X);
 
         // The one that looks the most like an eye and those joined to it that score more than that part of its score
-        private static HashSet<int> PatchesOf(double[] scores, double part, int x, int y, Size upright)
+        private static HashSet<int> PatchesOf(double[] scores, double part, int x, int y, double reach, Size upright)
         {
             int left = x - AiModelSession.CloseSize / 2, top = y - AiModelSession.CloseSize / 2;
             bool IsInThePhoto(int patch) =>
                 new Rectangle(Point.Empty, upright).Contains(left + patch % PatchesAcross * AiModel.PatchSize + AiModel.PatchSize / 2, top + patch / PatchesAcross * AiModel.PatchSize + AiModel.PatchSize / 2);
-            return AnimalHead.PatchesJoinedTo(AnimalHead.BestEyeOf(scores), scores, part, PatchesAcross, IsInThePhoto);
+            return AnimalHead.PatchesJoinedTo(AnimalHead.BestEyeOf(scores, reach), scores, part, PatchesAcross, IsInThePhoto);
         }
 
         // In the look's patches

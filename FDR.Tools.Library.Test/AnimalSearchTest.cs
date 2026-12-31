@@ -179,17 +179,30 @@ namespace FDR.Tools.Library.Test
             other.BodySize.Should().BeInRange(215, 265);
         }
 
-        // As at the first one's: its other eye, or another part of a large one
+        // As at the first one's: its other eye, or another part of a large one. The darker blue belongs to the head, but isn't clear alone.
         [Test]
         public void AnotherAnimalsSecondSpotIsMeasuredToo()
         {
             using var model = Model();
-            using var picture = TestAnimals.Picture(false, false, [.. TestAnimals.Another, (new(1245, 855, 40, 40), new Rgb24(255, 255, 150))]);
+            using var picture = TestAnimals.Picture(false, false, [TestAnimals.Another[0], (new(1225, 735, 80, 80), new Rgb24(0, 0, 200)), TestAnimals.Another[1], (new(1245, 835, 40, 40), new Rgb24(255, 255, 150))]);
 
             var second = AnimalOf(model, picture, 0).Others!.Should().ContainSingle().Which.SecondEye!;
 
             second.Sharpness.CentreX.Should().BeInRange(1265 - 14, 1265 + 14);
-            second.Sharpness.CentreY.Should().BeInRange(875 - 14, 875 + 14);
+            second.Sharpness.CentreY.Should().BeInRange(855 - 14, 855 + 14);
+        }
+
+        // 100 pixels below a head of 40 without an eye to see
+        [Test]
+        public void ASpotOffAnotherAnimalsHeadIsntItsEye()
+        {
+            using var model = Model();
+            using var picture = TestAnimals.Picture(false, false, [TestAnimals.Another[0], (TestAnimals.AnotherEye, new Rgb24(0, 0, 255)), (new(1245, 855, 40, 40), new Rgb24(255, 255, 150))]);
+
+            var other = AnimalOf(model, picture, 0).Others!.Should().ContainSingle().Which;
+
+            other.HeadSize.Should().BeInRange(30, 60);
+            other.Eye.Sharpness.CentreY.Should().BeLessThan(855);
         }
 
         // The first animal's own head was looked at closer already, so it isn't among the others; another one touching it is, and it's

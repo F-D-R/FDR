@@ -311,11 +311,13 @@ A head is *clear* if its score is at least 2.5. Only with a clear head is the ph
 A patch of step 6 covers about 19 × 19 pixels of the photo with a small bird, and more than 100 × 100 with a large one, so these patches are too rough for the eye. That's why there's a third look:
 
 1. The model looks at the 574 × 574 pixels of the photo around the head's place, in full size.
-2. Each patch gets a score for being an eye. Of those at most 200 pixels across and 200 down from the head's place, the one with the highest score is the eye.
+2. Each patch gets a score for being an eye. The eye has to be on the head, so only the patches near the head's place can be it: at most 1.2 times the head's size away across and down, and never more than 200 pixels. Of those the one with the highest score is the eye.
 3. The patches less than 45 pixels from it with a score less than 1.5 lower move the eye's place a little, to their common middle. The higher their score, the more they count.
-4. There can be a *second spot*: of the patches within the same 200 pixels but at least 70 pixels away from the eye, the one with the highest score. Its score has to be at least 0.5, and at most 1 lower than the eye's. It's measured and kept too, but not used. It can be the other eye, another part of a large eye, or only feathers.
+4. There can be a *second spot*: of the patches within the same distance of the head's place, but at least 70 pixels away from the eye, the one with the highest score. Its score has to be at least 0.5, and at most 1 lower than the eye's. It's measured and kept too, but not used. It can be the other eye, another part of a large eye, or only feathers.
 
 > **Goal:** the third look gets smaller: the 448 × 448 pixels of the photo around the head's place, still in full size. In a trial the eye was found as often as with 574 × 574 pixels, in half the time. What the model learned about eyes has to be learned again for this size.
+
+The 1.2 comes from 428 photos with a clear head and an eye to see. The model found the right eye in 414 of them, and none of these was farther away than 1.1 times the head's size. Of the 14 wrong places 3 were farther than 1.2 times: once the eye of the animal beside it, twice something that isn't an eye. All three heads were small, 100 to 147 pixels, and on all three the eye is now found on the right head.
 
 The eye's score has no limit yet: with a clear head, the patch with the highest score counts as the eye, even if that score is low. So if the eye is closed or can't be seen, the photo is judged at the place that looks the most like an eye. The eye is looked for around a head that isn't clear too, but then the photo isn't judged there: what's measured at it is only kept.
 

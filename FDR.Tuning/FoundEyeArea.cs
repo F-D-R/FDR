@@ -8,7 +8,7 @@ namespace FDR.Tuning
     internal sealed record FoundEyeArea(string Sample, int ModelVersion, int AreaVersion, EyeArea? Area, IReadOnlyList<SharpnessMeasure>? Sharpness)
     {
         // Raised when the area is found or measured another way
-        public const int Version = 2;
+        public const int Version = 3;
 
         // In percent of its radius, for the user to choose from
         public const int MostAround = 100;
@@ -26,7 +26,7 @@ namespace FDR.Tuning
             using var asWritten = picture;
             // Measured as the camera wrote it, as Rate does, since how much a photo is scaled down for that depends on its rows
             using var upright = turn == RotateMode.None ? null : picture.Clone(context => context.Rotate(turn));
-            var area = EyeArea.Of(model, upright ?? picture, head.X, head.Y);
+            var area = EyeArea.Of(model, upright ?? picture, head.X, head.Y, head.Size);
             return new FoundEyeArea(photo.Id, model.Version, Version, area, Measuring.InArea(picture, area, Around, LeastEdges, turn));
         }
     }

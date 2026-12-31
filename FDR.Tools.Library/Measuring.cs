@@ -202,7 +202,7 @@ namespace FDR.Tools.Library
                 Others = AnimalSearch.Find(model, upright, outline, animal.HeadScore >= AnimalHead.ClearScore ? head : null).Select(found =>
                 {
                     int x = (int)Math.Round(found.X), y = (int)Math.Round(found.Y);
-                    var (eye, second) = AnimalHead.EyesAt(model, upright, x, y);
+                    var (eye, second) = AnimalHead.EyesAt(model, upright, x, y, found.Size);
                     return MeasuredHead(x, y, found.Score, found.Size, found.BodySize, eye, second) with { OnAnotherAnimal = found.OnAnotherAnimal };
                 }).ToArray(),
             };

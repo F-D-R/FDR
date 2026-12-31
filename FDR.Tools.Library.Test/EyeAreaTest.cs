@@ -33,7 +33,9 @@ namespace FDR.Tools.Library.Test
         private static EyeArea AreaOf(params (int Column, int Row, double Score)[] some) => AreaOf(Large, 0.5, some);
 
         // With some places in another colour, in the photo's pixels
-        private static EyeArea AreaOf(double[] scores, Size picture, params (Rectangle Place, Rgb24 Colour)[] places)
+        private static EyeArea AreaOf(double[] scores, Size picture, params (Rectangle Place, Rgb24 Colour)[] places) => AreaOf(scores, AnimalHead.EyeReach, picture, places);
+
+        private static EyeArea AreaOf(double[] scores, double reach, Size picture, params (Rectangle Place, Rgb24 Colour)[] places)
         {
             var corner = EyeArea.SquareAt(LookX, LookY).Location;
             using var square = new Image<Rgb24>(AiModelSession.SquareSize, AiModelSession.SquareSize, Feathers);
@@ -42,7 +44,7 @@ namespace FDR.Tools.Library.Test
                 foreach (var (place, colour) in places)
                     for (var y = place.Top; y < place.Bottom; y++) rows.GetRowSpan(y - corner.Y)[(place.Left - corner.X)..(place.Right - corner.X)].Fill(colour);
             });
-            return EyeArea.Of(scores, AnimalOutline.ColoursOf(square), LookX, LookY, picture);
+            return EyeArea.Of(scores, AnimalOutline.ColoursOf(square), LookX, LookY, reach, picture);
         }
 
         private static (int Column, int Row, double Score)[] Patches(int column, int row, int across, int down, double score) =>
@@ -176,8 +178,8 @@ namespace FDR.Tools.Library.Test
         {
             var scores = Scores(0.5, Patches(20, 20, across, down, 3));
 
-            EyeArea.MiddleOfALargeOne(scores, LookX, LookY, new Size(width, height)).Should().BeNull();
-            EyeArea.MiddleOfALargeOne(scores, LookX, LookY, Large).Should().NotBeNull();
+            EyeArea.MiddleOfALargeOne(scores, LookX, LookY, AnimalHead.EyeReach, new Size(width, height)).Should().BeNull();
+            EyeArea.MiddleOfALargeOne(scores, LookX, LookY, AnimalHead.EyeReach, Large).Should().NotBeNull();
         }
 
         // From 40% of the best one's score on, though those between 40% and 60% don't belong to it. In the middle of the look is 1000, 2000.
@@ -188,7 +190,20 @@ namespace FDR.Tools.Library.Test
         [TestCase(19, 0, 3, 23, 1.3, 1000, 2000 - 9 * 14)]
         [TestCase(18, 18, 23, 23, 1.3, 1000 + 9 * 14, 2000 + 9 * 14)]
         public void ALargeOneIsLookedAtAgainFromItsMiddle(int column, int row, int across, int down, double score, int? x, int? y) =>
-            EyeArea.MiddleOfALargeOne(Scores(0.5, [.. Patches(column, row, across, down, score), (20, 20, 3)]), LookX, LookY, Large).Should().Be(x == null ? null : new Point(x.Value, y!.Value));
+            EyeArea.MiddleOfALargeOne(Scores(0.5, [.. Patches(column, row, across, down, score), (20, 20, 3)]), LookX, LookY, AnimalHead.EyeReach, Large).Should().Be(x == null ? null : new Point(x.Value, y!.Value));
+
+        // Its best patch is 112 pixels from the look's middle
+        [TestCase(112, true)]
+        [TestCase(111, false)]
+        public void OnlyWhatsWithinTheReachCanBeIt(double reach, bool found)
+        {
+            var scores = Scores(-5, [(20, 20, 2), (28, 20, 4), .. Patches(29, 20, 12, 1, 3)]);
+
+            var area = AreaOf(scores, reach, Large);
+
+            (HasTheMiddleOf(area, 28, 20), HasTheMiddleOf(area, 20, 20), area.Score).Should().Be((found, !found, found ? 4 : 2));
+            (EyeArea.MiddleOfALargeOne(scores, LookX, LookY, reach, Large) != null).Should().Be(found);
+        }
 
         // The patches are at 958 to 1042 across and 1958 to 2042 down
         [TestCase(1002, 2100)]
@@ -256,7 +271,23 @@ namespace FDR.Tools.Library.Test
             (area.Radius * area.Radius * Math.PI).Should().BeApproximately(9 * 16, 1e-9);
         }
 
-        // An eye of 420 by 280 pixels, looked at from its left: the look ends 73 pixels before it does
+        // A pale one at the head's place, and what looks more like an eye from 140 pixels below it on, to beyond the look's edge
+        [TestCase(100, true)]
+        [TestCase(170, false)]
+        public void TheOneOnTheHeadIsTaken(int headSize, bool atTheHead)
+        {
+            var folder = Path.Combine(tempFolderPath, "Model");
+            TestAnimals.WriteModelFolder(TestPlatform, folder);
+            using var model = AiModelSession.Open(TestPlatform, AiModel.Check(TestPlatform, folder));
+            using var picture = TestAnimals.Picture(false, false, (new(680, 380, 40, 40), new Rgb24(255, 255, 150)), (new(680, 540, 40, 200), new Rgb24(255, 255, 255)));
+
+            var area = EyeArea.Of(model, picture, 700, 400, headSize);
+
+            (area.Contains(700, 400), area.Contains(700, 560)).Should().Be((atTheHead, !atTheHead));
+        }
+
+        // An eye of 420 by 280 pixels, looked at from its left: the look ends 73 pixels before it does. In the middle of the second look is a dark pupil,
+        // which doesn't look like an eye itself.
         [Test]
         public void TheRestOfALargeEyeIsLookedAtToo()
         {
@@ -264,9 +295,9 @@ namespace FDR.Tools.Library.Test
             var folder = Path.Combine(tempFolderPath, "Model");
             TestAnimals.WriteModelFolder(TestPlatform, folder);
             using var model = AiModelSession.Open(TestPlatform, AiModel.Check(TestPlatform, folder));
-            using var picture = TestAnimals.Picture(false, false, (eye, new Rgb24(255, 255, 255)));
+            using var picture = TestAnimals.Picture(false, false, (eye, new Rgb24(255, 255, 255)), (new(700, 450, 66, 60), new Rgb24(0, 0, 0)));
 
-            var area = EyeArea.Of(model, picture, 620, 480);
+            var area = EyeArea.Of(model, picture, 620, 480, 400);
 
             area.ReachesTheEdge.Should().BeFalse();
             new[] { area.Left - eye.Left, area.Top - eye.Top, area.Left + area.Width - eye.Right, area.Top + area.Height - eye.Bottom }.Should().OnlyContain(off => Math.Abs(off) <= 6);

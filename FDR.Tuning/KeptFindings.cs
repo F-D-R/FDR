@@ -12,6 +12,11 @@ namespace FDR.Tuning
         [JsonIgnore]
         public bool HasSize => Found == null || AnimalSize != null;
 
+        // What was found before an eye had to be on its head may not be. It's looked for again then.
+        [JsonIgnore]
+        public bool HasItsEyesOnTheHead =>
+            Found == null || Found.Eyes.All(eye => Math.Max(Math.Abs(eye.X - Found.Head.X), Math.Abs(eye.Y - Found.Head.Y)) <= AnimalHead.EyeReachOf(Found.Head.Size));
+
         internal static KeptFindings Of(string sample, int modelVersion, PhotoFindings findings) => new(sample, modelVersion, Measuring.Version, findings.Found, findings.Measured, findings.Others) { AnimalSize = findings.AnimalSize };
     }
 
@@ -28,8 +33,8 @@ namespace FDR.Tuning
 
         private protected override bool IsWhole(KeptFindings found) => found is { Sample: not null, Others: not null };
 
-        // By the samples, only of this version of the model and of the measuring now
+        // By the samples, only of this version of the model, of the measuring now and with the eyes on the head
         public IReadOnlyDictionary<string, KeptFindings> Load(int modelVersion) =>
-            All.Where(found => found.ModelVersion == modelVersion && found.MeasuringVersion == Measuring.Version).ToDictionary(found => found.Sample);
+            All.Where(found => found.ModelVersion == modelVersion && found.MeasuringVersion == Measuring.Version && found.HasItsEyesOnTheHead).ToDictionary(found => found.Sample);
     }
 }

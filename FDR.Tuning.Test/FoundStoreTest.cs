@@ -61,6 +61,23 @@ namespace FDR.Tuning.Test
             store.Load(3).Should().BeEmpty();
         }
 
+        // Found before an eye had to be on its head: within 1.2 times its size, and 200 pixels at most
+        [TestCase(100, 1120, 680, true)]
+        [TestCase(100, 1120.1, 800, false)]
+        [TestCase(100, 1000, 679.9, false)]
+        [TestCase(177, 800, 1000, true)]
+        [TestCase(177, 799.9, 800, false)]
+        public void WhatWasFoundOffTheHeadIsLookedForAgain(int headSize, double x, double y, bool stays)
+        {
+            var store = NewStore();
+            var found = new FoundByModel(1, new FoundHead(1000, 800, headSize, 5.123, true), [new FoundEye(1010, 810, 3.1)], true);
+            store.Add(Kept with { Found = found with { Eyes = [new FoundEye(x, y, 3.1)] } });
+            store.Add(Kept with { Sample = "b52e", Found = found with { Eyes = [.. found.Eyes, new FoundEye(x, y, 2.9)] } });
+            store.Add(Kept with { Sample = "c63d", Found = null });
+
+            store.Load(1).Keys.Should().BeEquivalentTo(stays ? ["a41f", "b52e", "c63d"] : new[] { "c63d" });
+        }
+
         // As when the program was stopped while writing it
         [Test]
         public void ALineThatCantBeReadIsLeftOut()

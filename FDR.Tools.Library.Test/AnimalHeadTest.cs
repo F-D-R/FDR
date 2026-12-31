@@ -16,6 +16,9 @@ namespace FDR.Tools.Library.Test
     {
         private const int Patches = 48;
         private const int ClosePatches = 41;
+
+        // Its eye is looked for as far from its place as it can be
+        private const int LargeHead = 1000;
         private const int Cells = 168;
 
         // Patches 10 to 19 across and down, as cells
@@ -141,7 +144,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(6, 34, -196, 196)]
         public void TheEyeIsTheBestPatchOfTheCloseLook(int column, int row, int across, int down)
         {
-            AnimalHead.EyesOf(Scores(ClosePatches, -5, (column, row, 3)), 1000, 2000).Should().Be((new EyeSpot(1000 + across, 2000 + down, 3), (EyeSpot?)null));
+            AnimalHead.EyesOf(Scores(ClosePatches, -5, (column, row, 3)), 1000, 2000, LargeHead).Should().Be((new EyeSpot(1000 + across, 2000 + down, 3), (EyeSpot?)null));
         }
 
         // Within 200 pixels of the head across and down
@@ -151,8 +154,31 @@ namespace FDR.Tools.Library.Test
         [TestCase(20, 35)]
         public void ThePatchesFarFromTheHeadArentLookedAt(int column, int row)
         {
-            AnimalHead.EyesOf(Scores(ClosePatches, -5, (column, row, 4), (20, 21, 3)), 1000, 2000).Should().Be((new EyeSpot(1000, 2014, 3), (EyeSpot?)null));
+            AnimalHead.EyesOf(Scores(ClosePatches, -5, (column, row, 4), (20, 21, 3)), 1000, 2000, LargeHead).Should().Be((new EyeSpot(1000, 2014, 3), (EyeSpot?)null));
         }
+
+        // An eye is on its head: within 1.2 times its size, so 8 patches of a head of 100 pixels, and only the middle one of a tiny head
+        [TestCase(100, 28, 20, true)]
+        [TestCase(100, 29, 20, false)]
+        [TestCase(100, 20, 12, true)]
+        [TestCase(100, 20, 11, false)]
+        [TestCase(100, 28, 28, true)]
+        [TestCase(105, 11, 20, true)]
+        [TestCase(104, 11, 20, false)]
+        [TestCase(164, 34, 20, true)]
+        [TestCase(163, 34, 20, false)]
+        [TestCase(10, 21, 20, false)]
+        public void ThePatchesOffTheHeadArentLookedAt(int headSize, int column, int row, bool looked)
+        {
+            var (eye, second) = AnimalHead.EyesOf(Scores(ClosePatches, -5, (column, row, 4), (20, 20, 2)), 1000, 2000, headSize);
+
+            (eye, second).Should().Be((looked ? new EyeSpot(1000 + (column - 20) * 14, 2000 + (row - 20) * 14, 4) : new EyeSpot(1000, 2000, 2), (EyeSpot?)null));
+        }
+
+        [TestCase(28, true)]
+        [TestCase(29, false)]
+        public void TheSecondEyeIsOnTheHeadToo(int column, bool found) =>
+            AnimalHead.EyesOf(Scores(ClosePatches, -5, (20, 20, 3), (column, 20, 2.9)), 1000, 2000, 100).Second.Should().Be(found ? new EyeSpot(1000 + (column - 20) * 14, 2000, 2.9) : null);
 
         // The patches within 45 pixels pull the place towards them, the more the nearer their scores are to the best, from 1.5 below
         // it on; the best's weight is 1.5
@@ -164,7 +190,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(21, 20, 1, 0, 0)]
         public void TheEyesPlaceIsRefinedByItsNeighbours(int column, int row, double score, double across, double down)
         {
-            var (eye, second) = AnimalHead.EyesOf(Scores(ClosePatches, -5, (20, 20, 3), (column, row, score)), 1000, 2000);
+            var (eye, second) = AnimalHead.EyesOf(Scores(ClosePatches, -5, (20, 20, 3), (column, row, score)), 1000, 2000, LargeHead);
 
             eye.X.Should().BeApproximately(1000 + across, 1e-9);
             eye.Y.Should().BeApproximately(2000 + down, 1e-9);
@@ -183,7 +209,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(36, 20, 3, 2.9, false)]
         public void TheSecondEyeIsTheNextBestSpotApart(int column, int row, double best, double score, bool found)
         {
-            var (eye, second) = AnimalHead.EyesOf(Scores(ClosePatches, -5, (20, 20, best), (column, row, score), (15, 20, score - 0.1)), 1000, 2000);
+            var (eye, second) = AnimalHead.EyesOf(Scores(ClosePatches, -5, (20, 20, best), (column, row, score), (15, 20, score - 0.1)), 1000, 2000, LargeHead);
 
             eye.Score.Should().Be(best);
             if (found) second.Should().Be(new EyeSpot(1000 + (column - 20) * 14, 2000 + (row - 20) * 14, score));
@@ -226,6 +252,20 @@ namespace FDR.Tools.Library.Test
 
         private static AnimalHead HeadOnThe(Image<Rgb24> picture, AiModelSession model) =>
             AnimalHead.Of(model, picture, AnimalOutline.Find(model, picture, TestAnimals.FocusedInTheMiddle(TestAnimals.Width, TestAnimals.Height), RotateMode.None)!);
+
+        // A head of 100 pixels without an eye to see, and a spot that looks like one 160 pixels below it
+        [Test]
+        public void ASpotOffTheHeadIsntItsEye()
+        {
+            using var model = Model();
+            using var picture = TestAnimals.Picture(false, false, (new(820, 300, 100, 100), new Rgb24(0, 0, 255)), (new(850, 490, 40, 40), new Rgb24(255, 255, 150)));
+
+            var head = HeadOnThe(picture, model);
+
+            head.Size.Should().BeInRange(80, 110);
+            head.Eye.Y.Should().BeLessThan(490);
+            head.SecondEye?.Y.Should().BeLessThan(490);
+        }
 
         // Another animal apart from it in the first look, or another head on it, as where two animals touch; the head stays the one
         // on the animal focused on

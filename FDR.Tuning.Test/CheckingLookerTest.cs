@@ -230,7 +230,7 @@ namespace FDR.Tuning.Test
             (await looker.FindMoreEyes(CancellationToken.None)).Should().Be((1, 0));
 
             var area = Store.FoundEyes.Load(1)[photo.Id].Area!;
-            (area.Left + area.Width / 2, area.Top + area.Height / 2).Should().Match<(int X, int Y)>(at => Math.Abs(at.X - 450) <= 200 && Math.Abs(at.Y - 700) <= 200);
+            area.Contains(450, 700).Should().BeTrue("the head is that small");
             File.ReadAllLines(Store.Found.FilePath).Should().ContainSingle();
         }
 

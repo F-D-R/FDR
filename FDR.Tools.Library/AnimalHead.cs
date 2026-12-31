@@ -20,11 +20,15 @@ namespace FDR.Tools.Library
         // The score a head has to have to count, Python's, until the tuning tool's rounds set it
         internal const double ClearScore = 2.5;
 
+        // How far from the head's place its eye can be, across and down: in its own sizes, as beyond that it was another animal's or no eye at
+        // all in the user's answers, and in pixels, as the close look isn't larger
+        private const double EyeReachInHeads = 1.2;
+        internal const double EyeReach = 200;
+
         // Python's numbers, which the tuning tool's rounds may change
         private const double AnimalShare = 0.15;
         private const double HeadPart = 0.4;
         private const double LeastJoined = 0.3;
-        private const double EyeReach = 200;
         private const double RefinedWithin = 45;
         private const double RefinedScores = 1.5;
         private const double EyesApart = 70;
@@ -42,7 +46,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(outline);
             var scores = model.HeadScoresOf(outline.SquarePatches);
             var (x, y, score, size) = HeadOf(scores, outline.Cells, outline.Square, outline.Picture.Width, outline.Picture.Height);
-            var (eye, secondEye) = EyesAt(model, upright, x, y);
+            var (eye, secondEye) = EyesAt(model, upright, x, y, size);
             var othersSeen = outline.Others.Count > 0 || OtherHeadsOf(model, outline, scores, x, y, size).Any();
             return new AnimalHead(x, y, score, size, outline.BodySize, eye, secondEye, othersSeen);
         }
@@ -61,8 +65,8 @@ namespace FDR.Tools.Library
         }
 
         // Of a head at the place, in the upright picture looked at closely there
-        internal static (EyeSpot Eye, EyeSpot? Second) EyesAt(AiModelSession model, Image<Rgb24> upright, int headX, int headY) =>
-            EyesOf(model.EyeScoresOf(model.LookClosely(upright, headX, headY)), headX, headY);
+        internal static (EyeSpot Eye, EyeSpot? Second) EyesAt(AiModelSession model, Image<Rgb24> upright, int headX, int headY, int headSize) =>
+            EyesOf(model.EyeScoresOf(model.LookClosely(upright, headX, headY)), headX, headY, headSize);
 
         // The best patch on the outline or right beside it; if none there is clear, of the whole square within the photo, as the
         // outline may have missed the head. Its size is that of the patches joined to it that score a part of its score.
@@ -99,12 +103,13 @@ namespace FDR.Tools.Library
 
         // The best patch of the close look near its middle, its place refined by its neighbours scoring nearly as well, and the
         // second one by its patch's centre
-        internal static (EyeSpot Eye, EyeSpot? Second) EyesOf(double[] scores, int headX, int headY)
+        internal static (EyeSpot Eye, EyeSpot? Second) EyesOf(double[] scores, int headX, int headY, int headSize)
         {
             double Apart(int one, int other) => Math.Sqrt(Math.Pow(Across(one) - Across(other), 2) + Math.Pow(Down(one) - Down(other), 2));
 
-            var near = NearTheMiddle(scores.Length).ToList();
-            var best = BestEyeOf(scores);
+            var reach = EyeReachOf(headSize);
+            var near = NearTheMiddle(scores.Length, reach).ToList();
+            var best = BestEyeOf(scores, reach);
             double weights = 0, x = 0, y = 0;
             foreach (var at in near.Where(at => Apart(at, best) < RefinedWithin))
             {
@@ -123,10 +128,12 @@ namespace FDR.Tools.Library
             return (new EyeSpot(headX + x / weights, headY + y / weights, scores[best]), second);
         }
 
-        // Of the close look near its middle
-        internal static int BestEyeOf(double[] scores) => NearTheMiddle(scores.Length).MaxBy(at => scores[at]);
+        internal static double EyeReachOf(int headSize) => Math.Min(EyeReach, EyeReachInHeads * headSize);
 
-        private static IEnumerable<int> NearTheMiddle(int patches) => Enumerable.Range(0, patches).Where(at => Math.Max(Math.Abs(Across(at)), Math.Abs(Down(at))) <= EyeReach);
+        // Of the close look within the reach of its middle
+        internal static int BestEyeOf(double[] scores, double reach) => NearTheMiddle(scores.Length, reach).MaxBy(at => scores[at]);
+
+        private static IEnumerable<int> NearTheMiddle(int patches, double reach) => Enumerable.Range(0, patches).Where(at => Math.Max(Math.Abs(Across(at)), Math.Abs(Down(at))) <= reach);
 
         // From the close look's middle to a patch's
         private static double Across(int at) => Offset(at % ClosePatchesAcross);
