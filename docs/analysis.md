@@ -988,6 +988,12 @@ The user's tasks:
   - An unchanged list still keeps its date. The workbooks are compared by the files in them, not byte by byte, as the zip file around them has the time it was made, and differs between Windows and Linux.
   - The settings are `RateSettings.ExcelList` now (`Write`, `Name`, which has to end with .xlsx). An old `CsvList` in a configurations file isn't taken over but ignored, so the list is off until turned on again: no published version had it. A `ratings.csv` written before stays in its folder.
   - Checked with ten photos: turned on for a run on the Rate page, opened in Excel, unchanged while open there, and a changed one told to be closed first. Five deliberate breaks of the code were all noticed by the tests.
+- [x] The Excel list's name has its folder's name in it, `{pfolder}_ratings.xlsx` by default (the user, 2027-01-01: Excel can't open the lists of several folders at once, as they have the same name).
+  - `{pfolder}` and `{pfolder:start,length}` are Rename's, e.g. `{pfolder:0,6}_ratings.xlsx` makes `260823_ratings.xlsx`. The other placeholders are an error when the settings are saved or read: the photo's name, its dates and the counter say nothing of a whole folder, and today's date would make another list each day. So is any other `{` or `}`, where Rename leaves what it doesn't know as it is, as a typo would otherwise be found only in the files' names.
+  - A part that starts after the end of a folder's name leaves that folder without a list, which is an error in its run; the other folders get theirs. At the top of a drive there's no folder's name, so the list is `_ratings.xlsx`.
+  - Only settings that were changed are saved, so the new default counts for everyone who never changed the name. A `ratings.xlsx` written before stays beside the new list, as after any change of the name or of the folder's: Rate doesn't delete files it can't be sure of.
+  - Rating a folder of folders, e.g. a year's, makes a list in each folder of photos, none for the whole (the user's question).
+  - Checked: the tests first, seen failing; 17 ways of breaking the new code, all noticed; a run on two folders, and on the Settings page a wrong name refused and a right one saved and used by the next run. All 4,544 tests passed (1 skipped).
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 

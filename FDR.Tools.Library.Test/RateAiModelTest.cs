@@ -101,7 +101,7 @@ namespace FDR.Tools.Library.Test
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.79, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ").And.Contain("; the photo searched for other heads: none found; ");
             reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the eye's size, very sharp from 340"));
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", $"nohead;no clear head;;;1;;{(int)Level.Trash};Trash;");
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", $"nohead;no clear head;;;1;;{(int)Level.Trash};Trash;");
             reporter.Of(MessageType.Verbose).Should().Contain($"Level of {Path.Combine(PhotosPath, "nohead.jpg")}: Trash, pose 1 (no clear head, though another photo of its burst shows one)");
         }
 
@@ -118,7 +118,7 @@ namespace FDR.Tools.Library.Test
             Run(true, null, settings => settings.ExcelList.Write = true).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(EyesLine)
                 .And.Contain($"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)");
 
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[2].Should().Be("nohead;the AF points in focus;;;1;;;;too few clear edges");
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[2].Should().Be("nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Where the head of the animal focused on isn't clear, or its eye is blurred, the other animal's eye decides; where the first
@@ -141,7 +141,7 @@ namespace FDR.Tools.Library.Test
                     .And.Contain($"; the AI model's head at {other.HeadX}, {other.HeadY}, about {other.HeadSize} pixels large, scores ").And.Contain("; the photo searched for other heads: 1 found; ");
             }
             DetailsOf("sharp", "measured").Should().Contain("in the outline of the eye the AI model found, ").And.NotContain("searched");
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Select(line => line.Split(';')[1])
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[1..].Select(line => line.Split(';')[1])
                 .Should().Equal("the eye the AI model found on another animal", "the eye the AI model found on another animal", "the eye the AI model found");
         }
 

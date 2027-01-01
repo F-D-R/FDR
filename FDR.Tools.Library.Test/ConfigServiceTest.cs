@@ -809,7 +809,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1),
                 new RateSettingChange("FastStoneMarks.Files", MarkedFiles.Raws, MarkedFiles.Jpgs),
                 new RateSettingChange("ExcelList.Write", true, false),
-                new RateSettingChange("ExcelList.Name", "list.xlsx", "ratings.xlsx")]);
+                new RateSettingChange("ExcelList.Name", "list.xlsx", "{pfolder}_ratings.xlsx")]);
 
             outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
             SavedFile["RateSettings"]!.ToString(Formatting.None).Should().Be(

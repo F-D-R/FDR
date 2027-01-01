@@ -128,7 +128,7 @@ namespace FDR.Tools.Library.Test
         {
             var settings = AppConfig.Parse("{}", "configurations.json", "The configurations file has an error").RateSettings;
 
-            (settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((false, "ratings.xlsx"));
+            (settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((false, "{pfolder}_ratings.xlsx"));
         }
 
         // In any letter case; any file name ending with .xlsx in any letter case, with spaces and accents
@@ -142,10 +142,35 @@ namespace FDR.Tools.Library.Test
             (settings.ExcelList.Write, settings.ExcelList.Name).Should().Be((true, "Értékelés 2026.XLSX"));
         }
 
+        // The folder's name or a part of it in the list's, as in Rename's patterns; a folder without a name, the top of a drive, leaves its place empty
+        [TestCase("{pfolder}_ratings.xlsx", "260823_Lake_ratings.xlsx")]
+        [TestCase("{pfolder:0,6}_ratings.xlsx", "260823_ratings.xlsx")]
+        [TestCase("{PFolder:7, 99} {pfolder:0,2}.XLSX", "Lake 26.XLSX")]
+        [TestCase("ratings.xlsx", "ratings.xlsx")]
+        public void TheExcelListsNameHasItsFoldersName(string name, string expected)
+        {
+            var text = $$"""{ "RateSettings": { "ExcelList": { "Name": "{{name}}" } } }""";
+            var folder = new DirectoryInfo(Path.Combine(Path.GetTempPath(), "2026", "260823_Lake"));
+
+            var list = AppConfig.Parse(text, "configurations.json", "The configurations file has an error").RateSettings.ExcelList;
+
+            list.NameIn(folder).Should().Be(expected);
+            list.NameIn(new DirectoryInfo(folder.FullName + Path.DirectorySeparatorChar)).Should().Be(expected);
+        }
+
+        [Test]
+        public void TheExcelListsNameAtTheTopOfADriveHasNoFoldersName()
+        {
+            new ExcelListSettings().NameIn(new DirectoryInfo(Path.GetPathRoot(Path.GetTempPath())!)).Should().Be("_ratings.xlsx");
+        }
+
+        private const string NotAPattern = "It can have { and } only as {pfolder}, the folder's name, or as a part of it, e.g. {pfolder:0,6}, its first 6 characters, not ";
+
         private const string NotAFileName = "It has to be a file name only, without \\ / : * ? \" < > | or an invisible character, not ";
 
         // A file name only, in the folder rated, without the characters Windows refuses, so every computer can write it; not
-        // starting with a dot, which hides a file, as the measurements' file is
+        // starting with a dot, which hides a file, as the measurements' file is. Of Rename's placeholders the folder's name alone, as the
+        // others are for a photo, or would make another list each day.
         [TestCase("\"\"", "It has to be a file name ending with .xlsx, not empty.")]
         [TestCase("null", "It has to be a file name ending with .xlsx, not empty.")]
         [TestCase("\"ratings.txt\"", "It has to end with .xlsx, not \"ratings.txt\".")]
@@ -160,6 +185,17 @@ namespace FDR.Tools.Library.Test
         [TestCase("\"\\\"ratings\\\".xlsx\"", NotAFileName + "\"\"ratings\".xlsx\".")]
         [TestCase("\"<ratings>.xlsx\"", NotAFileName + "\"<ratings>.xlsx\".")]
         [TestCase("\"a|b.xlsx\"", NotAFileName + "\"a|b.xlsx\".")]
+        [TestCase("\"{pfolder}:{pfolder:0,6}.xlsx\"", NotAFileName + "\"{pfolder}:{pfolder:0,6}.xlsx\".")]
+        [TestCase("\"{now}_ratings.xlsx\"", NotAPattern + "\"{now}_ratings.xlsx\".")]
+        [TestCase("\"{pfolder}_{edate:yyMMdd}.xlsx\"", NotAPattern + "\"{pfolder}_{edate:yyMMdd}.xlsx\".")]
+        [TestCase("\"{folder}.xlsx\"", NotAPattern + "\"{folder}.xlsx\".")]
+        [TestCase("\"{pfolder.xlsx\"", NotAPattern + "\"{pfolder.xlsx\".")]
+        [TestCase("\"pfolder}.xlsx\"", NotAPattern + "\"pfolder}.xlsx\".")]
+        [TestCase("\"{pfolder:6}.xlsx\"", NotAPattern + "\"{pfolder:6}.xlsx\".")]
+        [TestCase("\"{pfolder:0,0}.xlsx\"", NotAPattern + "\"{pfolder:0,0}.xlsx\".")]
+        [TestCase("\"{pfolder:-1,6}.xlsx\"", NotAPattern + "\"{pfolder:-1,6}.xlsx\".")]
+        [TestCase("\"{pfolder:0,99999999999}.xlsx\"", NotAPattern + "\"{pfolder:0,99999999999}.xlsx\".")]
+        [TestCase("\"{pfolder}\"", "It has to end with .xlsx, not \"{pfolder}\".")]
         public void AnExcelListNameThatIsntAFileNameIsAnError(string name, string error)
         {
             var text = $$"""{ "RateSettings": { "ExcelList": { "Name": {{name}} } } }""";

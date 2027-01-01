@@ -227,7 +227,7 @@ namespace FDR.Web.Test
             ShouldHaveEndedWell(output);
             LinesOf(output).Should().Contain(line => line.StartsWith("Excel list written", StringComparison.Ordinal) && line.Contains("page.xlsx"));
             File.Exists(Path.Combine(folder, "page.xlsx")).Should().BeTrue();
-            File.Exists(Path.Combine(folder, "ratings.xlsx")).Should().BeFalse();
+            Directory.GetFiles(folder, "*.xlsx").Should().ContainSingle();
             File.ReadAllText(ConfigurationsFilePath).Should().Be(before);
         }
 
@@ -304,7 +304,7 @@ namespace FDR.Web.Test
 
             ErrorsOf(page).Should().Equal(CantBeRead);
             OptionsAreOpen(page).Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("ratings.xlsx", "the options show the file's values");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("{pfolder}_ratings.xlsx", "the options show the file's values");
         }
 
         // Rate can't make its settings from scratch, nor know the JPG and RAW folders

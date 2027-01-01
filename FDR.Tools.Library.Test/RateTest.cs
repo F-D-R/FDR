@@ -700,7 +700,53 @@ namespace FDR.Tools.Library.Test
 
             new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
 
-            ListIn(folderPath).Should().Contain("\r\na;the eye;;333;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;333;3;1;2;Sharp;\r\n");
+            ListIn(folderPath, "250607_ratings.xlsx").Should().Contain("\r\na;the eye;;333;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;333;3;1;2;Sharp;\r\n");
+        }
+
+        // Each folder's list with its name, so Excel can open them together, by default too; rated again it's the same file
+        [TestCase(null, "250607_Lake_ratings.xlsx", "250608_ratings.xlsx")]
+        [TestCase("{pfolder:0,6}.xlsx", "250607.xlsx", "250608.xlsx")]
+        public void TheExcelListHasItsFoldersName(string? name, string firstName, string secondName)
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607_Lake");
+            var second = Path.Combine(rootPath, "250608");
+            WritePhoto(first, Path.Combine(first, "RAW"), "a");
+            WritePhoto(second, Path.Combine(second, "RAW"), "b");
+            var settings = new RateSettings { ExcelList = { Write = true } };
+            if (name != null) settings.ExcelList.Name = name;
+            void RateBoth() => new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            RateBoth();
+
+            ListIn(first, firstName).Should().StartWith(ListHeader + "a;");
+            ListIn(second, secondName).Should().StartWith(ListHeader + "b;");
+            reporter.Of(MessageType.Status).Should().Contain($"Outputs: the Excel list, {name ?? "{pfolder}_ratings.xlsx"} in each folder rated");
+            reporter.Of(MessageType.Info).Should().Contain([$"Excel list written in {first}: {firstName}, 1 photo", $"Excel list written in {second}: {secondName}, 1 photo"]);
+
+            RateBoth();
+
+            reporter.Of(MessageType.Info).Should().Contain($"Excel list unchanged in {first}: {firstName}");
+            Directory.GetFiles(rootPath, "*.xlsx", SearchOption.AllDirectories).Select(Path.GetFileName).Should().BeEquivalentTo(firstName, secondName);
+        }
+
+        // A part starting after the end of a folder's name leaves that folder without a list, which is an error, and the others get theirs
+        [Test]
+        public void AFolderWhoseNameIsTooShortForTheExcelListsNameIsAnError()
+        {
+            var rootPath = NewFolder("2025");
+            var first = Path.Combine(rootPath, "250607");
+            var second = Path.Combine(rootPath, "250608_Lake");
+            WritePhoto(first, Path.Combine(first, "RAW"), "a");
+            WritePhoto(second, Path.Combine(second, "RAW"), "b");
+
+            RateWithList("", "RAW", "{pfolder:7,20}.xlsx").RateFolder(new DirectoryInfo(rootPath), false, token);
+
+            reporter.Of(MessageType.Error).Should().Equal($"Can't name the Excel list in {first}: {{pfolder:7,20}} starts at character 7, counted from 0, but \"250607\" has only 6 characters. "
+                + "Change the list's file name in the settings, and rate the folder again, which takes seconds, as its measurements are kept.");
+            MeasuredIn(first).Should().ContainSingle();
+            Directory.GetFiles(rootPath, "*.xlsx", SearchOption.AllDirectories).Select(Path.GetFileName).Should().Equal("Lake.xlsx");
+            reporter.Of(MessageType.Status).Should().EndWith("Excel lists: 1 written, 1 not written");
         }
 
         // Off by default, so nothing is written, and the start tells the photos are only measured; nor are lists counted
@@ -713,8 +759,8 @@ namespace FDR.Tools.Library.Test
 
             RateWith("", "RAW").RateFolder(new DirectoryInfo(tempFolderPath), false, token);
 
-            File.Exists(Path.Combine(folderPath, "ratings.xlsx")).Should().BeFalse();
-            File.Exists(Path.Combine(second, "ratings.xlsx")).Should().BeFalse();
+            Directory.GetFiles(folderPath, "*.xlsx").Should().BeEmpty();
+            Directory.GetFiles(second, "*.xlsx").Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().Contain("Outputs: none turned on in the settings, so the photos are only measured, their levels told")
                 .And.NotContain(message => message.StartsWith("Excel", StringComparison.Ordinal));
             reporter.Of(MessageType.Info).Should().NotContain(message => message.Contains("Excel", StringComparison.Ordinal));
@@ -1155,7 +1201,7 @@ namespace FDR.Tools.Library.Test
             RateWithSidecars("", "RAW", new RateSettings { ExcelList = { Write = true } }).RateFolder(new DirectoryInfo(tempFolderPath), false, token);
 
             Directory.GetFiles(tempFolderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
-            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, ratings.xlsx in each folder rated; the RAWs' XMP sidecars")
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, {pfolder}_ratings.xlsx in each folder rated; the RAWs' XMP sidecars")
                 .And.EndWith("XMP sidecars: none written, as no photo has a rating to write");
             reporter.Of(MessageType.Info).Should().Contain($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
         }

@@ -692,7 +692,16 @@ namespace FDR.Tools.Library
                 rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), photoLevel.HeadMissing ? "no clear head" : MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
-            var name = settings.ExcelList.Name;
+            string name;
+            try
+            {
+                name = settings.ExcelList.NameIn(folderToRate.Folder);
+            }
+            catch (ArgumentException exception)
+            {
+                reporter.Error($"Can't name the Excel list in {folder}: {exception.Message}. Change the list's file name in the settings, and rate the folder again, which takes seconds, as its measurements are kept.");
+                return ExcelListOutcome.NotWritten;
+            }
             try
             {
                 if (!RatingsWorkbook.Write(folderToRate.Folder, name, RatingsWorkbook.ContentOf(rows)))

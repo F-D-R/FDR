@@ -28,7 +28,7 @@ namespace FDR.Tools.Library
     internal sealed record MeasuredPhoto(string File, long Size, DateTime LastChange, string? Hash, DateTime Measured, int MeasuringVersion, string? Model, DateTime? Gone,
         PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null, int? Number = null);
 
-    // The measurements of a folder of photos, a hidden file in it, beside ratings.xlsx. Rate takes a photo's from it while its file
+    // The measurements of a folder of photos, a hidden file in it, beside the Excel list. Rate takes a photo's from it while its file
     // hasn't changed, finds a renamed one in it, and keeps those of the photos gone (deleted while culling), as what was deleted
     // beside what was kept is what a better model learns from. Gzipped JSON: a photo's colour averages take about 5 KB.
     internal static class MeasurementsFile

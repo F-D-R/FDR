@@ -66,7 +66,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("Movements.ShortestSeconds", "Shortest burst", "s", "Shortest burst [s]", "1.5 s")]
         [TestCase("Movements.BestPerMovement", "Best per movement", null, "Best per movement", "3")]
         [TestCase("ExcelList.Write", "Create Excel list", null, "Create Excel list", "off")]
-        [TestCase("ExcelList.Name", "File name", null, "File name", "ratings.xlsx")]
+        [TestCase("ExcelList.Name", "File name", null, "File name", "{pfolder}_ratings.xlsx")]
         [TestCase("XmpSidecars.Write", "Write XMP sidecars for the RAWs", null, "Write XMP sidecars for the RAWs", "off")]
         [TestCase("XmpSidecars.Ratings.Trash", "Trash", null, "Trash", "Rejected")]
         [TestCase("XmpSidecars.Ratings.Best", "Best", null, "Best", "3 stars")]
@@ -215,7 +215,7 @@ namespace FDR.Tools.Library.Test
                 Field("XmpSidecars.Ratings.Trash").TextIn(settings).Should().Be("-1");
                 Field("FastStoneMarks.Files").TextIn(settings).Should().Be("JpgsAndRaws");
                 Field("FastStoneMarks.DatabaseFolder").TextIn(settings).Should().Be("");
-                Field("ExcelList.Name").TextIn(settings).Should().Be("ratings.xlsx");
+                Field("ExcelList.Name").TextIn(settings).Should().Be("{pfolder}_ratings.xlsx");
                 Field("Movements.ShortestSeconds").ValueOf("2.25", out _).Should().Be(2.25);
                 Field("XmpSidecars.Ratings.Trash").ValueOf("-1", out _).Should().Be(-1);
             }
@@ -336,7 +336,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 1200, null),
                 new RateSettingChange("SharpnessLimits.EyeSizeCorrection", 60, 25),
                 new RateSettingChange("Movements.ShortestSeconds", 0.25, 1.5),
-                new RateSettingChange("ExcelList.Name", "list.txt", "ratings.xlsx"),
+                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_ratings.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Soft", 7, 1),
                 new RateSettingChange("FastStoneMarks.Marks.Sharp", 0, 2),
                 new RateSettingChange("FastStoneMarks.Files", (MarkedFiles)7, MarkedFiles.Jpgs)]);
@@ -352,7 +352,7 @@ namespace FDR.Tools.Library.Test
                 "XMP sidecars, ratings, soft: it has to be from -1 to 5, or empty to leave it alone, not 7.",
                 "FastStone's marks, files: it has to be one of Jpgs, Raws, JpgsAndRaws, not 7.",
                 "FastStone's marks, marks, sharp: it has to be -1 for the tag, from 1 to 5, or empty to leave it alone, not 0.");
-            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.ExcelList.Name).Should().Be((90, 300, "ratings.xlsx"));
+            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.ExcelList.Name).Should().Be((90, 300, "{pfolder}_ratings.xlsx"));
             RateSettingFields.ErrorsWith(settings, []).Should().BeEmpty();
             RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230)]).Should().BeEmpty();
             FluentActions.Invoking(() => RateSettingFields.ErrorsWith(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>();
@@ -366,12 +366,12 @@ namespace FDR.Tools.Library.Test
 
             var changed = RateSettingFields.With(settings, [
                 new RateSettingChange("ExcelList.Write", true, false),
-                new RateSettingChange("ExcelList.Name", "list.txt", "ratings.xlsx"),
+                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_ratings.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1)]);
 
             changed.Should().NotBeSameAs(settings);
             (changed.ExcelList.Write, changed.ExcelList.Name, changed.XmpSidecars.Ratings.Trash, changed.Poses.LikenessPercent).Should().Be((true, "list.txt", (int?)null, 80));
-            (settings.ExcelList.Write, settings.ExcelList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "ratings.xlsx", (int?)-1));
+            (settings.ExcelList.Write, settings.ExcelList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "{pfolder}_ratings.xlsx", (int?)-1));
             RateSettingFields.With(settings, []).Poses.LikenessPercent.Should().Be(80);
             FluentActions.Invoking(() => RateSettingFields.With(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
         }
@@ -381,7 +381,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(".ratings.txt", "Excel list, file name: it can't start with a dot, which would hide the list: \".ratings.txt\".")]
         public void ANamesFirstFaultIsItsError(string name, string message)
         {
-            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("ExcelList.Name", name, "ratings.xlsx")]).Should().Equal(message);
+            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("ExcelList.Name", name, "{pfolder}_ratings.xlsx")]).Should().Equal(message);
         }
 
         // Of a limit set, the limits out of their range only, as their order then says little

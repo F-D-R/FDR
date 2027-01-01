@@ -102,7 +102,7 @@ namespace FDR.Tools.Library.Test
 
             SharedSettings.ValueIn(file, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
             SharedSettings.ValueIn(unreadable, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
-            SharedSettings.DefaultOf("RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"ratings.xlsx"}""");
+            SharedSettings.DefaultOf("RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"{pfolder}_ratings.xlsx"}""");
             SharedSettings.SetInto(file, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
             SharedSettings.SetInto(empty, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
 

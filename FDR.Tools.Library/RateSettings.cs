@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 
@@ -151,8 +152,21 @@ namespace FDR.Tools.Library
         [Sync(SyncType.ThisComputersOwn, OutputsReason)]
         public bool Write { get; set; }
 
-        [Display(Name = "File name", Description = "The list's file name, ending with .xlsx.")]
-        public string Name { get; set; } = "ratings.xlsx";
+        // By default with the folder's name, as Excel can't open two files of the same name at once
+        [Display(Name = "File name", Description = "The list's file name, ending with .xlsx. {pfolder} in it is the name of the folder the list is for, and {pfolder:0,6} the first 6 characters of that. With different names Excel can open the lists of several folders at once.")]
+        public string Name { get; set; } = "{pfolder}_ratings.xlsx";
+
+        // Rename's placeholder of the folder's name, or of a part of it
+        private static readonly Regex FolderPlaceholder = new($@"\{{{Rename.PFOLDER}(?::\s*([0-9]{{1,4}})\s*,\s*([1-9][0-9]{{0,3}})\s*)?\}}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // The list's name in the folder, none of the folder's at the top of a drive; an ArgumentException if a part starts after the
+        // end of the folder's name
+        internal string NameIn(DirectoryInfo folder)
+        {
+            ArgumentNullException.ThrowIfNull(folder);
+            var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder.FullName));
+            return FolderPlaceholder.Replace(Name, match => match.Groups[1].Success ? Rename.PartOf(folderName, match.Value, Rename.PFOLDER, [match.Groups[1].Value, match.Groups[2].Value]) : folderName);
+        }
 
         // Why the outputs' on/offs are each computer's own
         internal const string OutputsReason = "one computer may only measure, e.g. a server overnight, and another write the outputs";
@@ -163,8 +177,11 @@ namespace FDR.Tools.Library
         internal IEnumerable<string> Errors()
         {
             var setting = $"{nameof(RateSettings)}.{nameof(RateSettings.ExcelList)}.{nameof(Name)}";
+            var ownText = FolderPlaceholder.Replace(Name ?? "", "");
             if (string.IsNullOrEmpty(Name)) yield return $"{setting}: It has to be a file name ending with .xlsx, not empty.";
-            else if (Name.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
+            else if (ownText.Contains('{') || ownText.Contains('}'))
+                yield return $"{setting}: It can have {{ and }} only as {{{Rename.PFOLDER}}}, the folder's name, or as a part of it, e.g. {{{Rename.PFOLDER}:0,6}}, its first 6 characters, not \"{Name}\".";
+            else if (ownText.Any(character => character < ' ' || RefusedCharacters.Contains(character)))
                 yield return $"{setting}: It has to be a file name only, without {string.Join(' ', RefusedCharacters)} or an invisible character, not \"{Name}\".";
             else if (Name.StartsWith('.')) yield return $"{setting}: It can't start with a dot, which would hide the list: \"{Name}\".";
             else if (!Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) yield return $"{setting}: It has to end with .xlsx, not \"{Name}\".";
