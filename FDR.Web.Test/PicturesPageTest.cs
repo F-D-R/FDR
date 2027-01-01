@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
@@ -17,8 +16,7 @@ namespace FDR.Web.Test
 {
     // The list of pictures, so far only its info icon: what the program answers to the page's script about a picture. How the script
     // shows it, with the mouse, a click or a tap, needs a browser. How the values are written is the library's own test.
-    [Platform("Win")]
-    public class PicturesPageTest : WebTestBase
+    public class PicturesPageTest : LibraryPageTestBase
     {
         private const string Address = "/Library/Pictures";
         private const string Lens = "RF100-500mm F4.5-7.1 L IS USM";
@@ -26,38 +24,22 @@ namespace FDR.Web.Test
         // With the characters an address needs in another form
         private const string SpecialName = "Tó & hegy #1+2%";
 
-        private int libraryCount;
-        private string LibraryPath => Path.Combine(tempFolderPath, $"library{libraryCount}.db");
-
-        // A file of its own for each test, as the web keeps what it read from one
         [SetUp]
-        public void MakeALibrary()
+        public void FillTheLibrary() => ChangeTheLibrary(database =>
         {
-            libraryCount++;
-            ChangeTheConfigurationsFile(configurations => configurations["LibraryDatabaseFile"] = LibraryPath);
-            ConfigServiceOfTheWeb.LibraryPath.Should().Be(LibraryPath);
-            using var database = LibraryDatabase.Open(LibraryPath);
-            database.InTransaction(() =>
+            var root = database.AddRoot("<library>/Photos");
+            void Add(string name, PhotoInfo info)
             {
-                var root = database.AddRoot("<library>/Photos");
-                void Add(string name, PhotoInfo info)
-                {
-                    database.Save(new LibraryPicture(name) { Info = info });
-                    database.Save(new LibraryFile() { PictureID = name, RootID = root.ID, Folder = "2024", Name = $"{name}.jpg", Size = 1000 });
-                }
-                Add("240517_001", new PhotoInfo() { Captured = new DateTime(2024, 5, 17, 10, 11, 12), Lens = Lens, FocalLength = 500 });
-                Add("240517_002", new PhotoInfo());
-                Add(SpecialName, new PhotoInfo() { Iso = 400 });
-            });
-        }
-
-        private static string ScriptOf(IHtmlDocument page) => page.QuerySelectorAll("script").Select(script => script.TextContent).Single(text => text.Contains("attributesAddress"));
-
-        // What the program wrote into the script, by the name there
-        private static JToken InScript(IHtmlDocument page, string name) => JToken.Parse(Regex.Match(ScriptOf(page), $@"\bconst {name} = (.*);\r?$", RegexOptions.Multiline).Groups[1].Value);
+                database.Save(new LibraryPicture(name) { Info = info });
+                database.Save(new LibraryFile() { PictureID = name, RootID = root.ID, Folder = "2024", Name = $"{name}.jpg", Size = 1000 });
+            }
+            Add("240517_001", new PhotoInfo() { Captured = new DateTime(2024, 5, 17, 10, 11, 12), Lens = Lens, FocalLength = 500 });
+            Add("240517_002", new PhotoInfo());
+            Add(SpecialName, new PhotoInfo() { Iso = 400 });
+        });
 
         // As the page's script asks for it
-        private Task<HttpResponseMessage> Ask(IHtmlDocument page, string name) => client.GetAsync($"{(string)InScript(page, "attributesAddress")!}&name={Uri.EscapeDataString(name)}");
+        private Task<HttpResponseMessage> Ask(IHtmlDocument page, string name) => client.GetAsync($"{(string)GivenToTheScript(page, "attributesAddress")!}&name={Uri.EscapeDataString(name)}");
 
         private static async Task<string> JsonOf(HttpResponseMessage response)
         {
@@ -71,7 +53,7 @@ namespace FDR.Web.Test
         public async Task TheInfoIconGetsWhatTheCameraRecorded(string name, string expected)
         {
             var page = await OpenPage($"{Address}?All=true");
-            InScript(page, "pictures").Select(picture => (string?)picture["baseName"]).Should().Contain(name);
+            GivenToTheScript(page, "pictures").Select(picture => (string?)picture["baseName"]).Should().Contain(name);
 
             using var response = await Ask(page, name);
 
@@ -88,7 +70,7 @@ namespace FDR.Web.Test
             icons.Should().ContainSingle();
             icons[0].GetAttribute("type").Should().Be("button");
             icons[0].GetAttribute("aria-label").Should().Be("What the camera recorded");
-            InScript(page, "pictures").Should().HaveCount(3);
+            GivenToTheScript(page, "pictures").Should().HaveCount(3);
             page.Source.Text.Should().NotContain(Lens);
         }
 
@@ -105,7 +87,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task WithoutALibraryThePictureIsNotFound()
         {
-            File.Delete(LibraryPath);
+            DeleteTheLibrary();
 
             using var response = await client.GetAsync($"{Address}?handler=Attributes&name=240517_001");
 
@@ -117,7 +99,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task ADamagedLibraryIsAnErrorWithoutDetails()
         {
-            File.WriteAllText(LibraryPath, new string('x', 5000));
+            DamageTheLibrary();
 
             await ShouldOnlyFail();
         }

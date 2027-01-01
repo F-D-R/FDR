@@ -18,8 +18,7 @@ namespace FDR.Web.Test
     // The page with the list of keywords: what the program gives its script, and what it answers to the script's Save, Import and
     // Export. What the script does with it, e.g. moving, closing and undoing, needs a browser. How the library checks and stores the
     // list, and how a workbook is read, are the library's own tests.
-    [Platform("Win")]
-    public class KeywordsPageTest : WebTestBase
+    public class KeywordsPageTest : LibraryPageTestBase
     {
         private const string Address = "/Library/Keywords";
         private const string BeingUpdatedNote = "The library is being updated, so nothing can be saved here until that's done.";
@@ -27,35 +26,18 @@ namespace FDR.Web.Test
 
         private static readonly LibraryLanguage English = new("en", "English"), Hungarian = new("hu", "magyar"), German = new("de", "Deutsch");
 
-        private int libraryCount;
-        private string LibraryPath => Path.Combine(tempFolderPath, $"library{libraryCount}.db");
-
-        // English and Hungarian are in use, and German was deleted, with a keyword that's still there. A file of its own for each test,
-        // as Windows can refuse its lock file for a while after the lock before.
+        // English and Hungarian are in use, and German was deleted, with a keyword that's still there
         [SetUp]
-        public void MakeALibrary()
+        public void FillTheLibrary()
         {
-            libraryCount++;
-            ChangeTheConfigurationsFile(configurations => configurations["LibraryDatabaseFile"] = LibraryPath);
-            ConfigServiceOfTheWeb.LibraryPath.Should().Be(LibraryPath);
-            using (var database = LibraryDatabase.Open(LibraryPath)) database.InTransaction(() => database.Save([English, Hungarian, German with { IsDeleted = true }]));
+            ChangeTheLibrary(database => database.Save([English, Hungarian, German with { IsDeleted = true }]));
             Write(LineOf("A", null, "Animal", ("en", "animal"), ("hu", "állat"), ("de", "Tier")), LineOf("AB", 1, "Bird", ("en", "bird")), LineOf("AM", 2, "Mammal"), LineOf("P", null, "Plant", ("en", "plant")));
         }
 
         // The whole list, not by the page
-        private void Write(params KeywordLine[] lines)
-        {
-            using var database = LibraryDatabase.Open(LibraryPath);
-            database.InTransaction(() => database.SaveKeywords(lines));
-        }
+        private void Write(params KeywordLine[] lines) => ChangeTheLibrary(database => database.SaveKeywords(lines));
 
         private static KeywordLine LineOf(string code, int? position, string text, params (string Language, string Keyword)[] keywords) => new(code, position, text, keywords.ToDictionary(keyword => keyword.Language, keyword => keyword.Keyword));
-
-        private void DeleteTheLibrary() => File.Delete(LibraryPath);
-
-        private void DamageTheLibrary() => File.WriteAllText(LibraryPath, new string('x', 5000));
-
-        private string DamagedMessage => $"The library {LibraryPath} is damaged. The web's Library page shows what you can do.";
 
         // As they're in the library now: "AB|1|Bird|en=bird"
         private string[] SavedLines => LibraryKeywords.Read(LibraryPath)!.Lines
@@ -70,17 +52,9 @@ namespace FDR.Web.Test
 
         private static JArray LoadedLinesOf(IHtmlDocument page) => (JArray)InScript(page, "loaded");
 
-        // As the page's script sends it, with the page's security code
-        private async Task<HttpResponseMessage> Post(string handler, HttpContent content, IHtmlDocument? page)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{Address}?handler={handler}") { Content = content };
-            if (page != null) request.Headers.Add("RequestVerificationToken", page.QuerySelector<IHtmlInputElement>("[name=__RequestVerificationToken]")!.Value);
-            return await client.SendAsync(request);
-        }
-
         private async Task<JObject> AnswerTo(string handler, HttpContent content, IHtmlDocument page)
         {
-            using var response = await Post(handler, content, page);
+            using var response = await Post($"{Address}?handler={handler}", content, page);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             return JObject.Parse(await response.Content.ReadAsStringAsync());
         }
@@ -344,7 +318,7 @@ namespace FDR.Web.Test
         public async Task WithoutThePagesSecurityCodeNothingIsDone(string handler)
         {
             var loaded = LoadedLinesOf(await OpenPage(Address));
-            using var response = await Post(handler, JsonOf(new JObject { ["loaded"] = loaded, ["lines"] = new JArray() }), null);
+            using var response = await Post($"{Address}?handler={handler}", JsonOf(new JObject { ["loaded"] = loaded, ["lines"] = new JArray() }), null);
 
             response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
             SavedLines.Should().Equal(LinesAtFirst);
