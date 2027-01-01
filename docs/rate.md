@@ -134,12 +134,14 @@ Rate trusts the camera here and doesn't check it. The camera's known mistakes: t
 Rate measures how steep the edges are. At a sharp edge the brightness changes from dark to bright within a pixel or two, at a soft one over many. In a square of 128 × 128 pixels:
 
 1. The picture is turned into brightness only.
-2. The edges are found: the places where the brightness changes the most. An edge counts only if the brightness rises by at least 24 of 255 within 5 pixels around it, as weaker ones are mostly noise. Where the brightness doesn't change at all there's no edge, even right beside one.
-3. The steepness of an edge is its largest change from one pixel to the next, compared with its whole rise. So the contrast doesn't matter: a faint edge can be as steep as a strong one.
+2. The edge points are found: the pixels where the brightness changes more than at the ones before and behind them, across the edge. So each pixel along an edge is a point, and a long edge has many. A point counts only if the brightness rises by at least 24 of 255 within 5 pixels around it, as weaker ones are mostly noise. Where the brightness doesn't change at all there's no edge, even right beside one.
+3. The steepness of a point is the change from one pixel to the next there, compared with the edge's whole rise. So the contrast doesn't matter: a faint edge can be as steep as a strong one.
 4. The noise can make a single pixel of an edge steeper than the rest. So the steepness is also taken at two more pixels along the edge on each side, and the middle one of the five counts.
-5. The edges are sorted into four directions: across, down and the two diagonals. The sharpness of a direction is the value that only the steepest tenth of its edges go beyond, as one lucky edge isn't enough.
+5. The points are sorted by the direction of their edge: across, down and the two diagonals. In each direction the sharpness is taken where its steepest tenth begins: the average of ten points, five just above that limit and five just below it. With fewer than about 50 points it's of fewer, as many above as below. The very steepest ones don't decide, as they can be lucky.
 6. The average of the four directions is the photo's sharpness. If the bird or the camera moved, the edges along the movement stay sharp and only the others get soft. In the average the soft ones count too, so a photo with motion blur doesn't come out as sharp.
-7. A direction with fewer than 6 edges is left out. If none has 6, all the edges are taken together. With fewer than 12 edges in all there's no value, so no level either.
+7. A direction with fewer than 6 points is left out. With fewer than 80 points in all there's no value, so no level either.
+
+So at most 40 points decide. They're kept with the sharpness, each with its place and its steepness, so it can be told where the number comes from.
 
 The simpler way would be to measure the fine detail, how much each pixel differs from its neighbours. But contrast misleads that: a soft white head before a dark background comes out sharper than a sharp one in even light.
 
@@ -161,14 +163,14 @@ Rate shows the sharpness in thousandths. For a plain edge, 1,000 divided by the 
 | An edge at 45°, cut to the pixel | 697 |
 | A chessboard with squares of 2 × 2 pixels | 707, the most there can be |
 | A chessboard with squares of 1 pixel | none, as the brightness is the same on both sides of every pixel |
-| A star with edges in every direction, each taking about 3 pixels | 347 |
-| The same star, moved 7 pixels sideways during the shot | 266 |
+| A round spot, 50 pixels wide, with an edge that takes about 3 pixels | 332 |
+| The same spot, moved 7 pixels sideways during the shot | 258 |
 
 - **A perfect straight edge gives 500, not 1,000.** The change at a pixel is the average of the steps on its two sides. At such an edge one of them is the whole rise, and the other is nothing.
 - **The angle of an edge doesn't matter** from about 3 pixels on. Only a sharper one gives more when it's slanted, as the diagonal rows of pixels are closer to each other: 0.71 pixels instead of 1.
 - **Very soft edges aren't told apart**, as only 5 pixels are looked at on each side. They're all Trash.
 
-No photo gets near 500, as the lens and the sensor spread every edge over a few pixels. In 115 photos with a tracked eye the highest was 369, and half of them were below 297.
+No photo gets near 500, as the lens and the sensor spread every edge over a few pixels. On 310 eyes found by the AI model (part 2) the highest was 362, and half of them were below 264.
 
 What the default limits of the eye mean in pixels: Trash below 230 is an edge that takes more than 4 pixels, Sharp from 300 one that takes about 3, and Best, from 340 by default, one that takes a little less than 3.
 
@@ -187,17 +189,17 @@ A box smaller than the square gets one square, at its middle.
 There can be many AF points in focus, over 400 in a landscape, so there's a rule for making one value of them:
 
 1. Every point is measured in a square of its own. A large zone is split into as many squares as fit in it, e.g. one of 568 × 568 pixels into 4 × 4.
-2. Squares with fewer than 12 edges are left out, e.g. those on the sky.
+2. Squares with fewer than 80 edge points are left out, e.g. those on the sky.
 3. Of the rest the three sharpest are taken, and the middle one of these is the photo's sharpness. If there are only two, it's their average, if only one, that one. If there's none, the photo gets no level.
 
 The average of all the points would be too low, as some are on leaves moved by the wind, or at the near or far end of what's in focus. The sharpest one alone could be a single lucky spot.
 
-How well it works, compared with photos judged by eye at 200%:
+How well it works, compared with photos judged by eye at 200%. The first three were measured before every point along an edge counted, which gives numbers about 20 lower at an eye, so they're to be checked again:
 
 - **At a tracked eye** 67% got the same level (115 photos). The limits were set on these photos, so on others it's a little less, about 62%.
 - **At a face or a head** 65% (48 photos), on others about 52%. The sharpest place of a whole box isn't always the eye, so it tells less. That place is sharper than the one square at the eye, and that's why the limits are higher.
 - **At a body** none of 47 photos would have got the right level by the eye's limits. Its feathers are steeper than the eye, so soft photos came out as sharp. That's why a tracked body gets no level.
-- **With motion blur:** 60 sharp eyes were blurred by 7 pixels sideways, as if the bird had moved. Only 2 of them still came out as sharp.
+- **With motion blur:** 73 eyes were blurred by 7 pixels, once sideways and once up and down, as if the bird had moved. In 144 of the 146 pictures the sharpness fell by 15 or more.
 
 Judged by eye again, the same photo got the same level in 72%, so more than that can't be expected.
 
@@ -361,16 +363,16 @@ With a clear head Rate measures the eye itself, not a square around it:
 1. Only the edges in the eye's outline and close around it count, as far as half of its radius. So around an eye 80 pixels wide 20 more pixels count. The edge of the eye is there, and the finest feathers beside it.
 2. The sharpness comes from these edges in the same way as in step 4.
 3. An edge within 5 pixels of burnt-out light doesn't count, e.g. beside the reflection of the sun in the eye. The light is cut off there at the brightest a picture can show, so its edge looks steep even if it's soft.
-4. Three edges are enough here, instead of the 12 of step 4. Even a sharp eye of up to about 15 pixels has fewer than 12.
+4. 20 edge points are enough here, instead of the 80 of step 4. Even a sharp eye of up to about 15 pixels can have fewer than 80.
 
 The square of step 4 has more in it than the eye: feathers, the beak, and what's behind the head. With a small eye most of the square is something else.
 
 In two cases Rate measures the square of 128 × 128 pixels after all, with its middle at the eye found:
 
 - **No eye is seen** (step 7). Then the outline is that of something else.
-- **The eye has fewer than 3 edges.**
+- **The eye has fewer than 20 edge points.**
 
-Both are rare: together 2 of 320 photos with a clear head. The two ways can be compared with each other: in 312 photos measured both ways the numbers were less than 20 apart in three of four, and the level was the same in 248. The details of the run's messages tell which way a photo was measured, and why.
+Both are rare: together 2 of 320 photos with a clear head. The two ways can be compared with each other: in 312 photos measured both ways the numbers were less than 20 apart in three of four, and the level was the same in 248, before every point along an edge counted (step 4). The details of the run's messages tell which way a photo was measured, and why.
 
 What follows from the place:
 
@@ -378,7 +380,7 @@ What follows from the place:
 2. **The "Eye" limits always count there.** Without the model, what the camera tracked decides which of the three sets of limits counts: "Eye", "Tracked face or head" or "AF points in focus".
 3. **More photos get a level**: also the ones where the camera tracked only the body, or recorded only the AF area.
 4. **Without a clear head**, in the search of step 10 either, the photo is Trash if another photo of its burst has one where the camera focused (step 6). Else it's judged where the camera focused, as in part 1.
-5. **If the square is measured, and has fewer than 12 edges too**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
+5. **If the square is measured, and has fewer than 80 edge points too**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
 6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model, and then by the heads (step 11).
 7. **Both places are measured and kept**, the eye found and the place where the camera focused. So after the "Use AI model" setting is turned off, nothing is measured again: the next run judges the photos where the camera focused. After it's turned on, the next run measures the photos again that were measured without the model.
 
@@ -403,6 +405,7 @@ What the model adds, *kept* and *shown* as in part 1:
 | The head's place and score | The eye is looked for around the place, and the score decides whether the photo is judged at the eye found. Kept and shown. |
 | The head's size and the animal's size | The head's size tells how far from its middle the eye can be. The two together correct the sharpness if the square is measured, see step 9. Kept and shown. |
 | The sharpness on the eye, and its size | The level comes from them, and with the light the Best of a pose. Kept, and shown if the photo is judged there. |
+| The points the sharpness comes from (step 4) | To see where the number comes from. Kept for the place that tells the sharpness, not shown yet. |
 | The eye's place, and the sharpness and the light in the squares there | The light for the Best of a pose, the sharpness if the eye itself can't be measured. Kept, and shown if used. |
 | The eye's score | It tells whether an eye is seen. Kept and shown. |
 | The fine detail at the eye | Kept, but not used. |

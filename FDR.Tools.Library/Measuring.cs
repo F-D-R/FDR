@@ -23,12 +23,39 @@ namespace FDR.Tools.Library
     }
 
     // How sharp the photo is at its AF place: the steepness of the edges in the square of Measuring.SquareSize pixels centred at
-    // CentreX, CentreY of the picture measured (0.31, shown as 310, see Edges), null with too few strong edges, and how
-    // many strong edges it's of
-    internal sealed record SharpnessMeasure(int CentreX, int CentreY, double? Steepness, int StrongEdges);
+    // CentreX, CentreY of the picture measured (0.31, shown as 310, see Edges), null with too few strong edges, how many strong
+    // edges were found, each pixel along an edge counted, and the few of them the steepness is the average of. Those are null without
+    // a steepness, and where they aren't kept.
+    internal sealed record SharpnessMeasure(int CentreX, int CentreY, double? Steepness, int StrongEdges, DecidingEdge[]? DecidingEdges = null)
+    {
+        public SharpnessMeasure WithoutDecidingEdges() => this with { DecidingEdges = null };
+    }
+
+    // A strong edge the sharpness comes from: its pixel in the picture measured, its steepness, and its direction, one of four (see
+    // Edges). The steepness measured is the average of the directions' averages. Kept as [x, y, steepness, direction], as there are many.
+    [JsonConverter(typeof(AsArrayConverter))]
+    internal sealed record DecidingEdge(int X, int Y, double Steepness, int Direction)
+    {
+        private sealed class AsArrayConverter : JsonConverter<DecidingEdge>
+        {
+            public override DecidingEdge ReadJson(JsonReader reader, Type objectType, DecidingEdge? existingValue, bool hasExistingValue, JsonSerializer serializer) =>
+                serializer.Deserialize<double[]>(reader) is { Length: 4 } values ? new((int)values[0], (int)values[1], values[2], (int)values[3]) : throw new JsonSerializationException("It isn't an edge.");
+
+            public override void WriteJson(JsonWriter writer, DecidingEdge? edge, JsonSerializer serializer)
+            {
+                writer.WriteStartArray();
+                writer.WriteValue(edge!.X);
+                writer.WriteValue(edge.Y);
+                writer.WriteValue(edge.Steepness);
+                writer.WriteValue(edge.Direction);
+                writer.WriteEndArray();
+            }
+        }
+    }
 
     // The sharpness at the AF points in focus: how many points were measured, in how many squares (a point larger than two
-    // squares, e.g. a zone, is split into squares), and the sharpest three squares of enough strong edges, the sharpest first
+    // squares, e.g. a zone, is split into squares), and the sharpest three squares of enough strong edges, the sharpest first. The
+    // deciding edges are kept only with the photo's sharpness.
     internal sealed record PointsMeasure(int Points, int Squares, SharpnessMeasure[] Sharpest);
 
     // The light in the square of Measuring.AroundSize pixels around the sharpness square's centre: the median brightness and
@@ -61,6 +88,14 @@ namespace FDR.Tools.Library
 
         [JsonIgnore]
         public SharpnessMeasure Sharpness => AtTheOutline ? Outline!.Sharpness : Eye.Sharpness;
+
+        // Only with the deciding edges of its sharpness, as the other places' are never needed and there can be many heads
+        public AnimalMeasure WithItsDecidingEdgesOnly() => this with
+        {
+            Eye = AtTheOutline ? Eye with { Sharpness = Eye.Sharpness.WithoutDecidingEdges() } : Eye,
+            SecondEye = SecondEye == null ? null : SecondEye with { Sharpness = SecondEye.Sharpness.WithoutDecidingEdges() },
+            Outline = AtTheOutline || Outline == null ? Outline : Outline with { Sharpness = Outline.Sharpness.WithoutDecidingEdges() }
+        };
 
         // In whole thousandths, by the size of the eye, or of the animal where the eye itself doesn't tell the sharpness. The setting's
         // correction is that of an eye twice as large.
@@ -159,7 +194,7 @@ namespace FDR.Tools.Library
         internal static double ScaleOf(int pictureHeight) => pictureHeight > ReferenceHeight ? (double)ReferenceHeight / pictureHeight : 1;
 
         // Raised when a measure changes, so the photos measured the older way are measured again; not by every program update
-        internal const int Version = 3;
+        internal const int Version = 4;
 
         internal const int ReferenceHeight = 5464;
 
@@ -169,15 +204,17 @@ namespace FDR.Tools.Library
         private const int Reach = 5;
         private const int LeastRise = 24;
         private const int Along = 2;
-        private const int LeastEdges = 12;
+        private const int Beside = 2;
+        private const int LeastEdges = 80;
 
         // What's measured around the eye's outline, in percent of its radius, and the edges that takes at least. Even a sharp eye of up to
         // about 15 pixels has fewer than the square needs.
         internal const int AroundTheEye = 50;
-        internal const int LeastEdgesOfAnEye = 3;
+        internal const int LeastEdgesOfAnEye = 20;
 
         private const int LeastEdgesOfADirection = 6;
         private const double Part = 0.9;
+        private const int MostDecidingOfADirection = 10;
         private const int Border = Reach + 2;
         private const int PatchSize = SquareSize + 2 * Border;
         private const int BurntOutFrom = 250;
@@ -238,7 +275,7 @@ namespace FDR.Tools.Library
             AnimalMeasure MeasuredHead(int x, int y, double score, int size, int bodySize, EyeSpot eye, EyeSpot? second, double[] eyeScores)
             {
                 var (headX, headY) = InPicture(picture.Size, x, y, turn);
-                return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null) { Outline = OutlineAt(x, y, size, eyeScores) };
+                return new AnimalMeasure((int)headX, (int)headY, Math.Round(score, 2), size, bodySize, MeasuredAt(eye), second is { } spot ? MeasuredAt(spot) : null) { Outline = OutlineAt(x, y, size, eyeScores) }.WithItsDecidingEdgesOnly();
             }
             var animal = MeasuredHead(head.X, head.Y, head.Score, head.Size, head.BodySize, head.Eye, head.SecondEye, head.EyeScores) with { OthersSeen = head.OthersSeen };
             if (!animal.NeedsTheSearch(picture.Height, sharpFrom, eyeSizeCorrection)) return animal;
@@ -300,10 +337,10 @@ namespace FDR.Tools.Library
         private static IReadOnlyList<SharpnessMeasure> Within(View view, (double X, double Y) centre, (double Across, double Down) reach, Func<double, double, double> distanceTo, IReadOnlyList<double> distances, int leastEdges)
         {
             var (across, down) = (PartOf(centre.X, reach.Across, view.Width), PartOf(centre.Y, reach.Down, view.Height));
-            var sharpness = view.InPicture(new SharpnessMeasure((int)centre.X, (int)centre.Y, null, 0));
-            if (across.Length <= 0 || down.Length <= 0) return distances.Select(_ => sharpness).ToList();
+            var sharpness = new SharpnessMeasure((int)centre.X, (int)centre.Y, null, 0);
+            if (across.Length <= 0 || down.Length <= 0) return distances.Select(_ => view.InPicture(sharpness)).ToList();
             var gray = view.Gray(across, down);
-            return new Edges(gray).SteepnessWithin(distanceTo, distances, leastEdges, gray).Select(within => sharpness with { Steepness = within.Steepness, StrongEdges = within.StrongEdges }).ToList();
+            return new Edges(gray).SharpnessWithin(distanceTo, distances, leastEdges, gray, sharpness).Select(view.InPicture).ToList();
         }
 
         // What's needed of a side, with the border its edges are found with
@@ -425,7 +462,7 @@ namespace FDR.Tools.Library
                     sharpness = AtBox(view, Scaled(box), false);
                 (light, detail) = Around(view, sharpness);
                 sharpness = view.InPicture(sharpness);
-                if (points != null) points = points with { Sharpest = points.Sharpest.Select(view.InPicture).ToArray() };
+                if (points != null) points = points with { Sharpest = points.Sharpest.Select(square => view.InPicture(square).WithoutDecidingEdges()).ToArray() };
             }
             return new PhotoMeasures(picture.Width, picture.Height, taken, exposure, place, whyNoPlace, placeUnreadable, sharpness, light, detail, columns, rows, points);
         }
@@ -461,7 +498,7 @@ namespace FDR.Tools.Library
             var sharpness = sharpest.Length switch
             {
                 0 => squares.MaxBy(square => square.StrongEdges)!,
-                2 => sharpest[1] with { Steepness = Math.Round((sharpest[0].Steepness!.Value + sharpest[1].Steepness!.Value) / 2, 4) },
+                2 => sharpest[1] with { Steepness = Math.Round((sharpest[0].Steepness!.Value + sharpest[1].Steepness!.Value) / 2, 4), DecidingEdges = [.. sharpest[0].DecidingEdges!, .. sharpest[1].DecidingEdges!] },
                 _ => sharpest[sharpest.Length / 2],
             };
             return (sharpness, new PointsMeasure(pointsInFocus.Count, squares.Count, sharpest));
@@ -647,7 +684,12 @@ namespace FDR.Tools.Library
             }
 
             public SharpnessMeasure InPicture(SharpnessMeasure measure) =>
-                scale == 1 ? measure : measure with { CentreX = (int)Math.Round(measure.CentreX / scale), CentreY = (int)Math.Round(measure.CentreY / scale) };
+                scale == 1 ? measure : measure with
+                {
+                    CentreX = (int)Math.Round(measure.CentreX / scale),
+                    CentreY = (int)Math.Round(measure.CentreY / scale),
+                    DecidingEdges = measure.DecidingEdges?.Select(edge => edge with { X = (int)((edge.X + 0.5) / scale), Y = (int)((edge.Y + 0.5) / scale) }).ToArray()
+                };
         }
 
         // The brightness of a part of the picture as measured, a byte a pixel (0.2126 red, 0.7152 green and 0.0722 blue, as
@@ -702,9 +744,10 @@ namespace FDR.Tools.Library
         // How steep the edges are: each strong edge's step from one pixel to the next against the whole rise around it, so about one
         // over the pixels it takes, an ideal one 0.5; the noise's weak edges are left out. The picture isn't smoothed, as that makes
         // sharp edges softer too: the noise's single steep pixels are left out by their neighbours along the edge. The edges of each
-        // direction are measured on their own and averaged, as motion blur leaves those along the movement sharp. Worked out once for
-        // the part of the picture the squares take, the same as for each square on its own, as a square leaves out the border its
-        // own maxima would differ in.
+        // direction are measured on their own and averaged, as motion blur leaves those along the movement sharp. A pixel is on an edge
+        // if it's the steepest across it, never mind the ones along it: on a curve the soft edges of a movement turn into the sharp
+        // ones, and would all be less steep than a neighbour. Worked out once for the part of the picture the squares take, the same as
+        // for each square on its own, as a square leaves out the border its own maxima would differ in.
         private sealed class Edges
         {
             private readonly int left, top, pictureWidth, pictureHeight;
@@ -732,7 +775,6 @@ namespace FDR.Tools.Library
                     }
                 var highest = Slide(brightness, width, height, Reach, true);
                 var lowest = Slide(brightness, width, height, Reach, false);
-                var peaks = Slide(magnitude, width, height, 2, true);
 
                 cells = new List<(int, int, double, int)>[(width + Step - 1) / Step, (height + Step - 1) / Step];
                 for (int y = Border; y < height - Border; y++)
@@ -740,10 +782,22 @@ namespace FDR.Tools.Library
                     {
                         int at = y * width + x;
                         float rise = highest[at] - lowest[at];
-                        if (magnitude[at] == 0 || magnitude[at] < peaks[at] || rise < LeastRise) continue;
-                        double step = StepAlong(magnitude, width, x, y, across[at] / magnitude[at], down[at] / magnitude[at]);
+                        if (magnitude[at] == 0 || rise < LeastRise) continue;
+                        double directionX = across[at] / magnitude[at], directionY = down[at] / magnitude[at];
+                        if (!IsSteepestAcross(magnitude, width, x, y, directionX, directionY)) continue;
+                        double step = StepAlong(magnitude, width, x, y, directionX, directionY);
                         (cells[x / Step, y / Step] ??= new()).Add((left + x, top + y, step / rise, DirectionOf(across[at], down[at])));
                     }
+            }
+
+            // Both of two as steep, as on an edge cut to the pixel
+            private static bool IsSteepestAcross(float[] magnitude, int width, int x, int y, double directionX, double directionY)
+            {
+                // Two as steep can differ a little between the pixels
+                var own = magnitude[y * width + x] + 0.001;
+                for (int beside = 1; beside <= Beside; beside++)
+                    if (Between(magnitude, width, x + beside * directionX, y + beside * directionY) > own || Between(magnitude, width, x - beside * directionX, y - beside * directionY) > own) return false;
+                return true;
             }
 
             // The middle one of the steps at an edge's pixel and at two more along it on both sides, each the highest within a pixel
@@ -789,20 +843,16 @@ namespace FDR.Tools.Library
                     for (int cellX = Math.Max(0, (fromX - left) / Step); cellX <= Math.Min(cells.GetLength(0) - 1, (toX - 1 - left) / Step); cellX++)
                         if (cells[cellX, cellY] is { } points)
                             edges.AddRange(points.Where(point => point.X >= fromX && point.X < toX && point.Y >= fromY && point.Y < toY));
-                return new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, SteepnessOf(edges, LeastEdges), edges.Count);
+                return SharpnessOf(edges, LeastEdges, new SharpnessMeasure(patchLeft + patchWidth / 2, patchTop + patchHeight / 2, null, 0));
             }
 
-            // The steepness of the edges whose pixel's middle is within each distance, and how many they are, without the ones with burnt-out light in their rise
-            public IReadOnlyList<(double? Steepness, int StrongEdges)> SteepnessWithin(Func<double, double, double> distanceTo, IReadOnlyList<double> distances, int leastEdges, GrayArea gray)
+            // Of the edges whose pixel's middle is within each distance, without the ones with burnt-out light in their rise
+            public IReadOnlyList<SharpnessMeasure> SharpnessWithin(Func<double, double, double> distanceTo, IReadOnlyList<double> distances, int leastEdges, GrayArea gray, SharpnessMeasure place)
             {
                 var farthest = distances.Max();
                 var edges = cells.Cast<List<(int X, int Y, double Steepness, int Direction)>?>().SelectMany(points => points ?? []).Select(edge => (Edge: edge, Distance: distanceTo(edge.X + 0.5, edge.Y + 0.5)))
                     .Where(at => at.Distance <= farthest && !IsBesideBurntOut(gray, at.Edge.X, at.Edge.Y)).ToList();
-                return distances.Select(distance =>
-                {
-                    var within = edges.Where(at => at.Distance <= distance).Select(at => at.Edge).ToList();
-                    return (SteepnessOf(within, leastEdges), within.Count);
-                }).ToList();
+                return distances.Select(distance => SharpnessOf(edges.Where(at => at.Distance <= distance).Select(at => at.Edge).ToList(), leastEdges, place)).ToList();
             }
 
             private static bool IsBesideBurntOut(GrayArea gray, int x, int y)
@@ -813,12 +863,27 @@ namespace FDR.Tools.Library
                 return false;
             }
 
-            private static double? SteepnessOf(List<(int X, int Y, double Steepness, int Direction)> edges, int leastEdges)
+            private static SharpnessMeasure SharpnessOf(List<(int X, int Y, double Steepness, int Direction)> edges, int leastEdges, SharpnessMeasure place)
             {
-                if (edges.Count < leastEdges) return null;
-                var directions = Enumerable.Range(0, 4).Select(direction => edges.Where(edge => edge.Direction == direction).Select(edge => edge.Steepness).ToList());
-                var measured = directions.Where(direction => direction.Count >= LeastEdgesOfADirection).DefaultIfEmpty(edges.Select(edge => edge.Steepness).ToList());
-                return Math.Round(measured.Average(direction => Percentile(direction.Order().ToArray(), Part)), 4);
+                var directions = Enumerable.Range(0, 4).Select(direction => edges.Where(edge => edge.Direction == direction).ToList());
+                var deciding = directions.Where(direction => direction.Count >= LeastEdgesOfADirection).Select(DecidingOf).ToList();
+                if (edges.Count < leastEdges || deciding.Count == 0) return place with { StrongEdges = edges.Count };
+                return place with
+                {
+                    Steepness = Math.Round(deciding.Average(direction => direction.Average(edge => edge.Steepness)), 4),
+                    StrongEdges = edges.Count,
+                    DecidingEdges = deciding.SelectMany(direction => direction).Select(edge => new DecidingEdge(edge.X, edge.Y, Math.Round(edge.Steepness, 4), edge.Direction)).ToArray()
+                };
+            }
+
+            // The ones at the limit of the steepest tenth, as many above it as below
+            private static List<(int X, int Y, double Steepness, int Direction)> DecidingOf(List<(int X, int Y, double Steepness, int Direction)> direction)
+            {
+                var ordered = direction.OrderBy(edge => edge.Steepness).ToList();
+                double limit = Part * (ordered.Count - 1);
+                int below = (int)Math.Floor(limit), above = (int)Math.Ceiling(limit);
+                int more = Math.Min(MostDecidingOfADirection / 2, ordered.Count - above) - 1;
+                return ordered.GetRange(below - more, above - below + 1 + 2 * more);
             }
 
             // Each value's highest (or lowest) within reach across and down, taking only the values inside

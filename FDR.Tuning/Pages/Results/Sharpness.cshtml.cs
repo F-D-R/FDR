@@ -43,6 +43,10 @@ namespace FDR.Tuning.Pages
 
         public IReadOnlyList<Slider> Limits { get; private set; } = [];
 
+        // A small eye has up to a few hundred
+        private const int MostEdges = 400;
+        private const int EdgesStep = 20;
+
         // By the names the page's script knows them by, first what Rate measured in its former way, then what it measures now
         public static IReadOnlyList<(string Id, string Name)> WhatsMeasured { get; } = [("square", "The square around the eye"), ("found", "The eye the AI model found")];
 
@@ -51,8 +55,8 @@ namespace FDR.Tuning.Pages
         public static IReadOnlyList<Slider> OnTheEye { get; } =
         [
             new Slider("Around", "Larger than its outline, in %", 0, FoundEyeArea.MostAround, Measuring.AroundTheEye, null, FoundEyeArea.AroundStep),
-            new Slider("LeastEdges", "Edges needed on the eye", FoundEyeArea.LeastEdges, 60, Measuring.LeastEdgesOfAnEye),
-            new Slider("MoreThanSoftFrom", $"Edges needed for more than {SharpnessAnswer.Soft.GetDisplayName()}", 0, 60, 0)
+            new Slider("LeastEdges", "Edge points needed on the eye", FoundEyeArea.LeastEdges, MostEdges, Measuring.LeastEdgesOfAnEye, null, EdgesStep),
+            new Slider("MoreThanSoftFrom", $"Edge points needed for more than {SharpnessAnswer.Soft.GetDisplayName()}", 0, MostEdges, 0, null, EdgesStep)
         ];
 
         // Thousandths for each doubling

@@ -334,7 +334,8 @@ namespace FDR.Tools.Library.Test
         {
             var (headX, headY, _, headSize) = AnimalHead.HeadOf(model, AnimalOutline.Find(model, upright, TestAnimals.FocusedInTheMiddle(upright.Width, upright.Height), RotateMode.None)!);
             var area = EyeArea.Of(model, upright, headX, headY, headSize);
-            animal.Outline.Should().Be(new EyeOutlineMeasure(Measuring.InArea(picture, area, [50], 3, turn).Single(), Math.Round(2 * area.Radius, 1)));
+            animal.Outline.Should().BeEquivalentTo(new EyeOutlineMeasure(Measuring.InArea(picture, area, [50], 20, turn).Single(), Math.Round(2 * area.Radius, 1)), options => options.WithStrictOrdering());
+            animal.Outline!.Sharpness.DecidingEdges.Should().NotBeEmpty();
             animal.Outline!.Size.Should().BeInRange(36, 50, "the eye is a square of 40 pixels");
             animal.Outline!.Sharpness.Steepness.Should().Be(0.5);
             animal.Outline!.Sharpness.CentreX.Should().BeInRange(eyeX - 3, eyeX + 3);
@@ -347,7 +348,7 @@ namespace FDR.Tools.Library.Test
             eye.Sharpness.CentreY.Should().BeInRange(y - within, y + within);
             var tracked = new AutofocusPlace(picture.Width, picture.Height, null, null, FocusMode.Continuous, TrackedPart.Eye, DetectedSubject.Animal, new AutofocusBox(eye.Sharpness.CentreX, eye.Sharpness.CentreY, 1, 1));
             var there = Measuring.MeasurePicture(picture, null, new Exposure(null, null, null, null), tracked, null, false);
-            (eye.Sharpness, eye.Light, eye.Detail).Should().Be((there.Sharpness!, there.Light!, there.Detail!.Value));
+            (eye.Sharpness, eye.Light, eye.Detail).Should().Be((there.Sharpness!.WithoutDecidingEdges(), there.Light!, there.Detail!.Value), "the outline tells the sharpness, so only its edges are kept");
         }
 
         // As the AF place's: a picture of more rows than the calibration's is measured scaled down, the place kept in its own pixels.

@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.ML.OnnxRuntime;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SixLabors.ImageSharp;
@@ -841,7 +842,7 @@ namespace FDR.Tools.Library.Test
             var folder = new DirectoryInfo(tempFolderPath);
             var eye = new EyeMeasure(2.93, new SharpnessMeasure(900, 364, 0.3456, 78), new LightMeasure(91.5, 180, 0.01, 0.02), 345.6);
             var other = new AnimalMeasure(1240, 760, 3.5, 40, 240, eye, null, null, null, true, new EyeOutlineMeasure(new SharpnessMeasure(1240, 760, null, 2), 14.7));
-            var animal = new AnimalMeasure(890, 370, 3.78, 140, 540, eye, eye with { Score = 2.1 }, true, [other], null, new EyeOutlineMeasure(new SharpnessMeasure(902, 366, 0.4567, 31), 45.1));
+            var animal = new AnimalMeasure(890, 370, 3.78, 140, 540, eye, eye with { Score = 2.1 }, true, [other], null, new EyeOutlineMeasure(new SharpnessMeasure(902, 366, 0.4567, 31, [new(881, 362, 0.4512, 0), new(905, 371, 0.4622, 3)]), 45.1));
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[1]], [[2]], null, animal);
 
             MeasurementsFile.Write(folder, [new MeasuredPhoto("a.cr3", 1, DateTime.UtcNow, null, DateTime.UtcNow, Measuring.Version, "1", null, measures.ToJudge(true, 25), null)]);
@@ -853,6 +854,43 @@ namespace FDR.Tools.Library.Test
             var written = JObject.Parse(reader.ReadToEnd());
             ((JObject)written["photos"]![0]!["measures"]!["animal"]!).Properties().Select(property => property.Name)
                 .Should().Equal("headX", "headY", "headScore", "headSize", "bodySize", "eye", "secondEye", "othersSeen", "others", "outline");
+            written["photos"]![0]!["measures"]!["animal"]!["outline"]!["sharpness"]!["decidingEdges"]!.ToString(Formatting.None).Should().Be("[[881,362,0.4512,0],[905,371,0.4622,3]]");
+        }
+
+        // As any other file that isn't one of measurements
+        [TestCase("[1,2,0.3]")]
+        [TestCase("{}")]
+        [TestCase("null")]
+        public void ADecidingEdgeThatIsntOneMakesTheFileUnreadable(string edge)
+        {
+            var folder = new DirectoryInfo(tempFolderPath);
+            var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), null, null, false, new SharpnessMeasure(1, 2, 0.3, 90, [new(5, 6, 0.3, 1)]), null, null, [[1]], [[2]]);
+            MeasurementsFile.Write(folder, [new MeasuredPhoto("a.cr3", 1, DateTime.UtcNow, null, DateTime.UtcNow, Measuring.Version, null, null, measures, null)]);
+            var path = MeasurementsFile.PathIn(folder);
+            string text;
+            using (var reader = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress))) text = reader.ReadToEnd();
+            text.Should().Contain("[5,6,0.3,1]");
+            File.Delete(path);
+            using (var writer = new StreamWriter(new GZipStream(File.Create(path), CompressionMode.Compress))) writer.Write(text.Replace("[5,6,0.3,1]", edge));
+
+            folder.Invoking(MeasurementsFile.Read).Should().Throw<InvalidDataException>();
+        }
+
+        // The ones of the place that tells the sharpness, as the others' are never needed
+        [TestCase(3, 0.4, false, true)]
+        [TestCase(3, null, true, false)]
+        [TestCase(0.5, 0.4, true, false)]
+        public void OnlyTheDecidingEdgesOfItsSharpnessAreKeptOfAnAnimal(double eyeScore, double? atTheOutline, bool ofTheEye, bool ofTheOutline)
+        {
+            SharpnessMeasure Measured(double? steepness) => new(900, 364, steepness, 90, steepness == null ? null : [new(5, 6, 0.3, 1)]);
+            var eye = new EyeMeasure(eyeScore, Measured(0.3), new LightMeasure(91, 180, 0, 0), 345);
+
+            var animal = (new AnimalMeasure(890, 370, 3, 140, 540, eye, eye) { Outline = new EyeOutlineMeasure(Measured(atTheOutline), 45) }).WithItsDecidingEdgesOnly();
+
+            (animal.Eye.Sharpness.DecidingEdges != null, animal.SecondEye!.Sharpness.DecidingEdges != null, animal.Outline!.Sharpness.DecidingEdges != null).Should().Be((ofTheEye, false, ofTheOutline));
+            (animal.Sharpness.DecidingEdges != null).Should().BeTrue();
+            (animal.Eye.Sharpness.Steepness, animal.Outline.Sharpness.Steepness).Should().Be((0.3, atTheOutline));
+            (animal with { SecondEye = null, Outline = null }).WithItsDecidingEdgesOnly().Should().Be(animal with { SecondEye = null, Outline = null });
         }
 
         // At the eye's outline, or in the square, told with why

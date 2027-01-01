@@ -285,7 +285,7 @@
         }
     }
 
-    const toldOf = ({ sharpness, edges }) => `${Math.floor(sharpness)} ${edges === undefined ? 'as measured' : `measured on the eye, with ${edges} clear edge${edges === 1 ? '' : 's'}`}`;
+    const toldOf = ({ sharpness, edges }) => `${Math.floor(sharpness)} ${edges === undefined ? 'as measured' : `measured on the eye, with ${edges} edge point${edges === 1 ? '' : 's'}`}`;
 
     // The outline found and how far around it is measured, on the part of the photo with the eye in its middle
     function drawPlaceFound(eye, frame, around) {

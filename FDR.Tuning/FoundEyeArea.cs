@@ -8,7 +8,7 @@ namespace FDR.Tuning
     internal sealed record FoundEyeArea(string Sample, int ModelVersion, int AreaVersion, EyeArea? Area, IReadOnlyList<SharpnessMeasure>? Sharpness)
     {
         // Raised when the area is found or measured another way
-        public const int Version = 3;
+        public const int Version = 4;
 
         // In percent of its radius, for the user to choose from
         public const int MostAround = 100;
@@ -16,8 +16,8 @@ namespace FDR.Tuning
 
         public static IReadOnlyList<int> Around { get; } = Enumerable.Range(0, MostAround / AroundStep + 1).Select(step => step * AroundStep).ToList();
 
-        // Up to about 15 pixels even a sharp eye has fewer than the large square needs, and with these the sharpness of an eye can still be told
-        public const int LeastEdges = 3;
+        // Rate's, as with fewer there may be too few in every direction to tell anything
+        public const int LeastEdges = Measuring.LeastEdgesOfAnEye;
 
         public static FoundEyeArea Of(AiModelSession model, SampleStore store, SamplePhoto photo, FoundHead head)
         {
@@ -27,7 +27,7 @@ namespace FDR.Tuning
             // Measured as the camera wrote it, as Rate does, since how much a photo is scaled down for that depends on its rows
             using var upright = turn == RotateMode.None ? null : picture.Clone(context => context.Rotate(turn));
             var area = EyeArea.Of(model, upright ?? picture, head.X, head.Y, head.Size);
-            return new FoundEyeArea(photo.Id, model.Version, Version, area, Measuring.InArea(picture, area, Around, LeastEdges, turn));
+            return new FoundEyeArea(photo.Id, model.Version, Version, area, Measuring.InArea(picture, area, Around, LeastEdges, turn).Select(at => at.WithoutDecidingEdges()).ToList());
         }
     }
 

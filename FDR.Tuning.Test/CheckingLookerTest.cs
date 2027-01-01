@@ -213,8 +213,8 @@ namespace FDR.Tuning.Test
             var (area, sharpness) = (found[photos[2].Id].Area!, found[photos[2].Id].Sharpness!);
             var middle = TestAnimals.Eye.Location + TestAnimals.Eye.Size / 2;
             area.Contains(middle.X, middle.Y).Should().BeTrue();
-            sharpness.Should().HaveCount(11).And.BeInAscendingOrder(at => at.StrongEdges).And.OnlyContain(at => at.Steepness != null == at.StrongEdges >= 3);
-            sharpness[10].StrongEdges.Should().BeInRange(20, 999);
+            sharpness.Should().HaveCount(11).And.BeInAscendingOrder(at => at.StrongEdges).And.OnlyContain(at => at.Steepness != null == at.StrongEdges >= 20 && at.DecidingEdges == null);
+            sharpness[10].StrongEdges.Should().BeInRange(100, 9999);
             (area.Width, area.Height).Should().Match<(int Width, int Height)>(size => size.Width >= 28 && size.Width <= 56 && size.Height >= 28 && size.Height <= 56);
             (sharpness[0].CentreX, sharpness[0].CentreY).Should().Be((TestAnimals.Width - area.Left - area.Width / 2, TestAnimals.Height - area.Top - area.Height / 2), "it's measured as the camera wrote it");
         }

@@ -453,7 +453,7 @@ namespace FDR.Tools.Library.Test
             photos.Select(photo => (photo.File, photo.Size, photo.LastChange, photo.Hash, photo.MeasuringVersion, photo.Model, photo.Gone))
                 .Should().Equal(("a.cr3", raw.Length, raw.LastWriteTimeUtc, null, Measuring.Version, null, null), ("b.cr3", raw.Length, new FileInfo(Path.Combine(rawPath, "b.cr3")).LastWriteTimeUtc, null, Measuring.Version, null, null));
             photos.Select(photo => photo.Measures.Taken).Should().Equal(new DateTime(2024, 5, 17, 6, 12, 34, 560), new DateTime(2024, 5, 17, 6, 12, 34, 570));
-            photos[0].Measures.Sharpness.Should().Be(new SharpnessMeasure(620, 388, 0.3333, 256));
+            photos[0].Measures.Sharpness!.WithoutDecidingEdges().Should().Be(new SharpnessMeasure(620, 388, 0.3333, 256));
             photos[0].Measured.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
             if (OperatingSystem.IsWindows()) File.GetAttributes(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))).Should().HaveFlag(FileAttributes.Hidden);
             Directory.GetFiles(folderPath, ".ratings*").Select(Path.GetFileName).Should().Equal(".ratings.json.gz");
@@ -470,7 +470,7 @@ namespace FDR.Tools.Library.Test
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
-            json.Value<int>("format").Should().Be(7);
+            json.Value<int>("format").Should().Be(8);
             json.Value<string>("program").Should().Be(MeasurementsFile.ProgramVersion).And.MatchRegex(@"^\d+\.\d+\.\d+\.\d+$");
             var photo = (JObject)json["photos"]![0]!;
             photo.Value<string>("file").Should().Be("a.cr3");
