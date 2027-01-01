@@ -25,7 +25,7 @@
         if (Model.PathOf(folder) is { } path)
         {
             <button type="button" class="btn btn-link btn-sm link-secondary align-baseline p-0 ms-1 copy-path" data-path="@path" title="Copy the folder's path" aria-label="Copy the folder's path"><i class="fas fa-fw fa-copy"></i></button>
-            <a class="link-secondary small ms-1" href="@Url.Page("/Library", new { folder = path })" title="Update this folder on the page Library" aria-label="Update this folder on the page Library"><i class="fas fa-fw fa-images"></i></a>
+            <a class="link-secondary small ms-1" href="@Url.Page("/Library", new { folder = path })" title="Update this folder on the page Library" aria-label="Update this folder on the page Library"><i class="fas fa-fw fa-folder-plus"></i></a>
         }
     }
 

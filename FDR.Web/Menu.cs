@@ -25,14 +25,14 @@ namespace FDR.Web
                 new("/Cleanup", "Cleanup", "fa-trash-can", true)
             ],
             [
-                new("/Library", "Library", "fa-images", false),
+                new("/Library", "Library", "fa-folder-plus", false),
                 new("/Library/Problems", "Problems", "fa-triangle-exclamation", false),
                 new("/Library/Statistics", "Statistics", "fa-chart-column", false),
                 new("", "Data", "fa-database", false)
                 {
                     Items =
                     [
-                        new("/Library/Pictures", "Pictures", "fa-pen-to-square", false),
+                        new("/Library/Pictures", "Pictures", "fa-images", false),
                         new("/Library/Keywords", "Keywords", "fa-sitemap", false),
                         new("/Library/Languages", "Languages", "fa-language", false)
                     ]
