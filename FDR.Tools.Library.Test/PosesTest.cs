@@ -377,6 +377,39 @@ namespace FDR.Tools.Library.Test
             found.Photos.Where(photo => photo!.Best != null).Should().OnlyContain(photo => photo!.Best == BestType.OneOfTheSharpestOfTheMovement);
         }
 
+        // A shot that's Trash as its head is missing is as one without a level: it joins by the frame alone, founds no pose before those with a level, and its
+        // sharpness and its light, at whatever the camera focused on, don't keep another from being the best
+        [Test]
+        public void AShotWhoseHeadIsMissingIsAsOneWithoutALevelInItsPose()
+        {
+            var headMissing = new PhotoLevel(Level.Trash, false, null, "no clear head") { HeadMissing = true };
+            var shots = new Shot[] { new(0) { Steepness = 0.50 }, new(1) { MovedAcross = 7, X = 456, Steepness = 0.40 }, new(2) { MovedAcross = 14, X = 512, Steepness = 0.35 } };
+
+            PosesOf(Found([(new Shot(0), Sharp()), (new Shot(1) { X = 700, Y = 50 }, headMissing)])).Should().Equal(1, 1);
+            PosesOf(Found([(new Shot(0) { X = 700, Y = 50 }, headMissing), (new Shot(1), Sharp())])).Should().Equal(1, 1);
+            PosesOf(Found([(shots[0], headMissing), (shots[1], Sharp()), (shots[2], Sharp())])).Should().Equal(1, 1, 1);
+            Found([(new Shot(0) { Steepness = 0.45 }, Sharp()), (new Shot(1) { Steepness = 0.60 }, headMissing)]).Photos.Select(photo => photo!.Best).Should().Equal(BestType.SharpestOfThePose, null);
+            Found([(new Shot(0) { Steepness = 0.45, Bright = 170 }, Sharp()), (new Shot(1) { Steepness = 0.40, Bright = 170 }, Sharp()), (new Shot(2) { Steepness = 0.60, Bright = 250 }, headMissing),
+                (new Shot(3) { Steepness = 0.60, Bright = 250 }, headMissing), (new Shot(4) { Steepness = 0.60, Bright = 250 }, headMissing)]).Photos.Select(photo => photo!.Best).Should().Equal(BestType.SharpestOfThePose, null, null, null, null);
+        }
+
+        // Its head isn't there to compare, so the model needn't look at either shot again for it
+        [Test]
+        public void TheHeadsArentComparedWithAShotWhoseHeadIsMissing()
+        {
+            var headMissing = new PhotoLevel(Level.Trash, false, null, "no clear head") { HeadMissing = true };
+
+            List<(int, int)> Compared(PhotoLevel second)
+            {
+                var measures = new[] { Measures(new Shot(0)), Measures(new Shot(1)), Measures(new Shot(2)) };
+                PhotoLevel?[] levels = [Sharp(), second, Sharp()];
+                return [.. Poses.PairsToCompare(measures, levels, new RateSettings(), Poses.AlikePairs(measures, levels, new RateSettings(), default)).Select(pair => (pair.First, pair.Other))];
+            }
+
+            Compared(Sharp()).Should().Equal((0, 1), (0, 2), (1, 2));
+            Compared(headMissing).Should().Equal((0, 2));
+        }
+
         // The best of a pose is its sharpest shot, only if very sharp; never one without a level
         [Test]
         public void ThePosesSharpestVerySharpShotIsItsBest()

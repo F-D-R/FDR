@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using AwesomeAssertions;
 using Microsoft.ML.OnnxRuntime;
@@ -26,7 +27,7 @@ namespace FDR.Tools.Library.Test
         private string PhotosPath => Path.Combine(tempFolderPath, "Photos");
         private string ModelFolder => Path.Combine(tempFolderPath, "Model");
 
-        // The photos "eye", with a clear head, and "nohead", the body only, their RAWs in the RAW folder; the camera's picture as
+        // The photos "eye", with a clear head, and "nohead", the body only, taken at once, their RAWs in the RAW folder; the camera's picture as
         // large as its AF info says, unless it's to be a small preview's
         private void WritePhotos(ushort imageWidth = Width, ushort imageHeight = Height)
         {
@@ -48,8 +49,8 @@ namespace FDR.Tools.Library.Test
         private Dictionary<string, MeasuredPhoto> Measured() => MeasurementsFile.Read(new DirectoryInfo(PhotosPath))!.ToDictionary(photo => Path.GetFileNameWithoutExtension(photo.File));
 
         private string Counts(string counts) => $"Measurements of the 2 photos in {PhotosPath}: {counts}";
-        private string EyesLine => $"Eyes the AI model found in {PhotosPath}: 1; no clear head in 1, judged at the camera's AF place";
-        private string BestAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)";
+        private string EyesLine => $"Eyes the AI model found in {PhotosPath}: 1; no clear head in 1";
+        private string BestAtTheEye => $"Levels of the 2 photos in {PhotosPath}: 1 Trash (1 of them without a head in a burst that shows one), 1 Best";
         private string ModelLine(string runsOn) => $"AI model: version 1, in {ModelFolder}, running on {runsOn}";
         private string NoneSharp => $"Levels of the 2 photos in {PhotosPath}: 2 without a level (2 too few clear edges)";
 
@@ -63,12 +64,18 @@ namespace FDR.Tools.Library.Test
             picture.Dispose();
         }
 
+        private void TakeThreeSecondsLater(string name)
+        {
+            var path = Path.Combine(PhotosPath, "RAW", name + ".cr3");
+            File.WriteAllBytes(path, Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(File.ReadAllBytes(path)).Replace(TestRaws.DateTaken, "2024:05:17 06:12:37", StringComparison.Ordinal)));
+        }
+
         private string DetailsOf(string name, string how) => reporter.Of(MessageType.Verbose).Single(line => line.StartsWith($"Measures of {Path.Combine(PhotosPath, name + ".jpg")}, {how}: ", StringComparison.Ordinal));
 
-        // The photo with a clear head at its eye, the other at its AF place, both with what the model found, the Excel list and the
-        // details telling it
+        // The photo with a clear head at its eye, the other, of the same burst, Trash, both with what the model found, the Excel list and
+        // the details telling it
         [Test]
-        public void APhotoWithAClearHeadIsJudgedAtTheEyeFoundTheOtherAtItsAutofocusPlace()
+        public void APhotoWithAClearHeadIsJudgedAtTheEyeFoundTheOtherOfItsBurstIsTrash()
         {
             WritePhotos();
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
@@ -94,7 +101,24 @@ namespace FDR.Tools.Library.Test
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.79, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ").And.Contain("; the photo searched for other heads: none found; ");
             reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the eye's size, very sharp from 340"));
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", "nohead;the AF points in focus;;;1;;;;too few clear edges");
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", $"nohead;no clear head;;;1;;{(int)Level.Trash};Trash;");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Level of {Path.Combine(PhotosPath, "nohead.jpg")}: Trash, pose 1 (no clear head, though another photo of its burst shows one)");
+        }
+
+        // Taken a while after the other, the photo without a head is judged at its AF place, without measuring it again
+        [Test]
+        public void APhotoWithoutAHeadInNoBurstThatShowsOneIsJudgedAtItsAutofocusPlace()
+        {
+            WritePhotos();
+            TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
+            Run();
+            var folder = new DirectoryInfo(PhotosPath);
+            MeasurementsFile.Write(folder, MeasurementsFile.Read(folder)!.Select(photo => photo.File == "nohead.cr3" ? photo with { Measures = photo.Measures with { Taken = photo.Measures.Taken!.Value.AddSeconds(3) } } : photo));
+
+            Run(true, null, settings => settings.ExcelList.Write = true).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(EyesLine)
+                .And.Contain($"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)");
+
+            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "ratings.xlsx")))[2].Should().Be("nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Where the head of the animal focused on isn't clear, or its eye is blurred, the other animal's eye decides; where the first
@@ -599,12 +623,13 @@ namespace FDR.Tools.Library.Test
             Heads().Should().ContainSingle().Which.Different.Should().BeTrue();
         }
 
-        // With a clear head in one of them only, its place is compared in the other too
+        // With a clear head in one of them only, its place is compared in the other too, if that's of another burst; in the same one it's Trash
         [Test]
         public void AClearHeadInOnePhotoIsComparedWithItsPlaceInTheOther()
         {
             WritePhoto("a", Patterned());
             WritePhoto("b", Patterned(false, (TestAnimals.Head, new Rgb24(255, 60, 60))));
+            TakeThreeSecondsLater("b");
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
             Run().Of(MessageType.Info).Should().Contain($"Poses of the 2 photos measured in {PhotosPath}: 2 poses, each of a single photo; no movement");

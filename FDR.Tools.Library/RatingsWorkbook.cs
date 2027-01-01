@@ -17,8 +17,8 @@ namespace FDR.Tools.Library
 
         internal static IEnumerable<string> Columns => WorkbookColumns.Select(column => column.Name);
 
-        // A photo's name without the extension, where its sharpness was measured, the sharpness in thousandths with a level, its pose
-        // and movement, and its level, or why it has none
+        // A photo's name without the extension, where its sharpness was measured, the sharpness in thousandths with a level by it, its
+        // pose and movement, and its level, or why it has none
         internal sealed record Row(string Photo, string? MeasuredAt, int? Sharpness, int Pose, int? Movement, Level? Level, WhyNoLevel? WhyNone);
 
         // The rows in the order of the names, the same from every computer, Linux too

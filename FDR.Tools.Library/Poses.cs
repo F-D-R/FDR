@@ -85,8 +85,8 @@ namespace FDR.Tools.Library
                     if (measures[other] is not { Taken: { } otherTaken } otherMeasures || (otherTaken - firstTaken).Duration() > window
                         || otherMeasures.Width != firstMeasures.Width || otherMeasures.Height != firstMeasures.Height) continue;
                     var (likeness, shiftAcross, shiftDown) = profiles[first]!.MatchedWith(profiles[other]!);
-                    // One without a level is alike by the frame alone
-                    if (likeness >= alikeFrom && (levels[first]?.Level == null || levels[other]?.Level == null
+                    // One without a level by its sharpness is alike by the frame alone
+                    if (likeness >= alikeFrom && (levels[first]?.IsBySharpness != true || levels[other]?.IsBySharpness != true
                         || OnTheSameSpot(firstMeasures, otherMeasures, shiftAcross * AveragedPixels, shiftDown * AveragedPixels))) alike[first].Add(new AlikePair(first, other, likeness));
                 }
             });
@@ -94,7 +94,8 @@ namespace FDR.Tools.Library
         }
 
         // The pairs whose heads tell whether they're of one pose: not those with a shot of a movement, whose poses are by the colour
-        // averages alone, as its surroundings change too and can be as important as the animal (the user)
+        // averages alone, as its surroundings change too and can be as important as the animal (the user), nor those with a shot that
+        // has no head to compare
         internal static List<AlikePair> PairsToCompare(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels, RateSettings settings, IReadOnlyList<AlikePair> alike)
         {
             ArgumentNullException.ThrowIfNull(measures);
@@ -103,7 +104,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(alike);
             var joining = alike.Where(pair => pair.Likeness >= settings.Poses.LikenessPercent / 100.0).ToList();
             var (_, movementOf) = MovementsIn(measures, NumbersOf(Gathered(measures, levels, joining), measures), settings);
-            return alike.Where(pair => movementOf[pair.First] == null && movementOf[pair.Other] == null).ToList();
+            return alike.Where(pair => movementOf[pair.First] == null && movementOf[pair.Other] == null && levels[pair.First]?.HeadMissing != true && levels[pair.Other]?.HeadMissing != true).ToList();
         }
 
         // With the pairs of AlikePairs if they're known already, and, with the AI model, whether two shots' heads are different: then
@@ -138,7 +139,7 @@ namespace FDR.Tools.Library
             }
             foreach (var pose in poses)
             {
-                var withLevel = pose.Where(photo => movementOf[photo] == null && levels[photo]?.Level != null).ToList();
+                var withLevel = pose.Where(photo => movementOf[photo] == null && levels[photo]?.IsBySharpness == true).ToList();
                 if (withLevel.Count == 0) continue;
                 var bySharpness = BySharpness(withLevel, measures).ToList();
                 var lights = withLevel.Select(photo => measures[photo]!.JudgedLight).OfType<LightMeasure>().Select(light => light.BrightestTenth).Order().ToArray();
@@ -191,11 +192,11 @@ namespace FDR.Tools.Library
         internal static (double Likeness, int ShiftAcross, int ShiftDown) Compared(PhotoMeasures first, PhotoMeasures other, int shiftPercent) =>
             new Profile(first, shiftPercent).MatchedWith(new Profile(other, shiftPercent));
 
-        // The order the shots found the poses in: the sharpest first, the photos with a level before those without one, and those
-        // without a sharpness value last, each in its order
+        // The order the shots found the poses in: the sharpest first, the photos with a level by their sharpness before those without
+        // one, and those without a sharpness value last, each in its order
         private static IEnumerable<int> FoundersInOrder(IReadOnlyList<PhotoMeasures?> measures, IReadOnlyList<PhotoLevel?> levels) =>
             Enumerable.Range(0, measures.Count).Where(photo => measures[photo] != null)
-                .OrderBy(photo => levels[photo]?.Level == null).ThenByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);
+                .OrderBy(photo => levels[photo]?.IsBySharpness != true).ThenByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);
 
         private static IEnumerable<int> BySharpness(IEnumerable<int> photos, IReadOnlyList<PhotoMeasures?> measures) =>
             photos.OrderByDescending(photo => measures[photo]!.JudgedSteepness ?? -1).ThenBy(photo => photo);

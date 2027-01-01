@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using AwesomeAssertions;
 using NUnit.Framework;
 
@@ -231,6 +234,89 @@ namespace FDR.Tools.Library.Test
                 level.Should().Be(new PhotoLevel(null, false, WhyNoLevel.SmallPreview, $"the RAW holds only a small preview, {width}×{height} pixels of the camera's 8192×5464"));
             else
                 level.Level.Should().Be(Level.Sharp);
+        }
+
+        private static readonly DateTime Start = new(2026, 8, 23, 6, 25, 50);
+
+        private static readonly PhotoLevel TrashWithoutAHead = new(Level.Trash, false, null, "no clear head, though another photo of its burst shows one") { HeadMissing = true };
+
+        // A photo with a clear head, sharp at its eye, so many seconds after the first
+        private static PhotoMeasures WithAHead(double seconds) => AtTheEyeFound(0.3200, 350, 1400) with { Taken = Start.AddSeconds(seconds) };
+
+        // One the model looked at and found no clear head in, sharp at the AF points in focus unless told otherwise
+        private static PhotoMeasures WithoutAHead(double seconds, PhotoMeasures? measures = null) =>
+            (measures ?? Measured(NothingTracked, 0.39, SomePoints)) with { Taken = Start.AddSeconds(seconds), Animal = AtTheEyeFound(0.5, 20, 30).Animal! with { HeadScore = 2.49 }, JudgedAnimal = null };
+
+        private static List<PhotoLevel?> OfFolder(params PhotoMeasures?[] measures) => Levels.OfFolder(measures, new RateSettings());
+
+        // Whatever the camera tracked and however sharp it is there, also where the photo had no level
+        [Test]
+        public void APhotoWithoutAHeadInABurstThatShowsOneIsTrash()
+        {
+            var photos = new[]
+            {
+                Measured(NothingTracked, 0.39, SomePoints), Measured(NothingTracked, 0.39), Measured(NothingTracked, null, SomePoints),
+                Measured(Tracked(TrackedPart.Eye), 0.39), Measured(Tracked(TrackedPart.Face), 0.1), Measured(Tracked(TrackedPart.Head), 0.25), Measured(Tracked(TrackedPart.Body), 0.45),
+            };
+
+            var levels = OfFolder([.. photos.Select((photo, at) => WithoutAHead(at / 10.0, photo)), WithAHead(0.8)]);
+
+            levels[..^1].Should().OnlyContain(level => level == TrashWithoutAHead);
+            levels[^1].Should().Be(Levels.Of(WithAHead(0.8), new RateSettings()));
+        }
+
+        // No more than 2 seconds from one shot to the next, before or after, whatever their order in the list
+        [TestCase(new[] { 0.0, 2.0 }, 1)]
+        [TestCase(new[] { 0.0, 2.01 }, 0)]
+        [TestCase(new[] { 0.0, -2.0 }, 1)]
+        [TestCase(new[] { 0.0, -2.01 }, 0)]
+        [TestCase(new[] { 0.0, 1.9, 3.8, 5.7 }, 3)]
+        [TestCase(new[] { 0.0, 5.7, 1.9, 3.8 }, 3)]
+        [TestCase(new[] { 0.0, 1.9, 4.0, 5.7 }, 1)]
+        [TestCase(new[] { 0.0, 0.0 }, 1)]
+        public void ABurstLastsWhileThePausesAreShort(double[] seconds, int trash)
+        {
+            var levels = OfFolder([.. seconds.Select((second, at) => at == 0 ? WithAHead(second) : WithoutAHead(second))]);
+
+            levels.Count(level => level == TrashWithoutAHead).Should().Be(trash);
+            levels[1..].Where(level => level != TrashWithoutAHead).Should().OnlyContain(level => level == Levels.Of(WithoutAHead(0), new RateSettings()));
+        }
+
+        // A landscape has no head either, so without one in its burst a photo is judged where the camera focused
+        [Test]
+        public void ABurstWithoutAHeadIsJudgedAtItsAutofocusPlaces()
+        {
+            var levels = OfFolder(WithoutAHead(0), WithoutAHead(0.1), WithoutAHead(0.2, Measured(Tracked(TrackedPart.Body), 0.45)), WithAHead(10), WithoutAHead(20));
+
+            levels.Select(level => (level!.Level, level.VerySharp, level.WhyNone, level.HeadMissing)).Should().Equal((Level.Sharp, true, null, false), (Level.Sharp, true, null, false),
+                (null, false, WhyNoLevel.BodyTracked, false), (Level.Sharp, false, null, false), (Level.Sharp, true, null, false));
+        }
+
+        // The photos the model didn't look at don't tell whether they have a head, nor one without a time whose burst it's of, nor one of another size, as another camera's;
+        // and one judged at another animal's head has one
+        [Test]
+        public void OnlyAPhotoTheModelLookedAtInTheSameBurstIsTrashWithoutAHead()
+        {
+            var notLookedAt = WithoutAHead(0.1) with { Animal = null };
+            var withoutATime = WithoutAHead(0) with { Taken = null };
+            var ofAnotherCamera = WithoutAHead(0.1, Measured(NothingTracked, 0.39, SomePoints, 6720, 4480));
+            var ofAnotherShape = WithoutAHead(0.1) with { Height = WithAHead(0).Height - 8 };
+            var anotherAnimalsHead = WithoutAHead(0.1) with { JudgedAnimal = WithAHead(0).Animal! with { OnAnotherAnimal = true } };
+
+            OfFolder(WithAHead(0), notLookedAt, withoutATime, ofAnotherCamera, ofAnotherShape, anotherAnimalsHead, null).Select(level => level?.HeadMissing).Should().Equal(false, false, false, false, false, false, null);
+            OfFolder(WithAHead(0) with { Taken = null }, withoutATime).Select(level => level!.HeadMissing).Should().Equal(false, false);
+            OfFolder(WithAHead(0) with { JudgedAnimal = null, Animal = null }, WithoutAHead(0.1)).Select(level => level!.HeadMissing).Should().Equal(false, false);
+        }
+
+        // A bird flying through the photos of a child doesn't make them photos of an animal: the clear head has to be where the camera focused
+        [Test]
+        public void AHeadOnlyBesideWhereTheCameraFocusedDoesntMakeTheOthersTrash()
+        {
+            var sharp = WithAHead(0);
+            var onAnother = sharp.Animal! with { OnAnotherAnimal = true };
+
+            OfFolder(sharp with { JudgedAnimal = onAnother, Animal = onAnother with { HeadScore = 2.49, OnAnotherAnimal = null } }, WithoutAHead(1)).Select(level => level!.HeadMissing).Should().Equal(false, false);
+            OfFolder(sharp with { JudgedAnimal = onAnother, Animal = onAnother with { HeadScore = 2.5, OnAnotherAnimal = null } }, WithoutAHead(1)).Select(level => level!.HeadMissing).Should().Equal(false, true);
         }
     }
 }

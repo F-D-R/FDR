@@ -102,6 +102,14 @@ namespace FDR.Tools.Library
         [JsonIgnore]
         public bool JudgedAtTheEyeFound => JudgedAnimal != null;
 
+        // On the animal the camera focused on, not only on another one
+        [JsonIgnore]
+        public bool ClearHeadWhereFocused => Animal is { HeadScore: >= AnimalHead.ClearScore };
+
+        // The AI model looked at the photo and found none, not on another animal either
+        [JsonIgnore]
+        public bool NoClearHead => Animal != null && JudgedAnimal == null;
+
         [JsonIgnore]
         public SharpnessMeasure? JudgedSharpness => JudgedAnimal != null ? JudgedAnimal.Sharpness : Sharpness;
 

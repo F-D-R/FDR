@@ -116,7 +116,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void RateTellsTheExcelList()
         {
-            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The Excel list, turned on in the settings (RateSettings.ExcelList.Write, off by default): each folder of photos gets one, named ratings.xlsx unless set otherwise (RateSettings.ExcelList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Its columns may change without notice.");
+            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain("The Excel list, turned on in the settings (RateSettings.ExcelList.Write, off by default): each folder of photos gets one, named ratings.xlsx unless set otherwise (RateSettings.ExcelList.Name), with a row for each photo measured, in the order of their names, and these columns: Photo; Measured at; Size in frame; Sharpness; Pose; Movement; Level; Level text; No level reason. The sharpness is given only with a level that comes from it, the level as its number (0 Trash, 1 Soft, 2 Sharp, 3 Best) and in words, the size in the frame empty for now. It's written only when it changed, so an unchanged list keeps its date. Its columns may change without notice.");
         }
 
         // The sidecars' settings with their defaults, the ratings in their words and numbers from the program's list, which programs

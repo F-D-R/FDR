@@ -474,7 +474,7 @@ namespace FDR.Tools.Library
             if (animals > 0)
             {
                 var found = measures.Count(measure => measure?.JudgedAtTheEyeFound == true);
-                reporter.Info($"Eyes the AI model found in {folder}: {found}" + (found < animals ? $"; no clear head in {animals - found}, judged at the camera's AF place" : ""));
+                reporter.Info($"Eyes the AI model found in {folder}: {found}" + (found < animals ? $"; no clear head in {animals - found}" : ""));
                 var searched = measures.Count(measure => measure?.Animal?.Others != null);
                 if (searched > 0)
                 {
@@ -518,7 +518,7 @@ namespace FDR.Tools.Library
             var photos = folderToRate.Photos;
             var folder = folderToRate.Folder.FullName;
             var measures = outcomes.Select(MeasuresToJudge).ToList();
-            var levels = measures.Select(measure => measure != null ? Levels.Of(measure, settings) : null).ToList();
+            var levels = Levels.OfFolder(measures, settings);
             PosesFound found;
             Dictionary<(int First, int Other), HeadLikeness> heads = [];
             try
@@ -559,8 +559,12 @@ namespace FDR.Tools.Library
                 reporter.Verbose($"Movement {number + 1} in {folder}: {movement.Photos.Length} photos in {movement.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s, from {photos[movement.Photos[0]].Shown.Name} to {photos[movement.Photos[^1]].Shown.Name}");
             }
 
+            string OfThem(Level level) =>
+                level == Level.Sharp && levels.Count(photoLevel => photoLevel is { Level: Level.Sharp, VerySharp: true }) is > 0 and var verySharp ? $" ({verySharp} of them very sharp)"
+                : level == Level.Trash && levels.Count(photoLevel => photoLevel?.HeadMissing == true) is > 0 and var headMissing ? $" ({headMissing} of them without a head in a burst that shows one)"
+                : "";
             var counts = Enum.GetValues<Level>().Select(level => (Level: level, Count: levels.Count(photoLevel => photoLevel?.Level == level))).Where(count => count.Count > 0)
-                .Select(count => $"{count.Count} {count.Level.GetDisplayName()}" + (count.Level == Level.Sharp && levels.Count(photoLevel => photoLevel is { Level: Level.Sharp, VerySharp: true }) is > 0 and var verySharp ? $" ({verySharp} of them very sharp)" : "")).ToList();
+                .Select(count => $"{count.Count} {count.Level.GetDisplayName()}{OfThem(count.Level)}").ToList();
             var whyNone = Enum.GetValues<WhyNoLevel>().Select(why => (Why: why, Count: levels.Count(photoLevel => photoLevel?.WhyNone == why))).Where(count => count.Count > 0)
                 .Select(count => $"{count.Count} {count.Why.GetDisplayName()}").ToList();
             if (whyNone.Count > 0) counts.Add($"{levels.Count(photoLevel => photoLevel?.WhyNone != null)} without a level ({string.Join(", ", whyNone)})");
@@ -684,8 +688,8 @@ namespace FDR.Tools.Library
             for (int index = 0; index < photos.Count; index++)
             {
                 if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
-                var sharpness = photoLevel.Level != null ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
-                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
+                var sharpness = photoLevel.IsBySharpness ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
+                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), photoLevel.HeadMissing ? "no clear head" : MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
             var folder = folderToRate.Folder.FullName;
             var name = settings.ExcelList.Name;

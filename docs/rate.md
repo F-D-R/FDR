@@ -313,7 +313,14 @@ A head is *clear* if its score is at least 2.5. Only with a clear head is the ph
 - In 21 of the 24 the head was found at the right place, but it was small or dark, e.g. on a bird flying straight at the camera. The table is from an earlier learned part. With today's only 9 of these 21 still score under 2.5.
 - With a limit of 2.0, 3 of the 11 hidden or cut heads would pass as clear.
 
-**With no clear head, the whole picture is searched for another one** (step 10). If there's none either, the photo is judged as in part 1, at the place where the camera focused. A score under 2.5 doesn't tell why: the head may be hidden, cut by the picture's edge or turned away, the animal may be too small or too dark, or there's no animal at all. Judging these photos in another way is a goal, see [A photo with no head to see](#a-photo-with-no-head-to-see).
+**With no clear head, the whole picture is searched for another one** (step 10). If there's none either, the photo's burst decides:
+
+- **If another photo of the burst has a clear head on the animal the camera focused on, the photo is Trash**, whatever was measured at the place where the camera focused. The animal was photographed, and in this photo its head is hidden, cut, turned away or too blurred.
+- **If none of them has one there, the photo is judged as in part 1**, at the place where the camera focused. Landscapes, flowers and buildings have no head either, and they aren't Trash for that. A head found only in the whole picture (step 10) doesn't tell that the burst is of an animal: a bird may fly through the photos of a child.
+
+The photos of a burst are at most 2 seconds apart, each from the next, by the time the camera wrote with its fractions of a second, and they have the same size, as another camera's photos may be in the folder too. A photo without this time isn't in any burst. The 2 seconds aren't a setting: of 6,726 photos sorted as landscapes, plants, people, vehicles and buildings none was taken so soon before or after one sorted as an animal.
+
+The score doesn't tell why a head isn't clear, so a head dipped in the water or tucked into the feathers is Trash in such a burst too, see [A photo with no head to see](#a-photo-with-no-head-to-see).
 
 ## Step 7. Finding the eye
 
@@ -370,14 +377,14 @@ What follows from the place:
 1. **With a clear head, only the eye found counts**, whatever the camera tracked. It replaces all the places of part 1: the tracked eye, the sharpest place in the box of the face or the head, and the AF points in focus.
 2. **The "Eye" limits always count there.** Without the model, what the camera tracked decides which of the three sets of limits counts: "Eye", "Tracked face or head" or "AF points in focus".
 3. **More photos get a level**: also the ones where the camera tracked only the body, or recorded only the AF area.
-4. **Without a clear head**, in the search of step 10 either, the photo is judged where the camera focused, as in part 1.
+4. **Without a clear head**, in the search of step 10 either, the photo is Trash if another photo of its burst has one where the camera focused (step 6). Else it's judged where the camera focused, as in part 1.
 5. **If the square is measured, and has fewer than 12 edges too**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
 6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model, and then by the heads (step 11).
 7. **Both places are measured and kept**, the eye found and the place where the camera focused. So after the "Use AI model" setting is turned off, nothing is measured again: the next run judges the photos where the camera focused. After it's turned on, the next run measures the photos again that were measured without the model.
 
 Points 1 to 4 in a table:
 
-| Where the camera focused | Without the model, or without a clear head | With the model and a clear head |
+| Where the camera focused | Without the model, or without a clear head, in the burst either | With the model and a clear head |
 |---|---|---|
 | The eye | At the tracked eye, by the "Eye" limits | At the eye found, by the "Eye" limits |
 | The face or the head | At the sharpest place of its box, by the "Tracked face or head" limits | At the eye found, by the "Eye" limits |
@@ -385,7 +392,7 @@ Points 1 to 4 in a table:
 | The AF points in focus | At these points, by the "AF points in focus" limits, so by default never Trash | At the eye found, by the "Eye" limits, so it can be Trash |
 | The AF area alone | No level | At the eye found, by the "Eye" limits |
 
-The "Measured at" column of the Excel list says "the eye the AI model found" for the photos judged there, or "the eye the AI model found on another animal" (step 10).
+The "Measured at" column of the Excel list says "the eye the AI model found" for the photos judged there, or "the eye the AI model found on another animal" (step 10), and "no clear head" for the ones that are Trash for that, which have no sharpness there.
 
 If the camera tracked the eye, the two places are usually close to each other: of 119 photos with a tracked eye, the head's place was within 287 pixels of the tracked eye in 94. Of the other 25, 23 were checked by eye: the camera's box was never on the eye, and the place found by the model was on it, or right beside it, in 17.
 
@@ -499,7 +506,7 @@ What follows:
 
 - **The photo can get its level from another animal than the one the camera focused on.** The details of the run's messages and the Excel list say so.
 - **If the head of step 6 is clear, the search can only raise the level**, never lower it.
-- **If it isn't clear, another animal decides even if it's blurred**, and even if the place where the camera focused is sharp. The photo is judged there only if no head found in the whole picture counts.
+- **If it isn't clear, another animal decides even if it's blurred**, and even if the place where the camera focused is sharp. The photo is judged there only if no head found in the whole picture counts, and no other photo of its burst has a clear one where the camera focused (step 6).
 - **The sizes of the head and the animal are rougher than in steps 5 and 6**, as a square of the search covers much more of the picture. In 45 photos the same head was measured both ways: from the squares a small head came out up to 1.8 times as large, and a large one up to a third smaller. The eye is looked at in full size here too, so its outline and its size aren't rougher.
 - **In a flock of more than eight the sharpest one can be missed**, as the eight are chosen by the score, not by the sharpness.
 - **A photo is searched only once**, as what was found is kept. If you raise the "Sharp from" limit, or change how much the eye's size counts (step 9), the next run measures the photos again that fall under the limit now and weren't searched yet.
@@ -543,12 +550,14 @@ This is agreed, but the program doesn't do it yet. The numbers come from trials 
 
 ### A photo with no head to see
 
+Within a burst that shows a head this is done (step 6). What's left:
+
 > **Goal:** a photo in which the head is hidden, cut or too dark is Trash, even if something else in it is sharp.
 >
-> - Before that the whole picture is searched for a head, as in step 10.
+> - A head cut by the edge of the picture can still be clear to the model. Then it's to count as none.
 > - "Too dark" was a middle brightness under 20 of 255 at the eye.
-> - Photos without any animal, like a flower or a landscape, have no head either, but they aren't Trash. They're to be judged at the camera's place, as today. How Rate tells them from a hidden head is still open. If other photos of the same series show a head, the missing one is hidden or cut.
-> - A head in the water, as with a fishing bird, or one tucked into the feathers isn't a fault. How Rate tells these is open too.
+> - A whole burst without a head, or a single photo, is judged where the camera focused, as it can be a flower or a landscape. How Rate tells a hidden head from these is still open.
+> - A head in the water, as with a fishing bird, or one tucked into the feathers isn't a fault, but such a photo is Trash now if its burst shows a head. How Rate tells these is open too.
 
 ### The best of a pose
 
