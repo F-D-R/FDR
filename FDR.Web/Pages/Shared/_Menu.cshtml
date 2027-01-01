@@ -7,7 +7,7 @@
     }
 }
 <ul class="navbar-nav flex-grow-1 d-none d-lg-flex">
-    @foreach (var item in Menu.Sections.SelectMany(section => section).Where(item => item.IsInBar))
+    @foreach (var item in Menu.Bar)
     {
         <li class="nav-item">
             <a class="nav-link text-dark" asp-area="" asp-page="@item.Page">

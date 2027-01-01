@@ -62,11 +62,22 @@ body {
     margin-bottom: 60px;
 }
 
-/* From 992 to 1199 pixels of window width the menu has 840 pixels, too few for its items with their usual room between them,
-   which then put their icons above their labels */
+/* From 992 to 1199 pixels of window width the menu has 784 pixels, too few for its items in their usual size and room, which
+   then put their icons above their labels */
 @media (min-width: 992px) and (max-width: 1199.98px) {
     .navbar {
         --bs-navbar-nav-link-padding-x: 0.25rem;
+    }
+
+    .navbar-nav {
+        font-size: 0.9375rem;
+    }
+}
+
+/* Where the menu's items have too little room in the bar, each icon is above the middle of its label */
+@media (min-width: 576px) {
+    .navbar-nav .nav-link {
+        text-align: center;
     }
 }
 
