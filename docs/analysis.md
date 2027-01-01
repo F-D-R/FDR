@@ -1008,7 +1008,8 @@ The user's tasks:
   - It has all that the library keeps of the EXIF, as far as it's known: the shooting time with its seconds and the time zone, the camera, the lens, the focal length, the aperture, the shutter speed, the ISO, the exposure compensation, the focus distance, the picture size, and the GPS position with the altitude. The position is only text, without a link to a map, as that would tell the place to another site.
   - It's read from the library when the mouse gets to the icon, about 30 ms, not with the list, as for 6,000 pictures it would make the page much larger. If it can't be read, the popup says so, and it's tried again the next time.
   - The code: `PictureAttributes` (FDR.Tools.Library) writes the values, for the line on the page of one picture too, which is as it was.
-  - Tests: 7 new, of the texts. Four deliberate breaks of the code were all noticed. The popup was tried in the browser with the mouse, with clicks, while scrolling, with a reading that fails and in a phone's size; its tests wait for the user's review.
+  - Tests: 7 new, of the texts. Four deliberate breaks of the code were all noticed. The popup was tried in the browser with the mouse, with clicks, while scrolling, with a reading that fails and in a phone's size.
+  - [x] The web's tests (the user, 2027-01-01, after the review): `PicturesPageTest`, 10 tests, the first ones of this page. The icon gets its picture's data with the address and the name the page gives its script, also for a name with characters like `&`, `#` and `+`, and an empty list if nothing is known. The data isn't in the list itself. An unknown name or a missing library is "not found", and a damaged library or an error in the settings is an error without details. All 10 failed when the page was broken on purpose. The mouse, the click and the tap need a browser, so they have no tests.
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 
