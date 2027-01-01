@@ -52,18 +52,13 @@ namespace FDR.Tools.Library
             string?[] texts =
             [
                 info.Camera, info.Lens,
-                info.FocalLength is { } focalLength ? Text($"{focalLength:0.#} mm") : null,
-                info.Aperture is { } aperture ? Text($"f/{aperture:0.#}") : null,
-                info.ShutterSpeed is { } shutterSpeed ? ShutterSpeedOf(shutterSpeed) : null,
-                info.Iso is { } iso ? Text($"ISO {iso}") : null,
-                info.ExposureCompensation is { } compensation && Math.Round(compensation, 1) != 0 ? Text($"{compensation:+0.#;-0.#} EV") : null
+                info.FocalLength is { } focalLength ? PictureAttributes.FocalLengthOf(focalLength) : null,
+                info.Aperture is { } aperture ? PictureAttributes.ApertureOf(aperture) : null,
+                info.ShutterSpeed is { } shutterSpeed ? PictureAttributes.ShutterSpeedOf(shutterSpeed) : null,
+                info.Iso is { } iso ? string.Create(CultureInfo.InvariantCulture, $"ISO {iso}") : null,
+                info.ExposureCompensation is { } compensation && Math.Round(compensation, 1) != 0 ? PictureAttributes.ExposureCompensationOf(compensation) : null
             ];
             return texts.OfType<string>().ToList();
         }
-
-        // As the cameras show it: a fraction up to 1/4 s, and longer ones in seconds
-        private static string ShutterSpeedOf(double seconds) => seconds > 0 && seconds < 0.28 ? Text($"1/{1 / seconds:0} s") : Text($"{seconds:0.#} s");
-
-        private static string Text(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
     }
 }

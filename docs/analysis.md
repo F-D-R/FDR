@@ -1003,6 +1003,12 @@ The user's tasks:
   - So the bar is full in such windows: the next page in it needs another one out, or the icons above the names there.
   - Where a bar has too little room and its icons go above the names, each icon is above the middle of its name (the user). In this bar that's so only with larger letters, e.g. another system's; in the tuning tool's, which shares the style, in narrow windows, e.g. of 600 pixels. Its list in windows narrower than 576 pixels stays aligned to the left.
   - Looked at in the browser at 375, 991, 992, 1199, 1200 and 1400 pixels.
+- [x] What the camera recorded about a picture is shown on the page Pictures, in a popup at an info icon (the user, 2027-01-01). The icon comes after the name and the number of files, where it's always at the same place (the user's second idea; the first was after the folder, below the photo).
+  - The icon shows only in the row under the mouse, as the button of the keywords does, and the popup opens when the mouse is on the icon. A click keeps it open until the next click elsewhere. A touch screen shows the icons always, and a tap opens the popup.
+  - It has all that the library keeps of the EXIF, as far as it's known: the shooting time with its seconds and the time zone, the camera, the lens, the focal length, the aperture, the shutter speed, the ISO, the exposure compensation, the focus distance, the picture size, and the GPS position with the altitude. The position is only text, without a link to a map, as that would tell the place to another site.
+  - It's read from the library when the mouse gets to the icon, about 30 ms, not with the list, as for 6,000 pictures it would make the page much larger. If it can't be read, the popup says so, and it's tried again the next time.
+  - The code: `PictureAttributes` (FDR.Tools.Library) writes the values, for the line on the page of one picture too, which is as it was.
+  - Tests: 7 new, of the texts. Four deliberate breaks of the code were all noticed. The popup was tried in the browser with the mouse, with clicks, while scrolling, with a reading that fails and in a phone's size; its tests wait for the user's review.
 
 ### The Import page's rules and actions, #37 (design, 2026-12-08)
 

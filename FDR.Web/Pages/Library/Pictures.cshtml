@@ -19,6 +19,39 @@
         max-width: none;
     }
 
+    .picture-row .picture-info {
+        border: 0;
+        font-size: inherit;
+        line-height: 1;
+        cursor: help;
+    }
+
+    @@media (hover: hover) {
+        .picture-row:not(:hover) .picture-info:not(:focus) {
+            opacity: 0;
+        }
+    }
+
+    .picture-info-popover {
+        min-width: 0;
+    }
+
+    .picture-attributes {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.1rem 1rem;
+        margin: 0;
+    }
+
+    .picture-attributes dt {
+        font-weight: normal;
+        opacity: 0.75;
+    }
+
+    .picture-attributes dd {
+        margin: 0;
+    }
+
     .picture-row.selected, .selected-pictures {
         background-color: var(--bs-primary-bg-subtle);
     }
@@ -58,7 +91,7 @@ else
         <p class="mb-1">Tab goes to the next field, and Enter to the same field of the next photo. Shift+Enter starts a new line.</p>
         <p class="mb-1">To type a text for several photos, select them, and a row for all of them appears on top. Shift+click selects all photos between two.</p>
         <p class="mb-1">Ctrl+K, or the button in the keywords' field, opens the list of the page <a asp-page="/Library/Keywords">Keywords</a>, to choose them by their letters. The words of each language are added at once.</p>
-        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back. A picture's name opens a page with all its files, where each can have texts of its own.</p>
+        <p class="mb-1">Click a photo to see it large. The arrow keys go to the next or the previous one, and Esc goes back. A picture's name opens a page with all its files, where each can have texts of its own, and the info icon beside it shows what the camera recorded.</p>
     </div>
     if (Model.IsBeingUpdated)
     {
@@ -122,7 +155,7 @@ else
         <div class="picture-about text-break">
             <div class="d-flex gap-2 mb-1">
                 <input type="checkbox" class="form-check-input select-picture" tabindex="-1">
-                <div><a class="picture-name text-decoration-none" tabindex="-1" title="All files of this picture. Ctrl+click opens them in a new tab, so the selected photos and the steps for Undo stay here."></a> <span class="picture-files text-secondary"></span></div>
+                <div><a class="picture-name text-decoration-none" tabindex="-1" title="All files of this picture. Ctrl+click opens them in a new tab, so the selected photos and the steps for Undo stay here."></a> <span class="picture-files text-secondary"></span> <button type="button" class="btn btn-link btn-sm align-baseline p-0 picture-info" tabindex="-1" aria-label="What the camera recorded"><span class="fa fa-circle-info"></span></button></div>
             </div>
             <a class="small-photo" target="_blank" tabindex="-1"></a>
             <div class="picture-time text-secondary"></div>
@@ -141,6 +174,7 @@ else
             (() => {
                 const pictures = @Json.Serialize(Model.Rows);
                 const pictureAddress = @Json.Serialize(Url.Page("/Library/Picture"));
+                const attributesAddress = @Json.Serialize(Url.Page("/Library/Pictures", "Attributes"));
                 const list = document.getElementById('Pictures');
                 const bar = document.querySelector('.pictures-bar');
                 // The numbers of the selected photos, and what the row on top shows for all of them, by its fields
@@ -172,6 +206,7 @@ else
                     marked: keys => showCommonTexts(new Set(keys.map(key => partsOf(key).field))),
                     removed(rows) {
                         for (const row of rows) {
+                            closeInfo(row);
                             watcher.unobserve(row);
                             near.delete(row);
                         }
@@ -206,8 +241,43 @@ else
                 function empty(row) {
                     if (!row.firstChild || beside.includes(row)) return;
                     row.style.height = `${row.getBoundingClientRect().height}px`;
+                    closeInfo(row);
                     row.replaceChildren();
                 }
+
+                const closeInfo = row => bootstrap.Popover.getInstance(row.querySelector('.picture-info') ?? '')?.dispose();
+
+                // What the camera recorded is read from the library only when the mouse is on a picture's icon, or it's clicked, as for
+                // all the pictures it would make the page much larger. If that fails, it's tried again the next time.
+                const infos = new WeakMap();
+                async function showInfo(event) {
+                    const icon = event.target.closest('.picture-info');
+                    if (!icon) return;
+                    if (!infos.has(icon)) infos.set(icon, { content: document.createElement('div'), isAsked: false });
+                    const info = infos.get(icon);
+                    if (info.isAsked) return;
+                    info.isAsked = true;
+                    info.content.textContent = 'Reading…';
+                    const popover = bootstrap.Popover.getOrCreateInstance(icon, { trigger: 'hover focus', placement: 'right', html: true, container: 'body', customClass: 'page-help-popover picture-info-popover', content: info.content });
+                    try {
+                        const answer = await fetch(`${attributesAddress}&name=${encodeURIComponent(pictures[icon.closest('.picture-row').dataset.n].baseName)}`);
+                        if (!answer.ok) throw new Error(answer.statusText);
+                        const attributes = await answer.json();
+                        const all = document.createElement('dl');
+                        all.className = 'picture-attributes';
+                        for (const { name, text } of attributes)
+                            for (const [element, value] of [['dt', name], ['dd', text]]) all.appendChild(document.createElement(element)).textContent = value;
+                        if (attributes.length > 0) info.content.replaceChildren(all);
+                        else info.content.textContent = "The camera's data isn't known.";
+                    } catch {
+                        info.content.textContent = "The camera's data can't be read from the library now.";
+                        info.isAsked = false;
+                    }
+                    popover.update();
+                }
+                // Before the icon gets the event, so the popup that's made for it opens with the same one
+                list.addEventListener('mouseover', showInfo, true);
+                list.addEventListener('focusin', showInfo, true);
 
                 // The photos small or large in the first column, as the browser remembers it
                 const largePhotos = document.getElementById('LargePhotos');

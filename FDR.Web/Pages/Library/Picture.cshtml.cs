@@ -61,9 +61,6 @@ namespace FDR.Web.Pages.Library
             return string.Join(", ", new[] { pixels, bytes }.OfType<string>());
         }
 
-        // With its hundredths, if the camera wrote them
-        public string TextOf(DateTime time) => time.ToString(time.Ticks % TimeSpan.TicksPerSecond > 0 ? "yyyy-MM-dd HH:mm:ss.ff" : "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-
         // On this computer's clock
         public string TimeOf(DateTime utc) => utc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 

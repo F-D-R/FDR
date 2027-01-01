@@ -104,6 +104,19 @@ namespace FDR.Web.Pages.Library
             }
         }
 
+        // What the info icon of a picture shows
+        public IActionResult OnGetAttributes(string? name)
+        {
+            try
+            {
+                return PictureAttributes.Read(configService.LibraryPath, name ?? "") is { } attributes ? new JsonResult(attributes) : NotFound();
+            }
+            catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError);
+            }
+        }
+
         // Answers with the texts that were changed elsewhere meanwhile, if nothing was saved because of them, or with the error
         public JsonResult OnPostSave([FromBody] Changes? sent)
         {

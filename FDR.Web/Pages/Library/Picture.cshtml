@@ -19,7 +19,7 @@ else
 {
     @if (picture.Captured is { } captured)
     {
-        <div>@Model.TextOf(captured)</div>
+        <div>@PictureAttributes.TextOf(captured)</div>
     }
     @if (picture.ShootingInfo.Count > 0)
     {
