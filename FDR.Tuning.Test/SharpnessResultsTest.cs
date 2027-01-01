@@ -67,12 +67,16 @@ namespace FDR.Tuning.Test
             FoundThereOf(samples, AreaOf("a", null)).Should().BeEquivalentTo(new { Around = Array.Empty<SharpnessOnTheEye>(), Rows = Array.Empty<string>(), IsAtTheEye = false, Size = (FactorValue?)null }, "none was found");
         }
 
-        // Of a circle as large, 85 pixels across change nothing. In a photo that's measured at half its size they're half as many.
+        // Of a circle as large, 85 pixels across change nothing. In a photo that's measured at half its size they're half as many. As in Rate, one under
+        // 20 or over 300 pixels counts as these.
         [TestCase(18, 19, 4000, 83.5, -0.026)]
         [TestCase(36, 38, 4000, 166.9, 0.973)]
         [TestCase(36, 38, 10928, 83.5, -0.026)]
         [TestCase(18, 19, null, 83.5, -0.026)]
-        [TestCase(3, 3, 4000, 13.5, -2.654)]
+        [TestCase(5, 5, 4000, 22.6, -1.911)]
+        [TestCase(3, 3, 4000, 13.5, -2.087)]
+        [TestCase(5, 5, 10928, 11.3, -2.087)]
+        [TestCase(80, 80, 4000, 361.1, 1.819)]
         public void TheSizeOfTheAreaIsThatOfACircleAsLarge(int down, int across, int? height, double pixels, double counts)
         {
             var photo = Sample("a") with { Data = new PhotoData(6000, height, 1, null, null, null, null, null, null) };

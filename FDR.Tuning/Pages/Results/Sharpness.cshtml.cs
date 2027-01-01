@@ -22,7 +22,8 @@ namespace FDR.Tuning.Pages
             this.looker = looker;
         }
 
-        // A value the user can try others for. It starts with the one settled so far. The original is Rate's, null if it's the same or Rate has none.
+        // A value the user can try others for. It starts with the one Rate has. The original is the one of its former way, null if it's the same or didn't
+        // count there.
         public sealed record Slider(string Id, string Name, int Least, int Most, int Start, int? Original = null, int Step = 1);
 
         public string? Error { get; private set; }
@@ -42,24 +43,20 @@ namespace FDR.Tuning.Pages
 
         public IReadOnlyList<Slider> Limits { get; private set; } = [];
 
-        // By the names the page's script knows them by, first what Rate measures
+        // By the names the page's script knows them by, first what Rate measured in its former way, then what it measures now
         public static IReadOnlyList<(string Id, string Name)> WhatsMeasured { get; } = [("square", "The square around the eye"), ("found", "The eye the AI model found")];
 
         // How far around the outline the AI model found, when that's enough to be measured, and which eyes are too small or too soft to be called sharp,
         // whatever is measured
         public static IReadOnlyList<Slider> OnTheEye { get; } =
         [
-            new Slider("Around", "Larger than its outline, in %", 0, FoundEyeArea.MostAround, 50, null, FoundEyeArea.AroundStep),
-            new Slider("LeastEdges", "Edges needed on the eye", FoundEyeArea.LeastEdges, 60, FoundEyeArea.LeastEdges),
+            new Slider("Around", "Larger than its outline, in %", 0, FoundEyeArea.MostAround, Measuring.AroundTheEye, null, FoundEyeArea.AroundStep),
+            new Slider("LeastEdges", "Edges needed on the eye", FoundEyeArea.LeastEdges, 60, Measuring.LeastEdgesOfAnEye),
             new Slider("MoreThanSoftFrom", $"Edges needed for more than {SharpnessAnswer.Soft.GetDisplayName()}", 0, 60, 0)
         ];
 
         // Thousandths for each doubling
-        public static IReadOnlyList<Slider> Factors { get; } =
-        [
-            FactorOf(SharpnessFactor.Size, 0, (int)AnimalSize.ForEachDoubling),
-            FactorOf(SharpnessFactor.EyeSize, 25, 0)
-        ];
+        public IReadOnlyList<Slider> Factors { get; private set; } = [];
 
         // From the softest up
         public static IEnumerable<SharpnessAnswer> Words => Enum.GetValues<SharpnessAnswer>().Where(answer => answer != SharpnessAnswer.CantJudge);
@@ -75,8 +72,10 @@ namespace FDR.Tuning.Pages
                     WithoutSize = CheckingLooker.WithoutSizeOf(store, model.InstalledVersion).Count;
                     WithoutEye = CheckingLooker.WithoutEyeOf(store, model.InstalledVersion).Count;
                 }
-                var limits = configService.Current.RateSettings.SharpnessLimits.Eye;
+                var settings = configService.Current.RateSettings.SharpnessLimits;
+                var limits = settings.Eye;
                 Limits = [LimitOf(nameof(limits.TrashBelow), limits.TrashBelow ?? 0), LimitOf(nameof(limits.SharpFrom), limits.SharpFrom), LimitOf(nameof(limits.VerySharpFrom), limits.VerySharpFrom)];
+                Factors = [FactorOf(SharpnessFactor.Size, 0, (int)AnimalSize.ForEachDoubling), FactorOf(SharpnessFactor.EyeSize, settings.EyeSizeCorrection, 0)];
             }
             catch (Exception ex) when (ex.IsOfTheLibraryOrTheSettings())
             {
@@ -112,9 +111,12 @@ namespace FDR.Tuning.Pages
             }
         }
 
-        private static Slider LimitOf(string limit, int original) => new(limit, SharpnessLimits.DisplayNameOf(limit), 100, 450, original);
+        private static Slider LimitOf(string limit, int start) => new(limit, SharpnessLimits.DisplayNameOf(limit), 100, 450, start);
 
-        private static Slider FactorOf(SharpnessFactor factor, int start, int original) => new(factor.ToString(), factor.GetDisplayName(), 0, 40, start, original);
+        // As far as the setting for the eye's size goes
+        private static Slider FactorOf(SharpnessFactor factor, int start, int original) => new(factor.ToString(), factor.GetDisplayName(), 0, MostForEachDoubling, start, original);
+
+        private static int MostForEachDoubling { get; } = (int)RateSettingFields.Of($"{nameof(RateSettings.SharpnessLimits)}.{nameof(SharpnessLimitSets.EyeSizeCorrection)}")!.Most!.Value;
 
         // The rest is shown without the model too
         private int? VersionOfTheModel()

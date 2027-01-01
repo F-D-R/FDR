@@ -21,7 +21,7 @@
     const [from, to] = [100, 450];
     const [left, right, top, rowHeight, barHeight] = [158, 12, 26, 96, 72];
 
-    // By the ids of the sliders, and what's measured. The original is how Rate does it.
+    // By the ids of the sliders, and what's measured. It starts as Rate does it now, and the original is its former way.
     const start = { ...Object.fromEntries(tried.map(slider => [slider.id, Number(slider.dataset.start)])), Measured: 'found' };
     const original = { ...start, ...Object.fromEntries(tried.filter(slider => slider.dataset.original).map(slider => [slider.id, Number(slider.dataset.original)])), Measured: 'square' };
     const keptAs = 'SharpnessResults';

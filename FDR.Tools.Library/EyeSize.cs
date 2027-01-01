@@ -13,9 +13,11 @@ namespace FDR.Tools.Library
         private const double Smallest = 20;
         private const double Largest = 300;
 
-        // In whole thousandths, less than 0 for an eye smaller than the one that changes nothing, by the setting's thousandths for each
-        // doubling. The size is in the picture's own pixels and counts in the ones the sharpness is measured in.
-        internal static int CorrectionOf(double size, int pictureHeight, int eyeSizeCorrection) =>
-            (int)Math.Round(eyeSizeCorrection * Math.Log2(Math.Clamp(size * Measuring.ScaleOf(pictureHeight), Smallest, Largest) / ChangesNothing));
+        // From the size that changes nothing, less than 0 for a smaller one. The size is in the picture's own pixels and counts in the ones the
+        // sharpness is measured in.
+        internal static double DoublingsOf(double size, int pictureHeight) => Math.Log2(Math.Clamp(size * Measuring.ScaleOf(pictureHeight), Smallest, Largest) / ChangesNothing);
+
+        // In whole thousandths, by the setting's thousandths for each doubling
+        internal static int CorrectionOf(double size, int pictureHeight, int eyeSizeCorrection) => (int)Math.Round(eyeSizeCorrection * DoublingsOf(size, pictureHeight));
     }
 }

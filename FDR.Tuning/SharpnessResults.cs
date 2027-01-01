@@ -36,9 +36,6 @@ namespace FDR.Tuning
     // The user's words about the eyes beside what was measured at them, all from what's kept
     internal sealed class SharpnessResults
     {
-        // In pixels, about the middle one of the eyes judged, so the limits stay where they are with it
-        private const double EyeSizeThatChangesNothing = 85;
-
         // In pixels, across and down together. The model's area is around the eye or far from it, but the user can click beside it: of the eyes judged by up
         // to 57 pixels, and the first area elsewhere is 110 away.
         private const double AtTheEye = 80;
@@ -94,11 +91,11 @@ namespace FDR.Tuning
             return new EyeFoundThere(sharpness.Select(InThousandths).ToList(), area.DistanceTo(eye.X, eye.Y) <= AtTheEye, EyeSizeOf(area, eye), Math.Round(area.Radius, 1), area.Left, area.Top, area.Rows);
         }
 
-        // In the pixels the sharpness is measured in, as the animal's
+        // In the pixels the sharpness is measured in, as the animal's. It counts as in Rate, which keeps the size with one decimal.
         private static FactorValue EyeSizeOf(EyeArea area, EyeToJudge eye)
         {
-            var size = Math.Round(2 * area.Radius * Measuring.ScaleOf(eye.Photo.Data?.Height ?? 0), 1);
-            return new FactorValue(size, Math.Log2(size / EyeSizeThatChangesNothing));
+            var height = eye.Photo.Data?.Height ?? 0;
+            return new FactorValue(Math.Round(2 * area.Radius * Measuring.ScaleOf(height), 1), EyeSize.DoublingsOf(Math.Round(2 * area.Radius, 1), height));
         }
 
         // Only if it's the animal of this eye that the model found
