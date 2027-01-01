@@ -26,8 +26,8 @@ namespace FDR.Tools.Library.Test
                 Captured = TimeOf("10:11:12.34"), TimeZone = "+02:00", Camera = Camera, Lens = "RF100-500mm", FocalLength = 500, Aperture = 7.1, ShutterSpeed = 1 / 2000.0, Iso = 12800, ExposureCompensation = -2 / 3.0,
                 FocusDistance = 12.34, Latitude = -47.1234567, Longitude = 19.5, Altitude = -12.3, Width = 8192, Height = 5464
             }).Select(attribute => $"{attribute.Name}: {attribute.Text}").Should().Equal(
-                "Shooting time: 2024-05-17 10:11:12.34 +02:00", $"Camera: {Camera}", "Lens: RF100-500mm", "Focal length: 500 mm", "Aperture: f/7.1", "Shutter speed: 1/2000 s", "ISO: 12800", "Exposure compensation: -0.7 EV",
-                "Focus distance: 12.34 m", "Picture size: 8192 × 5464 pixels", "GPS position: -47.12346, 19.5", "Altitude: -12.3 m");
+                "Shooting time: 2024-05-17 10:11:12.34 +02:00", "Picture size: 8192 × 5464 pixels", $"Camera: {Camera}", "Lens: RF100-500mm", "Focal length: 500 mm", "Focus distance: 12.34 m", "Aperture: f/7.1", "Shutter speed: 1/2000 s",
+                "ISO: 12800", "Exposure compensation: -0.7 EV", "GPS position: -47.12346, 19.5", "Altitude: -12.3 m");
         }
 
         [Test]

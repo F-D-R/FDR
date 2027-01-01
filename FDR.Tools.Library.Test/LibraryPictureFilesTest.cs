@@ -34,6 +34,17 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
+        public void AllThatTheCameraRecordedIsThereAsInTheList()
+        {
+            AddWith("240517_001", new PhotoInfo() { Captured = TimeOf("10:11:12.34"), Lens = "RF100-500mm", FocusDistance = 12.34 }, "240517_001.CR3", "240517_001.jpg");
+
+            var attributes = Read("240517_001").Attributes;
+
+            attributes.Select(attribute => $"{attribute.Name}: {attribute.Text}").Should().Equal("Shooting time: 2024-05-17 10:11:12.34", "Lens: RF100-500mm", "Focus distance: 12.34 m");
+            attributes.Should().Equal(PictureAttributes.Read(LibraryPath, "240517_001"));
+        }
+
+        [Test]
         public void EachFileHasItsOwnSize()
         {
             Add("240517_001", "10:11:12.34", "240517_001.CR3|size 45000000|modified 2024-05-18", "240517_001c.jpg|size 2000000");

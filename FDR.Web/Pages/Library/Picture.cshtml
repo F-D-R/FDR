@@ -4,7 +4,7 @@
     ViewData["Title"] = Model.Picture?.BaseName ?? "Picture";
     var languages = Model.Editing.Languages;
 }
-<h1 class="page-title">@ViewData["Title"]</h1>
+<h1 class="page-title">Picture</h1>
 <hr>
 
 @if (Model.Error != null)
@@ -17,14 +17,6 @@ else if (Model.Picture is not { } picture)
 }
 else
 {
-    @if (picture.Captured is { } captured)
-    {
-        <div>@PictureAttributes.TextOf(captured)</div>
-    }
-    @if (picture.ShootingInfo.Count > 0)
-    {
-        <div class="text-break">@string.Join(", ", picture.ShootingInfo)</div>
-    }
     <div class="form-text mb-3">
         <p class="mb-1">All the files of this picture that the library knows, with their texts. The texts are kept in the library, and no photo file is changed.</p>
         <p class="mb-1">The picture's texts on top are for all its files. If a file needs another text, type it in the file's own field, which shows the picture's text in grey until then.@(languages.Count > 1 ? " Each language counts for itself." : "")</p>
@@ -48,28 +40,103 @@ else
             }
         }
 
+        /* On one line with the buttons, as the page would jump if they got a line of their own with the first letter typed */
+        @@media (max-width: 767.98px) {
+            .picture-time {
+                display: block;
+                font-size: 0.8rem;
+            }
+
+            .pictures-bar #ChangedCount {
+                display: none;
+            }
+        }
+
         .missing-photo {
             cursor: default;
+        }
+
+        .camera-data {
+            padding: 0.5rem 0.25rem;
+        }
+
+        .camera-data .fa {
+            transition: transform 0.1s;
+        }
+
+        .camera-data [aria-expanded="true"] .fa {
+            transform: rotate(90deg);
+        }
+
+        .camera-data :is([aria-expanded="true"] .if-closed, [aria-expanded="false"] .if-open) {
+            display: none;
+        }
+
+        .camera-data dl {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+            gap: 0.5rem 1rem;
+            margin: 0;
+            padding: 0.5rem 0 0.25rem 1.1rem;
+        }
+
+        .camera-data dt {
+            color: var(--bs-secondary-color);
+            font-size: 0.8rem;
+            font-weight: normal;
+        }
+
+        .camera-data dd {
+            margin: 0;
         }
     </style>
     <div class="pictures picture-files @(languages.Count > 1 ? "many-languages" : "")">
         <div class="pictures-bar">
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <strong id="FilesCount" class="me-auto">@picture.Files.Count file@(picture.Files.Count == 1 ? "" : "s")</strong>
+                <div class="me-auto text-break">
+                    <strong class="fs-4 me-2">@picture.BaseName</strong>
+                    @if (picture.Captured is { } captured)
+                    {
+                        <span class="picture-time">@PictureAttributes.TextOf(captured)</span>
+                    }
+                </div>
                 <partial name="_TextButtons" />
             </div>
             <div id="SaveError" class="text-danger small text-break" role="alert"></div>
-            <div class="picture-names small fw-semibold mt-1">
-                <div></div>
-                @if (languages.Count > 1)
+        </div>
+        <div class="camera-data">
+            @* Closed at first, with the most important values in its line *@
+            <button type="button" class="btn p-0 border-0 text-start text-break collapsed" data-bs-toggle="collapse" data-bs-target="#CameraData" aria-expanded="false" aria-controls="CameraData">
+                <span class="fa fa-chevron-right small text-secondary"></span>
+                <span class="if-closed">@(picture.ShootingInfo.Count > 0 ? string.Join(", ", picture.ShootingInfo) : "The camera's data isn't known.")</span>
+                <span class="if-open fw-semibold">Camera data</span>
+            </button>
+            <div id="CameraData" class="collapse">
+                @if (picture.Attributes.Count == 0)
                 {
-                    <div class="invisible font-monospace">@languages[0].Code</div>
+                    <div class="text-secondary">Nothing was recorded, or it couldn't be read.</div>
                 }
-                @foreach (var property in LibraryTexts.Properties)
-                {
-                    <div>@property.GetDisplayName()</div>
-                }
+                <dl>
+                    @foreach (var (name, value) in picture.Attributes)
+                    {
+                        <div>
+                            <dt>@name</dt>
+                            <dd>@value</dd>
+                        </div>
+                    }
+                </dl>
             </div>
+        </div>
+        <div class="picture-names small fw-semibold">
+            <div></div>
+            @if (languages.Count > 1)
+            {
+                <div class="invisible font-monospace">@languages[0].Code</div>
+            }
+            @foreach (var property in LibraryTexts.Properties)
+            {
+                <div>@property.GetDisplayName()</div>
+            }
         </div>
         <div id="Files" class="picture-rows">
             <div class="picture-row" data-n="0">
@@ -79,6 +146,7 @@ else
                 </div>
                 <partial name="_TextFields" model="languages" />
             </div>
+            <div id="FilesCount" class="fw-semibold border-bottom pt-3 pb-1 px-1">@picture.Files.Count file@(picture.Files.Count == 1 ? "" : "s")</div>
             @foreach (var (number, file) in picture.Files.Index())
             {
                 <div class="picture-row" data-n="@(number + 1)">
@@ -137,7 +205,7 @@ else
                     removed(goneRows) {
                         // Without the picture there's nothing to show
                         if (goneRows.includes(rows[0])) return location.reload();
-                        const count = list.children.length - 1;
+                        const count = list.querySelectorAll('.picture-row').length - 1;
                         document.getElementById('FilesCount').textContent = `${count} file${count === 1 ? '' : 's'}`;
                     }
                 });
@@ -165,7 +233,7 @@ else
                     button.addEventListener('click', async () => {
                         const row = button.closest('.picture-row');
                         // The library doesn't keep a picture without files
-                        const goneRows = list.children.length > 2 ? [row] : [rows[0], row];
+                        const goneRows = list.querySelectorAll('.picture-row').length > 2 ? [row] : [rows[0], row];
                         const isUnsaved = goneRows.some(one => allFields.map(field => keyOf(one.dataset.n, field)).some(key => isChanged(key) && textOf(key).trim() !== ''));
                         const { baseName, name } = items[goneRows[0].dataset.n];
                         if (isUnsaved && !await IsRemovalWanted(`What you typed for ${name ?? baseName} and didn't save yet would be lost.`)) return;

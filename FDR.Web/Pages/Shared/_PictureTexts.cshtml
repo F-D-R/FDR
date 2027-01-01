@@ -128,6 +128,15 @@
         background: var(--bs-body-bg);
     }
 
+    /* Where they aren't in the bar, they stop below it */
+    .pictures > .picture-names {
+        position: sticky;
+        z-index: 9;
+        padding: 0.25rem;
+        border-bottom: 1px solid var(--bs-border-color);
+        background: var(--bs-body-bg);
+    }
+
     /* Empty, it would still take a gap */
     #ChangedCount:empty {
         display: none;
@@ -161,7 +170,7 @@
             grid-area: auto / 1 / auto / -1;
         }
 
-        .picture-names > :not(:first-child) {
+        .pictures > .picture-names, .picture-names > :not(:first-child) {
             display: none;
         }
 
@@ -335,7 +344,9 @@
         list.addEventListener('keydown', event => {
             if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !event.target.matches('textarea')) return;
             event.preventDefault();
-            const next = event.target.closest('.picture-row').nextElementSibling;
+            let next = event.target.closest('.picture-row').nextElementSibling;
+            // A line between the rows, e.g. the number of files
+            if (next && !next.matches('.picture-row')) next = next.nextElementSibling;
             if (next) goTo(next, event.target.dataset.field);
         });
         undo.addEventListener('click', () => {
@@ -649,7 +660,14 @@
             if (typed.size > 0) event.preventDefault();
         });
 
-        new ResizeObserver(() => list.style.setProperty('--bar-height', `${bar.offsetHeight + 8}px`)).observe(bar);
+        const names = document.querySelector('.pictures > .picture-names');
+        const heights = new ResizeObserver(() => {
+            // Rounded down, as with a part of a pixel between them the rows would show through
+            if (names) names.style.top = `${Math.floor(bar.getBoundingClientRect().height)}px`;
+            list.style.setProperty('--bar-height', `${bar.offsetHeight + (names?.offsetHeight ?? 0) + 8}px`);
+        });
+        heights.observe(bar);
+        if (names) heights.observe(names);
         return { keywordFields, wordsOf, hasWord, keyOf, partsOf, textOf, lastOf, isChanged, change, type, fillFields, goTo, takeOut };
     }
 </script>

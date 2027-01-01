@@ -14,20 +14,20 @@ namespace FDR.Tools.Library
         public static IReadOnlyList<PictureAttribute>? Read(string libraryPath, string baseName) =>
             LibraryDatabase.Read(libraryPath, database => database.Picture(baseName) is { } picture ? Of(picture.Info) : null);
 
-        private static IReadOnlyList<PictureAttribute> Of(PhotoInfo info)
+        internal static IReadOnlyList<PictureAttribute> Of(PhotoInfo info)
         {
             (string Name, string? Text)[] all =
             [
                 ("Shooting time", info.Captured is { } captured ? $"{TextOf(captured)} {info.TimeZone}".TrimEnd() : null),
+                (LibraryProperty.PictureSize.GetDisplayName(), info is { Width: { } width, Height: { } height } ? Text($"{width} × {height} pixels") : null),
                 (LibraryProperty.Camera.GetDisplayName(), info.Camera),
                 (LibraryProperty.Lens.GetDisplayName(), info.Lens),
                 (LibraryProperty.FocalLength.GetDisplayName(), info.FocalLength is { } focalLength ? FocalLengthOf(focalLength) : null),
+                ("Focus distance", info.FocusDistance is { } distance ? Text($"{distance:0.##} m") : null),
                 (LibraryProperty.Aperture.GetDisplayName(), info.Aperture is { } aperture ? ApertureOf(aperture) : null),
                 (LibraryProperty.ShutterSpeed.GetDisplayName(), info.ShutterSpeed is { } shutterSpeed ? ShutterSpeedOf(shutterSpeed) : null),
                 (LibraryProperty.Iso.GetDisplayName(), info.Iso is { } iso ? Text($"{iso}") : null),
                 ("Exposure compensation", info.ExposureCompensation is { } compensation ? ExposureCompensationOf(compensation) : null),
-                ("Focus distance", info.FocusDistance is { } distance ? Text($"{distance:0.##} m") : null),
-                (LibraryProperty.PictureSize.GetDisplayName(), info is { Width: { } width, Height: { } height } ? Text($"{width} × {height} pixels") : null),
                 ("GPS position", info is { Latitude: { } latitude, Longitude: { } longitude } ? Text($"{latitude:0.#####}, {longitude:0.#####}") : null),
                 ("Altitude", info.Altitude is { } altitude ? Text($"{altitude:0.#} m") : null)
             ];

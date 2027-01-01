@@ -18,6 +18,9 @@ namespace FDR.Tools.Library
         // The camera, the lens and the settings, as far as they're known
         public IReadOnlyList<string> ShootingInfo { get; init; } = [];
 
+        // All that the camera recorded, as far as it's known
+        public IReadOnlyList<PictureAttribute> Attributes { get; init; } = [];
+
         // By their fields, without the empty ones
         public IReadOnlyDictionary<string, string> Texts { get; init; } = new Dictionary<string, string>();
 
@@ -41,7 +44,7 @@ namespace FDR.Tools.Library
                     .Select(file => new PictureFile(PhotoFile.Of(file, roots[file.RootID]), file.Width, file.Height, file.MissingSince, database.TextsOf(file.ID, picture.ID, fields)!)).ToList();
                 found = new LibraryPictureFiles(picture.ID, files)
                 {
-                    Captured = picture.Info.Captured, ShootingInfo = TextsOf(picture.Info), Texts = database.TextsOf(picture.ID, fields)!.Value.Texts, Languages = languages, Roots = roots.Count
+                    Captured = picture.Info.Captured, ShootingInfo = TextsOf(picture.Info), Attributes = PictureAttributes.Of(picture.Info), Texts = database.TextsOf(picture.ID, fields)!.Value.Texts, Languages = languages, Roots = roots.Count
                 };
             }, true);
             return found;
