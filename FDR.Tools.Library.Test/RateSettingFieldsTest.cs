@@ -8,13 +8,13 @@ using NUnit.Framework;
 
 namespace FDR.Tools.Library.Test
 {
-    // Rate's settings as the pages show them (RateSettingFields), each from its property's marks
+    // Measure's settings as the pages show them (RateSettingFields), each from its property's marks
     [TestFixture]
     public class RateSettingFieldsTest
     {
         private static RateSettingField Field(string setting) => RateSettingFields.Of(setting)!;
 
-        // In the order Rate works, as the Settings page's Rate tab shows them; a group read whole, e.g. a limit set, isn't one
+        // In the order Measure works, as the Settings page's Measure tab shows them; a group read whole, e.g. a limit set, isn't one
         [Test]
         public void EverySettingIsListedInTheOrderOfRateSettings()
         {
@@ -66,7 +66,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("Movements.ShortestSeconds", "Shortest burst", "s", "Shortest burst [s]", "1.5 s")]
         [TestCase("Movements.BestPerMovement", "Best per movement", null, "Best per movement", "3")]
         [TestCase("ExcelList.Write", "Create Excel list", null, "Create Excel list", "off")]
-        [TestCase("ExcelList.Name", "File name", null, "File name", "{pfolder}_ratings.xlsx")]
+        [TestCase("ExcelList.Name", "File name", null, "File name", "{pfolder}_measurements.xlsx")]
         [TestCase("XmpSidecars.Write", "Write XMP sidecars for the RAWs", null, "Write XMP sidecars for the RAWs", "off")]
         [TestCase("XmpSidecars.Ratings.Trash", "Trash", null, "Trash", "Rejected")]
         [TestCase("XmpSidecars.Ratings.Best", "Best", null, "Best", "3 stars")]
@@ -215,7 +215,7 @@ namespace FDR.Tools.Library.Test
                 Field("XmpSidecars.Ratings.Trash").TextIn(settings).Should().Be("-1");
                 Field("FastStoneMarks.Files").TextIn(settings).Should().Be("JpgsAndRaws");
                 Field("FastStoneMarks.DatabaseFolder").TextIn(settings).Should().Be("");
-                Field("ExcelList.Name").TextIn(settings).Should().Be("{pfolder}_ratings.xlsx");
+                Field("ExcelList.Name").TextIn(settings).Should().Be("{pfolder}_measurements.xlsx");
                 Field("Movements.ShortestSeconds").ValueOf("2.25", out _).Should().Be(2.25);
                 Field("XmpSidecars.Ratings.Trash").ValueOf("-1", out _).Should().Be(-1);
             }
@@ -253,7 +253,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("Poses.LikenessPercent", null, "Same pose, likeness: it has to be a number, not empty.")]
         [TestCase("Poses.LikenessPercent", "8.5", "Same pose, likeness: it has to be a whole number, not \"8.5\".")]
         [TestCase("Poses.LikenessPercent", "99999999999", "Same pose, likeness: it has to be a whole number, not \"99999999999\".")]
-        [TestCase("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "", "Rating limits, AF points in focus, sharp from: it has to be a number, not empty.")]
+        [TestCase("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", "", "Sharpness limits, AF points in focus, sharp from: it has to be a number, not empty.")]
         [TestCase("Movements.ShortestSeconds", "1,5", "Movement sequences, shortest burst: it has to be a number, not \"1,5\".")]
         [TestCase("Movements.ShortestSeconds", "1e3", "Movement sequences, shortest burst: it has to be a number, not \"1e3\".")]
         [TestCase("ExcelList.Write", "yes", "Excel list, create Excel list: it can't be \"yes\".")]
@@ -269,13 +269,13 @@ namespace FDR.Tools.Library.Test
         }
 
         // Its section's name first, the others' names as in a sentence, but for an abbreviation
-        [TestCase("SharpnessLimits", "Rating limits")]
+        [TestCase("SharpnessLimits", "Sharpness limits")]
         [TestCase("Poses", "Same pose")]
         [TestCase("Movements", "Movement sequences")]
-        [TestCase("SharpnessLimits.TrackedFaceOrHead", "Rating limits, tracked face or head")]
-        [TestCase("SharpnessLimits.AutofocusPointsInFocus", "Rating limits, AF points in focus")]
-        [TestCase("SharpnessLimits.Eye.TrashBelow", "Rating limits, eye, trash below")]
-        [TestCase("SharpnessLimits.EyeSizeCorrection", "Rating limits, an eye twice as large counts as sharper by")]
+        [TestCase("SharpnessLimits.TrackedFaceOrHead", "Sharpness limits, tracked face or head")]
+        [TestCase("SharpnessLimits.AutofocusPointsInFocus", "Sharpness limits, AF points in focus")]
+        [TestCase("SharpnessLimits.Eye.TrashBelow", "Sharpness limits, eye, trash below")]
+        [TestCase("SharpnessLimits.EyeSizeCorrection", "Sharpness limits, an eye twice as large counts as sharper by")]
         [TestCase("Poses.LikenessPercent", "Same pose, likeness")]
         [TestCase("ExcelList.Name", "Excel list, file name")]
         [TestCase("XmpSidecars.Ratings.Trash", "XMP sidecars, ratings, trash")]
@@ -309,10 +309,10 @@ namespace FDR.Tools.Library.Test
             RateSettingFields.DescriptionOf("FastStoneMarks.Marks").Should().StartWith("The mark each level's photos get");
             RateSettingFields.DescriptionOf("Poses").Should().BeNull();
             Field("Poses.LikenessPercent").FullName.Should().Be("Same pose, likeness");
-            FluentActions.Invoking(() => RateSettingFields.NameOf("Poses.Likeness")).Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Rate's.*");
+            FluentActions.Invoking(() => RateSettingFields.NameOf("Poses.Likeness")).Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Measure's.*");
         }
 
-        // As the Rate page lists the outputs turned on
+        // As the Measure page lists the outputs turned on
         [TestCase("ExcelList", "Excel")]
         [TestCase("XmpSidecars", "XMP")]
         [TestCase("FastStoneMarks", "FastStone")]
@@ -336,15 +336,15 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.TrashBelow", 1200, null),
                 new RateSettingChange("SharpnessLimits.EyeSizeCorrection", 60, 25),
                 new RateSettingChange("Movements.ShortestSeconds", 0.25, 1.5),
-                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_ratings.xlsx"),
+                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_measurements.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Soft", 7, 1),
                 new RateSettingChange("FastStoneMarks.Marks.Sharp", 0, 2),
                 new RateSettingChange("FastStoneMarks.Files", (MarkedFiles)7, MarkedFiles.Jpgs)]);
 
             errors.Should().Equal(
-                "Rating limits, eye: sharp from (400) can't be above very sharp from (340).",
-                "Rating limits, AF points in focus: trash below has to be a number from 0 to 1000, not 1200.",
-                "Rating limits, an eye twice as large counts as sharper by: it has to be from 0 to 50, not 60.",
+                "Sharpness limits, eye: sharp from (400) can't be above very sharp from (340).",
+                "Sharpness limits, AF points in focus: trash below has to be a number from 0 to 1000, not 1200.",
+                "Sharpness limits, an eye twice as large counts as sharper by: it has to be from 0 to 50, not 60.",
                 "Same pose, likeness: it has to be from 0 to 100, not 120.",
                 "Same pose, max frame shift: it has to be from 0 to 40, not 50.",
                 "Movement sequences, shortest burst: it has to be from 0.5 to 60, not 0.25.",
@@ -352,7 +352,7 @@ namespace FDR.Tools.Library.Test
                 "XMP sidecars, ratings, soft: it has to be from -1 to 5, or empty to leave it alone, not 7.",
                 "FastStone's marks, files: it has to be one of Jpgs, Raws, JpgsAndRaws, not 7.",
                 "FastStone's marks, marks, sharp: it has to be -1 for the tag, from 1 to 5, or empty to leave it alone, not 0.");
-            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.ExcelList.Name).Should().Be((90, 300, "{pfolder}_ratings.xlsx"));
+            (settings.Poses.LikenessPercent, settings.SharpnessLimits.Eye.SharpFrom, settings.ExcelList.Name).Should().Be((90, 300, "{pfolder}_measurements.xlsx"));
             RateSettingFields.ErrorsWith(settings, []).Should().BeEmpty();
             RateSettingFields.ErrorsWith(settings, [new RateSettingChange("SharpnessLimits.Eye.TrashBelow", null, 230)]).Should().BeEmpty();
             FluentActions.Invoking(() => RateSettingFields.ErrorsWith(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>();
@@ -366,14 +366,14 @@ namespace FDR.Tools.Library.Test
 
             var changed = RateSettingFields.With(settings, [
                 new RateSettingChange("ExcelList.Write", true, false),
-                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_ratings.xlsx"),
+                new RateSettingChange("ExcelList.Name", "list.txt", "{pfolder}_measurements.xlsx"),
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1)]);
 
             changed.Should().NotBeSameAs(settings);
             (changed.ExcelList.Write, changed.ExcelList.Name, changed.XmpSidecars.Ratings.Trash, changed.Poses.LikenessPercent).Should().Be((true, "list.txt", (int?)null, 80));
-            (settings.ExcelList.Write, settings.ExcelList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "{pfolder}_ratings.xlsx", (int?)-1));
+            (settings.ExcelList.Write, settings.ExcelList.Name, settings.XmpSidecars.Ratings.Trash).Should().Be((false, "{pfolder}_measurements.xlsx", (int?)-1));
             RateSettingFields.With(settings, []).Poses.LikenessPercent.Should().Be(80);
-            FluentActions.Invoking(() => RateSettingFields.With(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
+            FluentActions.Invoking(() => RateSettingFields.With(settings, [new RateSettingChange("Poses", 1, 1)])).Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Measure's.*");
         }
 
         // The Excel list's name, its first fault only, as each check takes for granted the ones before
@@ -381,7 +381,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(".ratings.txt", "Excel list, file name: it can't start with a dot, which would hide the list: \".ratings.txt\".")]
         public void ANamesFirstFaultIsItsError(string name, string message)
         {
-            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("ExcelList.Name", name, "{pfolder}_ratings.xlsx")]).Should().Equal(message);
+            RateSettingFields.ErrorsWith(new RateSettings(), [new RateSettingChange("ExcelList.Name", name, "{pfolder}_measurements.xlsx")]).Should().Equal(message);
         }
 
         // Of a limit set, the limits out of their range only, as their order then says little
@@ -395,9 +395,9 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("SharpnessLimits.AutofocusPointsInFocus.SharpFrom", 390, 300)]);
 
             errors.Should().Equal(
-                "Rating limits, eye: trash below has to be a number from 0 to 1000, not -1.",
-                "Rating limits, eye: very sharp from has to be a number from 0 to 1000, not -5.",
-                "Rating limits, AF points in focus: sharp from (390) can't be above very sharp from (340).");
+                "Sharpness limits, eye: trash below has to be a number from 0 to 1000, not -1.",
+                "Sharpness limits, eye: very sharp from has to be a number from 0 to 1000, not -5.",
+                "Sharpness limits, AF points in focus: sharp from (390) can't be above very sharp from (340).");
         }
     }
 }

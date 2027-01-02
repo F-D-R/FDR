@@ -1,5 +1,5 @@
 @model RateGroupModel
-@* A group of Rate's settings side by side, each with its name above, e.g. the ratings of the levels; the group's name level with
+@* A group of Measure's settings side by side, each with its name above, e.g. the ratings of the levels; the group's name level with
    the fields *@
 <div class="row mb-3">
     <div class="col-sm-3 col-form-label mt-sm-4 @(Model.Fields.All(field => field.CanBeChanged) ? "" : "text-secondary")"><span data-bs-toggle="tooltip" data-bs-title="@RateSettingFields.DescriptionOf(Model.Group)">@RateSettingFields.NameOf(Model.Group)</span></div>

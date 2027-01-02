@@ -469,7 +469,7 @@ namespace FDR.Tools.Library.Test
             FoldersIn(same.Local).Should().Be((null, "RAW"));
         }
 
-        // A configurations file with Rate's settings given, as written
+        // A configurations file with Measure's settings given, as written
         private static string WithRate(string rate) => $$"""{ "FormatVersion": 1{{rate}}, "RenameConfigs": {} }""";
 
         // As the program reads them
@@ -555,7 +555,7 @@ namespace FDR.Tools.Library.Test
             Of(RateOf(outcome.Local).SharpnessLimits.Eye).Should().Be(((int?)null, 300, 340));
         }
 
-        // A file whose Rate settings or group are empty (null) has them as an object then
+        // A file whose Measure settings or group are empty (null) has them as an object then
         [Test]
         public void ARateSettingIsWrittenIntoAnEmptyGroup()
         {
@@ -569,7 +569,7 @@ namespace FDR.Tools.Library.Test
             intoGroup.Local[nameof(AppConfig.RateSettings)]!.ToString(Formatting.None).Should().Be("""{"poses":{"LikenessPercent":80}}""");
         }
 
-        // As the configurations; this computer's own ones are told; a file without Rate's settings gets them
+        // As the configurations; this computer's own ones are told; a file without Measure's settings gets them
         [Test]
         public void JoiningTakesTheCentralFilesRateSettings()
         {

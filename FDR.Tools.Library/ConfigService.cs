@@ -440,7 +440,7 @@ namespace FDR.Tools.Library
 
         // The changes go into one write, or none of them: the ones whose entries or variables another program changed meanwhile
         // (a new name taken) are returned then, and so is a web address, a central configurations file, a library's file or backup
-        // folder, a folder setting or a setting of Rate's changed meanwhile, and an order of the configurations both know. An entry
+        // folder, a folder setting or a setting of Measure's changed meanwhile, and an order of the configurations both know. An entry
         // or variable deleted meanwhile needs no delete, and one added meanwhile comes after the ones ordered. A configuration an
         // import's actions name, or a variable it has, isn't deleted unless the import goes too, so the file never names one it
         // hasn't got.
@@ -450,10 +450,10 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(rateSettings);
             foreach (var rateSetting in rateSettings)
             {
-                var field = RateSettingFields.Of(rateSetting.Setting) ?? throw new ArgumentException($"{rateSetting.Setting} isn't a setting of Rate's.", nameof(rateSettings));
+                var field = RateSettingFields.Of(rateSetting.Setting) ?? throw new ArgumentException($"{rateSetting.Setting} isn't a setting of Measure's.", nameof(rateSettings));
                 if (!field.Fits(rateSetting.Value) || !field.Fits(rateSetting.LoadedValue)) throw new ArgumentException($"A value given for {rateSetting.Setting} isn't of its type.", nameof(rateSettings));
             }
-            if (rateSettings.GroupBy(change => change.Setting).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a setting of Rate's only once.", nameof(rateSettings));
+            if (rateSettings.GroupBy(change => change.Setting).Any(same => same.Count() > 1)) throw new ArgumentException("A save can change a setting of Measure's only once.", nameof(rateSettings));
             ArgumentNullException.ThrowIfNull(variables);
             ArgumentNullException.ThrowIfNull(orders);
             ArgumentNullException.ThrowIfNull(folderSettings);

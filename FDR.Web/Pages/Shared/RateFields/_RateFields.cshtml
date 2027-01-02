@@ -1,6 +1,6 @@
 @model RateFieldsModel
-@* All of Rate's settings, in the order Rate works: judging the photos, then the outputs, each output a partial of its own, as the
-   Rate page shows them too *@
+@* All of Measure's settings, in the order Measure works: judging the photos, then the outputs, each output a partial of its own, as the
+   Measure page shows them too *@
 @{
     var limitSets = typeof(SharpnessLimitSets).GetProperties().Where(property => property.PropertyType == typeof(SharpnessLimits))
         .Select(set => Model.Group(nameof(RateSettings.SharpnessLimits), set.Name)).ToList();

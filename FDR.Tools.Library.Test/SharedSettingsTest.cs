@@ -13,7 +13,7 @@ namespace FDR.Tools.Library.Test
     [TestFixture]
     public class SharedSettingsTest
     {
-        // Each one, so a new setting is decided on: the folder settings and Rate's each on its own, a limit set as one, as its limits
+        // Each one, so a new setting is decided on: the folder settings and Measure's each on its own, a limit set as one, as its limits
         // are checked together, an output's shared settings as one
         [Test]
         public void TheSharedSettingsAreListed()
@@ -102,7 +102,7 @@ namespace FDR.Tools.Library.Test
 
             SharedSettings.ValueIn(file, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
             SharedSettings.ValueIn(unreadable, "RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"list.xlsx"}""");
-            SharedSettings.DefaultOf("RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"{pfolder}_ratings.xlsx"}""");
+            SharedSettings.DefaultOf("RateSettings.ExcelList").ToString(Formatting.None).Should().Be("""{"Name":"{pfolder}_measurements.xlsx"}""");
             SharedSettings.SetInto(file, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
             SharedSettings.SetInto(empty, "RateSettings.ExcelList", JObject.Parse("""{ "Name": "other.xlsx" }"""));
 

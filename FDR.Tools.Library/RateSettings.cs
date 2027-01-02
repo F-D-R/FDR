@@ -11,14 +11,14 @@ using Newtonsoft.Json.Converters;
 
 namespace FDR.Tools.Library
 {
-    // Rate's own settings in the configurations file: not a named configuration, as Rate has one set of them, its defaults for a
-    // run. A run takes them whole, so the Rate page can change them for one run. Each step of Rate's plan adds its own settings.
+    // Measure's own settings in the configurations file: not a named configuration, as Measure has one set of them, its defaults for a
+    // run. A run takes them whole, so the Measure page can change them for one run. Each step of Measure's plan adds its own settings.
     public sealed class RateSettings
     {
         [Display(Name = "AI model", ShortName = "AI model")]
         public AiModelSettings AiModel { get; } = new();
 
-        [Display(Name = "Rating limits")]
+        [Display(Name = "Sharpness limits")]
         public SharpnessLimitSets SharpnessLimits { get; } = new();
 
         [Display(Name = "Same pose")]
@@ -143,18 +143,18 @@ namespace FDR.Tools.Library
         public int BestPerMovement { get; set; } = 3;
     }
 
-    // The Excel list written into each folder rated (see RatingsWorkbook), its settings shared as one but for its on/off
+    // The Excel list written into each folder measured (see MeasurementsWorkbook), its settings shared as one but for its on/off
     [Sync(SyncType.AsOne)]
     public sealed class ExcelListSettings
     {
         // Off by default, as each output is
-        [Display(Name = "Create Excel list", Description = "Writes an Excel file into each folder rated: a row for each photo, with its sharpness, pose, movement and level.")]
+        [Display(Name = "Create Excel list", Description = "Writes an Excel file into each folder measured: a row for each photo, with its sharpness, pose, movement and level.")]
         [Sync(SyncType.ThisComputersOwn, OutputsReason)]
         public bool Write { get; set; }
 
         // By default with the folder's name, as Excel can't open two files of the same name at once
         [Display(Name = "File name", Description = "The list's file name, ending with .xlsx. {pfolder} in it is the name of the folder the list is for, and {pfolder:0,6} the first 6 characters of that. With different names Excel can open the lists of several folders at once.")]
-        public string Name { get; set; } = "{pfolder}_ratings.xlsx";
+        public string Name { get; set; } = "{pfolder}_measurements.xlsx";
 
         // Rename's placeholder of the folder's name, or of a part of it
         private static readonly Regex FolderPlaceholder = new($@"\{{{Rename.PFOLDER}(?::\s*([0-9]{{1,4}})\s*,\s*([1-9][0-9]{{0,3}})\s*)?\}}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -199,12 +199,12 @@ namespace FDR.Tools.Library
         [Display(Name = "Ratings", Description = "The rating each level's photos get: Rejected, No rating, 1 to 5 stars, or (leave alone) to leave their ratings as they are.")]
         public XmpRatings Ratings { get; } = new();
 
-        // A rating set by hand or by another program is kept unless this is on; Rate's own are updated either way
-        [Display(Name = "Replace ratings already set", Description = "Replaces the ratings set by hand or by another program; off, they're kept. Rate's own ratings are updated either way.")]
+        // A rating set by hand or by another program is kept unless this is on; Measure's own are updated either way
+        [Display(Name = "Replace ratings already set", Description = "Replaces the ratings set by hand or by another program; off, they're kept. Measure's own ratings are updated either way.")]
         public bool ReplaceRatings { get; set; }
 
         // Each photo's pose and movement as keywords; off, as keywords go out with exported pictures and mix with the user's own
-        [Display(Name = "Poses as keywords", Description = "Writes each photo's pose and movement as keywords under Rate, e.g. Rate|Pose 012 and Rate|Movement 03.")]
+        [Display(Name = "Poses as keywords", Description = "Writes each photo's pose and movement as keywords under Measure, e.g. Measure|Pose 012 and Measure|Movement 03.")]
         public bool PoseKeywords { get; set; }
     }
 
@@ -235,7 +235,7 @@ namespace FDR.Tools.Library
             _ => throw new ArgumentOutOfRangeException(nameof(level)),
         };
 
-        // What a level's rating can be set to, as the Rate page offers them: leaving it alone, then from rejected to 5 stars
+        // What a level's rating can be set to, as the Measure page offers them: leaving it alone, then from rejected to 5 stars
         public static IReadOnlyList<int?> Choices => [null, .. Enumerable.Range(Lowest, Highest - Lowest + 1).Select(rating => (int?)rating)];
 
         public static string WordsOf(int? rating) => rating switch
@@ -258,7 +258,7 @@ namespace FDR.Tools.Library
     [WindowsOnly("FastStone's marks are for Windows only, as FastStone is.")]
     public sealed class FastStoneMarkSettings
     {
-        [Display(Name = "Set FastStone's marks", Description = "Sets each photo's mark in FastStone Image Viewer's database, so the culling there starts with them. FastStone has to be closed while Rate runs.")]
+        [Display(Name = "Set FastStone's marks", Description = "Sets each photo's mark in FastStone Image Viewer's database, so the culling there starts with them. FastStone has to be closed while Measure runs.")]
         [Sync(SyncType.ThisComputersOwn, ExcelListSettings.OutputsReason)]
         public bool Write { get; set; }
 
@@ -274,8 +274,8 @@ namespace FDR.Tools.Library
         [Display(Name = "Marks", Description = "The mark each level's photos get: the tag, 1 to 5 stars, or (leave alone) to leave their marks as they are.")]
         public FastStoneMarks Marks { get; } = new();
 
-        // A mark set by hand is kept unless this is on; Rate's own are updated either way
-        [Display(Name = "Replace marks already set", Description = "Replaces the marks set by hand; off, they're kept. Rate's own marks are updated either way.")]
+        // A mark set by hand is kept unless this is on; Measure's own are updated either way
+        [Display(Name = "Replace marks already set", Description = "Replaces the marks set by hand; off, they're kept. Measure's own marks are updated either way.")]
         public bool ReplaceMarks { get; set; }
 
         public const string DatabaseFileName = "FSIV.db";
@@ -283,7 +283,7 @@ namespace FDR.Tools.Library
         // FastStone's own place, in the signed-in user's local application data
         internal static readonly string[] OwnFolder = ["FastStone", "FSIV"];
 
-        // Where Rate looks for the database, as the Settings page shows it
+        // Where Measure looks for the database, as the Settings page shows it
         public static string DatabaseFolderOf(Platform platform, string? databaseFolder) => string.IsNullOrEmpty(databaseFolder)
             ? Path.Combine([platform.LocalApplicationDataFolderPath, .. OwnFolder]) : databaseFolder;
 
@@ -341,7 +341,7 @@ namespace FDR.Tools.Library
             _ => throw new ArgumentOutOfRangeException(nameof(level)),
         };
 
-        // What a level's mark can be set to, as the Rate page offers them: leaving it alone, the tag, then 1 to 5 stars
+        // What a level's mark can be set to, as the Measure page offers them: leaving it alone, the tag, then 1 to 5 stars
         public static IReadOnlyList<int?> Choices => [null, Tag, .. Enumerable.Range(1, Highest).Select(stars => (int?)stars)];
 
         public static string WordsOf(int? mark) => mark == Tag ? "Tag" : XmpRatings.WordsOf(mark);
@@ -351,7 +351,7 @@ namespace FDR.Tools.Library
                 $"{nameof(RateSettings)}.{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.Marks)}.{level}: It has to be {Tag} for the tag, from 1 to {Highest}, or empty to leave it alone, not {Of(level)}."));
     }
 
-    // The limits of the levels by the sharpness, in thousandths as Rate shows the sharpness: Trash below the first, never if it's
+    // The limits of the levels by the sharpness, in thousandths as Measure shows the sharpness: Trash below the first, never if it's
     // empty, Sharp from the second, else Soft, and very sharp, which the best of a pose has to be, from the third
     [Sync(SyncType.AsOne)]
     public sealed class SharpnessLimits

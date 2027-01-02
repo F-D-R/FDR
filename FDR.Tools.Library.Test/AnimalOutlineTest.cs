@@ -66,7 +66,7 @@ namespace FDR.Tools.Library.Test
         private static readonly AutofocusBox Area = new(1000, 500, 400, 200);
         private static readonly AutofocusBox Tracked = new(3000, 1500, 200, 100);
 
-        // The tracked box when the camera tracked a part, as Rate's AF place takes it; else the AF points in focus, if there are
+        // The tracked box when the camera tracked a part, as Measure's AF place takes it; else the AF points in focus, if there are
         // any; else the AF area
         [TestCase("Eye", true, 2, "tracked")]
         [TestCase("Face", true, 2, "tracked")]

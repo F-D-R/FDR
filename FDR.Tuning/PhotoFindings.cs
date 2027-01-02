@@ -8,16 +8,16 @@ namespace FDR.Tuning
     // By its middle, in the upright picture's pixels
     public sealed record FoundBox(double X, double Y, double Width, double Height);
 
-    // The size is the square root of its area. One that isn't clear doesn't count for Rate.
+    // The size is the square root of its area. One that isn't clear doesn't count for Measure.
     public sealed record FoundHead(int X, int Y, int Size, double Score, bool IsClear);
 
     public sealed record FoundEye(double X, double Y, double Score);
 
-    // By the version of the model's package. The second eye is another spot that looks like one. Other animals are seen where Rate would look for more
+    // By the version of the model's package. The second eye is another spot that looks like one. Other animals are seen where Measure would look for more
     // heads.
     public sealed record FoundByModel(int ModelVersion, FoundHead Head, IReadOnlyList<FoundEye> Eyes, bool OthersSeen);
 
-    // Where the camera focused in a photo, and what the AI model finds from there, not what Rate kept. Measured is the square at the eye
+    // Where the camera focused in a photo, and what the AI model finds from there, not what Measure kept. Measured is the square at the eye
     // whose sharpness counts, Others are the places taken for other animals. About tells it in words.
     public sealed record PhotoFindings(int Width, int Height, IReadOnlyList<FoundBox> Focus, FoundByModel? Found, FoundBox? Measured, IReadOnlyList<FoundBox> Others, IReadOnlyList<string> About)
     {

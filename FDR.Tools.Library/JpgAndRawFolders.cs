@@ -7,7 +7,7 @@ using System.Threading;
 namespace FDR.Tools.Library
 {
     // Where the JPGs and the RAWs are within each folder of photos (AppConfig.JpgFolder and RawFolder): the name of a folder in
-    // it, matched in any letter case, or empty for the folder itself. Cleanup and Rate take them when their run starts, so a save
+    // it, matched in any letter case, or empty for the folder itself. Cleanup and Measure take them when their run starts, so a save
     // meanwhile doesn't change the run.
     public sealed class JpgAndRawFolders
     {

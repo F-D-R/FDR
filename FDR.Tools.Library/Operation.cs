@@ -35,8 +35,8 @@ namespace FDR.Tools.Library
 
         [CommandLineValue("<folder>")]
         [OptionalOptions(CommandLineOption.Force)]
-        [Display(Description = "Rate the photos in a folder, subfolders included, by how sharp they are, and find the best of each pose")]
-        Rate,
+        [Display(Description = "Measure how sharp the photos in a folder are, subfolders included, and find the best of each pose")]
+        Measure,
 
         [CommandLineValue("<folder>")]
         [Display(Description = "Check and hash the files in a folder that have no hash yet")]

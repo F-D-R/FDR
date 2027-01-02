@@ -192,7 +192,7 @@ h1+hr, h1+small+hr {
     margin-bottom: 0;
 }
 
-/* A section of a page's fields, e.g. the Rate page's options, its grey reaching a little beyond the fields, so they stay where the
+/* A section of a page's fields, e.g. the Measure page's options, its grey reaching a little beyond the fields, so they stay where the
    page's other fields are */
 .field-group {
     background-color: var(--bs-tertiary-bg);

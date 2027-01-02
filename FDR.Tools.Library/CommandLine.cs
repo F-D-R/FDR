@@ -18,7 +18,7 @@ namespace FDR.Tools.Library
         Reference,
 
         [CommandLineValue("<file>")]
-        [ValidForCommands(Operation.Import, Operation.Convert, Operation.Rename, Operation.Resize, Operation.Rate, Operation.Cleanup, Operation.FolderInfo, Operation.Library, Operation.Web)]
+        [ValidForCommands(Operation.Import, Operation.Convert, Operation.Rename, Operation.Resize, Operation.Measure, Operation.Cleanup, Operation.FolderInfo, Operation.Library, Operation.Web)]
         [Display(Description = "Path of the configurations file to use instead of configurations.json")]
         ConfigFile,
 
@@ -36,7 +36,7 @@ namespace FDR.Tools.Library
         [Display(Description = "Import also into the days that already have a folder, overwrite the resized files that already exist, or measure again the photos measured with an older AI model")]
         [DescriptionForCommands("Import also into the days that already have a folder; the files already imported are skipped", Operation.Import)]
         [DescriptionForCommands("Overwrite the resized files that already exist", Operation.Resize)]
-        [DescriptionForCommands("Measure again the photos measured with an older AI model than the installed one; the others would get the same measurements, so they're left alone", Operation.Rate)]
+        [DescriptionForCommands("Measure again the photos measured with an older AI model than the installed one; the others would get the same measurements, so they're left alone", Operation.Measure)]
         Force,
 
         [Display(Description = "Show what the command would do, and change nothing")]

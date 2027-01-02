@@ -786,7 +786,7 @@ namespace FDR.Tools.Library.Test
             FolderSettingIn(LocalPath, nameof(AppConfig.RawFolder)).Should().Be("RAW");
         }
 
-        // This computer's file with Rate's settings given, as written
+        // This computer's file with Measure's settings given, as written
         private string LocalWithRate(string rate) => Local(Raw, CentralPath).Replace("\"FormatVersion\": 1,", $"\"FormatVersion\": 1, \"RateSettings\": {rate},");
 
         private string CentralWithRate(string rate) => Central(Raw).Replace("\"FormatVersion\": 2,", $"\"FormatVersion\": 2, \"RateSettings\": {rate},");

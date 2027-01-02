@@ -136,7 +136,7 @@ namespace FDR.Tools.Library
             return new PhotoLevel(Level.Sharp, verySharp, null, $"{value}, {(verySharp ? LimitText(nameof(SharpnessLimits.VerySharpFrom), limits.VerySharpFrom).ToLowerInvariant() : LimitText(nameof(SharpnessLimits.SharpFrom), limits.SharpFrom))}");
         }
 
-        // The steepness in thousandths, as Rate shows it, cut, so the level agrees with the value shown and the limits hold exactly
+        // The steepness in thousandths, as Measure shows it, cut, so the level agrees with the value shown and the limits hold exactly
         // as calibrated; exact for every steepness of four decimals, as it's kept, from 0 to 1
         internal static int ThousandthsOf(double steepness) => (int)(steepness * 1000);
 

@@ -9,23 +9,23 @@ using XmpCore.Options;
 
 namespace FDR.Tools.Library
 {
-    // The rating and the keywords Rate writes into a RAW's XMP sidecar, <name>.xmp beside it, as Lightroom names it. Only
+    // The rating and the keywords Measure writes into a RAW's XMP sidecar, <name>.xmp beside it, as Lightroom names it. Only
     // those change: XmpCore keeps every field, also of programs it doesn't know, though not the file's layout.
     internal static class XmpSidecar
     {
         // Its note's name among a photo's outputs in the measurements file
         internal const string NoteName = "xmpSidecar";
 
-        // The keywords' parent: everything under it is Rate's
-        internal const string Parent = "Rate";
+        // The keywords' parent: everything under it is Measure's
+        internal const string Parent = "Measure";
 
         private const string NsLightroom = "http://ns.adobe.com/lightroom/1.0/";
 
         // Before any sidecar is read, as XmpCore refuses a namespace it doesn't know, and a sidecar without one doesn't tell it
         static XmpSidecar() => XmpMetaFactory.SchemaRegistry.RegisterNamespace(NsLightroom, "lr");
 
-        // The rating Rate wrote, in the sidecar as long as nobody changed it, null if none, and the rating there before, null
-        // for none; whether Rate made the sidecar; the keywords it wrote, with their paths, null if none. Equal by their content,
+        // The rating Measure wrote, in the sidecar as long as nobody changed it, null if none, and the rating there before, null
+        // for none; whether Measure made the sidecar; the keywords it wrote, with their paths, null if none. Equal by their content,
         // so an unchanged note doesn't write the measurements again.
         internal sealed record Note(int? Rating, string? Before, bool Made, IReadOnlyList<string>? Keywords = null)
         {
@@ -54,18 +54,18 @@ namespace FDR.Tools.Library
             CantWrite,
         }
 
-        // What became of Rate's keywords in a sidecar
+        // What became of Measure's keywords in a sidecar
         internal enum KeywordStep
         {
             Unchanged,
             Written,
-            // In place of other keywords of Rate's
+            // In place of other keywords of Measure's
             Replaced,
             TakenOut,
         }
 
         // The rating's outcome, none when there was nothing to do; the note to keep; the rating it had; the keywords' step, none
-        // when there was nothing to do, and the leaves of Rate's keywords taken out; whether it was made or deleted; why it can't
+        // when there was nothing to do, and the leaves of Measure's keywords taken out; whether it was made or deleted; why it can't
         // be read or written
         internal sealed record Result(Outcome? Outcome, Note? Note, string? Was, KeywordStep? Keywords, string? KeywordsWere, bool Made, bool Deleted, string? Failure)
         {
@@ -81,7 +81,7 @@ namespace FDR.Tools.Library
             } : Outcome;
         }
 
-        // A sidecar's keywords: the flat list every program reads, and the one with the paths, "Rate|Pose 012"
+        // A sidecar's keywords: the flat list every program reads, and the one with the paths, "Measure|Pose 012"
         private sealed record Keywords(List<string> Flat, List<string> WithPaths);
 
         // What to take out of each list, by the items' indexes, and what to add
@@ -109,11 +109,11 @@ namespace FDR.Tools.Library
         internal static bool IsSet(string? rating) =>
             !string.IsNullOrWhiteSpace(rating) && !(double.TryParse(rating, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value == 0);
 
-        // The rating given (null to leave it alone) and Rate's keywords (null to take them out) into the sidecar, the one at the
-        // path if it exists, else a new one there. The rating Rate wrote, as its note says, is Rate's own while the sidecar has it:
-        // always updated, and put back to what was there before when it no longer applies. Any other set, or Rate's changed since,
-        // by hand or by another program, is kept unless replace is on. Everything under the parent is Rate's, with its leaves in
-        // the flat list, the note's too: replaced by the keywords given. A sidecar Rate made is deleted once nothing is left in it.
+        // The rating given (null to leave it alone) and Measure's keywords (null to take them out) into the sidecar, the one at the
+        // path if it exists, else a new one there. The rating Measure wrote, as its note says, is Measure's own while the sidecar has it:
+        // always updated, and put back to what was there before when it no longer applies. Any other set, or Measure's changed since,
+        // by hand or by another program, is kept unless replace is on. Everything under the parent is Measure's, with its leaves in
+        // the flat list, the note's too: replaced by the keywords given. A sidecar Measure made is deleted once nothing is left in it.
         internal static Result Update(string path, bool exists, int? rating, Note? note, bool replace, IReadOnlyList<string>? keywords = null)
         {
             ArgumentNullException.ThrowIfNull(path);
@@ -176,14 +176,15 @@ namespace FDR.Tools.Library
             return new RatingStep(setThere ? Outcome.Replaced : Outcome.Written, true, Text(wanted), wanted, current);
         }
 
-        // Rate's keywords there, under the parent, and their leaves in the flat list, the note's too, replaced by the ones given
+        // Measure's keywords there, under the parent or noted (an older version's are under Rate), and their leaves in the flat list,
+        // replaced by the ones given
         private static KeywordEdit KeywordEditOf(Keywords there, IReadOnlyList<string>? noted, IReadOnlyList<string>? wanted)
         {
-            var rates = Enumerable.Range(0, there.WithPaths.Count).Where(index => IsRates(there.WithPaths[index])).ToList();
-            var leavesThere = rates.Select(index => LeafOf(there.WithPaths[index])).Concat((noted ?? []).Select(LeafOf)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var own = Enumerable.Range(0, there.WithPaths.Count).Where(index => IsUnderParent(there.WithPaths[index]) || noted?.Contains(there.WithPaths[index], StringComparer.OrdinalIgnoreCase) == true).ToList();
+            var leavesThere = own.Select(index => LeafOf(there.WithPaths[index])).Concat((noted ?? []).Select(LeafOf)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var paths = wanted ?? [];
             var leaves = paths.Select(LeafOf).ToList();
-            var withPathsOut = rates.Where(index => !paths.Contains(there.WithPaths[index], StringComparer.Ordinal)).ToList();
+            var withPathsOut = own.Where(index => !paths.Contains(there.WithPaths[index], StringComparer.Ordinal)).ToList();
             var withPathsIn = paths.Where(keyword => !there.WithPaths.Contains(keyword, StringComparer.Ordinal)).ToList();
             var flatOut = Enumerable.Range(0, there.Flat.Count).Where(index => leavesThere.Contains(there.Flat[index]) && !leaves.Contains(there.Flat[index], StringComparer.Ordinal)).ToList();
             var flatIn = leaves.Where(leaf => !there.Flat.Contains(leaf, StringComparer.Ordinal)).ToList();
@@ -196,7 +197,7 @@ namespace FDR.Tools.Library
             return edit with { Step = step };
         }
 
-        private static bool IsRates(string keyword) =>
+        private static bool IsUnderParent(string keyword) =>
             keyword.Equals(Parent, StringComparison.OrdinalIgnoreCase) || keyword.StartsWith(Parent + "|", StringComparison.OrdinalIgnoreCase);
 
         internal static string LeafOf(string keyword) => keyword[(keyword.LastIndexOf('|') + 1)..];

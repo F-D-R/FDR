@@ -80,7 +80,7 @@
             </li>
         }
         <li class="nav-item" role="presentation">
-            <button class="nav-link @(active == SettingsModel.RateTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.RateTab" data-tab="@SettingsModel.RateTab">Rate</button>
+            <button class="nav-link @(active == SettingsModel.MeasureTab ? "active" : "")" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@SettingsModel.MeasureTab" data-tab="@SettingsModel.MeasureTab">Measure</button>
         </li>
     </ul>
     <div class="tab-content border border-top-0 rounded-bottom p-3">
@@ -291,10 +291,10 @@
                 }
             </div>
         }
-        <div id="@SettingsModel.RateTab" class="tab-pane @(active == SettingsModel.RateTab ? "active" : "")" role="tabpanel">
+        <div id="@SettingsModel.MeasureTab" class="tab-pane @(active == SettingsModel.MeasureTab ? "active" : "")" role="tabpanel">
             @if (Model.AppConfig == null)
             {
-                <p class="text-muted mb-0">Rate's settings can't be shown, as the configurations can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
+                <p class="text-muted mb-0">Measure's settings can't be shown, as the configurations can't be loaded.@(Model.PreviousVersion?.Configurations != null ? " The General tab can bring back their previous version." : "")</p>
             }
             else
             {
@@ -398,7 +398,7 @@
 </div>
 
 @section Scripts {
-    @* For the Rate tab's settings *@
+    @* For the Measure tab's settings *@
     <partial name="_PopoverScriptsPartial" />
     <partial name="/Pages/Shared/RateFields/_RateFieldsScript.cshtml" />
     <script>
@@ -447,7 +447,7 @@
             const valueOf = row => row.querySelector('.settings-value').value;
             const isChangedVariable = row => isDeleted(row) || isNewVariable(row) || valueOf(row) !== row.dataset.loaded;
 
-            // Rate's settings, each compared with its value as loaded; one that can't be changed here isn't sent, e.g. FastStone's
+            // Measure's settings, each compared with its value as loaded; one that can't be changed here isn't sent, e.g. FastStone's
             // marks off Windows
             const rateFields = [...document.querySelectorAll('[data-rate-setting]')];
             const isChangedRateSetting = field => !field.disabled && rateTextOf(field) !== field.dataset.loaded;
@@ -712,7 +712,7 @@
             for (const popup of document.querySelectorAll('[id^="Rate_"][id$="FolderPopup"]')) popup.addEventListener('hidden.bs.modal', () => setTimeout(refresh));
 
             // FastStone's database, as the configurations file's: its default place while its folder is empty, and a note while
-            // there's no database where Rate would look for it
+            // there's no database where Measure would look for it
             const databaseField = document.querySelector('[data-rate-setting="@($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}")"]');
             const databasePlace = databaseField && document.getElementById(`${databaseField.id}Place`);
             async function checkDatabase(text) {

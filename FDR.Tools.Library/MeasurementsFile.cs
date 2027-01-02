@@ -28,12 +28,12 @@ namespace FDR.Tools.Library
     internal sealed record MeasuredPhoto(string File, long Size, DateTime LastChange, string? Hash, DateTime Measured, int MeasuringVersion, string? Model, DateTime? Gone,
         PhotoMeasures Measures, Dictionary<string, JToken>? Outputs = null, int? Number = null);
 
-    // The measurements of a folder of photos, a hidden file in it, beside the Excel list. Rate takes a photo's from it while its file
+    // The measurements of a folder of photos, a hidden file in it, beside the Excel list. Measure takes a photo's from it while its file
     // hasn't changed, finds a renamed one in it, and keeps those of the photos gone (deleted while culling), as what was deleted
     // beside what was kept is what a better model learns from. Gzipped JSON: a photo's colour averages take about 5 KB.
     internal static class MeasurementsFile
     {
-        internal const string FileName = ".ratings.json.gz";
+        internal const string FileName = ".measurements.json.gz";
         // 2 since the outputs' notes, 3 since the animal the AI model found, 4 since the other heads in the picture, 5 since the
         // heads' comparisons, 6 since the notes of FastStone's marks on a RAW's other JPGs, 7 since the eye's outline and 8 since the
         // edges the sharpness comes from, which an older version would drop, as it writes the file without what it doesn't know
@@ -141,12 +141,12 @@ namespace FDR.Tools.Library
             return photo with { Outputs = outputs.Count > 0 ? outputs : null };
         }
 
-        // A file that can't be read is kept under another name, so nothing is lost: ".ratings-unreadable-20261220-101500.json.gz",
+        // A file that can't be read is kept under another name, so nothing is lost: ".measurements-unreadable-20261220-101500.json.gz",
         // with a number after it if one of that second is there
         internal static string SetAside(DirectoryInfo folder)
         {
             var path = PathIn(folder);
-            var name = $".ratings-unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
+            var name = $".measurements-unreadable-{DateTime.Now:yyyyMMdd-HHmmss}";
             var asidePath = Path.Combine(folder.FullName, name + ".json.gz");
             for (int number = 2; File.Exists(asidePath); number++) asidePath = Path.Combine(folder.FullName, $"{name}-{number}.json.gz");
             File.Move(path, asidePath);

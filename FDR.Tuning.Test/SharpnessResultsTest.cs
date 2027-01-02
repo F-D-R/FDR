@@ -42,7 +42,7 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public void TheSizeCountsAsInRate()
+        public void TheSizeCountsAsInMeasure()
         {
             foreach (var (size, counts) in new[] { (700.0, 0.0), (1400, 1), (350, -1), (5000, 1) })
                 ResultsOf(SamplesOf(Judged("a", SharpnessAnswer.Soft)), [Measured("a")], Found("a", size)).Eyes.Single().Size.Should().Be(new FactorValue(size, counts));
@@ -67,7 +67,7 @@ namespace FDR.Tuning.Test
             FoundThereOf(samples, AreaOf("a", null)).Should().BeEquivalentTo(new { Around = Array.Empty<SharpnessOnTheEye>(), Rows = Array.Empty<string>(), IsAtTheEye = false, Size = (FactorValue?)null }, "none was found");
         }
 
-        // Of a circle as large, 85 pixels across change nothing. In a photo that's measured at half its size they're half as many. As in Rate, one under
+        // Of a circle as large, 85 pixels across change nothing. In a photo that's measured at half its size they're half as many. As in Measure, one under
         // 20 or over 300 pixels counts as these.
         [TestCase(18, 19, 4000, 83.5, -0.026)]
         [TestCase(36, 38, 4000, 166.9, 0.973)]

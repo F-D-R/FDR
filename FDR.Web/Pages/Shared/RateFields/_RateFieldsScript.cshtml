@@ -1,11 +1,11 @@
-@* For the partials beside it, on the Settings page's Rate tab and on the Rate page *@
+@* For the partials beside it, on the Settings page's Measure tab and on the Measure page *@
 <script>
     // A field's value as the page sends it, as RateSettingField reads it
     function rateTextOf(field) {
         return field.type === 'checkbox' ? (field.checked ? 'true' : 'false') : field.value.trim();
     }
 
-    // An output's settings, and the AI model's, show while it's on; the Rate page has none of the model's
+    // An output's settings, and the AI model's, show while it's on; the Measure page has none of the model's
     for (const output of document.querySelectorAll('.rate-output, .rate-model')) {
         const on = output.querySelector('.rate-switch input');
         on.addEventListener('change', () => output.querySelector('.rate-options')?.classList.toggle('d-none', !on.checked));

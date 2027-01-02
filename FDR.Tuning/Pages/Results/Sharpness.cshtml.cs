@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace FDR.Tuning.Pages
 {
     // How the user's words about the eyes go with the sharpness measured at them, to see what else plays a role. It works on what's kept, and changes
-    // nothing of what Rate does.
+    // nothing of what Measure does.
     public class SharpnessResultsModel : PageModel
     {
         private readonly WorkFolder workFolder;
@@ -22,7 +22,7 @@ namespace FDR.Tuning.Pages
             this.looker = looker;
         }
 
-        // A value the user can try others for. It starts with the one Rate has. The original is the one of its former way, null if it's the same or didn't
+        // A value the user can try others for. It starts with the one Measure has. The original is the one of its former way, null if it's the same or didn't
         // count there.
         public sealed record Slider(string Id, string Name, int Least, int Most, int Start, int? Original = null, int Step = 1);
 
@@ -47,7 +47,7 @@ namespace FDR.Tuning.Pages
         private const int MostEdges = 400;
         private const int EdgesStep = 20;
 
-        // By the names the page's script knows them by, first what Rate measured in its former way, then what it measures now
+        // By the names the page's script knows them by, first what Measure measured in its former way, then what it measures now
         public static IReadOnlyList<(string Id, string Name)> WhatsMeasured { get; } = [("square", "The square around the eye"), ("found", "The eye the AI model found")];
 
         // How far around the outline the AI model found, when that's enough to be measured, and which eyes are too small or too soft to be called sharp,

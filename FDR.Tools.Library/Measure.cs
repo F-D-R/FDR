@@ -14,10 +14,10 @@ using SixLabors.ImageSharp;
 
 namespace FDR.Tools.Library
 {
-    // Rate's plan is in docs/analysis.md, built step by step
-    public sealed class Rate
+    // Measure's plan is in docs/analysis.md, built step by step
+    public sealed class Measure
     {
-        // The Rate page's name of -force, for the messages that tell of it
+        // The Measure page's name of -force, for the messages that tell of it
         public const string MeasureAgainName = "Measure again";
         private static readonly string measureAgainOption = $"\"{MeasureAgainName}\" ({CommandLine.NameOf(CommandLineOption.Force)})";
 
@@ -26,9 +26,9 @@ namespace FDR.Tools.Library
         private readonly JpgAndRawFolders folders;
         private readonly RateSettings settings;
 
-        // What the run takes, given by the command line from the configurations file and by the Rate page as changed for one run:
+        // What the run takes, given by the command line from the configurations file and by the Measure page as changed for one run:
         // it never reads the configurations file itself
-        public Rate(IReporter reporter, Platform platform, JpgAndRawFolders folders, RateSettings settings)
+        public Measure(IReporter reporter, Platform platform, JpgAndRawFolders folders, RateSettings settings)
         {
             ArgumentNullException.ThrowIfNull(reporter);
             ArgumentNullException.ThrowIfNull(platform);
@@ -53,14 +53,14 @@ namespace FDR.Tools.Library
         // A photo: its RAW, which is measured, null in a folder of JPGs only, whose JPG is measured; the JPG of the RAW's name, null
         // when it was deleted; and the RAW's other JPGs, the modified ones. It has a JPG at least, and is named by its own one, else
         // by its RAW.
-        internal sealed record PhotoToRate(ExifFile? Jpg, ExifFile? Raw, List<ExifFile> OtherJpgs)
+        internal sealed record PhotoToMeasure(ExifFile? Jpg, ExifFile? Raw, List<ExifFile> OtherJpgs)
         {
             internal ExifFile Shown => Jpg ?? Raw!;
         }
 
-        // A folder of photos to rate, and what it leaves out: the JPGs without a RAW (a phone's photos, panoramas) and the RAWs
+        // A folder of photos to measure, and what it leaves out: the JPGs without a RAW (a phone's photos, panoramas) and the RAWs
         // without a JPG (not converted yet)
-        internal sealed record FolderToRate(DirectoryInfo Folder, List<PhotoToRate> Photos, List<ExifFile> JpgsWithoutRaw, List<ExifFile> RawsWithoutJpg);
+        internal sealed record FolderToMeasure(DirectoryInfo Folder, List<PhotoToMeasure> Photos, List<ExifFile> JpgsWithoutRaw, List<ExifFile> RawsWithoutJpg);
 
         // How a photo got its measures in a run, as each folder counts them
         internal enum MeasurementType
@@ -113,33 +113,33 @@ namespace FDR.Tools.Library
 
         // The photos an older AI model measured are measured again only when asked, as that can take hours; all the others would get
         // the measures they have
-        public void RateFolder(DirectoryInfo folder, bool measureAgain, CancellationToken token)
+        public void MeasureFolder(DirectoryInfo folder, bool measureAgain, CancellationToken token)
         {
             ArgumentNullException.ThrowIfNull(folder);
-            // Given a JPG or RAW folder itself, its folder of photos is rated, as if given, with the other folder's files, but
+            // Given a JPG or RAW folder itself, its folder of photos is measured, as if given, with the other folder's files, but
             // not the folder above's other subfolders, as Cleanup decides for it
             var files = Common.GetFilesWithOutput(reporter, folder, "*.*", true, token).Concat(folders.FilesOfTheOtherFolder(folder, token))
                 .Where(file => !Common.IsHiddenByName(file.Name)).ToList();
-            var foldersToRate = FoldersToRate(folders.PhotoFolderOfJpgOrRawFolderGiven(folder) ?? folder, files);
-            foreach (var folderToRate in foldersToRate)
+            var foldersToMeasure = FoldersToMeasure(folders.PhotoFolderOfJpgOrRawFolderGiven(folder) ?? folder, files);
+            foreach (var folderToMeasure in foldersToMeasure)
             {
-                WarnOfLeftOut(folderToRate.JpgsWithoutRaw, folderToRate.Folder, "JPGs without a RAW, not rated (e.g. a phone's photos, panoramas)", "Not rated, as it has no RAW");
-                WarnOfLeftOut(folderToRate.RawsWithoutJpg, folderToRate.Folder, "RAWs without their JPG, not rated until they're converted", "Not rated, as it has no JPG");
-                foreach (var photo in folderToRate.Photos.Where(photo => photo.Jpg == null))
-                    reporter.Verbose($"Its own JPG is gone, but it's rated, as a modified one is there: {photo.Raw!.FullName} ({string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))})");
+                WarnOfLeftOut(folderToMeasure.JpgsWithoutRaw, folderToMeasure.Folder, "JPGs without a RAW, not measured (e.g. a phone's photos, panoramas)", "Not measured, as it has no RAW");
+                WarnOfLeftOut(folderToMeasure.RawsWithoutJpg, folderToMeasure.Folder, "RAWs without their JPG, not measured until they're converted", "Not measured, as it has no JPG");
+                foreach (var photo in folderToMeasure.Photos.Where(photo => photo.Jpg == null))
+                    reporter.Verbose($"Its own JPG is gone, but it's measured, as a modified one is there: {photo.Raw!.FullName} ({string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))})");
             }
-            var toRate = foldersToRate.Where(folderToRate => folderToRate.Photos.Count > 0).ToList();
-            if (toRate.Count == 0)
+            var foldersWithPhotos = foldersToMeasure.Where(folderToMeasure => folderToMeasure.Photos.Count > 0).ToList();
+            if (foldersWithPhotos.Count == 0)
             {
-                reporter.Warning($"No photos to rate in {folder.FullName}: a photo to rate is a RAW in the RAW folder ({JpgAndRawFolders.Shown(folders.RawFolder)}) with its JPG, also a modified one, in the JPG folder ({JpgAndRawFolders.Shown(folders.JpgFolder)}).");
+                reporter.Warning($"No photos to measure in {folder.FullName}: a photo to measure is a RAW in the RAW folder ({JpgAndRawFolders.Shown(folders.RawFolder)}) with its JPG, also a modified one, in the JPG folder ({JpgAndRawFolders.Shown(folders.JpgFolder)}).");
                 return;
             }
-            foreach (var folderToRate in toRate) reporter.Verbose($"Photos to rate in {folderToRate.Folder.FullName}: {folderToRate.Photos.Count}");
-            var total = toRate.Sum(folderToRate => folderToRate.Photos.Count);
-            var folderCount = $"{toRate.Count} {(toRate.Count == 1 ? "folder" : "folders")}";
-            reporter.Status($"Photos to rate: {total}, in {folderCount}");
+            foreach (var folderToMeasure in foldersWithPhotos) reporter.Verbose($"Photos to measure in {folderToMeasure.Folder.FullName}: {folderToMeasure.Photos.Count}");
+            var total = foldersWithPhotos.Sum(folderToMeasure => folderToMeasure.Photos.Count);
+            var folderCount = $"{foldersWithPhotos.Count} {(foldersWithPhotos.Count == 1 ? "folder" : "folders")}";
+            reporter.Status($"Photos to measure: {total}, in {folderCount}");
             var outputs = new List<string>();
-            if (settings.ExcelList.Write) outputs.Add($"the Excel list, {settings.ExcelList.Name} in each folder rated");
+            if (settings.ExcelList.Write) outputs.Add($"the Excel list, {settings.ExcelList.Name} in each folder measured");
             if (settings.XmpSidecars.Write)
                 outputs.Add("the RAWs' XMP sidecars" + (settings.XmpSidecars.PoseKeywords ? ", with the poses as keywords" : "") + (settings.XmpSidecars.ReplaceRatings ? ", replacing ratings already set" : ""));
             if (settings.FastStoneMarks.Write)
@@ -152,9 +152,9 @@ namespace FDR.Tools.Library
             var sidecars = new List<SidecarCounts>();
             var marks = new List<MarkCounts>();
             var otherModels = new List<OtherModelCounts>();
-            foreach (var folderToRate in toRate)
+            foreach (var folderToMeasure in foldersWithPhotos)
             {
-                var (list, folderSidecars, folderMarks, folderOtherModels) = MeasureFolder(folderToRate, model, measureAgain, token);
+                var (list, folderSidecars, folderMarks, folderOtherModels) = MeasureOneFolder(folderToMeasure, model, measureAgain, token);
                 lists.Add(list);
                 otherModels.Add(folderOtherModels);
                 if (folderSidecars != null) sidecars.Add(folderSidecars);
@@ -162,16 +162,16 @@ namespace FDR.Tools.Library
             }
             reporter.Status($"Measuring done: {total} {(total == 1 ? "photo" : "photos")} in {folderCount}", stopwatch.Elapsed);
             ReportOtherModels(model, otherModels, measureAgain);
-            if (settings.ExcelList.Write && toRate.Count > 1)
+            if (settings.ExcelList.Write && foldersWithPhotos.Count > 1)
                 reporter.Status($"Excel lists: {string.Join(", ", Enum.GetValues<ExcelListOutcome>().Select(type => (Type: type, Count: lists.Count(list => list == type)))
                     .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.Type.GetDisplayName()}"))}");
-            if (settings.XmpSidecars.Write && toRate.Count > 1)
+            if (settings.XmpSidecars.Write && foldersWithPhotos.Count > 1)
             {
                 var totals = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select((_, index) => sidecars.Sum(counts => counts.ByOutcome[index])).ToArray(), sidecars.Sum(counts => counts.Made));
                 reporter.Status($"XMP sidecars: {Described(totals, true) ?? "none written, as no photo has a rating to write"}");
             }
             // Over the folders whose marks were written, the others told with their errors
-            if (settings.FastStoneMarks.Write && toRate.Count > 1 && marks.Count > 0)
+            if (settings.FastStoneMarks.Write && foldersWithPhotos.Count > 1 && marks.Count > 0)
             {
                 var totals = new MarkCounts(Enum.GetValues<FastStone.Outcome>().Select((_, index) => marks.Sum(counts => counts.ByOutcome[index])).ToArray());
                 reporter.Status($"FastStone's marks: {Described(totals) ?? "none set, as no photo has a mark to set"}");
@@ -189,7 +189,7 @@ namespace FDR.Tools.Library
             if (measureAgain && folders.All(folder => folder.MeasuredAgain == 0))
                 reporter.Status($"{measureAgainOption} changed nothing, as {(model == null ? "this run doesn't use the AI model" : "no photo here was measured with an older AI model")}");
             if (folders.Any(folder => folder.Older > 0))
-                reporter.Warning($"Photos measured with an older AI model: {Counted(folder => folder.Older)}. To measure them with the installed one, version {model!.Version}, run Rate again with {measureAgainOption}.");
+                reporter.Warning($"Photos measured with an older AI model: {Counted(folder => folder.Older)}. To measure them with the installed one, version {model!.Version}, run Measure again with {measureAgainOption}.");
             if (folders.Any(folder => folder.Newer > 0))
                 reporter.Warning($"Photos measured with a newer AI model than the installed one, version {model!.Version}: {Counted(folder => folder.Newer)}. They're taken as they are; install the newer model on this computer too: {AiModel.InstallPage}");
         }
@@ -225,7 +225,7 @@ namespace FDR.Tools.Library
             return null;
         }
 
-        private const string FastStoneOpen = "FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.";
+        private const string FastStoneOpen = "FastStone is open: close it and run Measure again, as its marks can only be written while it's closed.";
 
         // FastStone's marks turned on that can't be set stop the run before any measuring, as a warning would scroll away and the
         // marks go missing unnoticed
@@ -247,7 +247,7 @@ namespace FDR.Tools.Library
         private static string LowerFirst(string text) => text.Length == 0 ? text : char.ToLowerInvariant(text[0]) + text[1..];
 
         // The file a photo's measures come from: its RAW, or its JPG in a folder of JPGs only
-        private static FileInfo MeasuredFileOf(PhotoToRate photo) => (photo.Raw ?? photo.Shown).FileInfo;
+        private static FileInfo MeasuredFileOf(PhotoToMeasure photo) => (photo.Raw ?? photo.Shown).FileInfo;
 
         // The content's hash from the file's hash file (the whole file's in an older one), or null if it has none that can be read
         private static string? HashOf(FileInfo file)
@@ -267,7 +267,7 @@ namespace FDR.Tools.Library
 
         // A photo the file doesn't name may be one renamed since, among those whose file is gone: the same content by the hashes of
         // both, else the same size, last change and shooting time to the hundredth, read from the file's metadata
-        private static MeasuredPhoto? FindRenamed(PhotoToRate photo, FileInfo file, string? hash, List<MeasuredPhoto> away)
+        private static MeasuredPhoto? FindRenamed(PhotoToMeasure photo, FileInfo file, string? hash, List<MeasuredPhoto> away)
         {
             if (hash != null && away.FirstOrDefault(entry => entry.Hash == hash) is { } byHash) return byHash;
             var alike = away.Where(entry => (hash == null || entry.Hash == null) && entry.Size == file.Length && entry.LastChange == file.LastWriteTimeUtc && entry.Measures.Taken != null).ToList();
@@ -286,9 +286,9 @@ namespace FDR.Tools.Library
         // Each folder's measurements are taken from its file and the rest measured, then the file is written, also when a run is
         // cancelled, with what was measured so far; then it says how its photos were measured, each photo's in the details, and
         // writes the outputs turned on
-        private (ExcelListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks, OtherModelCounts OtherModels) MeasureFolder(FolderToRate folderToRate, AiModelSession? model, bool measureAgain, CancellationToken token)
+        private (ExcelListOutcome? List, SidecarCounts? Sidecars, MarkCounts? Marks, OtherModelCounts OtherModels) MeasureOneFolder(FolderToMeasure folderToMeasure, AiModelSession? model, bool measureAgain, CancellationToken token)
         {
-            var folder = folderToRate.Folder;
+            var folder = folderToMeasure.Folder;
             List<MeasuredPhoto> earlier;
             List<HeadLikeness> heads = [];
             bool setAside = false;
@@ -298,7 +298,7 @@ namespace FDR.Tools.Library
             }
             catch (NewerMeasurementsFileException exception)
             {
-                reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't rated, as {exception.Message}.");
+                reporter.Warning($"The measurements in {folder.FullName} are left as they are and its photos aren't measured, as {exception.Message}.");
                 return (ExcelListOutcome.NotWritten, null, null, new(0, 0, 0));
             }
             catch (InvalidDataException exception)
@@ -309,7 +309,7 @@ namespace FDR.Tools.Library
                 setAside = true;
             }
 
-            var photos = folderToRate.Photos;
+            var photos = folderToMeasure.Photos;
             var outcomes = new PhotoOutcome?[photos.Count];
             var byName = earlier.GroupBy(entry => entry.File, StringComparer.OrdinalIgnoreCase).ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
             var present = photos.Select(photo => MeasuredFileOf(photo).Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -351,7 +351,7 @@ namespace FDR.Tools.Library
                 // The decoded picture and the maps of its edges take about four times the RAW's size, the model's upright picture as
                 // much again
                 Common.ParallelForEachWithinMemory(toMeasure, item => MeasuredFileOf(photos[item.Index]).Length * (model == null ? 4 : 8), token,
-                    measured => $"Rate cancelled after measuring {measured} of {toMeasure.Count} photos in {folder.FullName}; the measurements so far are kept.",
+                    measured => $"Measuring cancelled after {measured} of {toMeasure.Count} photos in {folder.FullName}; the measurements so far are kept.",
                     item =>
                     {
                         var photo = photos[item.Index];
@@ -379,11 +379,11 @@ namespace FDR.Tools.Library
                 var kept = WriteMeasurements(folder, earlier, heads, outcomes, present, setAside, out var newlyGone);
                 if (!token.IsCancellationRequested)
                 {
-                    otherModels = ReportMeasurements(folderToRate, outcomes, newlyGone, model);
-                    var (found, levels) = ReportPosesAndLevels(folderToRate, outcomes, model, seen, kept, token);
-                    if (settings.ExcelList.Write) list = WriteExcelList(folderToRate, outcomes, found, levels);
-                    if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToRate, outcomes, found, levels, kept, token);
-                    if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToRate, outcomes, levels, kept);
+                    otherModels = ReportMeasurements(folderToMeasure, outcomes, newlyGone, model);
+                    var (found, levels) = ReportPosesAndLevels(folderToMeasure, outcomes, model, seen, kept, token);
+                    if (settings.ExcelList.Write) list = WriteExcelList(folderToMeasure, outcomes, found, levels);
+                    if (settings.XmpSidecars.Write) sidecars = WriteXmpSidecars(folderToMeasure, outcomes, found, levels, kept, token);
+                    if (settings.FastStoneMarks.Write) marks = WriteFastStoneMarks(folderToMeasure, outcomes, levels, kept);
                 }
             }
             return (list, sidecars, marks, otherModels);
@@ -448,10 +448,10 @@ namespace FDR.Tools.Library
             return new KeptMeasurements(kept, keptHeads);
         }
 
-        private OtherModelCounts ReportMeasurements(FolderToRate folderToRate, PhotoOutcome?[] outcomes, int newlyGone, AiModelSession? model)
+        private OtherModelCounts ReportMeasurements(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, int newlyGone, AiModelSession? model)
         {
-            var photos = folderToRate.Photos;
-            var folder = folderToRate.Folder.FullName;
+            var photos = folderToMeasure.Photos;
+            var folder = folderToMeasure.Folder.FullName;
             var counts = Enum.GetValues<MeasurementType>().Select(how => (How: how, Count: outcomes.Count(outcome => outcome?.Entry != null && outcome.How == how)))
                 .Where(count => count.Count > 0).Select(count => $"{count.Count} {count.How.GetDisplayName()}").ToList();
             if (counts.Count > 0) reporter.Info($"Measurements of the {photos.Count} {(photos.Count == 1 ? "photo" : "photos")} in {folder}: {string.Join(", ", counts)}");
@@ -512,11 +512,11 @@ namespace FDR.Tools.Library
 
         // Each folder's poses and movements, and its levels, how many of each and of the photos without one why, each photo's in
         // the details; worked out from the measurements in every run, so a changed setting counts at once
-        private (PosesFound Found, List<PhotoLevel?> Levels) ReportPosesAndLevels(FolderToRate folderToRate, PhotoOutcome?[] outcomes, AiModelSession? model, ConcurrentDictionary<int, AnimalPatches> seen,
+        private (PosesFound Found, List<PhotoLevel?> Levels) ReportPosesAndLevels(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, AiModelSession? model, ConcurrentDictionary<int, AnimalPatches> seen,
             KeptMeasurements kept, CancellationToken token)
         {
-            var photos = folderToRate.Photos;
-            var folder = folderToRate.Folder.FullName;
+            var photos = folderToMeasure.Photos;
+            var folder = folderToMeasure.Folder.FullName;
             var measures = outcomes.Select(MeasuresToJudge).ToList();
             var levels = Levels.OfFolder(measures, settings);
             PosesFound found;
@@ -524,12 +524,12 @@ namespace FDR.Tools.Library
             try
             {
                 var alike = Poses.AlikePairs(measures, levels, settings, token);
-                if (settings.AiModel.Use) heads = CompareHeads(folderToRate, outcomes, Poses.PairsToCompare(measures, levels, settings, alike), model, seen, kept, token);
+                if (settings.AiModel.Use) heads = CompareHeads(folderToMeasure, outcomes, Poses.PairsToCompare(measures, levels, settings, alike), model, seen, kept, token);
                 found = Poses.Find(measures, levels, settings, token, alike, (first, other) => heads.TryGetValue((first, other), out var likeness) && likeness.Different);
             }
             catch (OperationCanceledException exception) when (exception is not HeadsCancelledException)
             {
-                throw new OperationCanceledException($"Rate cancelled while finding the poses in {folder}; its measurements are kept.");
+                throw new OperationCanceledException($"Measuring cancelled while finding the poses in {folder}; its measurements are kept.");
             }
             for (int index = 0; index < photos.Count; index++)
                 if (found.Photos[index]?.Best != null) levels[index] = levels[index]! with { Level = Level.Best };
@@ -593,11 +593,11 @@ namespace FDR.Tools.Library
         // How alike the heads of each pair are, by the photos' places in the list: from the earlier comparisons, or compared now and
         // kept. What the model saw of a photo measured in an earlier run isn't kept, so it looks at those again. Without a clear head
         // in either photo there's nothing to compare, and without the model only the earlier ones are used.
-        private Dictionary<(int First, int Other), HeadLikeness> CompareHeads(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<AlikePair> pairs, AiModelSession? model,
+        private Dictionary<(int First, int Other), HeadLikeness> CompareHeads(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, List<AlikePair> pairs, AiModelSession? model,
             ConcurrentDictionary<int, AnimalPatches> seen, KeptMeasurements kept, CancellationToken token)
         {
-            var folder = folderToRate.Folder;
-            var photos = folderToRate.Photos;
+            var folder = folderToMeasure.Folder;
+            var photos = folderToMeasure.Photos;
             var earlier = kept.Heads.GroupBy(likeness => (likeness.First, likeness.Other)).ToDictionary(group => group.Key, group => group.First());
             var heads = new Dictionary<(int First, int Other), HeadLikeness>();
             var toCompare = new List<AlikePair>();
@@ -637,7 +637,7 @@ namespace FDR.Tools.Library
             }
             catch (OperationCanceledException)
             {
-                throw new HeadsCancelledException($"Rate cancelled after looking again at {done} of {toLookAt.Count} photos in {folder.FullName}; its measurements are kept.");
+                throw new HeadsCancelledException($"Measuring cancelled after looking again at {done} of {toLookAt.Count} photos in {folder.FullName}; its measurements are kept.");
             }
             finally
             {
@@ -681,30 +681,30 @@ namespace FDR.Tools.Library
 
         // Once the poses are found, so a run cancelled before leaves the old list; one that can't be written is an error, as the
         // measurements are kept, and the run goes on with the next folders
-        private ExcelListOutcome WriteExcelList(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels)
+        private ExcelListOutcome WriteExcelList(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels)
         {
-            var photos = folderToRate.Photos;
-            var rows = new List<RatingsWorkbook.Row>();
+            var photos = folderToMeasure.Photos;
+            var rows = new List<MeasurementsWorkbook.Row>();
             for (int index = 0; index < photos.Count; index++)
             {
                 if (MeasuresToJudge(outcomes[index]) is not { } measures || found.Photos[index] is not { } inPoses || levels[index] is not { } photoLevel) continue;
                 var sharpness = photoLevel.IsBySharpness ? Levels.ThousandthsOf(measures.JudgedSteepness!.Value) : (int?)null;
-                rows.Add(new RatingsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), photoLevel.HeadMissing ? "no clear head" : MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
+                rows.Add(new MeasurementsWorkbook.Row(Path.GetFileNameWithoutExtension(photos[index].Shown.Name), photoLevel.HeadMissing ? "no clear head" : MeasuredAtOf(measures), sharpness, inPoses.Pose, inPoses.Movement, photoLevel.Level, photoLevel.WhyNone));
             }
-            var folder = folderToRate.Folder.FullName;
+            var folder = folderToMeasure.Folder.FullName;
             string name;
             try
             {
-                name = settings.ExcelList.NameIn(folderToRate.Folder);
+                name = settings.ExcelList.NameIn(folderToMeasure.Folder);
             }
             catch (ArgumentException exception)
             {
-                reporter.Error($"Can't name the Excel list in {folder}: {exception.Message}. Change the list's file name in the settings, and rate the folder again, which takes seconds, as its measurements are kept.");
+                reporter.Error($"Can't name the Excel list in {folder}: {exception.Message}. Change the list's file name in the settings, and measure the folder again, which takes seconds, as its measurements are kept.");
                 return ExcelListOutcome.NotWritten;
             }
             try
             {
-                if (!RatingsWorkbook.Write(folderToRate.Folder, name, RatingsWorkbook.ContentOf(rows)))
+                if (!MeasurementsWorkbook.Write(folderToMeasure.Folder, name, MeasurementsWorkbook.ContentOf(rows)))
                 {
                     reporter.Info($"Excel list unchanged in {folder}: {name}");
                     return ExcelListOutcome.Unchanged;
@@ -714,19 +714,19 @@ namespace FDR.Tools.Library
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                reporter.Error($"Can't write the Excel list {Path.Combine(folder, name)}: {exception.Message} Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
+                reporter.Error($"Can't write the Excel list {Path.Combine(folder, name)}: {exception.Message} Close it if it's open, e.g. in Excel, and measure the folder again, which takes seconds, as its measurements are kept.");
                 return ExcelListOutcome.NotWritten;
             }
         }
 
         // Once the levels are known, each RAW's sidecar gets its level's rating, and its pose as keywords if turned on, several at a
         // time, as the NAS answers many small requests at once better than one after another; what each got is noted with the
-        // measurements, also when the run is cancelled meanwhile, so the next run knows Rate's own. A photo that can't be measured
+        // measurements, also when the run is cancelled meanwhile, so the next run knows Measure's own. A photo that can't be measured
         // is left alone.
-        private SidecarCounts? WriteXmpSidecars(FolderToRate folderToRate, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels, KeptMeasurements kept, CancellationToken token)
+        private SidecarCounts? WriteXmpSidecars(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, PosesFound found, List<PhotoLevel?> levels, KeptMeasurements kept, CancellationToken token)
         {
-            var photos = folderToRate.Photos;
-            var folder = folderToRate.Folder.FullName;
+            var photos = folderToMeasure.Photos;
+            var folder = folderToMeasure.Folder.FullName;
             if (photos.All(photo => photo.Raw == null))
             {
                 reporter.Info($"No XMP sidecars in {folder}, as it has no RAWs: they're written for the RAWs only");
@@ -758,11 +758,11 @@ namespace FDR.Tools.Library
             }
             catch (OperationCanceledException)
             {
-                throw new OperationCanceledException($"Rate cancelled while writing the XMP sidecars in {folder}; what was written so far is noted with its measurements.");
+                throw new OperationCanceledException($"Measuring cancelled while writing the XMP sidecars in {folder}; what was written so far is noted with its measurements.");
             }
             finally
             {
-                KeepNotes(folderToRate.Folder, outcomes, noted, kept);
+                KeepNotes(folderToMeasure.Folder, outcomes, noted, kept);
             }
 
             var counts = new SidecarCounts(Enum.GetValues<XmpSidecar.Outcome>().Select(outcome => results.Count(result => result?.Counted == outcome)).ToArray(),
@@ -787,7 +787,7 @@ namespace FDR.Tools.Library
             if (unwritten > 0)
             {
                 var first = Array.FindIndex(results, result => result?.Outcome == XmpSidecar.Outcome.CantWrite);
-                reporter.Error($"XMP sidecars that can't be written: {unwritten} in {folder}, e.g. {Path.GetFileName(paths[first])}: {results[first]!.Failure} Rate the folder again once they can be written, which takes seconds, as its measurements are kept.");
+                reporter.Error($"XMP sidecars that can't be written: {unwritten} in {folder}, e.g. {Path.GetFileName(paths[first])}: {results[first]!.Failure} Measure the folder again once they can be written, which takes seconds, as its measurements are kept.");
             }
             return counts;
         }
@@ -858,12 +858,12 @@ namespace FDR.Tools.Library
         // Once the levels are known, each photo's files chosen, its modified JPGs too, get their level's mark in FastStone's
         // database, all of the folder's at once, so a folder gets all its marks or none; what each got is noted with the
         // measurements after, so a note never tells of a mark that wasn't set. The files not chosen are looked at too, to put back
-        // Rate's earlier marks there. A photo that can't be measured has neither a level nor a note, so it's left alone.
-        private MarkCounts? WriteFastStoneMarks(FolderToRate folderToRate, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, KeptMeasurements kept)
+        // Measure's earlier marks there. A photo that can't be measured has neither a level nor a note, so it's left alone.
+        private MarkCounts? WriteFastStoneMarks(FolderToMeasure folderToMeasure, PhotoOutcome?[] outcomes, List<PhotoLevel?> levels, KeptMeasurements kept)
         {
             var markSettings = settings.FastStoneMarks;
-            var photos = folderToRate.Photos;
-            var folder = folderToRate.Folder.FullName;
+            var photos = folderToMeasure.Photos;
+            var folder = folderToMeasure.Folder.FullName;
             if (markSettings.Files == MarkedFiles.Raws && photos.All(photo => photo.Raw == null))
                 reporter.Info($"No FastStone marks in {folder}, as it has no RAWs: they're set on the RAWs only");
             var notes = outcomes.Select(outcome => outcome?.Entry is { } entry ? MeasurementsFile.NoteOf<FastStone.Note>(entry, FastStone.NoteName) : null).ToArray();
@@ -924,7 +924,7 @@ namespace FDR.Tools.Library
             {
                 var unavailable = exception as FastStoneDatabase.UnavailableException ?? FastStoneDatabase.UnavailableOf((SqliteException)exception);
                 reporter.Error(unavailable.Open
-                    ? $"FastStone's marks in {folder} were left out, as FastStone is open: close it and rate the folder again, which takes seconds, as its measurements are kept."
+                    ? $"FastStone's marks in {folder} were left out, as FastStone is open: close it and measure the folder again, which takes seconds, as its measurements are kept."
                     : $"FastStone's marks in {folder} were left out, as {unavailable.Message}.");
                 return null;
             }
@@ -943,7 +943,7 @@ namespace FDR.Tools.Library
             }
             try
             {
-                KeepNotes(folderToRate.Folder, outcomes, noted, kept);
+                KeepNotes(folderToMeasure.Folder, outcomes, noted, kept);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -973,7 +973,7 @@ namespace FDR.Tools.Library
                 FastStone.Outcome.Replaced => $"{mark}, replacing {WordsOf(before)}",
                 FastStone.Outcome.KeptAsSetByHand => $"{WordsOf(before)} kept, as set by hand, rather than {mark}",
                 FastStone.Outcome.PutBack => $"put back as it was before, {WordsOf(step.To!)}",
-                _ => $"Rate's tag taken off, as rated {WordsOf(before with { Tag = false })} by hand",
+                _ => $"Measure's tag taken off, as rated {WordsOf(before with { Tag = false })} by hand",
             };
         }
 
@@ -1099,18 +1099,18 @@ namespace FDR.Tools.Library
         }
 
         // Each folder of photos in the listing, the folder and those below: its JPGs are in its JPG folder and its RAWs in its
-        // RAW folder, paired by their names as Cleanup does, so a RAW it keeps for a modified JPG is rated too. One with a photo
-        // is rated with its own; one with RAWs only says they aren't rated (an empty list of photos); one with JPGs only isn't
-        // rated, e.g. a resized copy's, unless it's the folder given, whose JPGs are rated then. The paths are compared in any
+        // RAW folder, paired by their names as Cleanup does, so a RAW it keeps for a modified JPG is measured too. One with a photo
+        // is measured with its own; one with RAWs only says they aren't measured (an empty list of photos); one with JPGs only isn't
+        // measured, e.g. a resized copy's, unless it's the folder given, whose JPGs are measured then. The paths are compared in any
         // letter case, as the listings' are.
-        internal List<FolderToRate> FoldersToRate(DirectoryInfo folder, List<ExifFile> files)
+        internal List<FolderToMeasure> FoldersToMeasure(DirectoryInfo folder, List<ExifFile> files)
         {
             ArgumentNullException.ThrowIfNull(folder);
             ArgumentNullException.ThrowIfNull(files);
             var jpgsByPhotoFolder = files.Where(file => Raw.IsJpg(file.Name)).ToLookup(file => folders.PhotoFolderOfJpgFolder(file.Directory)?.FullName, StringComparer.OrdinalIgnoreCase);
             var rawsByPhotoFolder = files.Where(file => RawContent.CanRead(file.Name)).ToLookup(file => folders.PhotoFolderOfRawFolder(file.Directory)?.FullName, StringComparer.OrdinalIgnoreCase);
             var given = Path.TrimEndingDirectorySeparator(folder.FullName);
-            var foldersToRate = new List<FolderToRate>();
+            var foldersToMeasure = new List<FolderToMeasure>();
             foreach (var photoFolder in jpgsByPhotoFolder.Select(jpgs => jpgs.Key).Concat(rawsByPhotoFolder.Select(raws => raws.Key)).OfType<string>()
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
             {
@@ -1121,17 +1121,17 @@ namespace FDR.Tools.Library
                 var photos = jpgsByRawName.Where(ofRaw => ofRaw.Key != null).Select(ofRaw =>
                 {
                     var own = ofRaw.FirstOrDefault(jpg => string.Equals(Path.GetFileNameWithoutExtension(jpg.Name), ofRaw.Key, StringComparison.OrdinalIgnoreCase));
-                    return new PhotoToRate(own, rawsByName[ofRaw.Key!].First(), ofRaw.Where(jpg => jpg != own).ToList());
+                    return new PhotoToMeasure(own, rawsByName[ofRaw.Key!].First(), ofRaw.Where(jpg => jpg != own).ToList());
                 }).ToList();
                 var rawsWithoutJpg = raws.Where(raw => !jpgsByRawName.Contains(Path.GetFileNameWithoutExtension(raw.Name))).ToList();
                 if (photos.Count > 0)
-                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), photos, jpgsByRawName[null].ToList(), rawsWithoutJpg));
+                    foldersToMeasure.Add(new FolderToMeasure(new DirectoryInfo(photoFolder), photos, jpgsByRawName[null].ToList(), rawsWithoutJpg));
                 else if (raws.Count > 0)
-                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), [], [], rawsWithoutJpg));
+                    foldersToMeasure.Add(new FolderToMeasure(new DirectoryInfo(photoFolder), [], [], rawsWithoutJpg));
                 else if (string.Equals(photoFolder, given, StringComparison.OrdinalIgnoreCase))
-                    foldersToRate.Add(new FolderToRate(new DirectoryInfo(photoFolder), jpgs.Select(jpg => new PhotoToRate(jpg, null, [])).ToList(), [], []));
+                    foldersToMeasure.Add(new FolderToMeasure(new DirectoryInfo(photoFolder), jpgs.Select(jpg => new PhotoToMeasure(jpg, null, [])).ToList(), [], []));
             }
-            return foldersToRate;
+            return foldersToMeasure;
         }
 
         // The name of the RAW a JPG belongs to, or null: its own, else the longest one it goes on from, as Cleanup takes a modified JPG

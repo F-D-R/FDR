@@ -20,7 +20,7 @@ namespace FDR.Tools.Library
         internal const string ProgramName = "FSViewer";
         internal const int KnownVersion = 10;
 
-        // The columns Rate reads or writes, and those of a bare row it adds, as FastStone adds one itself for a file it hasn't read
+        // The columns Measure reads or writes, and those of a bare row it adds, as FastStone adds one itself for a file it hasn't read
         // yet: its name, the tag and the rating, the rest 0, filled in by FastStone on its next visit
         private static readonly string[] BareRowColumns = ["itemNO", "isFolder", "XP_rating", "fileTime", "exifTime", "fileSize", "width", "height", "pages", "imageType", "imgSize1", "imgSize2"];
         private static readonly (string Table, string[] Columns)[] ColumnsUsed =
@@ -30,7 +30,7 @@ namespace FDR.Tools.Library
             ("FileList", ["ID", "folderID", "fileName", "isTag", "ratings", .. BareRowColumns]),
         ];
 
-        // Why the marks can't be set: FastStone open, its database locked by it, or a database Rate doesn't know
+        // Why the marks can't be set: FastStone open, its database locked by it, or a database Measure doesn't know
         internal sealed class UnavailableException(string message, bool open) : IOException(message)
         {
             internal bool Open { get; } = open;
@@ -87,7 +87,7 @@ namespace FDR.Tools.Library
             ? new UnavailableException("FastStone is open, as its database is locked", true)
             : new UnavailableException($"its database can't be read: {exception.Message}", false);
 
-        // The layout and version Rate knows, and the marks of the folders given, every folder's if none
+        // The layout and version Measure knows, and the marks of the folders given, every folder's if none
         internal void Check(IReadOnlyCollection<long>? folderIDs)
         {
             try
@@ -99,14 +99,14 @@ namespace FDR.Tools.Library
                     using (var reader = command.ExecuteReader())
                         while (reader.Read()) there.Add(reader.GetString(1));
                     if (columns.FirstOrDefault(column => !there.Contains(column)) is { } missing)
-                        throw new UnavailableException(there.Count == 0 ? $"its database has no {table}, so it's of a version Rate doesn't know" : $"its database has no {table}.{missing}, so it's of a version Rate doesn't know", false);
+                        throw new UnavailableException(there.Count == 0 ? $"its database has no {table}, so it's of a version Measure doesn't know" : $"its database has no {table}.{missing}, so it's of a version Measure doesn't know", false);
                 }
                 var versions = new List<object>();
                 using (var command = Command("SELECT version FROM DBSettings"))
                 using (var reader = command.ExecuteReader())
                     while (reader.Read()) versions.Add(reader.GetValue(0));
                 if (versions.Count != 1 || versions[0] is not long version || version != KnownVersion)
-                    throw new UnavailableException($"its database is of version {string.Join(", ", versions.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))}, which Rate doesn't know, only {KnownVersion}", false);
+                    throw new UnavailableException($"its database is of version {string.Join(", ", versions.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))}, which Measure doesn't know, only {KnownVersion}", false);
                 var where = "(typeof(isTag) <> 'null' AND isTag NOT IN (0, 1)) OR (typeof(ratings) <> 'null' AND (typeof(ratings) <> 'integer' OR ratings NOT BETWEEN 0 AND 5))";
                 if (folderIDs != null) where = $"folderID IN ({string.Join(", ", folderIDs.Select(id => id.ToString(CultureInfo.InvariantCulture)))}) AND ({where})";
                 var odd = new List<string>();
@@ -114,7 +114,7 @@ namespace FDR.Tools.Library
                 using (var reader = command.ExecuteReader())
                     while (reader.Read()) odd.Add($"{reader.GetString(0)} and {reader.GetString(1)}");
                 if (odd.Count > 0)
-                    throw new UnavailableException($"its database has tags and ratings Rate doesn't know ({string.Join("; ", odd)}), maybe of another version", false);
+                    throw new UnavailableException($"its database has tags and ratings Measure doesn't know ({string.Join("; ", odd)}), maybe of another version", false);
             }
             catch (SqliteException exception)
             {

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <!-- The tuning tool: the samples and the answers the AI model's learning and Rate's limits come from. For the model's
+  <!-- The tuning tool: the samples and the answers the AI model's learning and Measure's limits come from. For the model's
        development only, not part of a release. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

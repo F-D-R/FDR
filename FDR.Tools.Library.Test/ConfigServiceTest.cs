@@ -797,7 +797,7 @@ namespace FDR.Tools.Library.Test
         // Only the ones changed, a setting set back to its default too, so it stays so when the default changes; an empty one as
         // null, e.g. a level's rating left alone and Trash below for never
         [Test]
-        public void RatesSettingsAreSavedWithTheChangesInOneWrite()
+        public void MeasuresSettingsAreSavedWithTheChangesInOneWrite()
         {
             var service = WithSavedFile(Saved.Replace("\"FormatVersion\": 1,", "\"FormatVersion\": 1, \"RateSettings\": { \"Poses\": { \"LikenessPercent\": 80 } },", StringComparison.Ordinal));
             var loaded = service.Current;
@@ -809,7 +809,7 @@ namespace FDR.Tools.Library.Test
                 new RateSettingChange("XmpSidecars.Ratings.Trash", null, -1),
                 new RateSettingChange("FastStoneMarks.Files", MarkedFiles.Raws, MarkedFiles.Jpgs),
                 new RateSettingChange("ExcelList.Write", true, false),
-                new RateSettingChange("ExcelList.Name", "list.xlsx", "{pfolder}_ratings.xlsx")]);
+                new RateSettingChange("ExcelList.Name", "list.xlsx", "{pfolder}_measurements.xlsx")]);
 
             outcome.RateSettingsChangedMeanwhile.Should().BeEmpty();
             SavedFile["RateSettings"]!.ToString(Formatting.None).Should().Be(
@@ -885,12 +885,12 @@ namespace FDR.Tools.Library.Test
             System.Action twice = () => SaveRateSettings(service, new RateSettingChange("Poses.LikenessPercent", 80, 90), new RateSettingChange("Poses.LikenessPercent", 70, 90));
 
             outOfRange.Should().Throw<InvalidDataException>().WithMessage("*RateSettings.Poses.LikenessPercent: It has to be from 0 to 100, not 120.");
-            notASetting.Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Rate's.*");
-            aGroup.Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Rate's.*");
+            notASetting.Should().Throw<ArgumentException>().WithMessage("Poses.Likeness isn't a setting of Measure's.*");
+            aGroup.Should().Throw<ArgumentException>().WithMessage("Poses isn't a setting of Measure's.*");
             notItsType.Should().Throw<ArgumentException>().WithMessage("A value given for Poses.LikenessPercent isn't of its type.*");
             loadedNotItsType.Should().Throw<ArgumentException>();
             notEmpty.Should().Throw<ArgumentException>();
-            twice.Should().Throw<ArgumentException>().WithMessage("A save can change a setting of Rate's only once.*");
+            twice.Should().Throw<ArgumentException>().WithMessage("A save can change a setting of Measure's only once.*");
             File.ReadAllText(PlaceFilePath).Should().Be(Saved);
         }
 

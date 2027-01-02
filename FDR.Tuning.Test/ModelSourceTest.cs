@@ -28,10 +28,10 @@ namespace FDR.Tuning.Test
         [TearDown]
         public void CloseIt() => source.Dispose();
 
-        private void Use(string folder, bool isOnForRate = true, bool graphicsCard = true) => WriteConfigurations(new JObject
+        private void Use(string folder, bool isOnForMeasure = true, bool graphicsCard = true) => WriteConfigurations(new JObject
         {
             ["FormatVersion"] = 1,
-            ["RateSettings"] = new JObject { ["AiModel"] = new JObject { ["Use"] = isOnForRate, ["UseGraphicsCard"] = graphicsCard, ["Folder"] = folder } }
+            ["RateSettings"] = new JObject { ["AiModel"] = new JObject { ["Use"] = isOnForMeasure, ["UseGraphicsCard"] = graphicsCard, ["Folder"] = folder } }
         }.ToString());
 
         // Longer than any test needs, so one that would wait forever fails
@@ -78,7 +78,7 @@ namespace FDR.Tuning.Test
         }
 
         [Test]
-        public async Task RatesOwnSwitchDoesntMatter()
+        public async Task MeasuresOwnSwitchDoesntMatter()
         {
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
             Use(ModelFolder, false);

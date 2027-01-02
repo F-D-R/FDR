@@ -6,9 +6,9 @@ using System.Linq;
 
 namespace FDR.Tools.Library
 {
-    // The ratings of a folder as an Excel workbook, a row for each photo measured. Its columns are in the order each value is made
+    // The measurements of a folder as an Excel workbook, a row for each photo measured. Its columns are in the order each value is made
     // from the others, so they hold when the model comes, whose size in the frame is empty until then.
-    internal static class RatingsWorkbook
+    internal static class MeasurementsWorkbook
     {
         private static readonly IReadOnlyList<WorkbookColumn> WorkbookColumns = [
             new("Photo", WorkbookColumnType.Text, 24), new("Measured at", WorkbookColumnType.Text, 42), new("Size in frame", WorkbookColumnType.Number, 13),
@@ -24,7 +24,7 @@ namespace FDR.Tools.Library
         // The rows in the order of the names, the same from every computer, Linux too
         internal static byte[] ContentOf(IEnumerable<Row> rows)
         {
-            return Workbook.ContentOf("Ratings", WorkbookColumns, rows.OrderBy(row => row.Photo, StringComparer.OrdinalIgnoreCase).ThenBy(row => row.Photo, StringComparer.Ordinal)
+            return Workbook.ContentOf("Measurements", WorkbookColumns, rows.OrderBy(row => row.Photo, StringComparer.OrdinalIgnoreCase).ThenBy(row => row.Photo, StringComparer.Ordinal)
                 .Select(row => (IReadOnlyList<string>)[row.Photo, row.MeasuredAt ?? "", "", NumberOf(row.Sharpness), NumberOf(row.Pose), NumberOf(row.Movement), NumberOf((int?)row.Level),
                     row.Level?.GetDisplayName() ?? "", row.WhyNone?.GetDisplayName() ?? ""]));
         }

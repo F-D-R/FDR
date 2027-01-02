@@ -26,7 +26,7 @@ namespace FDR.Tools.Library
 
     // This computer's configurations file and the central one, each compared with the central file as of the last sync,
     // configuration by configuration, so what one side changed reaches the other; variable by variable, but only their names;
-    // the settings the Sync marks share (see SharedSettings), e.g. the folder settings and Rate's.
+    // the settings the Sync marks share (see SharedSettings), e.g. the folder settings and Measure's.
     // Each file keeps its own order (the user's call), a new configuration at its end.
     public static class ConfigMerge
     {

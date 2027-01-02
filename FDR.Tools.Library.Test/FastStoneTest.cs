@@ -9,7 +9,7 @@ using static FDR.Tools.Library.FastStone;
 namespace FDR.Tools.Library.Test
 {
     // What a file's marks in FastStone become (the table settled in B11's point 3), the names FastStone keeps a folder by, and its
-    // database: opening it while FastStone is closed only, the version and the values Rate knows, folders and rows added as
+    // database: opening it while FastStone is closed only, the version and the values Measure knows, folders and rows added as
     // FastStone adds them
     [TestFixture]
     public class FastStoneTest : TempFolderTestBase
@@ -17,7 +17,7 @@ namespace FDR.Tools.Library.Test
         // "0" unmarked, "T" the tag, "3" a rating, "T3" both; "-" no row
         private static Marks? MarksOf(string text) => text == "-" ? null : new Marks(text.Contains('T'), text.TrimStart('T') is { Length: > 0 } rating ? int.Parse(rating) : 0);
 
-        // "2>0": Rate set 2, the file was unmarked before
+        // "2>0": Measure set 2, the file was unmarked before
         private static FileNote? NoteOf(string text) => text == "-" ? null : new FileNote(int.Parse(text.Split('>')[0]), MarksOf(text.Split('>')[1])!);
 
         // there, wanted, the note, replacing: the outcome, the marks written, the note after
@@ -55,7 +55,7 @@ namespace FDR.Tools.Library.Test
             step.Should().Be(new Step(outcome == "-" ? null : Enum.Parse<Outcome>(outcome), MarksOf(to), NoteOf(noteAfter)));
         }
 
-        // The JPG first, each with whether it's chosen, so a file not chosen still puts back Rate's earlier marks
+        // The JPG first, each with whether it's chosen, so a file not chosen still puts back Measure's earlier marks
         [TestCase(MarkedFiles.Jpgs, true, false)]
         [TestCase(MarkedFiles.Raws, false, true)]
         [TestCase(MarkedFiles.JpgsAndRaws, true, true)]
@@ -164,7 +164,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(true, 1, "tag and 1 star")]
         public void AFilesMarksInWords(bool tag, int rating, string words)
         {
-            Rate.WordsOf(new Marks(tag, rating)).Should().Be(words);
+            Measure.WordsOf(new Marks(tag, rating)).Should().Be(words);
         }
 
         private string DatabaseFolder() => Path.Combine(tempFolderPath, "FSIV");
@@ -201,7 +201,7 @@ namespace FDR.Tools.Library.Test
 
             var opening = () => FastStoneDatabase.Open(path, false);
 
-            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage($"its database is of version {version}, which Rate doesn't know, only 10");
+            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage($"its database is of version {version}, which Measure doesn't know, only 10");
         }
 
         [Test]
@@ -212,13 +212,13 @@ namespace FDR.Tools.Library.Test
 
             var opening = () => FastStoneDatabase.Open(path, false);
 
-            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage("its database is of version 10, 10, which Rate doesn't know, only 10");
+            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage("its database is of version 10, 10, which Measure doesn't know, only 10");
         }
 
-        [TestCase("FileList", "ratings", "its database has no FileList.ratings, so it's of a version Rate doesn't know")]
-        [TestCase("FileList", "imgSize2", "its database has no FileList.imgSize2, so it's of a version Rate doesn't know")]
-        [TestCase("FolderList", "lastAccess", "its database has no FolderList.lastAccess, so it's of a version Rate doesn't know")]
-        [TestCase("DBSettings", "", "its database has no DBSettings, so it's of a version Rate doesn't know")]
+        [TestCase("FileList", "ratings", "its database has no FileList.ratings, so it's of a version Measure doesn't know")]
+        [TestCase("FileList", "imgSize2", "its database has no FileList.imgSize2, so it's of a version Measure doesn't know")]
+        [TestCase("FolderList", "lastAccess", "its database has no FolderList.lastAccess, so it's of a version Measure doesn't know")]
+        [TestCase("DBSettings", "", "its database has no DBSettings, so it's of a version Measure doesn't know")]
         public void AColumnMissingIsRefused(string table, string column, string message)
         {
             var path = TestFastStone.Create(DatabaseFolder());
@@ -238,7 +238,7 @@ namespace FDR.Tools.Library.Test
         [TestCase(1, "3 stars", "1 and '3 stars'")]
         [TestCase(1.5, 0, "1.5 and 0")]
         [TestCase(0, 2.5, "0 and 2.5")]
-        public void TagsAndRatingsRateDoesntKnowAreRefused(object tag, object rating, string found)
+        public void TagsAndRatingsMeasureDoesntKnowAreRefused(object tag, object rating, string found)
         {
             var path = TestFastStone.Create(DatabaseFolder());
             var odd = TestFastStone.AddFolder(path, @"F:\ODD\");
@@ -248,7 +248,7 @@ namespace FDR.Tools.Library.Test
 
             var opening = () => FastStoneDatabase.Open(path, true);
 
-            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage($"its database has tags and ratings Rate doesn't know ({found}), maybe of another version");
+            opening.Should().Throw<FastStoneDatabase.UnavailableException>().WithMessage($"its database has tags and ratings Measure doesn't know ({found}), maybe of another version");
             using var database = FastStoneDatabase.Open(path, false);
             database.Invoking(opened => opened.Check([other])).Should().NotThrow();
             database.Invoking(opened => opened.Check([other, odd])).Should().Throw<FastStoneDatabase.UnavailableException>();

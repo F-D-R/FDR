@@ -29,13 +29,13 @@ namespace FDR.Tools.Library.Test
         }
 
         [Test]
-        public void TheConfigurationsAndRateCantBeWithoutAPlatform()
+        public void TheConfigurationsAndMeasureCantBeWithoutAPlatform()
         {
             var configurations = () => new ConfigService(null!, ".", null);
-            var rate = () => new Rate(new RecordingReporter(), null!, new JpgAndRawFolders("", "RAW"), new RateSettings());
+            var measure = () => new Measure(new RecordingReporter(), null!, new JpgAndRawFolders("", "RAW"), new RateSettings());
 
             configurations.Should().Throw<ArgumentNullException>();
-            rate.Should().Throw<ArgumentNullException>();
+            measure.Should().Throw<ArgumentNullException>();
         }
     }
 }

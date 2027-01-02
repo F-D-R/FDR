@@ -14,7 +14,7 @@ namespace FDR.Web.Pages
     public sealed record ConfigTab(string Title, string Section, string TypeName, string SecondColumnTitle);
 
     // The settings on tabs: General, Variables, then one per type of configuration, where they're duplicated and deleted, then
-    // Rate's settings. The changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
+    // Measure's settings. The changes stay on the page until Save writes them all at once, or Cancel drops them. General's configurations file is
     // appsettings.json's setting, the others are the configurations file's.
     public class SettingsModel : PageModel
     {
@@ -43,13 +43,13 @@ namespace FDR.Web.Pages
 
         public const string VariablesTab = "variables";
 
-        public const string RateTab = "rate";
+        public const string MeasureTab = "measure";
 
         public Platform Platform { get; }
 
         public AppConfig? AppConfig { get; set; }
 
-        // What the AI model's folder holds, for the Rate tab
+        // What the AI model's folder holds, for the Measure tab
         public AiModelState? AiModelState => AppConfig == null ? null : aiModelState ??= AiModel.Check(Platform, AppConfig.RateSettings.AiModel.Folder);
 
         private AiModelState? aiModelState;
@@ -57,7 +57,7 @@ namespace FDR.Web.Pages
         [BindProperty(SupportsGet = true)]
         public string? Tab { get; set; }
 
-        public string ActiveTab => Tab == VariablesTab || Tab == RateTab || ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
+        public string ActiveTab => Tab == VariablesTab || Tab == MeasureTab || ConfigTabs.Any(tab => tab.TypeName == Tab) ? Tab! : GeneralTab;
 
         // What the page changed, as PageChanges' JSON
         [BindProperty]
@@ -306,7 +306,7 @@ namespace FDR.Web.Pages
             return new JsonResult(new { Error = WebAddressSetting.ErrorOf(address), Reachable = WebAddressSetting.IsReachableFromOtherComputers(address) });
         }
 
-        // The folder Rate looks in for FastStone's database, FastStone's own place while it's empty, and whether the database is there;
+        // The folder Measure looks in for FastStone's database, FastStone's own place while it's empty, and whether the database is there;
         // none for a folder that isn't a full path, which Save refuses
         public JsonResult OnGetFastStoneDatabase(string? folder)
         {
@@ -316,7 +316,7 @@ namespace FDR.Web.Pages
             return new JsonResult(new { Folder = databaseFolder, Exists = System.IO.File.Exists(Path.Combine(databaseFolder, FastStoneMarkSettings.DatabaseFileName)) });
         }
 
-        // The folder Rate looks in for the AI model, the default place while it's empty, and what it holds; none for a folder that
+        // The folder Measure looks in for the AI model, the default place while it's empty, and what it holds; none for a folder that
         // isn't a full path, which Save refuses
         public JsonResult OnGetAiModel(string? folder)
         {
@@ -655,7 +655,7 @@ namespace FDR.Web.Pages
                 if (outcome.LibraryDatabaseFileChangedMeanwhile) changedMeanwhile.Add("changed the library database's place");
                 if (outcome.LibraryBackupFolderChangedMeanwhile) changedMeanwhile.Add("changed the database backup folder");
                 changedMeanwhile.AddRange(outcome.FolderSettingsChangedMeanwhile.Select(change => $"changed the {FDR.Tools.Library.AppConfig.DisplayNameOf(change.Setting)}"));
-                changedMeanwhile.AddRange(outcome.RateSettingsChangedMeanwhile.Select(change => $"changed the Rate setting \"{RateSettingFields.FullNameOf(change.Setting)}\""));
+                changedMeanwhile.AddRange(outcome.RateSettingsChangedMeanwhile.Select(change => $"changed the Measure setting \"{RateSettingFields.FullNameOf(change.Setting)}\""));
                 if (changedMeanwhile.Count > 0) return NotSavedMeanwhile(changedMeanwhile);
                 Saved = true;
                 if (webAddressChanged) SavedNotes.Add("The web uses the new address when it starts again.");
@@ -820,7 +820,7 @@ namespace FDR.Web.Pages
             public List<PageRateSetting> RateSettings { get; set; } = [];
         }
 
-        // A setting of Rate's changed on its tab, e.g. Poses.LikenessPercent, with its value as the page loaded it, both as the
+        // A setting of Measure's changed on its tab, e.g. Poses.LikenessPercent, with its value as the page loaded it, both as the
         // page's texts
         public sealed class PageRateSetting
         {

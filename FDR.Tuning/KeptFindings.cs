@@ -6,7 +6,7 @@ namespace FDR.Tuning
     // What a version of the AI model found in a sample's copy, by a version of the measuring. Without a place to start from nothing was found.
     public sealed record KeptFindings(string Sample, int ModelVersion, int MeasuringVersion, FoundByModel? Found, FoundBox? Measured, IReadOnlyList<FoundBox> Others)
     {
-        // As it counts in Rate, 0 if it isn't known (see AnimalSize). Null if it wasn't kept yet when this was.
+        // As it counts in Measure, 0 if it isn't known (see AnimalSize). Null if it wasn't kept yet when this was.
         public double? AnimalSize { get; init; }
 
         [JsonIgnore]

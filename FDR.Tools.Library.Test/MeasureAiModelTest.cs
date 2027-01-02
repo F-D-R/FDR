@@ -18,9 +18,9 @@ using Point = FDR.Tools.Library.Test.TestCanonAutofocus.Point;
 
 namespace FDR.Tools.Library.Test
 {
-    // Rate with an AI model installed, the tests' tiny one, on photos of a made-up animal whose camera focused on its red body, where
+    // Measure with an AI model installed, the tests' tiny one, on photos of a made-up animal whose camera focused on its red body, where
     // there's no edge: only the eye the model finds gives them a sharpness
-    public class RateAiModelTest : TempFolderTestBase
+    public class MeasureAiModelTest : TempFolderTestBase
     {
         private const int Width = TestAnimals.Width;
         private const int Height = TestAnimals.Height;
@@ -43,7 +43,7 @@ namespace FDR.Tools.Library.Test
             change?.Invoke(settings);
             reporter = new RecordingReporter();
             prepare?.Invoke(reporter);
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.RateFolder(new DirectoryInfo(PhotosPath), measureAgain, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = graphicsCards ?? TestGraphicsCards.None }.MeasureFolder(new DirectoryInfo(PhotosPath), measureAgain, token);
             return reporter;
         }
 
@@ -102,7 +102,7 @@ namespace FDR.Tools.Library.Test
                 + $"the AI model's head at {animal.HeadX}, {animal.HeadY}, about {animal.HeadSize} pixels large, scores 3.79, the eye 2.93; the whole animal about {animal.BodySize} pixels large; ");
             DetailsOf("nohead", "measured").Should().Contain(": too few clear edges for a sharpness value at the AF points in focus ").And.Contain("; the AI model's best guess of a head, not clear enough, at ").And.Contain("; the photo searched for other heads: none found; ");
             reporter.Of(MessageType.Verbose).Should().ContainSingle(line => line.Contains($"sharpness {corrected} at the eye the AI model found, {measuredValue} before the correction for the eye's size, very sharp from 340"));
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", $"nohead;no clear head;;;1;;{(int)Level.Trash};Trash;");
+            MeasurementsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_measurements.xlsx")))[1..].Should().Equal($"eye;the eye the AI model found;;{corrected};1;;{(int)Level.Best};Best;", $"nohead;no clear head;;;1;;{(int)Level.Trash};Trash;");
             reporter.Of(MessageType.Verbose).Should().Contain($"Level of {Path.Combine(PhotosPath, "nohead.jpg")}: Trash, pose 1 (no clear head, though another photo of its burst shows one)");
         }
 
@@ -119,7 +119,7 @@ namespace FDR.Tools.Library.Test
             Run(true, null, settings => settings.ExcelList.Write = true).Of(MessageType.Info).Should().Contain(Counts("2 from the earlier measurements")).And.Contain(EyesLine)
                 .And.Contain($"Levels of the 2 photos in {PhotosPath}: 1 Best, 1 without a level (1 too few clear edges)");
 
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[2].Should().Be("nohead;the AF points in focus;;;1;;;;too few clear edges");
+            MeasurementsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_measurements.xlsx")))[2].Should().Be("nohead;the AF points in focus;;;1;;;;too few clear edges");
         }
 
         // Where the head of the animal focused on isn't clear, or its eye is blurred, the other animal's eye decides; where the first
@@ -142,7 +142,7 @@ namespace FDR.Tools.Library.Test
                     .And.Contain($"; the AI model's head at {other.HeadX}, {other.HeadY}, about {other.HeadSize} pixels large, scores ").And.Contain("; the photo searched for other heads: 1 found; ");
             }
             DetailsOf("sharp", "measured").Should().Contain("in the outline of the eye the AI model found, ").And.NotContain("searched");
-            RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_ratings.xlsx")))[1..].Select(line => line.Split(';')[1])
+            MeasurementsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(PhotosPath, "Photos_measurements.xlsx")))[1..].Select(line => line.Split(';')[1])
                 .Should().Equal("the eye the AI model found on another animal", "the eye the AI model found on another animal", "the eye the AI model found");
         }
 
@@ -296,7 +296,7 @@ namespace FDR.Tools.Library.Test
 
         private Dictionary<string, string?> Versions() => Measured().ToDictionary(photo => photo.Key, photo => photo.Value.Model);
         private const string ChangedNothing = "\"Measure again\" (-force) changed nothing, as ";
-        private const string ToMeasureAgain = "run Rate again with \"Measure again\" (-force).";
+        private const string ToMeasureAgain = "run Measure again with \"Measure again\" (-force).";
 
         // Measured again in a run without the model, turned off or not installed, the photos keep the eyes found, as there's nothing
         // to measure anew
@@ -564,7 +564,7 @@ namespace FDR.Tools.Library.Test
             using var source = new CancellationTokenSource();
 
             WithLittleMemory(() => FluentActions.Invoking(() => Run(true, null, null, null, reporter => reporter.CancelAtProgress(source, 2), source.Token)).Should().Throw<OperationCanceledException>()
-                .WithMessage($"Rate cancelled after looking again at 2 of 3 photos in {PhotosPath}; its measurements are kept."));
+                .WithMessage($"Measuring cancelled after looking again at 2 of 3 photos in {PhotosPath}; its measurements are kept."));
 
             Heads().Should().ContainSingle();
             Run().Of(MessageType.Info).Should().Contain(PosesLine(TwoPoses));
@@ -904,7 +904,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[]], [[]],
                 null, new AnimalMeasure(890, 370, 3, 140, 540, eye, null) { Outline = new EyeOutlineMeasure(new SharpnessMeasure(902, 366, steepness, 30), 170) });
 
-            Rate.Described(measures.ToJudge(true, 25)).Should().StartWith(start);
+            Measure.Described(measures.ToJudge(true, 25)).Should().StartWith(start);
         }
 
         // From the head's limit on, and only with the model used
@@ -922,8 +922,8 @@ namespace FDR.Tools.Library.Test
             var judged = measures.ToJudge(withTheModel, 25);
 
             (judged.JudgedAtTheEyeFound, judged.JudgedSharpness, judged.JudgedLight, judged.Animal != null).Should().Be((atTheEye, atTheEye ? eye.Sharpness : atThePlace, atTheEye ? eye.Light : light, withTheModel));
-            Rate.MeasuredAtOf(judged).Should().Be(atTheEye ? "the eye the AI model found" : "the AF points in focus");
-            Rate.Described(judged).Should().StartWith(atTheEye ? "sharpness 380, corrected to 360 for the animal's size, in the 128-pixel square at the eye " : "sharpness 200 at ").And.Contain($"brightness {(atTheEye ? 91 : 50)} of 255 there");
+            Measure.MeasuredAtOf(judged).Should().Be(atTheEye ? "the eye the AI model found" : "the AF points in focus");
+            Measure.Described(judged).Should().StartWith(atTheEye ? "sharpness 380, corrected to 360 for the animal's size, in the 128-pixel square at the eye " : "sharpness 200 at ").And.Contain($"brightness {(atTheEye ? 91 : 50)} of 255 there");
         }
 
         // With no body found the size isn't known: neither told nor counted
@@ -935,7 +935,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(Width, Height, null, new Exposure(null, null, null, null), TestAnimals.FocusedInTheMiddle(Width, Height), null, false, null, null, null, [[]], [[]],
                 null, new AnimalMeasure(890, 370, 3, 140, bodySize, eye, null));
 
-            Rate.Described(measures.ToJudge(true, 25)).Should().StartWith(start).And.EndWith(end);
+            Measure.Described(measures.ToJudge(true, 25)).Should().StartWith(start).And.EndWith(end);
         }
 
         // A photo without a head or an AF place: at its AF place, or nowhere

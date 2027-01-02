@@ -2,7 +2,7 @@ using FDR.Tools.Library;
 
 namespace FDR.Tuning
 {
-    // What Rate measures at an eye the user judges, by the version of the measuring
+    // What Measure measures at an eye the user judges, by the version of the measuring
     internal sealed record MeasuredEye(string Sample, int X, int Y, int MeasuringVersion, SharpnessMeasure Sharpness, LightMeasure Light, double Detail);
 
     // Kept when the list shows the eye, so the results needn't open the photos

@@ -17,7 +17,7 @@ namespace FDR.Web
                 new("/Convert", "Convert", "fa-file-image"),
                 new("/Rename", "Rename", "fa-tag fa-flip-horizontal"),
                 new("/Resize", "Resize", "fa-up-right-and-down-left-from-center"),
-                new("/Rate", "Rate", "fa-star"),
+                new("/Measure", "Measure", "fa-gauge-high"),
                 new("/Hash", "Hash", "fa-key"),
                 new("/Verify", "Verify", "fa-check"),
                 new("/Diff", "Diff", "fa-not-equal"),
@@ -46,7 +46,7 @@ namespace FDR.Web
         // The most used pages are in the bar too, in its own order. It has room for no more than these.
         public static IReadOnlyList<MenuItem> Bar { get; } =
         [
-            .. new[] { "/Import", "/Convert", "/Rename", "/Resize", "/Rate", "/Verify", "/Cleanup", "/Output", "/Library/Pictures", "/Settings" }
+            .. new[] { "/Import", "/Convert", "/Rename", "/Resize", "/Measure", "/Verify", "/Cleanup", "/Output", "/Library/Pictures", "/Settings" }
                 .Select(page => Sections.SelectMany(section => section).SelectMany(item => item.Items.Prepend(item)).Single(item => item.Page == page))
         ];
     }

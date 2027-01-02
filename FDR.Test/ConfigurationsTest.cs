@@ -164,10 +164,10 @@ namespace FDR.Test
             RunFdr(copy, "-rename", workFolderPath, "-config", "x", "-verbose").Lines.Should().Contain($"Central configurations: {central}, up to date");
         }
 
-        // As the JPG and RAW folders, which decide what Cleanup deletes and what Rate rates, are shared through the central file
+        // As the JPG and RAW folders, which decide what Cleanup deletes and what Measure measures, are shared through the central file
         [TestCase("-folderinfo")]
         [TestCase("-cleanup")]
-        [TestCase("-rate")]
+        [TestCase("-measure")]
         public void TheCommandsThatTakeTheFoldersSyncFirst(string command)
         {
             var central = Path.Combine(tempFolderPath, "nas" + command, "configurations.json");
@@ -190,8 +190,8 @@ namespace FDR.Test
             else
             {
                 // With the RAWs in RAW, the folder would have JPGs only, with no RAWs to warn of
-                run.Lines.Should().Contain("Photos to rate: 1, in 1 folder");
-                run.Lines.Should().Contain($"RAWs without their JPG, not rated until they're converted: 1 in {workFolderPath}");
+                run.Lines.Should().Contain("Photos to measure: 1, in 1 folder");
+                run.Lines.Should().Contain($"RAWs without their JPG, not measured until they're converted: 1 in {workFolderPath}");
                 // The model's folder is this computer's own, which the sync keeps
                 run.Lines.Should().Contain(line => line.StartsWith($"AI model: not installed in {TestModelFolderPath}, ", StringComparison.Ordinal));
             }

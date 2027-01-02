@@ -25,7 +25,7 @@ namespace FDR.Tools.Library
 
     // What the AI model saw of a photo's animals in the closer square, as two photos are compared by it (see docs/analysis.md, the
     // model, M8): the patches of the animals and of the head with those touching them, a byte a number, about 270 KB a photo. Held in
-    // memory while a folder is rated, never kept. The places are in the upright picture's pixels.
+    // memory while a folder is measured, never kept. The places are in the upright picture's pixels.
     internal sealed class AnimalPatches
     {
         // Python's numbers, which the tuning tool's rounds may change

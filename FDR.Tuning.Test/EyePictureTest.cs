@@ -88,7 +88,7 @@ namespace FDR.Tuning.Test
             Enumerable.Range(0, EyePicture.Side).SelectMany(row => Enumerable.Range(0, EyePicture.Side).Select(column => part[column, row] == expected[column, row])).Should().NotContain(false, "a PNG loses nothing");
             var measured = store.MeasuredEyes.Load().Should().ContainSingle().Which.Value;
             measured.Should().BeEquivalentTo(new { Sample = eye.Photo.Id, X = x, Y = y, MeasuringVersion = Measuring.Version });
-            measured.Sharpness.Should().BeEquivalentTo(new { CentreX = 350, CentreY = 240 }, "it's measured in the picture as the camera wrote it, as Rate does");
+            measured.Sharpness.Should().BeEquivalentTo(new { CentreX = 350, CentreY = 240 }, "it's measured in the picture as the camera wrote it, as Measure does");
             measured.Sharpness.Steepness.Should().BeGreaterThan(0.3);
             measured.Light.BrightestTenth.Should().BeGreaterThan(200);
         }

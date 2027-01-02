@@ -14,10 +14,10 @@ using NUnit.Framework;
 
 namespace FDR.Web.Test
 {
-    // The Rate tab and the Rate page as on Linux, where FastStone's marks aren't set: this web's Platform says it isn't Windows.
+    // The Measure tab and the Measure page as on Linux, where FastStone's marks aren't set: this web's Platform says it isn't Windows.
     // FastStone's on/off is greyed with its note while it's off, and usable while it's on, as only a file brought over has it so;
     // its other settings can't be changed; and the database folder's place isn't shown, as FastStone's place means nothing there.
-    public class RateOffWindowsTest : WebTestBase
+    public class MeasureOffWindowsTest : WebTestBase
     {
         private const string Write = "FastStoneMarks.Write";
         private const string ReplaceMarks = "FastStoneMarks.ReplaceMarks";
@@ -32,7 +32,7 @@ namespace FDR.Web.Test
             TestModelFolders.Write(TestPlatform, modelFolder);
             try
             {
-                var page = await OpenPage("/Settings?tab=rate");
+                var page = await OpenPage("/Settings?tab=measure");
 
                 CanBeChanged(page, "AiModel.Use").Should().BeTrue();
                 CanBeChanged(page, "AiModel.UseGraphicsCard").Should().BeTrue();
@@ -40,7 +40,7 @@ namespace FDR.Web.Test
                 page.GetElementById("Rate_AiModel_FolderPlace").Should().NotBeNull();
                 page.QuerySelector("[id$='DatabaseFolderPlace']").Should().BeNull();
                 page.GetElementById("AiModelStatus")!.TextContent.Should().StartWith("Installed: version 1, for Linux ");
-                var options = await OpenPage("/Rate");
+                var options = await OpenPage("/Measure");
                 CanBeChanged(options, "AiModel.Use").Should().BeTrue();
             }
             finally
@@ -70,7 +70,7 @@ namespace FDR.Web.Test
             output.QuerySelector(".form-text")!.TextContent.Trim().Should().Be(WindowsOnlyNote);
         }
 
-        private Task<IHtmlDocument> SaveTheRateTab(IHtmlDocument page, string setting, string value)
+        private Task<IHtmlDocument> SaveTheMeasureTab(IHtmlDocument page, string setting, string value)
         {
             var changes = new { RateSettings = new[] { new { Setting = setting, Value = value, LoadedValue = RateFieldOf(page, setting).GetAttribute("data-loaded") } } };
             var form = (IHtmlFormElement)page.GetElementById("SettingsForm")!;
@@ -84,8 +84,8 @@ namespace FDR.Web.Test
             return await PageAfter(response);
         }
 
-        [TestCase("/Settings?tab=rate")]
-        [TestCase("/Rate")]
+        [TestCase("/Settings?tab=measure")]
+        [TestCase("/Measure")]
         public async Task FastStonesMarksCantBeTurnedOnWithTheirNote(string address)
         {
             var page = await OpenPage(address);
@@ -97,8 +97,8 @@ namespace FDR.Web.Test
         }
 
         // Only a file brought over from Windows has them on: they can be turned off, their other settings stay as they are
-        [TestCase("/Settings?tab=rate")]
-        [TestCase("/Rate")]
+        [TestCase("/Settings?tab=measure")]
+        [TestCase("/Measure")]
         public async Task FastStonesMarksOnCanBeTurnedOff(string address)
         {
             TurnFastStonesMarksOn();
@@ -114,9 +114,9 @@ namespace FDR.Web.Test
         public async Task SaveTurnsFastStonesMarksOff()
         {
             TurnFastStonesMarksOn();
-            var page = await OpenPage("/Settings?tab=rate");
+            var page = await OpenPage("/Settings?tab=measure");
 
-            var after = await SaveTheRateTab(page, Write, "false");
+            var after = await SaveTheMeasureTab(page, Write, "false");
 
             MessagesOf(after).Should().Equal("Saved the changes.");
             ((bool)TheConfigurationsFile["RateSettings"]!["FastStoneMarks"]!["Write"]!).Should().BeFalse();
@@ -130,9 +130,9 @@ namespace FDR.Web.Test
         {
             if (on) TurnFastStonesMarksOn();
             var before = TheConfigurationsFile.ToString();
-            var page = await OpenPage("/Settings?tab=rate");
+            var page = await OpenPage("/Settings?tab=measure");
 
-            var after = await SaveTheRateTab(page, setting, value);
+            var after = await SaveTheMeasureTab(page, setting, value);
 
             ErrorsOf(after).Should().Equal("Nothing was saved, as the page's changes couldn't be read.");
             TheConfigurationsFile.ToString().Should().Be(before);
@@ -140,28 +140,28 @@ namespace FDR.Web.Test
 
         [TestCase(false, Write, "true")]
         [TestCase(true, ReplaceMarks, "true")]
-        public async Task TheRatePageRefusesFastStonesOptionsThatCantBeChanged(bool on, string setting, string value)
+        public async Task TheMeasurePageRefusesFastStonesOptionsThatCantBeChanged(bool on, string setting, string value)
         {
             if (on) TurnFastStonesMarksOn();
-            var form = FormOf(await OpenPage("/Rate"));
-            Fill(form, "Folder", NewFolder("Rate " + Guid.NewGuid()));
+            var form = FormOf(await OpenPage("/Measure"));
+            Fill(form, "Folder", NewFolder("Measure " + Guid.NewGuid()));
             ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = setting, Value = value } });
 
             using var response = await SendForm(form);
 
-            response.StatusCode.Should().Be(HttpStatusCode.OK, "Rate shouldn't run");
-            ErrorsOf(await PageOf(response)).Should().Equal("Rate didn't run, as the page's options couldn't be read.");
+            response.StatusCode.Should().Be(HttpStatusCode.OK, "Measure shouldn't run");
+            ErrorsOf(await PageOf(response)).Should().Equal("Measure didn't run, as the page's options couldn't be read.");
         }
 
         // Turned off for the run, it runs without them, where with them it would stop for want of FastStone's database
         [Test]
-        public async Task TheRatePageRunsWithFastStonesMarksTurnedOff()
+        public async Task TheMeasurePageRunsWithFastStonesMarksTurnedOff()
         {
             TurnFastStonesMarksOn();
-            var folder = NewFolder("Rate " + Guid.NewGuid());
-            RatePageTest.WritePhoto(folder);
+            var folder = NewFolder("Measure " + Guid.NewGuid());
+            MeasurePageTest.WritePhoto(folder);
 
-            var (_, output) = await Run("/Rate", form =>
+            var (_, output) = await Run("/Measure", form =>
             {
                 Fill(form, "Folder", folder);
                 ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = Write, Value = "false" } });
@@ -175,8 +175,8 @@ namespace FDR.Web.Test
         public async Task ThePageOfARunWithOptionsThatCantBeChangedAnyMoreShowsTheFiles()
         {
             TurnFastStonesMarksOn();
-            var folder = NewFolder("Rate " + Guid.NewGuid());
-            var (run, _) = await Run("/Rate", form =>
+            var folder = NewFolder("Measure " + Guid.NewGuid());
+            var (run, _) = await Run("/Measure", form =>
             {
                 Fill(form, "Folder", folder);
                 ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = JsonConvert.SerializeObject(new[] { new { Setting = "ExcelList.Write", Value = "true" }, new { Setting = Write, Value = "false" } });
@@ -191,16 +191,16 @@ namespace FDR.Web.Test
             ErrorsOf(page).Should().BeEmpty();
         }
 
-        // Kept on, as the switch is usable while on: the page lets it through unchanged, and Rate stops at the start, as the web
+        // Kept on, as the switch is usable while on: the page lets it through unchanged, and Measure stops at the start, as the web
         // says it isn't on Windows, before it asks for FastStone or its database
         [Test]
-        public async Task TheRatePageRunsWithFastStonesMarksKeptOnStop()
+        public async Task TheMeasurePageRunsWithFastStonesMarksKeptOnStop()
         {
             TurnFastStonesMarksOn();
-            var folder = NewFolder("Rate " + Guid.NewGuid());
-            RatePageTest.WritePhoto(folder);
+            var folder = NewFolder("Measure " + Guid.NewGuid());
+            MeasurePageTest.WritePhoto(folder);
 
-            var (_, output) = await Run("/Rate", form => Fill(form, "Folder", folder));
+            var (_, output) = await Run("/Measure", form => Fill(form, "Folder", folder));
 
             ((int)output["errors"]!).Should().Be(1);
             LinesOf(output).Should().Contain(line => line.Contains("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write)."));
@@ -211,7 +211,7 @@ namespace FDR.Web.Test
         {
             TurnFastStonesMarksOn();
 
-            var page = await OpenPage("/Settings?tab=rate");
+            var page = await OpenPage("/Settings?tab=measure");
 
             var id = RateFieldOf(page, "FastStoneMarks.DatabaseFolder").Id;
             page.GetElementById(id + "Place").Should().BeNull();

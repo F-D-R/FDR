@@ -2570,3 +2570,57 @@ Proposed, not settled:
 Open:
 - What suggests the keywords. Not DINOv2 as it is, which learned from pictures alone, without words. Proposed: a model that learned pictures together with texts, such as CLIP, which says how well each word of a list fits a photo, so a new word needs no learning. Not tried yet; its size, speed and licence, and how well it knows the species, are to be checked, first on the samples that have a category already.
 - Whether the keywords are written into the pictures or their XMP sidecars too, for other programs. Rate writes the poses into the RAWs' sidecars as keywords already.
+
+### Culling in the tool (planned, 2027-01-01)
+
+Why: the sharpness Rate gave couldn't be checked. Neither the spot it was measured at nor the correction by the eye's size can be seen in FastStone, and other things decide too whether a photo is kept. So the user decides, in a page of the program that shows the measured values and draws on the photo where they come from. The measurements are a help, not a judgement.
+
+A trial page with the user's photos, outside this repository, was made and tried first. The user approved it on 2027-01-02: it's built as it is, and some of the keys are changed later.
+
+What it works on (agreed):
+- The photos are the base. The measurements are optional, and so is the library. Without measurements the page starts where the camera focused, and the sharpness is measured while the user looks.
+- The level is only the colour of the sharpness number. The stars are the user's alone: the program never sets or changes them, and every photo starts without.
+
+The page (agreed):
+- Two panes with a split bar. The large photo is at the left. The right pane has three parts of the same height: the controls with the EXIF data as a tab, the enlarged area (1x, 2x, 4x), and the navigation, the whole photo with a rectangle for each of the two.
+- The split bar's place is saved when it's released, in the configurations file, as this computer's own setting. The background (dark, grey or light) is saved there too, and it's on the Settings page with the culling's other settings.
+- A click or a drag moves the enlarged area. With Ctrl it's always the large photo. Holding the button hides everything drawn on the photo.
+- The overlays, the same in both: the camera's focus (orange), the eye and the head the AI model found (cyan, the head dashed), and the edge points the sharpness comes from (yellow). Each photo has one cross where the sharpness was measured, in the colour of what gave the place. A button is filled when it's on, an outline when it's off, and grey with the reason in its tooltip when the photo has nothing to show.
+- In the large photo's corner: the name, the sharpness, the stars and the delete mark.
+- The film strip at the bottom or at the left: all photos, only the ones of the same pose or movement, or none. The sharpness is on the thumbnail.
+- The colours of the sharpness: Trash red, Soft warm yellow, Sharp dark green, Very sharp light green. A number from the AF points or a tracked body is grey, as it's mostly the animal's contour and higher than the eye's. The best of a pose has a crown.
+- A folder is chosen and the photos are filtered with a button each.
+- Measuring by hand: the user draws a shape, and the sharpness inside it is measured.
+
+The files (agreed):
+- `-rate` becomes `-measure`, on the web too, as the program measures, and the rating is the user's.
+- The measurements are in `.measurements.json.gz` instead of `.ratings.json.gz`. The user renames the few existing ones by hand.
+- Proposed: the stars, the delete marks and the shapes drawn by hand are in `.ratings.json` in the folder, as each computer has a library of its own.
+- `-library` reads both files, if they're there. A photo deleted in the culling, by Cleanup or on the library's pages is deleted from the library too.
+
+The steps, each a commit of its own that can be used without the later ones:
+- [x] 1. Rate becomes Measure, with its file (2027-01-02).
+    - The command is `-measure`, the page is Measure at `/Measure` with the icon `gauge-high`, and the Settings page's tab is Measure. The code's names, the texts and the two documents (`docs/measure.md`, formerly `docs/rate.md`) follow. "Rating" is left only where it's one: in the XMP sidecars and FastStone's marks.
+    - The file is `.measurements.json.gz`. The former name isn't read, as only a few folders have one: until it's renamed, its folder would be measured again.
+    - The Excel list is `{pfolder}_measurements.xlsx` by default, and its sheet "Measurements". A name set by the user stays. A list written with the former default stays too, beside the new one.
+    - The poses' keywords are under `Measure` instead of `Rate`. The ones an earlier run noted count as Measure's own under any parent, so the next run replaces them, and a keyword of another program under `Rate` stays (tested first, and seen to fail).
+    - The setting "Rating limits" is called "Sharpness limits", and a stopped run says "Measuring cancelled".
+    - Left: the section `RateSettings` in the configurations file, with the classes and partials named after it. Proposed as a commit of its own: an older program would take the defaults instead of a renamed section and could put them into the central file, so the file needs a higher format version, and every computer that shares it the new program.
+- [ ] 2. Measure writes the level, the pose and the movement into its file. Nothing is measured again for it.
+- [ ] 3. The page: the two panes, the navigation, zooming and the overlays.
+- [ ] 4. The film strip and the sharpness on the thumbnails.
+- [ ] 5. The user's ratings in their file.
+- [ ] 6. The deletions, in the background, with a list of what goes before it starts. The library follows.
+- [ ] 7. The library reads the two files.
+- [ ] 8. Measuring by hand.
+- [ ] 9. Later: the focus points of the older Canons, deleting from the library's pages, Cleanup's part in the library, and adding the photos to the library as an action of the import.
+
+Open:
+- After a mark: staying on the photo or going on to the next one.
+- Whether a place chosen by hand stays for the next photos.
+- What the wheel does on the photo: the next photo, or zooming.
+- Whether the delete mark is one of its own beside the stars, or the lowest rating.
+- Whether the ratings go to FastStone too.
+- What's deleted with a photo: its JPG and its RAW, but a modified JPG of it? Proposed: it asks if there is one.
+- Whether the photos are deleted for good, or moved into a folder first.
+- The poses side by side, and showing only some parts of the page: to be judged while it's used.

@@ -21,7 +21,7 @@
     const [from, to] = [100, 450];
     const [left, right, top, rowHeight, barHeight] = [158, 12, 26, 96, 72];
 
-    // By the ids of the sliders, and what's measured. It starts as Rate does it now, and the original is its former way.
+    // By the ids of the sliders, and what's measured. It starts as Measure does it now, and the original is its former way.
     const start = { ...Object.fromEntries(tried.map(slider => [slider.id, Number(slider.dataset.start)])), Measured: 'found' };
     const original = { ...start, ...Object.fromEntries(tried.filter(slider => slider.dataset.original).map(slider => [slider.id, Number(slider.dataset.original)])), Measured: 'square' };
     const keptAs = 'SharpnessResults';
@@ -52,7 +52,7 @@
     // The same ones for the numbers in brackets
     const counted = () => eyes.filter(eye => measuredOf(eye, changed));
 
-    // As Rate counts, in whole thousandths
+    // As Measure counts, in whole thousandths
     const sharpnessOf = (eye, values) => Math.floor(measuredOf(eye, values).sharpness + factors.reduce((sum, { id }) => {
         const factor = factorOf[id](eye);
         return sum + (factor ? Math.round(values[id] * factor.counts) : 0);

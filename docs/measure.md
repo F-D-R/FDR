@@ -1,6 +1,6 @@
-# How Rate judges a photo
+# How Measure judges a photo
 
-This describes, step by step, how Rate gets from a photo to its level, and why it does it that way.
+This describes, step by step, how Measure gets from a photo to its level, and why it does it that way.
 
 Each step says what the program does today, why, and what follows from it. What it's meant to do, but doesn't yet, is set apart like this:
 
@@ -16,50 +16,50 @@ The history, with all the numbers measured, is in [analysis.md](analysis.md), un
 
 ## Step 1. The RAW is needed
 
-Rate judges the sharpness where the camera focused, not over the whole picture. In a good photo most of the picture may be soft on purpose, and in a bad one the wing may be sharp and the head soft. So Rate has to know where the camera focused, and it reads that from the RAW only. A JPG made by Convert has the RAW's other data, but not this.
+Measure judges the sharpness where the camera focused, not over the whole picture. In a good photo most of the picture may be soft on purpose, and in a bad one the wing may be sharp and the head soft. So Measure has to know where the camera focused, and it reads that from the RAW only. A JPG made by Convert has the RAW's other data, but not this.
 
 The picture is taken from the RAW too: the large JPEG the camera puts into it. The JPG beside the RAW isn't used, for two reasons:
 
 - It may have been sharpened already, in an editing program or when it was resized. That makes its edges steeper than the camera recorded them, so a soft photo could pass as a sharp one.
 - It may have been cropped or resized, so the place where the camera focused would be somewhere else in it.
 
-Rate doesn't develop the RAW's own data, so what it measures is the sharpness of the camera's picture, and the camera has sharpened that too. How much depends on the camera's settings. On a Canon it's part of the picture style, which can be changed at any time, also during a shoot. The levels' limits were set on photos taken with the Standard style. With another style the same photo can measure sharper or softer, and get another level.
+Measure doesn't develop the RAW's own data, so what it measures is the sharpness of the camera's picture, and the camera has sharpened that too. How much depends on the camera's settings. On a Canon it's part of the picture style, which can be changed at any time, also during a shoot. The levels' limits were set on photos taken with the Standard style. With another style the same photo can measure sharper or softer, and get another level.
 
 What follows:
 
-| What's there | What Rate does |
+| What's there | What Measure does |
 |---|---|
-| A JPG and its RAW, with the same name | It's rated. The JPG only shows that the photo is still there; nothing is measured on it. |
+| A JPG and its RAW, with the same name | It's measured. The JPG only shows that the photo is still there; what's measured is the RAW. |
 | The same, but the RAW has only a small preview in it | It gets no level, as the sharpness of a small picture can't be compared. Small means under 90% of the camera's own picture size. |
-| A RAW whose own JPG was deleted, but a modified one of it is there, e.g. a crop | It's rated the same way, as you've kept the photo. More about it below. |
-| A RAW without any JPG | It isn't rated. Its JPG may have been deleted while culling, and the RAW not yet, or it isn't converted yet. |
+| A RAW whose own JPG was deleted, but a modified one of it is there, e.g. a crop | It's measured the same way, as you've kept the photo. More about it below. |
+| A RAW without any JPG | It isn't measured. Its JPG may have been deleted while culling, and the RAW not yet, or it isn't converted yet. |
 | A JPG without a RAW, e.g. a phone's photo, a panorama or a resized copy | It gets no level, as only the RAW tells where the camera focused. More about it below. |
 
 ### The modified JPGs of a RAW
 
-A JPG belongs to a RAW if it has the same name, or if its name goes on after the RAW's with anything but a digit. So `IMG_0001c.jpg` and `IMG_0001 crop.jpg` belong to `IMG_0001.CR3`, but `IMG_00012.jpg` is another photo. That's the same rule as in Cleanup: a RAW that Cleanup keeps is a photo you've kept, so Rate has to know it too. Without it, Rate could choose another shot of the pose as the Best, though you've kept and edited a better one.
+A JPG belongs to a RAW if it has the same name, or if its name goes on after the RAW's with anything but a digit. So `IMG_0001c.jpg` and `IMG_0001 crop.jpg` belong to `IMG_0001.CR3`, but `IMG_00012.jpg` is another photo. That's the same rule as in Cleanup: a RAW that Cleanup keeps is a photo you've kept, so Measure has to know it too. Without it, Measure could choose another shot of the pose as the Best, though you've kept and edited a better one.
 
 FastStone's mark for the photo's level goes on every JPG of the RAW, also on the modified ones, if marks on the JPGs are turned on. A mark you've set by hand on one of them counts for that file alone, and it's kept unless you turn on "Replace marks already set". There are two exceptions:
 
 - **A modified JPG is never marked as Trash.** You've put work into it, so you wanted to keep it. And if you deleted it by its mark, Cleanup would delete its RAW too.
-- **A panorama gets no mark.** A single photo's sharpness says nothing about the whole. Rate knows a panorama by its name, if that has the numbers of its first and last photo, e.g. `IMG_0010-0015p.jpg`.
+- **A panorama gets no mark.** A single photo's sharpness says nothing about the whole. Measure knows a panorama by its name, if that has the numbers of its first and last photo, e.g. `IMG_0010-0015p.jpg`.
 
 ### A JPG without its RAW
 
 It gets no level, not even with the AI model turned on, and without a level it can't be Best. What happens to it depends on its folder:
 
-- **The folder has RAWs too**, e.g. a phone's photos among the camera's: these JPGs are left out, and Rate says how many.
-- **The folder has no RAWs**, e.g. resized copies or a phone's photos: it's rated only if it's the folder you chose. Its photos are only grouped into poses and movements, which are found by comparing the pictures and their shooting times. Only the Excel list gets these: the XMP sidecars are for RAWs only, and FastStone has no place for poses.
+- **The folder has RAWs too**, e.g. a phone's photos among the camera's: these JPGs are left out, and Measure says how many.
+- **The folder has no RAWs**, e.g. resized copies or a phone's photos: it's looked at only if it's the folder you chose. Its photos are only grouped into poses and movements, which are found by comparing the pictures and their shooting times. Only the Excel list gets these: the XMP sidecars are for RAWs only, and FastStone has no place for poses.
 
 > **Goal**, for a folder without RAWs:
 >
-> - With the AI model, Rate looks for the eye in the whole picture, as there's no focus place to start from. Where it finds one, the JPG can get a level. The poses are needed then too, to choose the Best ones. The levels go to the Excel list and to FastStone's marks on the JPGs.
-> - Without the AI model its photos are only grouped into poses and movements, as today. If the Excel list is turned off, Rate skips the folder and says why, as nothing useful would come out of it.
+> - With the AI model, Measure looks for the eye in the whole picture, as there's no focus place to start from. Where it finds one, the JPG can get a level. The poses are needed then too, to choose the Best ones. The levels go to the Excel list and to FastStone's marks on the JPGs.
+> - Without the AI model its photos are only grouped into poses and movements, as today. If the Excel list is turned off, Measure skips the folder and says why, as nothing useful would come out of it.
 > - To be solved first: these JPGs may have been sharpened or made smaller, and both make the edges steeper. By the usual limits a soft photo could come out as sharp.
 
 ## Step 2. What's read from the RAW
 
-In the tables of this part, *kept* means in the measurement file, the hidden `.ratings.json.gz` in the photos' folder. What's in it isn't measured again in the next run. *Shown* means in the details of the run's messages.
+In the tables of this part, *kept* means in the measurement file, the hidden `.measurements.json.gz` in the photos' folder. What's in it isn't measured again in the next run. *Shown* means in the details of the run's messages.
 
 | What | Where the camera keeps it | What it's for |
 |---|---|---|
@@ -73,7 +73,7 @@ In the tables of this part, *kept* means in the measurement file, the hidden `.r
 | What the camera found: a person, an animal, a vehicle or nothing | The AF tracking record | Kept and shown, but not used. The camera looks for what its setting tells it to, Canon's "Subject to detect", so with Animals set this says mostly an animal. It's recorded only with Servo AF too. The setting itself isn't read. |
 | The large JPEG | The RAW's own picture | Everything is measured on it, also the colour averages for the poses. The results are kept, the picture isn't. |
 
-Each camera records its focus in its own way, so Rate needs a reader for each:
+Each camera records its focus in its own way, so Measure needs a reader for each:
 
 | Camera | AF points | Tracking record |
 |---|---|---|
@@ -84,12 +84,12 @@ Each camera records its focus in its own way, so Rate needs a reader for each:
 What follows:
 
 - A photo of any other camera gets no level. It still belongs to a pose.
-- On the R5 the AF point stays in the zone where the subject was first found. If the bird moved on, Rate measures beside it.
-- If the focus record is missing or broken, Rate warns, measures the rest, and gives no level.
+- On the R5 the AF point stays in the zone where the subject was first found. If the bird moved on, the sharpness is measured beside it.
+- If the focus record is missing or broken, Measure warns, measures the rest, and gives no level.
 
 ## Step 3. Where the camera focused
 
-Rate takes the first of these that's there:
+Measure takes the first of these that's there:
 
 1. **The part the camera tracked**, with its box.
 2. **The AF points in focus**, if nothing was tracked, as always with One-Shot AF.
@@ -125,13 +125,13 @@ The limits of the AF points in focus are only the eye's values taken over, not s
 
 How often each happens, on 5,168 photos of birds taken with the R5 Mark II: the eye 59%, the body 19%, the face 17%, the AF area alone 3%, the head 2%. So without the AI model more than a fifth of them get no level, mostly because of the body. On 4,683 other photos with nothing tracked, 58% had AF points in focus and 42% only the AF area.
 
-Rate trusts the camera here and doesn't check it. The camera's known mistakes: the box is beside or behind the eye of a fast bird, a coloured patch of the wing is taken for a face, and a flower for an eye. With One-Shot AF the place is where the focus was set: if you compose the picture again after focusing, or the person moves, Rate measures beside the eye.
+Measure trusts the camera here and doesn't check it. The camera's known mistakes: the box is beside or behind the eye of a fast bird, a coloured patch of the wing is taken for a face, and a flower for an eye. With One-Shot AF the place is where the focus was set: if you compose the picture again after focusing, or the person moves, the sharpness is measured beside the eye.
 
 ## Step 4. How the sharpness is measured there
 
 ### What sharpness means here
 
-Rate measures how steep the edges are. At a sharp edge the brightness changes from dark to bright within a pixel or two, at a soft one over many. In a square of 128 × 128 pixels:
+What's measured is how steep the edges are. At a sharp edge the brightness changes from dark to bright within a pixel or two, at a soft one over many. In a square of 128 × 128 pixels:
 
 1. The picture is turned into brightness only.
 2. The edge points are found: the pixels where the brightness changes more than at the ones before and behind them, across the edge. So each pixel along an edge is a point, and a long edge has many. A point counts only if the brightness rises by at least 24 of 255 within 5 pixels around it, as weaker ones are mostly noise. Where the brightness doesn't change at all there's no edge, even right beside one.
@@ -149,7 +149,7 @@ It's measured on the photo's own pixels, so it's what you see at 100%. Only a pi
 
 ### What the number means
 
-Rate shows the sharpness in thousandths. For a plain edge, 1,000 divided by the number is about how many pixels it takes from dark to bright. Measured on drawn pictures:
+Measure shows the sharpness in thousandths. For a plain edge, 1,000 divided by the number is about how many pixels it takes from dark to bright. Measured on drawn pictures:
 
 | Drawn picture | Sharpness |
 |---|---|
@@ -226,15 +226,15 @@ These aren't decided yet.
 1. **More cameras.** Each needs its own reader. Without one, its photos get no level.
 2. **Fast birds.** The R5 Mark II also keeps its 12 earlier tracking records, with their times. They could tell where the bird was going, so where its eye was at the moment of the shot.
 3. **What the camera found** isn't used. An eye tracked while no animal or person was found, for example, could be a reason for doubt.
-4. **The camera's sharpening.** Canon's RAWs record its values one by one (strength, fineness and threshold), beside the picture style. Rate could read them, and warn when a photo was sharpened in another way than the ones the limits were set on, or than the rest of its folder. It should compare the values, not the style's name, as any style can be changed, and photographers can make their own.
-5. **The camera's own JPGs.** For someone who shoots only JPGs, the camera's own JPG may still have the AF points in it, unlike a converted one. Rate doesn't look for them.
-6. **Landscapes.** Rate could tell a shallow depth of field from a deep one, and choose the Best of several shots of the same view by that. The pose tells which shots show the same view. To be checked first:
+4. **The camera's sharpening.** Canon's RAWs record its values one by one (strength, fineness and threshold), beside the picture style. Measure could read them, and warn when a photo was sharpened in another way than the ones the limits were set on, or than the rest of its folder. It should compare the values, not the style's name, as any style can be changed, and photographers can make their own.
+5. **The camera's own JPGs.** For someone who shoots only JPGs, the camera's own JPG may still have the AF points in it, unlike a converted one. Measure doesn't look for them.
+6. **Landscapes.** Measure could tell a shallow depth of field from a deep one, and choose the Best of several shots of the same view by that. The pose tells which shots show the same view. To be checked first:
    - Whether the AF points in focus are enough for it. If the camera marks a point only where the picture is sharp enough, there should be fewer of them with a shallower depth of field. Then the place and the sharpness of each point would have to be kept. But the camera may mark only what's at about the distance it focused at, whatever the depth of field is.
    - If they aren't enough, whether squares all over the picture tell it, with the place and the sharpness of each kept. These would need no AF points, so they'd work for every camera.
 
 # Part 2. Measuring with the AI model
 
-The AI model finds the animal, its head and its eye in the picture. Rate then measures how sharp the edges of that eye are, as in step 4. So the model only says *where* to measure. It doesn't say whether the photo is sharp, or good.
+The AI model finds the animal, its head and its eye in the picture. Then the sharpness of that eye's edges is measured, as in step 4. So the model only says *where* to measure. It doesn't say whether the photo is sharp, or good.
 
 Steps 1 to 3 are the same with the model: the RAW is still needed, and the model starts its search at the place where the camera focused.
 
@@ -245,7 +245,7 @@ How to get the model, and what to do when it can't be used, is in [The AI model]
 The model has two parts:
 
 - **The ready-made part** is DINOv2, in its small size, made by Meta. It learned from more than a hundred million pictures, without being told what's in them. It cuts a picture into *patches* of 14 × 14 pixels, and describes each by 384 numbers. Patches that show similar things get similar numbers: two of feathers are alike, one of feathers and one of water aren't. What a single number means can't be told.
-- **The learned part** was made for Rate: small files that tell how much each of the 384 numbers counts for an animal, for a head and for an eye. Added up, they give each patch three *scores*: how much it looks like a part of an animal, of a head and of an eye. A higher score means that it looks more like one.
+- **The learned part** was made for Measure: small files that tell how much each of the 384 numbers counts for an animal, for a head and for an eye. Added up, they give each patch three *scores*: how much it looks like a part of an animal, of a head and of an eye. A higher score means that it looks more like one.
 
 The learned part comes mostly from photos of birds:
 
@@ -256,15 +256,15 @@ So the model does best on birds. It knows deer and hares less, and it hasn't bee
 
 ### When the model is used
 
-| What's there | What Rate does |
+| What's there | What Measure does |
 |---|---|
 | The "Use AI model" setting is on, and the model is installed | The model looks for the eye in every photo whose RAW tells where the camera focused. |
 | The "Use AI model" setting is off | Every photo is measured and judged as in part 1, even if its eye was found in an earlier run. |
 | The "Use AI model" setting is on, but the model isn't installed or can't be used | The photos not measured yet are measured and judged as in part 1. Those already measured with the model in an earlier run are still judged by what it found then (step 8). |
 | The RAW has only a small preview in it (step 1) | The model doesn't look at this photo. The photo gets no level, as in part 1. |
-| It isn't known where the camera focused, e.g. with a camera whose focus record Rate can't read yet, or for a JPG without its RAW | The model doesn't look at this photo, as its search has nowhere to start. The photo gets no level, as in part 1. |
+| It isn't known where the camera focused, e.g. with a camera whose focus record Measure can't read yet, or for a JPG without its RAW | The model doesn't look at this photo, as its search has nowhere to start. The photo gets no level, as in part 1. |
 
-> **Goal:** where it isn't known where the camera focused, the model looks for the eye in the whole picture. That's for the JPGs in a folder without RAWs (step 1), and for photos from cameras whose focus record Rate can't read yet. Where it finds an eye, the photo can get a level.
+> **Goal:** where it isn't known where the camera focused, the model looks for the eye in the whole picture. That's for the JPGs in a folder without RAWs (step 1), and for photos from cameras whose focus record Measure can't read yet. Where it finds an eye, the photo can get a level.
 
 The first lines of the run's messages say which version of the model is used and what it runs on, or that it's turned off, not installed, or why it can't be used.
 
@@ -358,7 +358,7 @@ The outline gives the size of the eye: the width of a circle that covers as much
 
 ## Step 8. Measuring at the eye found
 
-With a clear head Rate measures the eye itself, not a square around it:
+With a clear head the eye itself is measured, not a square around it:
 
 1. Only the edges in the eye's outline and close around it count, as far as half of its radius. So around an eye 80 pixels wide 20 more pixels count. The edge of the eye is there, and the finest feathers beside it.
 2. The sharpness comes from these edges in the same way as in step 4.
@@ -367,7 +367,7 @@ With a clear head Rate measures the eye itself, not a square around it:
 
 The square of step 4 has more in it than the eye: feathers, the beak, and what's behind the head. With a small eye most of the square is something else.
 
-In two cases Rate measures the square of 128 × 128 pixels after all, with its middle at the eye found:
+In two cases the square of 128 × 128 pixels is measured after all, with its middle at the eye found:
 
 - **No eye is seen** (step 7). Then the outline is that of something else.
 - **The eye has fewer than 20 edge points.**
@@ -380,7 +380,7 @@ What follows from the place:
 2. **The "Eye" limits always count there.** Without the model, what the camera tracked decides which of the three sets of limits counts: "Eye", "Tracked face or head" or "AF points in focus".
 3. **More photos get a level**: also the ones where the camera tracked only the body, or recorded only the AF area.
 4. **Without a clear head**, in the search of step 10 either, the photo is Trash if another photo of its burst has one where the camera focused (step 6). Else it's judged where the camera focused, as in part 1.
-5. **If the square is measured, and has fewer than 80 edge points too**, the photo gets no level. Rate doesn't go back to the place where the camera focused then.
+5. **If the square is measured, and has fewer than 80 edge points too**, the photo gets no level. Measure doesn't go back to the place where the camera focused then.
 6. **The Best of a pose is chosen at the same place**, by the sharpness and the light at the eye found. Which photos are of the same pose is found by the pictures' colours, as without the model, and then by the heads (step 11).
 7. **Both places are measured and kept**, the eye found and the place where the camera focused. So after the "Use AI model" setting is turned off, nothing is measured again: the next run judges the photos where the camera focused. After it's turned on, the next run measures the photos again that were measured without the model.
 
@@ -417,7 +417,7 @@ What the model adds, *kept* and *shown* as in part 1:
 Each photo's measurements say which version of the model measured it. Installing a newer model doesn't start measuring the older photos again, as that can take hours:
 
 - **Photos measured with an older model** keep their measurements. The run's messages say how many there are in each folder and which versions measured them, and a warning at the end gives their number in all folders.
-- **"Measure again"** on the Rate page, or `-force` on the command line, measures these photos with the installed model, and only these. The others would get the same numbers again. If you stop the run, the next one with "Measure again" goes on with the photos that are left.
+- **"Measure again"** on the Measure page, or `-force` on the command line, measures these photos with the installed model, and only these. The others would get the same numbers again. If you stop the run, the next one with "Measure again" goes on with the photos that are left.
 - **New photos** are measured with the installed model. So until you use "Measure again", a folder can have photos measured with two versions, and they're compared with each other.
 - **Without asking**, a photo is measured again with the installed model if it was measured without the model, if its file has changed, if the program measures in a new way since then, or if you changed the "Sharp from" limit or how much the eye's size counts, and the whole picture has to be searched for that (step 10).
 - **Photos measured with a newer model** than the installed one, e.g. on another computer, are taken as they are, and the run warns about them. "Measure again" and a raised limit leave them alone, so an older model doesn't replace what a newer one found.
@@ -427,7 +427,7 @@ Each photo's measurements say which version of the model measured it. Installing
 
 Checked on 320 photos of animals, mostly birds, each judged by eye at 200%: 219 of them, 68%, got the same level. That's about as often as the same eye gets the same level when it's judged by eye twice, so not much more can be expected. How much the size counts (step 9) was chosen on the same photos, which makes this a little too good.
 
-An older comparison, from when Rate still measured the square at the eye found and no size counted. Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
+An older comparison, from when Measure still measured the square at the eye found and no size counted. Compared with photos judged by eye at 200%, nearly all of birds. "Right" means that the photo got the same level as when judged by eye:
 
 | What the camera tracked | Right at the camera's place | Right at the eye found |
 |---|---|---|
@@ -479,7 +479,7 @@ What follows:
 
 The 25 was chosen on 320 photos judged by eye. With it 219 got the same level as when judged by eye. Without the correction it was 203, with half of it 214, and with twice as much 205.
 
-**The setting "An eye twice as large counts as sharper by"**, among the rating limits on the Settings page, changes the 25. It can be from 0 to 50. With a higher number small eyes have to be sharper for the same level, and large ones less sharp. With 0 no size counts. After a change nothing has to be measured again, as the sharpness and the size of the eye are kept apart. Only a photo that falls under the "Sharp from" limit by it is looked at once more, if there are other animals in it (step 10).
+**The setting "An eye twice as large counts as sharper by"**, among the sharpness limits on the Settings page, changes the 25. It can be from 0 to 50. With a higher number small eyes have to be sharper for the same level, and large ones less sharp. With 0 no size counts. After a change nothing has to be measured again, as the sharpness and the size of the eye are kept apart. Only a photo that falls under the "Sharp from" limit by it is looked at once more, if there are other animals in it (step 10).
 
 ### Where the eye itself isn't measured
 
@@ -516,7 +516,7 @@ What follows:
 
 ## Step 11. Comparing the heads
 
-Two photos are of the same pose if their pictures are alike. Rate finds that by their colours, added up across and down the picture, with the model and without it. But if a bird only turns its head or opens its beak, these colours hardly change. So with the model the heads are compared too, and two photos whose heads are different aren't of the same pose.
+Two photos are of the same pose if their pictures are alike. Measure finds that by their colours, added up across and down the picture, with the model and without it. But if a bird only turns its head or opens its beak, these colours hardly change. So with the model the heads are compared too, and two photos whose heads are different aren't of the same pose.
 
 The heads of two photos are compared if all of these are true:
 
@@ -540,7 +540,7 @@ What follows:
 - **If neither head is clear, or the photos can't be laid on each other**, the colours alone decide.
 - **A photo is compared with the sharpest one of the pose**, as with the colours. Two others of the same pose can differ from each other a little more.
 - **The same head can look different** if the closer square is much larger in one of the two photos, as the model sees the head at another scale then. In the trials that took one pose apart wrongly, of 38 pairs of photos.
-- **The two numbers of every pair compared are kept.** The patches aren't: they stay in the computer's memory until the photos of the folder are done. So if a folder was measured before Rate compared heads, or gets new photos later, the model looks again at the photos that have to be compared. That's done once, and takes two of the three looks. If you change the "Likeness" setting to a value from 80 to 100%, nothing has to be looked at again.
+- **The two numbers of every pair compared are kept.** The patches aren't: they stay in the computer's memory until the photos of the folder are done. So if a folder was measured before Measure compared heads, or gets new photos later, the model looks again at the photos that have to be compared. That's done once, and takes two of the three looks. If you change the "Likeness" setting to a value from 80 to 100%, nothing has to be looked at again.
 - **If the "Use AI model" setting is off**, the heads don't count, not even the ones compared in an earlier run.
 
 The run's messages say how many pairs of photos aren't of the same pose because of their heads. The details name them, with the two numbers.
@@ -559,8 +559,8 @@ Within a burst that shows a head this is done (step 6). What's left:
 >
 > - A head cut by the edge of the picture can still be clear to the model. Then it's to count as none.
 > - "Too dark" was a middle brightness under 20 of 255 at the eye.
-> - A whole burst without a head, or a single photo, is judged where the camera focused, as it can be a flower or a landscape. How Rate tells a hidden head from these is still open.
-> - A head in the water, as with a fishing bird, or one tucked into the feathers isn't a fault, but such a photo is Trash now if its burst shows a head. How Rate tells these is open too.
+> - A whole burst without a head, or a single photo, is judged where the camera focused, as it can be a flower or a landscape. How Measure tells a hidden head from these is still open.
+> - A head in the water, as with a fishing bird, or one tucked into the feathers isn't a fault, but such a photo is Trash now if its burst shows a head. How Measure tells these is open too.
 
 ### The best of a pose
 

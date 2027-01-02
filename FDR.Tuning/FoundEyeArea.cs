@@ -16,7 +16,7 @@ namespace FDR.Tuning
 
         public static IReadOnlyList<int> Around { get; } = Enumerable.Range(0, MostAround / AroundStep + 1).Select(step => step * AroundStep).ToList();
 
-        // Rate's, as with fewer there may be too few in every direction to tell anything
+        // Measure's, as with fewer there may be too few in every direction to tell anything
         public const int LeastEdges = Measuring.LeastEdgesOfAnEye;
 
         public static FoundEyeArea Of(AiModelSession model, SampleStore store, SamplePhoto photo, FoundHead head)
@@ -24,7 +24,7 @@ namespace FDR.Tuning
             ArgumentNullException.ThrowIfNull(model);
             var (picture, turn) = EyePicture.Open(store, photo);
             using var asWritten = picture;
-            // Measured as the camera wrote it, as Rate does, since how much a photo is scaled down for that depends on its rows
+            // Measured as the camera wrote it, as Measure does, since how much a photo is scaled down for that depends on its rows
             using var upright = turn == RotateMode.None ? null : picture.Clone(context => context.Rotate(turn));
             var area = EyeArea.Of(model, upright ?? picture, head.X, head.Y, head.Size);
             return new FoundEyeArea(photo.Id, model.Version, Version, area, Measuring.InArea(picture, area, Around, LeastEdges, turn).Select(at => at.WithoutDecidingEdges()).ToList());

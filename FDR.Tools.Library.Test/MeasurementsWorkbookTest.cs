@@ -9,28 +9,28 @@ using NUnit.Framework;
 
 namespace FDR.Tools.Library.Test
 {
-    // The Excel list of a folder's ratings (RatingsWorkbook). What a workbook is made of is checked by KeywordsWorkbookTest.
+    // The Excel list of a folder's measurements (MeasurementsWorkbook). What a workbook is made of is checked by KeywordsWorkbookTest.
     [TestFixture]
-    public class RatingsWorkbookTest : TempFolderTestBase
+    public class MeasurementsWorkbookTest : TempFolderTestBase
     {
         private const string Header = "Photo;Measured at;Size in frame;Sharpness;Pose;Movement;Level;Level text;No level reason";
 
         // Each row's cells with a semicolon between them, the empty ones too
         internal static List<string> RowsOf(byte[] content) =>
-            Workbook.Read(new MemoryStream(content)).Select(row => string.Join(';', RatingsWorkbook.Columns.Select((_, column) => row.GetValueOrDefault(column, "")))).ToList();
+            Workbook.Read(new MemoryStream(content)).Select(row => string.Join(';', MeasurementsWorkbook.Columns.Select((_, column) => row.GetValueOrDefault(column, "")))).ToList();
 
-        private static RatingsWorkbook.Row Named(string photo, int sharpness = 380) => new(photo, "the eye", sharpness, 1, null, Level.Sharp, null);
+        private static MeasurementsWorkbook.Row Named(string photo, int sharpness = 380) => new(photo, "the eye", sharpness, 1, null, Level.Sharp, null);
 
         // An empty value where there's none, the size in the frame empty until the model gives it, the level as its number and in
         // words, else why there's none
         [Test]
         public void ARowHoldsThePhotosValues()
         {
-            var content = RatingsWorkbook.ContentOf([
-                new RatingsWorkbook.Row("260823_0101", "the eye", 392, 12, 3, Level.Best, null),
-                new RatingsWorkbook.Row("260823_0104", "the body", null, 12, null, null, WhyNoLevel.BodyTracked),
-                new RatingsWorkbook.Row("260823_0110", null, null, 1000, null, null, WhyNoLevel.NoPlace),
-                new RatingsWorkbook.Row("260823_0111", "the AF points in focus", 0, 13, null, Level.Trash, null)]);
+            var content = MeasurementsWorkbook.ContentOf([
+                new MeasurementsWorkbook.Row("260823_0101", "the eye", 392, 12, 3, Level.Best, null),
+                new MeasurementsWorkbook.Row("260823_0104", "the body", null, 12, null, null, WhyNoLevel.BodyTracked),
+                new MeasurementsWorkbook.Row("260823_0110", null, null, 1000, null, null, WhyNoLevel.NoPlace),
+                new MeasurementsWorkbook.Row("260823_0111", "the AF points in focus", 0, 13, null, Level.Trash, null)]);
 
             RowsOf(content).Should().Equal(Header,
                 "260823_0101;the eye;;392;12;3;3;Best;",
@@ -43,7 +43,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheNumbersAreNumbersAndTheNamesTexts()
         {
-            var content = RatingsWorkbook.ContentOf([new RatingsWorkbook.Row("0012", "the eye", 392, 12, 5, Level.Best, null)]);
+            var content = MeasurementsWorkbook.ContentOf([new MeasurementsWorkbook.Row("0012", "the eye", 392, 12, 5, Level.Best, null)]);
 
             using var zip = new ZipArchive(new MemoryStream(content));
             using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
@@ -55,7 +55,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AListOfNoPhotosIsItsHeader()
         {
-            RowsOf(RatingsWorkbook.ContentOf([])).Should().Equal(Header);
+            RowsOf(MeasurementsWorkbook.ContentOf([])).Should().Equal(Header);
         }
 
         // In the order of the names in any letter case, the same name in other capitals by its characters, so every computer writes
@@ -63,7 +63,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheRowsAreInTheOrderOfTheNames()
         {
-            var content = RatingsWorkbook.ContentOf(new[] { "b", "a", "B", "c", "A", "a2" }.Select(name => Named(name)));
+            var content = MeasurementsWorkbook.ContentOf(new[] { "b", "a", "B", "c", "A", "a2" }.Select(name => Named(name)));
 
             RowsOf(content).Skip(1).Select(row => row.Split(';')[0]).Should().Equal("A", "a", "a2", "B", "b", "c");
         }
@@ -74,27 +74,27 @@ namespace FDR.Tools.Library.Test
         public void AListIsWrittenOnlyWhenItChanged()
         {
             var folder = new DirectoryInfo(tempFolderPath);
-            var path = Path.Combine(tempFolderPath, "ratings.xlsx");
+            var path = Path.Combine(tempFolderPath, "measurements.xlsx");
             var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
-            RatingsWorkbook.Write(folder, "ratings.xlsx", RatingsWorkbook.ContentOf([Named("a")])).Should().BeTrue();
+            MeasurementsWorkbook.Write(folder, "measurements.xlsx", MeasurementsWorkbook.ContentOf([Named("a")])).Should().BeTrue();
             File.SetLastWriteTimeUtc(path, old);
             using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
-                RatingsWorkbook.Write(folder, "ratings.xlsx", RatingsWorkbook.ContentOf([Named("a")])).Should().BeFalse();
+                MeasurementsWorkbook.Write(folder, "measurements.xlsx", MeasurementsWorkbook.ContentOf([Named("a")])).Should().BeFalse();
             File.GetLastWriteTimeUtc(path).Should().Be(old);
-            RatingsWorkbook.Write(folder, "ratings.xlsx", RatingsWorkbook.ContentOf([Named("a", 381)])).Should().BeTrue();
+            MeasurementsWorkbook.Write(folder, "measurements.xlsx", MeasurementsWorkbook.ContentOf([Named("a", 381)])).Should().BeTrue();
 
             RowsOf(File.ReadAllBytes(path))[1].Should().Be("a;the eye;;381;1;;2;Sharp;");
             File.GetAttributes(path).HasFlag(FileAttributes.Hidden).Should().BeFalse();
-            Directory.GetFileSystemEntries(tempFolderPath).Select(Path.GetFileName).Should().Equal("ratings.xlsx");
+            Directory.GetFileSystemEntries(tempFolderPath).Select(Path.GetFileName).Should().Equal("measurements.xlsx");
         }
 
         // The zip file around the same list differs by the time it was made, and between Windows and Linux, which pack it in another way
         [Test]
         public void TheSameListMadeLaterOrElsewhereIsUnchanged()
         {
-            var path = Path.Combine(tempFolderPath, "ratings.xlsx");
-            var content = RatingsWorkbook.ContentOf([Named("a")]);
+            var path = Path.Combine(tempFolderPath, "measurements.xlsx");
+            var content = MeasurementsWorkbook.ContentOf([Named("a")]);
             using (var zip = new ZipArchive(new MemoryStream(content)))
             using (var other = ZipFile.Open(path, ZipArchiveMode.Create))
             {
@@ -110,7 +110,7 @@ namespace FDR.Tools.Library.Test
             var written = File.ReadAllBytes(path);
             written.Should().NotEqual(content);
 
-            RatingsWorkbook.Write(new DirectoryInfo(tempFolderPath), "ratings.xlsx", content).Should().BeFalse();
+            MeasurementsWorkbook.Write(new DirectoryInfo(tempFolderPath), "measurements.xlsx", content).Should().BeFalse();
 
             File.ReadAllBytes(path).Should().Equal(written);
         }
@@ -120,10 +120,10 @@ namespace FDR.Tools.Library.Test
         [TestCase("a;the eye;;380;1;;2;Sharp;")]
         public void AFileThatIsntAWorkbookIsReplaced(string text)
         {
-            var path = Path.Combine(tempFolderPath, "ratings.xlsx");
+            var path = Path.Combine(tempFolderPath, "measurements.xlsx");
             File.WriteAllBytes(path, Encoding.UTF8.GetBytes(text));
 
-            RatingsWorkbook.Write(new DirectoryInfo(tempFolderPath), "ratings.xlsx", RatingsWorkbook.ContentOf([Named("a")])).Should().BeTrue();
+            MeasurementsWorkbook.Write(new DirectoryInfo(tempFolderPath), "measurements.xlsx", MeasurementsWorkbook.ContentOf([Named("a")])).Should().BeTrue();
 
             RowsOf(File.ReadAllBytes(path)).Should().HaveCount(2);
         }
@@ -132,12 +132,12 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void AListThatCantBeWrittenLeavesNoTemporaryFile()
         {
-            Directory.CreateDirectory(Path.Combine(tempFolderPath, "ratings.xlsx"));
+            Directory.CreateDirectory(Path.Combine(tempFolderPath, "measurements.xlsx"));
 
-            FluentActions.Invoking(() => RatingsWorkbook.Write(new DirectoryInfo(tempFolderPath), "ratings.xlsx", RatingsWorkbook.ContentOf([Named("a")])))
+            FluentActions.Invoking(() => MeasurementsWorkbook.Write(new DirectoryInfo(tempFolderPath), "measurements.xlsx", MeasurementsWorkbook.ContentOf([Named("a")])))
                 .Should().Throw<Exception>().Where(exception => exception is IOException || exception is UnauthorizedAccessException);
 
-            Directory.GetFileSystemEntries(tempFolderPath).Select(Path.GetFileName).Should().Equal("ratings.xlsx");
+            Directory.GetFileSystemEntries(tempFolderPath).Select(Path.GetFileName).Should().Equal("measurements.xlsx");
         }
     }
 }

@@ -9,14 +9,14 @@ using Newtonsoft.Json.Linq;
 
 namespace FDR.Tools.Library
 {
-    // A setting of Rate's (see RateSettings), e.g. Poses.LikenessPercent, saved over its value as it was loaded; each value as the
+    // A setting of Measure's (see RateSettings), e.g. Poses.LikenessPercent, saved over its value as it was loaded; each value as the
     // setting's type has it, null for an empty one
     public sealed record RateSettingChange(string Setting, object? Value, object? LoadedValue);
 
     // A value a setting can be chosen from, e.g. -1 as "Rejected", as the page's text
     public sealed record RateSettingChoice(string Text, string Words);
 
-    // One of Rate's settings as the pages show it, all from its property's marks
+    // One of Measure's settings as the pages show it, all from its property's marks
     public sealed class RateSettingField
     {
         private readonly PropertyInfo[] properties;
@@ -188,22 +188,22 @@ namespace FDR.Tools.Library
         }
     }
 
-    // Rate's settings in the order RateSettings has them, its groups' first part the sections the pages show
+    // Measure's settings in the order RateSettings has them, its groups' first part the sections the pages show
     public static class RateSettingFields
     {
         public static IReadOnlyList<RateSettingField> All { get; } = FieldsIn(typeof(RateSettings), []).ToList();
 
         public static RateSettingField? Of(string setting) => All.FirstOrDefault(field => field.Setting == setting);
 
-        // Of a setting or a group, e.g. "Rating limits" for SharpnessLimits, "Eye" for its first set
+        // Of a setting or a group, e.g. "Sharpness limits" for SharpnessLimits, "Eye" for its first set
         public static string NameOf(string setting) => NameOf(PropertiesOf(setting)[^1]);
 
         public static string? DescriptionOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.Description;
 
-        // Of an output, e.g. "Excel" for the Excel list, as the Rate page lists the ones turned on
+        // Of an output, e.g. "Excel" for the Excel list, as the Measure page lists the ones turned on
         public static string? ShortNameOf(string setting) => PropertiesOf(setting)[^1].GetCustomAttribute<DisplayAttribute>()?.ShortName;
 
-        // E.g. "Rating limits, eye" for a limit set, its section's name first
+        // E.g. "Sharpness limits, eye" for a limit set, its section's name first
         public static string FullNameOf(string setting)
         {
             var properties = PropertiesOf(setting);
@@ -220,7 +220,7 @@ namespace FDR.Tools.Library
             ArgumentNullException.ThrowIfNull(settings);
             ArgumentNullException.ThrowIfNull(changes);
             var changed = JsonConvert.DeserializeObject<RateSettings>(JsonConvert.SerializeObject(settings))!;
-            foreach (var change in changes) (Of(change.Setting) ?? throw new ArgumentException($"{change.Setting} isn't a setting of Rate's.", nameof(changes))).SetIn(changed, change.Value);
+            foreach (var change in changes) (Of(change.Setting) ?? throw new ArgumentException($"{change.Setting} isn't a setting of Measure's.", nameof(changes))).SetIn(changed, change.Value);
             return changed;
         }
 
@@ -244,7 +244,7 @@ namespace FDR.Tools.Library
             var type = typeof(RateSettings);
             foreach (var name in setting.Split('.'))
             {
-                var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance) ?? throw new ArgumentException($"{setting} isn't a setting of Rate's.", nameof(setting));
+                var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance) ?? throw new ArgumentException($"{setting} isn't a setting of Measure's.", nameof(setting));
                 properties.Add(property);
                 type = property.PropertyType;
             }

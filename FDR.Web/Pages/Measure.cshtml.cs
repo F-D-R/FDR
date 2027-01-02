@@ -7,12 +7,12 @@ using System.ComponentModel.DataAnnotations;
 
 namespace FDR.Web.Pages
 {
-    public class RateModel : PageModel
+    public class MeasureModel : PageModel
     {
         private readonly Runs Runs;
         private readonly ConfigService ConfigService;
 
-        public RateModel(Runs runs, ConfigService configService, Platform platform)
+        public MeasureModel(Runs runs, ConfigService configService, Platform platform)
         {
             Runs = runs;
             ConfigService = configService;
@@ -26,7 +26,7 @@ namespace FDR.Web.Pages
         [BindProperty]
         public string? Folder { get; set; }
 
-        [DisplayName(Rate.MeasureAgainName)]
+        [DisplayName(Measure.MeasureAgainName)]
         [BindProperty]
         public bool Force { get; set; } = false;
 
@@ -46,14 +46,14 @@ namespace FDR.Web.Pages
 
         private AiModelState? aiModelState;
 
-        private const string CantRun = "Rate can't run, as its settings and the JPG and RAW folders can't be loaded";
+        private const string CantRun = "Measure can't run, as its settings and the JPG and RAW folders can't be loaded";
 
-        // Synced first, as Rate's settings and the JPG and RAW folders are shared; a configurations file that can't be loaded is
+        // Synced first, as Measure's settings and the JPG and RAW folders are shared; a configurations file that can't be loaded is
         // shown at once
         public async Task OnGetAsync()
         {
-            Console.WriteLine("RateModel.OnGet...");
-            await this.FillInAsync(Runs, Operation.Rate);
+            Console.WriteLine("MeasureModel.OnGet...");
+            await this.FillInAsync(Runs, Operation.Measure);
             SyncMessages = ConfigSync.MessagesOf(ConfigService.Sync());
             Settings = this.LoadSettings(ConfigService, CantRun)?.RateSettings;
             // The options of the run the page was filled in from, or the file's when they can't be used any more
@@ -67,10 +67,10 @@ namespace FDR.Web.Pages
         }
 
         // The run gets settings of its own, the file's as they are now with the page's options, so runs side by side can each have
-        // theirs; Rate can't make them from scratch, so without the configurations it doesn't run (the error is shown)
+        // theirs; Measure can't make them from scratch, so without the configurations it doesn't run (the error is shown)
         public IActionResult OnPost()
         {
-            Console.WriteLine("RateModel.OnPost...");
+            Console.WriteLine("MeasureModel.OnPost...");
             var configurations = this.LoadSettings(ConfigService, CantRun);
             if (configurations == null) return Page();
 
@@ -78,7 +78,7 @@ namespace FDR.Web.Pages
             if (changes == null)
             {
                 Settings = configurations.RateSettings;
-                ModelState.AddModelError(nameof(Options), "Rate didn't run, as the page's options couldn't be read.");
+                ModelState.AddModelError(nameof(Options), "Measure didn't run, as the page's options couldn't be read.");
                 return Page();
             }
             var settings = RateSettingFields.With(configurations.RateSettings, changes);
@@ -87,7 +87,7 @@ namespace FDR.Web.Pages
 
             if (!ModelState.IsValid)
             {
-                Console.WriteLine("RateModel.OnPost ModelState is NOT valid!");
+                Console.WriteLine("MeasureModel.OnPost ModelState is NOT valid!");
                 return Page();
             }
 
@@ -98,16 +98,16 @@ namespace FDR.Web.Pages
                 return Page();
             }
 
-            Console.WriteLine("RateModel.OnPost ModelState is valid...");
+            Console.WriteLine("MeasureModel.OnPost ModelState is valid...");
 
             Console.WriteLine("");
             Console.WriteLine($"Folder: {Folder}");
-            Console.WriteLine($"{Rate.MeasureAgainName}: {Force}");
+            Console.WriteLine($"{Measure.MeasureAgainName}: {Force}");
             Console.WriteLine($"Options: {Options}");
 
             var folders = JpgAndRawFolders.Of(configurations);
             var force = Force;
-            return this.StartRun(Runs, Operation.Rate, new[] { folder.FullName }, (reporter, token) => new Rate(reporter, Platform, folders, settings).RateFolder(folder, force, token));
+            return this.StartRun(Runs, Operation.Measure, new[] { folder.FullName }, (reporter, token) => new Measure(reporter, Platform, folders, settings).MeasureFolder(folder, force, token));
         }
 
         // Null when they can't be read: not the page's (a setting unknown, a value that isn't the setting's, or one that can't be

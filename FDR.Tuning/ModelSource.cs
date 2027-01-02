@@ -3,7 +3,7 @@ using Microsoft.ML.OnnxRuntime;
 
 namespace FDR.Tuning
 {
-    // The AI model that Rate uses, for the tool's pages, whether or not Rate has it turned on. It stays open after the first photo, as opening it takes
+    // The AI model that Measure uses, for the tool's pages, whether or not Measure has it turned on. It stays open after the first photo, as opening it takes
     // a while, and is opened again when the settings or its files change.
     public sealed class ModelSource : IDisposable
     {

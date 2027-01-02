@@ -91,7 +91,7 @@ namespace FDR.Tuning
             return new EyeFoundThere(sharpness.Select(InThousandths).ToList(), area.DistanceTo(eye.X, eye.Y) <= AtTheEye, EyeSizeOf(area, eye), Math.Round(area.Radius, 1), area.Left, area.Top, area.Rows);
         }
 
-        // In the pixels the sharpness is measured in, as the animal's. It counts as in Rate, which keeps the size with one decimal.
+        // In the pixels the sharpness is measured in, as the animal's. It counts as in Measure, which keeps the size with one decimal.
         private static FactorValue EyeSizeOf(EyeArea area, EyeToJudge eye)
         {
             var height = eye.Photo.Data?.Height ?? 0;

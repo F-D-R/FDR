@@ -6,7 +6,7 @@ using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
 {
-    // Where the camera focused, as Rate reads it from a RAW: the reader of its camera, the Canon EOS R5 Mark II's AF info,
+    // Where the camera focused, as Measure reads it from a RAW: the reader of its camera, the Canon EOS R5 Mark II's AF info,
     // focus mode and tracking record, and the Canon EOS R5's AF info and focus mode
     [TestFixture]
     public class AutofocusTest
@@ -120,7 +120,7 @@ namespace FDR.Tools.Library.Test
             Read(Cr3(MakerNote(Servo, autofocusInfo), null)).Area.Should().Be(new AutofocusBox(4621, 2482, 1150, 600));
         }
 
-        // Each valid point in focus is kept with its box, as Rate measures at each of them; the first is at the picture's centre,
+        // Each valid point in focus is kept with its box, as Measure measures at each of them; the first is at the picture's centre,
         // the second at 5096, 2232 from the top left
         [Test]
         public void EachValidPointInFocusIsKeptWithItsBox()
@@ -229,7 +229,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void TheHelpNamesTheCamerasReadAndWhatTheyTell()
         {
-            CommandHelp.DescriptionOf(Operation.Rate).Should().Contain(
+            CommandHelp.DescriptionOf(Operation.Measure).Should().Contain(
                 "The AF place is read from the RAWs of: Canon EOS R5 Mark II (the AF area, the AF points in focus, the AF area mode, the focus mode and what the camera detected and tracked, with its box); Canon EOS R5 (the AF area, the AF points in focus, the AF area mode and the focus mode).");
         }
     }

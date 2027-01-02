@@ -10,7 +10,7 @@ using static FDR.Tools.Library.XmpSidecar;
 
 namespace FDR.Tools.Library.Test
 {
-    // How a RAW's XMP sidecar gets its rating and Rate's keywords: a new one, one with other programs' fields, Rate's own ratings,
+    // How a RAW's XMP sidecar gets its rating and Measure's keywords: a new one, one with other programs' fields, Measure's own ratings,
     // the ones set by hand or by another program, putting back what was there, the user's keywords kept, and sidecars that can't
     // be read or written
     [TestFixture]
@@ -68,7 +68,7 @@ namespace FDR.Tools.Library.Test
         private void NoTemporaryFileIsLeft() => Directory.GetFiles(Path.GetDirectoryName(path)!).Select(Path.GetFileName).Should().NotContain(name => name!.EndsWith(".tmp", StringComparison.Ordinal));
 
         // Just the rating, as Adobe's programs write a sidecar: UTF-8 without a byte order mark, no packet wrapper, the rating as an
-        // attribute; noted as Rate's, made by it, with nothing there before
+        // attribute; noted as Measure's, made by it, with nothing there before
         [Test]
         public void ANewSidecarHoldsJustTheRating()
         {
@@ -116,7 +116,7 @@ namespace FDR.Tools.Library.Test
             OthersAreKept();
         }
 
-        // Already the rating to write: left as it is, the sidecar keeping its date; Rate's own when replacing, as it would be
+        // Already the rating to write: left as it is, the sidecar keeping its date; Measure's own when replacing, as it would be
         [TestCase(false)]
         [TestCase(true)]
         public void TheSameRatingSetIsUnchanged(bool replace)
@@ -128,11 +128,11 @@ namespace FDR.Tools.Library.Test
             File.GetLastWriteTimeUtc(path).Should().Be(Old);
         }
 
-        // Rate's own, as its note says, is updated whatever the setting, what was there before still noted; unchanged it isn't
+        // Measure's own, as its note says, is updated whatever the setting, what was there before still noted; unchanged it isn't
         // written, so the sidecar keeps its date
         [TestCase(false)]
         [TestCase(true)]
-        public void RatesOwnRatingIsUpdated(bool replace)
+        public void MeasuresOwnRatingIsUpdated(bool replace)
         {
             WriteSidecar(LightroomSidecar("2"), Old);
             var note = new Note(2, "4", false);
@@ -146,12 +146,12 @@ namespace FDR.Tools.Library.Test
             OthersAreKept();
         }
 
-        // Rate's changed since, by hand or by another program, to another rating, to none or with the sidecar deleted, is the
-        // user's: kept, also when Rate's no longer applies, the note kept so the next run knows it too; replaced when asked
+        // Measure's changed since, by hand or by another program, to another rating, to none or with the sidecar deleted, is the
+        // user's: kept, also when Measure's no longer applies, the note kept so the next run knows it too; replaced when asked
         [TestCase("4")]
         [TestCase("0")]
         [TestCase(null)]
-        public void RatesRatingChangedSinceIsKeptUnlessReplaced(string? changed)
+        public void MeasuresRatingChangedSinceIsKeptUnlessReplaced(string? changed)
         {
             WriteSidecar(LightroomSidecar(changed), Old);
             var note = new Note(2, null, true);
@@ -161,14 +161,14 @@ namespace FDR.Tools.Library.Test
 
             File.GetLastWriteTimeUtc(path).Should().Be(Old);
 
-            // Still made by Rate, so deleted when nothing else is left in it
+            // Still made by Measure, so deleted when nothing else is left in it
             Update(path, true, 3, note, true).Should().Be(new Result(Outcome.Replaced, new Note(3, changed, true), changed));
 
             RatingThere().Should().Be("3");
         }
 
         [Test]
-        public void RatesSidecarDeletedSinceIsntMadeAgainUnlessReplaced()
+        public void MeasuresSidecarDeletedSinceIsntMadeAgainUnlessReplaced()
         {
             var note = new Note(2, null, true);
 
@@ -180,7 +180,7 @@ namespace FDR.Tools.Library.Test
             RatingThere().Should().Be("3");
         }
 
-        // When Rate's no longer applies, the rating there before is put back, everything else kept, none taken off
+        // When Measure's no longer applies, the rating there before is put back, everything else kept, none taken off
         [TestCase("4")]
         [TestCase("0")]
         [TestCase(null)]
@@ -194,7 +194,7 @@ namespace FDR.Tools.Library.Test
             OthersAreKept();
         }
 
-        // A sidecar Rate made is deleted, unless another program has written into it since, which keeps it without the rating
+        // A sidecar Measure made is deleted, unless another program has written into it since, which keeps it without the rating
         [Test]
         public void ASidecarMadeForTheRatingIsDeleted()
         {
@@ -211,7 +211,7 @@ namespace FDR.Tools.Library.Test
             OthersAreKept();
         }
 
-        // One Rate didn't make stays, though nothing is left in it
+        // One Measure didn't make stays, though nothing is left in it
         [Test]
         public void ASidecarNotMadeForTheRatingIsKeptEmpty()
         {
@@ -263,7 +263,7 @@ namespace FDR.Tools.Library.Test
             NoTemporaryFileIsLeft();
         }
 
-        // Rate's taken off one that can't be written is an error too, its note kept; tried for a while, as it may be busy
+        // Measure's taken off one that can't be written is an error too, its note kept; tried for a while, as it may be busy
         [Test]
         public void ASidecarThatCantBePutBackKeepsItsNote()
         {
@@ -280,7 +280,7 @@ namespace FDR.Tools.Library.Test
             NoTemporaryFileIsLeft();
         }
 
-        // A sidecar Rate made that can't be deleted is an error too
+        // A sidecar Measure made that can't be deleted is an error too
         [Test]
         public void ASidecarThatCantBeDeletedKeepsItsNote()
         {
@@ -323,7 +323,7 @@ namespace FDR.Tools.Library.Test
 
         private const string NsLightroom = "http://ns.adobe.com/lightroom/1.0/";
 
-        private static readonly IReadOnlyList<string> PoseKeywords = ["Rate|Pose 12", "Rate|Movement 3"];
+        private static readonly IReadOnlyList<string> PoseKeywords = ["Measure|Pose 12", "Measure|Movement 3"];
 
         private List<string> Items(string ns, string name)
         {
@@ -335,7 +335,7 @@ namespace FDR.Tools.Library.Test
 
         private List<string> WithPaths() => Items(NsLightroom, "hierarchicalSubject");
 
-        // As Lightroom writes one with keywords: the user's own and, if given, Rate's from an earlier run, each in both lists
+        // As Lightroom writes one with keywords: the user's own and, if given, Measure's from an earlier run, each in both lists
         private void WriteSidecarWithKeywords(string[] flat, string[] withPaths, string? rating = null) => WriteSidecar($"""
             <x:xmpmeta xmlns:x="adobe:ns:meta/">
              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
@@ -349,14 +349,14 @@ namespace FDR.Tools.Library.Test
             </x:xmpmeta>
             """, Old);
 
-        // The leaves in the flat list, the paths in the other, Rate not a keyword of its own; noted as Rate's, without a rating
+        // The leaves in the flat list, the paths in the other, Measure not a keyword of its own; noted as Measure's, without a rating
         [Test]
         public void ANewSidecarHoldsJustTheKeywords()
         {
             Update(path, false, null, null, false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, true, PoseKeywords), null, KeywordStep.Written, null, true, false, null));
 
             Flat().Should().Equal("Pose 12", "Movement 3");
-            WithPaths().Should().Equal("Rate|Pose 12", "Rate|Movement 3");
+            WithPaths().Should().Equal("Measure|Pose 12", "Measure|Movement 3");
             RatingThere().Should().BeNull();
         }
 
@@ -374,39 +374,51 @@ namespace FDR.Tools.Library.Test
             OthersAreKept();
         }
 
-        // Everything under Rate is Rate's, also without a note, in any letter case, the parent alone too, with their leaves in the
-        // flat list; the user's own stay, also one that starts as Rate does
+        // Everything under Measure is Measure's, also without a note, in any letter case, the parent alone too, with their leaves in the
+        // flat list; the user's own stay, also one that starts as Measure does
         [Test]
-        public void RatesKeywordsThereAreReplaced()
+        public void MeasuresKeywordsThereAreReplaced()
         {
-            WriteSidecarWithKeywords(["bird", "Pose 3", "Movement 1", "Rate", "Rating", "x"], ["Animals|bird", "rate|pose 3", "Rate|Movement 1", "Rate", "Rated|x"]);
+            WriteSidecarWithKeywords(["bird", "Pose 3", "Movement 1", "Measure", "Measured", "x"], ["Animals|bird", "measure|pose 3", "Measure|Movement 1", "Measure", "Measured|x"]);
 
-            Update(path, true, null, null, false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, false, PoseKeywords), null, KeywordStep.Replaced, "pose 3, Movement 1, Rate", false, false, null));
+            Update(path, true, null, null, false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, false, PoseKeywords), null, KeywordStep.Replaced, "pose 3, Movement 1, Measure", false, false, null));
 
-            Flat().Should().Equal("bird", "Rating", "x", "Pose 12", "Movement 3");
-            WithPaths().Should().Equal("Animals|bird", "Rated|x", "Rate|Pose 12", "Rate|Movement 3");
+            Flat().Should().Equal("bird", "Measured", "x", "Pose 12", "Movement 3");
+            WithPaths().Should().Equal("Animals|bird", "Measured|x", "Measure|Pose 12", "Measure|Movement 3");
+        }
+
+        // The ones noted are Measure's under any parent, as the older versions wrote them under Rate; another program's there stays
+        [Test]
+        public void TheKeywordsNotedUnderAnotherParentAreReplaced()
+        {
+            WriteSidecarWithKeywords(["bird", "Pose 3", "Lake"], ["Animals|bird", "Rate|Pose 3", "Rate|Lake"]);
+
+            Update(path, true, null, new Note(null, null, false, ["Rate|Pose 3"]), false, PoseKeywords).Should().Be(new Result(null, new Note(null, null, false, PoseKeywords), null, KeywordStep.Replaced, "Pose 3", false, false, null));
+
+            Flat().Should().Equal("bird", "Lake", "Pose 12", "Movement 3");
+            WithPaths().Should().Equal("Animals|bird", "Rate|Lake", "Measure|Pose 12", "Measure|Movement 3");
         }
 
         // The same keywords leave the sidecar alone, in any order another program put them; one missing is written again
         [Test]
         public void TheSameKeywordsAreUnchanged()
         {
-            WriteSidecarWithKeywords(["Movement 3", "bird", "Pose 12"], ["Rate|Movement 3", "Animals|bird", "Rate|Pose 12"]);
+            WriteSidecarWithKeywords(["Movement 3", "bird", "Pose 12"], ["Measure|Movement 3", "Animals|bird", "Measure|Pose 12"]);
             var note = new Note(null, null, false, PoseKeywords);
 
             Update(path, true, null, note, false, PoseKeywords).Should().Be(new Result(null, note, null, KeywordStep.Unchanged, null, false, false, null));
 
             File.GetLastWriteTimeUtc(path).Should().Be(Old);
 
-            WriteSidecarWithKeywords(["bird", "Pose 12"], ["Animals|bird", "Rate|Pose 12"]);
+            WriteSidecarWithKeywords(["bird", "Pose 12"], ["Animals|bird", "Measure|Pose 12"]);
 
             Update(path, true, null, note, false, PoseKeywords).Should().Be(new Result(null, note, null, KeywordStep.Written, null, false, false, null));
 
             Flat().Should().Equal("bird", "Pose 12", "Movement 3");
-            WithPaths().Should().Equal("Animals|bird", "Rate|Pose 12", "Rate|Movement 3");
+            WithPaths().Should().Equal("Animals|bird", "Measure|Pose 12", "Measure|Movement 3");
         }
 
-        // Turned off, Rate's are taken out of both lists, a list left empty too, and the note goes
+        // Turned off, Measure's are taken out of both lists, a list left empty too, and the note goes
         [Test]
         public void TurnedOffTheKeywordsAreTakenOut()
         {
@@ -442,9 +454,9 @@ namespace FDR.Tools.Library.Test
             File.GetLastWriteTimeUtc(path).Should().Be(Old);
         }
 
-        // Rate's rating put back to the one before, its keywords kept
+        // Measure's rating put back to the one before, its keywords kept
         [Test]
-        public void RatesRatingPutBackKeepsItsKeywords()
+        public void MeasuresRatingPutBackKeepsItsKeywords()
         {
             WriteSidecarWithKeywords(["bird", "Pose 12", "Movement 3"], PoseKeywords.ToArray(), "2");
 
@@ -455,9 +467,9 @@ namespace FDR.Tools.Library.Test
             Flat().Should().Equal("bird", "Pose 12", "Movement 3");
         }
 
-        // A sidecar made for the keywords stays Rate's when a rating comes, the one there before none, and is deleted once both go
+        // A sidecar made for the keywords stays Measure's when a rating comes, the one there before none, and is deleted once both go
         [Test]
-        public void ASidecarMadeForTheKeywordsIsDeletedOnceRatesMarksGo()
+        public void ASidecarMadeForTheKeywordsIsDeletedOnceMeasuresMarksGo()
         {
             Update(path, false, null, null, false, PoseKeywords);
 
@@ -511,11 +523,11 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void NotesAreEqualByTheirKeywords()
         {
-            var note = new Note(2, null, true, ["Rate|Pose 1"]);
+            var note = new Note(2, null, true, ["Measure|Pose 1"]);
 
-            note.Should().Be(new Note(2, null, true, ["Rate|Pose 1"]));
-            note.GetHashCode().Should().Be(new Note(2, null, true, ["Rate|Pose 1"]).GetHashCode());
-            note.Should().NotBe(new Note(2, null, true, ["Rate|Pose 2"]));
+            note.Should().Be(new Note(2, null, true, ["Measure|Pose 1"]));
+            note.GetHashCode().Should().Be(new Note(2, null, true, ["Measure|Pose 1"]).GetHashCode());
+            note.Should().NotBe(new Note(2, null, true, ["Measure|Pose 2"]));
             note.Should().NotBe(new Note(2, null, true));
             new Note(2, null, true).Should().Be(new Note(2, null, true, null));
             note.Should().NotBe(null);

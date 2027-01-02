@@ -13,10 +13,10 @@ using static FDR.Tools.Library.Test.TestCanonAutofocus;
 
 namespace FDR.Tools.Library.Test
 {
-    // Which photos Rate finds to rate, and what it says about the others; what it reads of their AF places; how it measures them,
+    // Which photos Measure finds to measure, and what it says about the others; what it reads of their AF places; how it measures them,
     // keeps the measurements in each folder and takes them from there again
     [TestFixture]
-    public class RateTest : TempFolderTestBase
+    public class MeasureTest : TempFolderTestBase
     {
         private readonly CancellationToken token = new();
 
@@ -32,7 +32,7 @@ namespace FDR.Tools.Library.Test
 
         private static readonly byte[] SmallJpeg = TestRaws.Jpeg(16, 12);
 
-        // A CR3 is one of the test camera, a JPG a small picture, as Rate measures them; another file holds its name
+        // A CR3 is one of the test camera, a JPG a small picture, as Measure measures them; another file holds its name
         private static void Write(string folderPath, params string[] names)
         {
             Directory.CreateDirectory(folderPath);
@@ -57,18 +57,18 @@ namespace FDR.Tools.Library.Test
 
         private static byte[] EyeCr3(string hundredths) => Cr3(TestPictures.EdgeAtTheEye, MakerNote(), TimedMetadata(Animal, Eye, 4956, 3101, 156, 158), Exposure600(hundredths));
 
-        private Rate RateWith(string jpgFolder, string rawFolder) => new(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
+        private Measure MeasureWith(string jpgFolder, string rawFolder) => new(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings());
 
-        private Rate RateWithList(string jpgFolder, string rawFolder, string name = "ratings.xlsx") =>
+        private Measure MeasureWithList(string jpgFolder, string rawFolder, string name = "measurements.xlsx") =>
             new(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), new RateSettings { ExcelList = { Write = true, Name = name } });
 
-        private static string ListIn(string folderPath, string name = "ratings.xlsx") =>
-            string.Concat(RatingsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(folderPath, name))).Select(row => row + "\r\n"));
+        private static string ListIn(string folderPath, string name = "measurements.xlsx") =>
+            string.Concat(MeasurementsWorkbookTest.RowsOf(File.ReadAllBytes(Path.Combine(folderPath, name))).Select(row => row + "\r\n"));
 
-        private Rate.FolderToRate[] FoldersToRate(Rate rate, string folderPath)
+        private Measure.FolderToMeasure[] FoldersToMeasure(Measure measure, string folderPath)
         {
             var folder = new DirectoryInfo(folderPath);
-            return rate.FoldersToRate(folder, Common.GetFiles(folder, "*.*", true, token).Where(file => !Common.IsHiddenByName(file.Name)).ToList()).ToArray();
+            return measure.FoldersToMeasure(folder, Common.GetFiles(folder, "*.*", true, token).Where(file => !Common.IsHiddenByName(file.Name)).ToList()).ToArray();
         }
 
         // Paired by the name in any letter case; a phone's JPG has no RAW, a RAW not converted yet no JPG, and a modified JPG beside
@@ -85,23 +85,23 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(folderPath, jpgFolder), "IMG_0001.jpg", "img_0001 crop.jpg", "IMG_0002.JPG", "IMG_0002c.jpg", "phone.jpg", ".IMG_0004.jpg", ".IMG_0001.jpg.md5", "clip.mp4");
             Write(Path.Combine(folderPath, rawFolder), "IMG_0001.cr3", "img_0002.CR3", "IMG_0003.cr3", ".IMG_0004.cr3", ".IMG_0001.cr3.md5");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().Equal(
-                $"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}",
-                $"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
+                $"JPGs without a RAW, not measured (e.g. a phone's photos, panoramas): 1 in {folderPath}",
+                $"RAWs without their JPG, not measured until they're converted: 1 in {folderPath}");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
-                $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "phone.jpg")}",
-                $"Not rated, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
-                $"Photos to rate in {folderPath}: 2" });
+                $"Not measured, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "phone.jpg")}",
+                $"Not measured, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
+                $"Photos to measure in {folderPath}: 2" });
             reporter.Of(MessageType.Verbose).Should().NotContain(message => message.Contains("IMG_0002c") || message.Contains("crop"));
             PairsIn(jpgFolder, rawFolder, folderPath).Should().BeEquivalentTo(new (string?, string?)[] { ("IMG_0001.jpg", "IMG_0001.cr3"), ("IMG_0002.JPG", "img_0002.CR3") });
-            FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))).Should().BeEquivalentTo("img_0001 crop.jpg", "IMG_0002c.jpg");
+            FoldersToMeasure(MeasureWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => string.Join(", ", photo.OtherJpgs.Select(jpg => jpg.Name))).Should().BeEquivalentTo("img_0001 crop.jpg", "IMG_0002c.jpg");
         }
 
         private (string? Jpg, string? Raw)[] PairsIn(string jpgFolder, string rawFolder, string folderPath) =>
-            FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => (photo.Jpg?.Name, photo.Raw?.Name)).ToArray();
+            FoldersToMeasure(MeasureWith(jpgFolder, rawFolder), folderPath).Single().Photos.Select(photo => (photo.Jpg?.Name, photo.Raw?.Name)).ToArray();
 
         // Its own JPG deleted, but a modified one kept, so Cleanup keeps the RAW too: a crop, a second version, one named in words, a
         // panorama that starts with it. A digit after the name is another photo's. In each of the four ways the folders can be set.
@@ -109,23 +109,23 @@ namespace FDR.Tools.Library.Test
         [TestCase("", "")]
         [TestCase("JPG", "RAW")]
         [TestCase("JPG", "")]
-        public void ARawWithOnlyAModifiedJpgIsRatedToo(string jpgFolder, string rawFolder)
+        public void ARawWithOnlyAModifiedJpgIsMeasuredToo(string jpgFolder, string rawFolder)
         {
             var folderPath = NewFolder("250607");
             Write(Path.Combine(folderPath, jpgFolder), "IMG_0001c.jpg", "IMG_0001m2.jpg", "img_0002 crop.JPG", "IMG_00030.jpg", "IMG_0004-0006p.jpg");
             Write(Path.Combine(folderPath, rawFolder), "IMG_0001.cr3", "IMG_0002.cr3", "IMG_0003.cr3", "IMG_0004.cr3");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 3, in 1 folder");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 3, in 1 folder");
             reporter.Of(MessageType.Warning).Should().Equal(
-                $"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}",
-                $"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
+                $"JPGs without a RAW, not measured (e.g. a phone's photos, panoramas): 1 in {folderPath}",
+                $"RAWs without their JPG, not measured until they're converted: 1 in {folderPath}");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
-                $"Not rated, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "IMG_00030.jpg")}",
-                $"Not rated, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
-                $"Its own JPG is gone, but it's rated, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0001.cr3")} (IMG_0001c.jpg, IMG_0001m2.jpg)",
-                $"Its own JPG is gone, but it's rated, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0002.cr3")} (img_0002 crop.JPG)" });
+                $"Not measured, as it has no RAW: {Path.Combine(folderPath, jpgFolder, "IMG_00030.jpg")}",
+                $"Not measured, as it has no JPG: {Path.Combine(folderPath, rawFolder, "IMG_0003.cr3")}",
+                $"Its own JPG is gone, but it's measured, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0001.cr3")} (IMG_0001c.jpg, IMG_0001m2.jpg)",
+                $"Its own JPG is gone, but it's measured, as a modified one is there: {Path.Combine(folderPath, rawFolder, "IMG_0002.cr3")} (img_0002 crop.JPG)" });
             PairsIn(jpgFolder, rawFolder, folderPath).Should().BeEquivalentTo(new (string?, string?)[] { (null, "IMG_0001.cr3"), (null, "IMG_0002.cr3"), (null, "IMG_0004.cr3") });
         }
 
@@ -138,7 +138,7 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(folderPath, "RAW"), "IMG_0001.cr3", "IMG_0001a.cr3", "IMG_0002.cr3", "IMG_0002a.cr3");
 
             PairsIn("", "RAW", folderPath).Should().BeEquivalentTo(new (string?, string?)[] { ("IMG_0001a.jpg", "IMG_0001a.cr3"), (null, "IMG_0002a.cr3") });
-            FoldersToRate(RateWith("", "RAW"), folderPath).Single().RawsWithoutJpg.Select(raw => raw.Name).Should().BeEquivalentTo("IMG_0001.cr3", "IMG_0002.cr3");
+            FoldersToMeasure(MeasureWith("", "RAW"), folderPath).Single().RawsWithoutJpg.Select(raw => raw.Name).Should().BeEquivalentTo("IMG_0001.cr3", "IMG_0002.cr3");
         }
 
         // Named by its RAW then; its measurements are taken from the file as before, and it keeps its pose and its row of the list
@@ -146,33 +146,33 @@ namespace FDR.Tools.Library.Test
         [TestCase("", "")]
         [TestCase("JPG", "RAW")]
         [TestCase("JPG", "")]
-        public void APhotoStaysRatedWhenOnlyItsModifiedJpgIsLeft(string jpgFolder, string rawFolder)
+        public void APhotoStaysMeasuredWhenOnlyItsModifiedJpgIsLeft(string jpgFolder, string rawFolder)
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
-            RateWithList(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var list = ListIn(folderPath);
             File.Move(Path.Combine(jpgPath, "b.jpg"), Path.Combine(jpgPath, "bm.jpg"));
 
             reporter = new RecordingReporter();
-            RateWithList(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             var raw = Path.Combine(rawPath, "b.cr3");
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 2 photos in {folderPath}: 2 from the earlier measurements",
-                $"Poses of the 2 photos measured in {folderPath}: 1 pose of 2 photos; no movement", $"Excel list unchanged in {folderPath}: ratings.xlsx" });
+                $"Poses of the 2 photos measured in {folderPath}: 1 pose of 2 photos; no movement", $"Excel list unchanged in {folderPath}: measurements.xlsx" });
             reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"Measures of {raw}, from the earlier measurements: {EyeMeasures}",
                 $"No level for {raw}, pose 1: the RAW holds only a small preview, 1024×683 pixels of the camera's 8192×5464" });
             ListIn(folderPath).Should().Be(list).And.Contain("b");
             MeasuredIn(folderPath).Select(photo => (photo.File, photo.Gone)).Should().Equal(("a.cr3", null), ("b.cr3", null));
         }
 
-        // A day's resized copies aren't rated, without a word, nor with a RAW folder named a panorama's frames, which are beside their
-        // RAWs outside it so; RAWs alone are warned of, as they'd be rated once converted. The system's own folders aren't gone into.
+        // A day's resized copies aren't measured, without a word, nor with a RAW folder named a panorama's frames, which are beside their
+        // RAWs outside it so; RAWs alone are warned of, as they'd be measured once converted. The system's own folders aren't gone into.
         // In each of the four ways the folders can be set.
         [TestCase("", "RAW")]
         [TestCase("", "")]
         [TestCase("JPG", "RAW")]
         [TestCase("JPG", "")]
-        public void EachFolderOfPhotosBelowIsRatedOnItsOwn(string jpgFolder, string rawFolder)
+        public void EachFolderOfPhotosBelowIsMeasuredOnItsOwn(string jpgFolder, string rawFolder)
         {
             var yearPath = NewFolder("2025");
             var dayPath = Path.Combine(yearPath, "250607");
@@ -188,13 +188,13 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(yearPath, "@eaDir", jpgFolder), "f.jpg");
             Write(Path.Combine(yearPath, "@eaDir", rawFolder), "f.cr3");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(yearPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(yearPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 3, in 2 folders");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 3, in 2 folders");
             reporter.Of(MessageType.Warning).Should().Equal(
-                $"RAWs without their JPG, not rated until they're converted: 1 in {otherDayPath}",
-                $"RAWs without their JPG, not rated until they're converted: 1 in {notConvertedPath}");
-            FoldersToRate(RateWith(jpgFolder, rawFolder), yearPath).Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count))
+                $"RAWs without their JPG, not measured until they're converted: 1 in {otherDayPath}",
+                $"RAWs without their JPG, not measured until they're converted: 1 in {notConvertedPath}");
+            FoldersToMeasure(MeasureWith(jpgFolder, rawFolder), yearPath).Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count))
                 .Should().Equal((dayPath, 2), (otherDayPath, 1));
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {dayPath}: 2 measured", $"AF places of the 2 photos in {dayPath}: none in 2",
                 $"Poses of the 2 photos measured in {dayPath}: 1 pose of 2 photos; no movement", $"Levels of the 2 photos in {dayPath}: 2 without a level (2 no AF place)",
@@ -202,24 +202,24 @@ namespace FDR.Tools.Library.Test
                 $"Poses of the 1 photo measured in {otherDayPath}: 1 pose of a single photo; no movement", $"Levels of the 1 photo in {otherDayPath}: 1 without a level (1 no AF place)");
         }
 
-        // E.g. a phone's photos, or resized copies to be rated; also given with a separator at the end. Its subfolders of JPGs only
-        // aren't rated. In each of the four ways the folders can be set.
+        // E.g. a phone's photos, or resized copies to be measured; also given with a separator at the end. Its subfolders of JPGs only
+        // aren't measured. In each of the four ways the folders can be set.
         [TestCase("", "RAW", false)]
         [TestCase("", "RAW", true)]
         [TestCase("", "", false)]
         [TestCase("JPG", "RAW", false)]
         [TestCase("JPG", "", false)]
-        public void AFolderOfJpgsOnlyIsRatedWhenItsTheFolderGiven(string jpgFolder, string rawFolder, bool withTrailingSeparator)
+        public void AFolderOfJpgsOnlyIsMeasuredWhenItsTheFolderGiven(string jpgFolder, string rawFolder, bool withTrailingSeparator)
         {
             var folderPath = NewFolder("phone");
             Write(Path.Combine(folderPath, jpgFolder), "PXL_1.jpg", "PXL_2.jpg");
             Write(Path.Combine(folderPath, jpgFolder, "HD"), "PXL_1.jpg");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(withTrailingSeparator ? folderPath + Path.DirectorySeparatorChar : folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(withTrailingSeparator ? folderPath + Path.DirectorySeparatorChar : folderPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
-            FoldersToRate(RateWith(jpgFolder, rawFolder), folderPath).Single().Photos.Should().OnlyContain(photo => photo.Raw == null);
+            FoldersToMeasure(MeasureWith(jpgFolder, rawFolder), folderPath).Single().Photos.Should().OnlyContain(photo => photo.Raw == null);
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: none in 2",
                 $"Poses of the 2 photos measured in {folderPath}: 2 poses, each of a single photo; no movement", $"Levels of the 2 photos in {folderPath}: 2 without a level (2 no AF place)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"No AF place for {Path.Combine(folderPath, jpgFolder, "PXL_1.jpg")}: it has no RAW",
@@ -254,7 +254,7 @@ namespace FDR.Tools.Library.Test
             var settingsOnly = new TestTiff(true).Directory("maker note", null, (0x0001, 3, new ushort[49])).ToArray();
             File.WriteAllBytes(Path.Combine(rawPath, "noinfo.cr3"), Cr3(settingsOnly, null));
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Equal(
                 $"Measurements of the 8 photos in {folderPath}: 7 measured",
@@ -282,36 +282,36 @@ namespace FDR.Tools.Library.Test
             Write(folderPath, "a.jpg", "b.jpg");
             Write(Path.Combine(folderPath, "RAW"), "a.cr3", "b.cr3");
             using var tokenSource = new CancellationTokenSource();
-            reporter.CancelAt(tokenSource, "Photos to rate", 1, MessageType.Status);
+            reporter.CancelAt(tokenSource, "Photos to measure", 1, MessageType.Status);
 
-            FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
-                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after measuring 0 of 2 photos in {folderPath}; the measurements so far are kept.");
+            FluentActions.Invoking(() => MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Measuring cancelled after 0 of 2 photos in {folderPath}; the measurements so far are kept.");
             File.Exists(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))).Should().BeFalse();
         }
 
-        // A folder of JPGs only below isn't rated; in each of the four ways the folders can be set
+        // A folder of JPGs only below isn't measured; in each of the four ways the folders can be set
         [TestCase("", "RAW", "the folder itself", "RAW")]
         [TestCase("", "", "the folder itself", "the folder itself")]
         [TestCase("JPG", "RAW", "JPG", "RAW")]
         [TestCase("JPG", "", "JPG", "the folder itself")]
-        public void NoPhotosToRateIsWarnedOfWithTheFolders(string jpgFolder, string rawFolder, string jpgFolderShown, string rawFolderShown)
+        public void NoPhotosToMeasureIsWarnedOfWithTheFolders(string jpgFolder, string rawFolder, string jpgFolderShown, string rawFolderShown)
         {
             var folderPath = NewFolder("2025");
             Write(Path.Combine(folderPath, "phone", jpgFolder), "PXL_1.jpg");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Warning).Should().Equal($"No photos to rate in {folderPath}: a photo to rate is a RAW in the RAW folder ({rawFolderShown}) with its JPG, also a modified one, in the JPG folder ({jpgFolderShown}).");
-            reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("Photos to rate"));
+            reporter.Of(MessageType.Warning).Should().Equal($"No photos to measure in {folderPath}: a photo to measure is a RAW in the RAW folder ({rawFolderShown}) with its JPG, also a modified one, in the JPG folder ({jpgFolderShown}).");
+            reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("Photos to measure"));
         }
 
-        // Its folder of photos is rated as if given, with its JPGs in the JPG folder beside it, found in any letter case, or with
+        // Its folder of photos is measured as if given, with its JPGs in the JPG folder beside it, found in any letter case, or with
         // the JPG folder empty in the folder above, but not the folder above's other subfolders; also given with a separator at
         // the end. With the next test, the four ways a folder can be given itself.
         [TestCase("", false)]
         [TestCase("", true)]
         [TestCase("JPG", false)]
-        public void ARawFolderGivenItselfRatesItsFolderOfPhotos(string jpgFolder, bool withTrailingSeparator)
+        public void ARawFolderGivenItselfMeasuresItsFolderOfPhotos(string jpgFolder, bool withTrailingSeparator)
         {
             var folderPath = NewFolder("250607");
             var rawFolderPath = Path.Combine(folderPath, "raw");
@@ -321,16 +321,16 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(folderPath, "other", jpgFolderOnDisk), "x.jpg");
             Write(Path.Combine(folderPath, "other", "RAW"), "x.cr3");
 
-            RateWith(jpgFolder, "RAW").RateFolder(new DirectoryInfo(withTrailingSeparator ? rawFolderPath + Path.DirectorySeparatorChar : rawFolderPath), false, token);
+            MeasureWith(jpgFolder, "RAW").MeasureFolder(new DirectoryInfo(withTrailingSeparator ? rawFolderPath + Path.DirectorySeparatorChar : rawFolderPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
-            reporter.Of(MessageType.Warning).Should().Equal($"RAWs without their JPG, not rated until they're converted: 1 in {folderPath}");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 2, in 1 folder");
+            reporter.Of(MessageType.Warning).Should().Equal($"RAWs without their JPG, not measured until they're converted: 1 in {folderPath}");
         }
 
         // Its RAWs in the RAW folder beside it, or with the RAW folder empty in the folder above itself
         [TestCase("RAW", "RAW")]
         [TestCase("", "")]
-        public void AJpgFolderGivenItselfRatesItsFolderOfPhotos(string rawFolder, string rawFolderOnDisk)
+        public void AJpgFolderGivenItselfMeasuresItsFolderOfPhotos(string rawFolder, string rawFolderOnDisk)
         {
             var folderPath = NewFolder("250607");
             var jpgFolderPath = Path.Combine(folderPath, "Jpg");
@@ -339,10 +339,10 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(folderPath, "other", "JPG"), "x.jpg");
             Write(Path.Combine(folderPath, "other", rawFolderOnDisk), "x.cr3");
 
-            RateWith("JPG", rawFolder).RateFolder(new DirectoryInfo(jpgFolderPath), false, token);
+            MeasureWith("JPG", rawFolder).MeasureFolder(new DirectoryInfo(jpgFolderPath), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 1, in 1 folder");
-            reporter.Of(MessageType.Warning).Should().Equal($"JPGs without a RAW, not rated (e.g. a phone's photos, panoramas): 1 in {folderPath}");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 1, in 1 folder");
+            reporter.Of(MessageType.Warning).Should().Equal($"JPGs without a RAW, not measured (e.g. a phone's photos, panoramas): 1 in {folderPath}");
         }
 
         // As its folder of photos given, which then is a folder of JPGs only, though the RAW folder is there; in the four ways a
@@ -352,22 +352,22 @@ namespace FDR.Tools.Library.Test
         [TestCase("JPG", "", "JPG")]
         [TestCase("JPG", "RAW", "RAW")]
         [TestCase("", "RAW", "RAW")]
-        public void AFolderOfJpgsOnlyIsRatedGivenItsJpgOrRawFolder(string jpgFolder, string rawFolder, string given)
+        public void AFolderOfJpgsOnlyIsMeasuredGivenItsJpgOrRawFolder(string jpgFolder, string rawFolder, string given)
         {
             var folderPath = NewFolder("phone");
             Write(Path.Combine(folderPath, jpgFolder), "PXL_1.jpg", "PXL_2.jpg");
             Directory.CreateDirectory(Path.Combine(folderPath, rawFolder));
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(Path.Combine(folderPath, given)), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(Path.Combine(folderPath, given)), false, token);
 
-            reporter.Of(MessageType.Status).Should().Contain("Photos to rate: 2, in 1 folder");
+            reporter.Of(MessageType.Status).Should().Contain("Photos to measure: 2, in 1 folder");
             reporter.Of(MessageType.Warning).Should().BeEmpty();
         }
 
         // Given the folder both are, its photos are counted once. A folder is taken for a JPG or RAW folder by its name only, so
         // one named RAW is a folder of photos of its own with the RAW folder empty.
-        [TestCase("RAW", "RAW", "Photos to rate: 1, in 1 folder")]
-        [TestCase("", "", "Photos to rate: 1, in 1 folder")]
+        [TestCase("RAW", "RAW", "Photos to measure: 1, in 1 folder")]
+        [TestCase("", "", "Photos to measure: 1, in 1 folder")]
         public void AFolderIsTakenForAJpgOrRawFolderByItsName(string jpgFolder, string rawFolder, string status)
         {
             var folderPath = NewFolder("250607");
@@ -375,10 +375,10 @@ namespace FDR.Tools.Library.Test
             Write(givenPath, "a.jpg", "a.cr3");
             Write(folderPath, "b.jpg", "b.cr3");
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(givenPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(givenPath), false, token);
 
             reporter.Of(MessageType.Status).Should().Contain(status);
-            reporter.Of(MessageType.Verbose).Should().Contain($"Photos to rate in {(jpgFolder.Length == 0 ? givenPath : folderPath)}: 1");
+            reporter.Of(MessageType.Verbose).Should().Contain($"Photos to measure in {(jpgFolder.Length == 0 ? givenPath : folderPath)}: 1");
         }
 
         // The JPG and the RAW folders as set, found in any letter case, one folder for both too; a JPG outside the JPG folder isn't
@@ -395,10 +395,10 @@ namespace FDR.Tools.Library.Test
             Write(Path.Combine(folderPath, jpgFolderOnDisk), "a.jpg");
             Write(Path.Combine(folderPath, rawFolderOnDisk), "a.cr3");
 
-            var foldersToRate = FoldersToRate(RateWith(jpgFolder, rawFolder), tempFolderPath);
+            var foldersToMeasure = FoldersToMeasure(MeasureWith(jpgFolder, rawFolder), tempFolderPath);
 
             var expected = photos == 0 ? new (string, int)[0] : new[] { (folderPath, photos) };
-            foldersToRate.Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count)).Should().Equal(expected);
+            foldersToMeasure.Where(folder => folder.Photos.Count > 0).Select(folder => (folder.Folder.FullName, folder.Photos.Count)).Should().Equal(expected);
         }
         private (string Folder, string Jpgs, string Raws) TwoPhotos(string jpgFolder, string rawFolder)
         {
@@ -412,11 +412,11 @@ namespace FDR.Tools.Library.Test
 
         private const string EyeMeasures = "sharpness 333 in the 128-pixel square at the eye, centred at 620, 388; brightness 50 of 255 there; 1/250 s, f/4, ISO 400, 600 mm";
 
-        // Runs Rate with a new reporter, so its messages are the run's own
+        // Runs Measure with a new reporter, so its messages are the run's own
         private void RunAgain(string jpgFolder, string rawFolder, string folderPath, bool measureAgain = false)
         {
             reporter = new RecordingReporter();
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), measureAgain, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), measureAgain, token);
         }
 
         // The file's measurements of a photo changed, so a test can tell whether a run took them from the file or measured again
@@ -440,7 +440,7 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
 
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Equal($"Measurements of the 2 photos in {folderPath}: 2 measured", $"AF places of the 2 photos in {folderPath}: the eye in 2",
                 $"Poses of the 2 photos measured in {folderPath}: 1 pose of 2 photos; no movement", $"Levels of the 2 photos in {folderPath}: 2 without a level (2 a small preview only)");
@@ -456,7 +456,7 @@ namespace FDR.Tools.Library.Test
             photos[0].Measures.Sharpness!.WithoutDecidingEdges().Should().Be(new SharpnessMeasure(620, 388, 0.3333, 256));
             photos[0].Measured.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1));
             if (OperatingSystem.IsWindows()) File.GetAttributes(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))).Should().HaveFlag(FileAttributes.Hidden);
-            Directory.GetFiles(folderPath, ".ratings*").Select(Path.GetFileName).Should().Equal(".ratings.json.gz");
+            Directory.GetFiles(folderPath, ".measurements*").Select(Path.GetFileName).Should().Equal(".measurements.json.gz");
         }
 
         // Gzipped JSON: its format, the version that wrote it, the names in camel case, the enumerations by name, nothing worked out
@@ -466,7 +466,7 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             using var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8);
             var json = JObject.Parse(reader.ReadToEnd());
@@ -497,7 +497,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(8192, 5464, null, new Exposure(null, null, null, null), place, null, false, square, null, null, [[]], [[]],
                 new PointsMeasure(1, squares, Enumerable.Repeat(square, sharpest).ToArray()));
 
-            Rate.Described(measures).Should().Be(expected);
+            Measure.Described(measures).Should().Be(expected);
         }
 
         // Where the sharpness was measured, as the levels take it: nowhere without an AF place, or without a sharpness measure there
@@ -509,9 +509,9 @@ namespace FDR.Tools.Library.Test
             var place = new AutofocusPlace(8192, 5464, null, null, FocusMode.Single, TrackedPart.Nothing, DetectedSubject.Nothing, null);
             var area = place with { Area = new AutofocusBox(100, 200, 568, 569) };
 
-            Rate.MeasuredAtOf(Measures(null, null)).Should().BeNull();
-            Rate.MeasuredAtOf(Measures(place, null)).Should().BeNull();
-            Rate.MeasuredAtOf(Measures(area, new SharpnessMeasure(100, 200, 0.33, 50))).Should().Be("the AF area");
+            Measure.MeasuredAtOf(Measures(null, null)).Should().BeNull();
+            Measure.MeasuredAtOf(Measures(place, null)).Should().BeNull();
+            Measure.MeasuredAtOf(Measures(area, new SharpnessMeasure(100, 200, 0.33, 50))).Should().Be("the AF area");
         }
 
         // A photo of an R5 Mark II whose AF info is in its picture's own pixels, so its picture is the camera's own: the edge at
@@ -544,7 +544,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             WriteSixPlaces(folderPath);
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain($"Levels of the 6 photos in {folderPath}: 3 Sharp, 3 without a level (1 the body tracked, 1 the AF area alone, 1 too few clear edges)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
@@ -559,7 +559,7 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings();
             (settings.SharpnessLimits.Eye.TrashBelow, settings.SharpnessLimits.Eye.SharpFrom, settings.SharpnessLimits.Eye.VerySharpFrom) = (390, 400, 410);
             settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 333;
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Measurements of the 6 photos in {folderPath}: 6 from the earlier measurements",
                 $"Levels of the 6 photos in {folderPath}: 1 Trash, 2 Sharp (1 of them very sharp), 3 without a level (1 the body tracked, 1 the AF area alone, 1 too few clear edges)" });
@@ -594,7 +594,7 @@ namespace FDR.Tools.Library.Test
             settings.SharpnessLimits.TrackedFaceOrHead.VerySharpFrom = 333;
             settings.SharpnessLimits.AutofocusPointsInFocus.VerySharpFrom = 333;
 
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 4 photos measured in {folderPath}: 2 poses, 1 of them of a single photo, the largest of 3; no movement",
                 $"Levels of the 4 photos in {folderPath}: 1 Sharp (1 of them very sharp), 2 Best, 1 without a level (1 the body tracked)" });
@@ -616,7 +616,7 @@ namespace FDR.Tools.Library.Test
             foreach (var (name, barAt, hundredths) in new[] { ("a", 50, "00"), ("b", 50, "30"), ("c", 500, "60"), ("d", 500, "90") })
                 File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), BarCr3(barAt, hundredths));
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain($"Poses of the 4 photos measured in {folderPath}: 2 poses, the largest of 2 photos; no movement");
         }
@@ -629,7 +629,7 @@ namespace FDR.Tools.Library.Test
             Write(folderPath, "a.jpg");
             File.WriteAllText(Path.Combine(folderPath, "a.cr3"), "This is no RAW at all.");
 
-            RateWith("", "").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Equal($"AF places of the 1 photo in {folderPath}: none in 1", $"Levels of the 1 photo in {folderPath}: 1 not measured");
         }
@@ -655,7 +655,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             var settings = WriteAMovement(folderPath);
 
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain(new[] { $"Poses of the 5 photos measured in {folderPath}: 5 poses, each of a single photo; 1 movement, of 5 photos",
                 $"Levels of the 5 photos in {folderPath}: 3 Sharp (3 of them very sharp), 2 Best" });
@@ -676,7 +676,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             WriteSixPlaces(folderPath);
 
-            RateWithList("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             ListIn(folderPath).Should().Be(ListHeader
                 + "alone;the AF area;;;1;;;;the AF area alone\r\n"
@@ -685,8 +685,8 @@ namespace FDR.Tools.Library.Test
                 + "face;the face;;333;2;;2;Sharp;\r\n"
                 + "flat;the eye;;;1;;;;too few clear edges\r\n"
                 + "points;the AF points in focus;;333;1;;2;Sharp;\r\n");
-            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, ratings.xlsx in each folder rated");
-            reporter.Of(MessageType.Info).Should().EndWith($"Excel list written in {folderPath}: ratings.xlsx, 6 photos");
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, measurements.xlsx in each folder measured");
+            reporter.Of(MessageType.Info).Should().EndWith($"Excel list written in {folderPath}: measurements.xlsx, 6 photos");
             reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("Excel lists", StringComparison.Ordinal));
         }
 
@@ -698,13 +698,13 @@ namespace FDR.Tools.Library.Test
             var settings = WriteAMovement(folderPath);
             settings.ExcelList.Write = true;
 
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            ListIn(folderPath, "250607_ratings.xlsx").Should().Contain("\r\na;the eye;;333;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;333;3;1;2;Sharp;\r\n");
+            ListIn(folderPath, "250607_measurements.xlsx").Should().Contain("\r\na;the eye;;333;1;1;3;Best;\r\n").And.Contain("\r\nc;the eye;;333;3;1;2;Sharp;\r\n");
         }
 
-        // Each folder's list with its name, so Excel can open them together, by default too; rated again it's the same file
-        [TestCase(null, "250607_Lake_ratings.xlsx", "250608_ratings.xlsx")]
+        // Each folder's list with its name, so Excel can open them together, by default too; measured again it's the same file
+        [TestCase(null, "250607_Lake_measurements.xlsx", "250608_measurements.xlsx")]
         [TestCase("{pfolder:0,6}.xlsx", "250607.xlsx", "250608.xlsx")]
         public void TheExcelListHasItsFoldersName(string? name, string firstName, string secondName)
         {
@@ -715,16 +715,16 @@ namespace FDR.Tools.Library.Test
             WritePhoto(second, Path.Combine(second, "RAW"), "b");
             var settings = new RateSettings { ExcelList = { Write = true } };
             if (name != null) settings.ExcelList.Name = name;
-            void RateBoth() => new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).RateFolder(new DirectoryInfo(rootPath), false, token);
+            void MeasureBoth() => new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings).MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
-            RateBoth();
+            MeasureBoth();
 
             ListIn(first, firstName).Should().StartWith(ListHeader + "a;");
             ListIn(second, secondName).Should().StartWith(ListHeader + "b;");
-            reporter.Of(MessageType.Status).Should().Contain($"Outputs: the Excel list, {name ?? "{pfolder}_ratings.xlsx"} in each folder rated");
+            reporter.Of(MessageType.Status).Should().Contain($"Outputs: the Excel list, {name ?? "{pfolder}_measurements.xlsx"} in each folder measured");
             reporter.Of(MessageType.Info).Should().Contain([$"Excel list written in {first}: {firstName}, 1 photo", $"Excel list written in {second}: {secondName}, 1 photo"]);
 
-            RateBoth();
+            MeasureBoth();
 
             reporter.Of(MessageType.Info).Should().Contain($"Excel list unchanged in {first}: {firstName}");
             Directory.GetFiles(rootPath, "*.xlsx", SearchOption.AllDirectories).Select(Path.GetFileName).Should().BeEquivalentTo(firstName, secondName);
@@ -740,10 +740,10 @@ namespace FDR.Tools.Library.Test
             WritePhoto(first, Path.Combine(first, "RAW"), "a");
             WritePhoto(second, Path.Combine(second, "RAW"), "b");
 
-            RateWithList("", "RAW", "{pfolder:7,20}.xlsx").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithList("", "RAW", "{pfolder:7,20}.xlsx").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
             reporter.Of(MessageType.Error).Should().Equal($"Can't name the Excel list in {first}: {{pfolder:7,20}} starts at character 7, counted from 0, but \"250607\" has only 6 characters. "
-                + "Change the list's file name in the settings, and rate the folder again, which takes seconds, as its measurements are kept.");
+                + "Change the list's file name in the settings, and measure the folder again, which takes seconds, as its measurements are kept.");
             MeasuredIn(first).Should().ContainSingle();
             Directory.GetFiles(rootPath, "*.xlsx", SearchOption.AllDirectories).Select(Path.GetFileName).Should().Equal("Lake.xlsx");
             reporter.Of(MessageType.Status).Should().EndWith("Excel lists: 1 written, 1 not written");
@@ -757,7 +757,7 @@ namespace FDR.Tools.Library.Test
             var second = NewFolder("250608");
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(tempFolderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(tempFolderPath), false, token);
 
             Directory.GetFiles(folderPath, "*.xlsx").Should().BeEmpty();
             Directory.GetFiles(second, "*.xlsx").Should().BeEmpty();
@@ -772,21 +772,21 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
             var path = Path.Combine(folderPath, "Értékelés.XLSX");
-            RateWithList("", "RAW", "Értékelés.XLSX").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList("", "RAW", "Értékelés.XLSX").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
             File.SetLastWriteTimeUtc(path, old);
 
             reporter = new RecordingReporter();
-            RateWithList("", "RAW", "Értékelés.XLSX").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList("", "RAW", "Értékelés.XLSX").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.GetLastWriteTimeUtc(path).Should().Be(old);
-            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, Értékelés.XLSX in each folder rated");
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, Értékelés.XLSX in each folder measured");
             reporter.Of(MessageType.Info).Should().EndWith($"Excel list unchanged in {folderPath}: Értékelés.XLSX");
 
             File.Delete(Path.Combine(jpgPath, "b.jpg"));
             File.Delete(Path.Combine(rawPath, "b.cr3"));
             reporter = new RecordingReporter();
-            RateWithList("", "RAW", "Értékelés.XLSX").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList("", "RAW", "Értékelés.XLSX").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.GetLastWriteTimeUtc(path).Should().NotBe(old);
             ListIn(folderPath, "Értékelés.XLSX").Should().Be(ListHeader + "a;the eye;;;1;;;;a small preview only\r\n");
@@ -801,10 +801,10 @@ namespace FDR.Tools.Library.Test
             Write(folderPath, "a.jpg");
             File.WriteAllText(Path.Combine(folderPath, "a.cr3"), "This is no RAW at all.");
 
-            RateWithList("", "").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithList("", "").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             ListIn(folderPath).Should().Be(ListHeader);
-            reporter.Of(MessageType.Info).Should().EndWith($"Excel list written in {folderPath}: ratings.xlsx, 0 photos");
+            reporter.Of(MessageType.Info).Should().EndWith($"Excel list written in {folderPath}: measurements.xlsx, 0 photos");
         }
 
         // A list that can't be written, e.g. one open in Excel, is an error, with what to do, as the measurements are kept; the run
@@ -818,21 +818,21 @@ namespace FDR.Tools.Library.Test
             var second = Path.Combine(rootPath, "250608");
             WritePhoto(first, Path.Combine(first, "RAW"), "a");
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
-            Directory.CreateDirectory(Path.Combine(first, "ratings.xlsx"));
+            Directory.CreateDirectory(Path.Combine(first, "measurements.xlsx"));
 
-            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithList("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
-            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"Can't write the Excel list {Path.Combine(first, "ratings.xlsx")}: ")
-                .And.EndWith(". Close it if it's open, e.g. in Excel, and rate the folder again, which takes seconds, as its measurements are kept.");
+            reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"Can't write the Excel list {Path.Combine(first, "measurements.xlsx")}: ")
+                .And.EndWith(". Close it if it's open, e.g. in Excel, and measure the folder again, which takes seconds, as its measurements are kept.");
             MeasuredIn(first).Should().ContainSingle();
-            Directory.GetFileSystemEntries(first).Select(Path.GetFileName).Should().BeEquivalentTo("a.jpg", "RAW", "ratings.xlsx", MeasurementsFile.FileName);
+            Directory.GetFileSystemEntries(first).Select(Path.GetFileName).Should().BeEquivalentTo("a.jpg", "RAW", "measurements.xlsx", MeasurementsFile.FileName);
             ListIn(second).Should().StartWith(ListHeader + "a;");
-            reporter.Of(MessageType.Info).Should().Contain($"Excel list written in {second}: ratings.xlsx, 1 photo");
+            reporter.Of(MessageType.Info).Should().Contain($"Excel list written in {second}: measurements.xlsx, 1 photo");
             reporter.Of(MessageType.Status).Should().EndWith("Excel lists: 1 written, 1 not written");
 
-            Directory.Delete(Path.Combine(first, "ratings.xlsx"));
+            Directory.Delete(Path.Combine(first, "measurements.xlsx"));
             reporter = new RecordingReporter();
-            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithList("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
             reporter.Of(MessageType.Error).Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().EndWith("Excel lists: 1 written, 1 unchanged");
@@ -846,11 +846,11 @@ namespace FDR.Tools.Library.Test
             File.WriteAllBytes(Path.Combine(rawPath, name + ".cr3"), OwnSizeCr3(new Point(112, -47, 180, 173, true, true), Eye, 624, 388, 40, 40));
         }
 
-        private Rate RateWithSidecars(string jpgFolder, string rawFolder, RateSettings? settings = null)
+        private Measure MeasureWithSidecars(string jpgFolder, string rawFolder, RateSettings? settings = null)
         {
             settings ??= new RateSettings();
             settings.XmpSidecars.Write = true;
-            return new Rate(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings);
+            return new Measure(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings);
         }
 
         private static RateSettings TrashBelow390()
@@ -898,7 +898,7 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(jpgPath, rawPath, "a");
             WritePhoto(jpgPath, rawPath, "b");
 
-            RateWithSidecars(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("2");
             Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().Equal(Path.Combine(rawPath, "a.xmp"));
@@ -919,7 +919,7 @@ namespace FDR.Tools.Library.Test
             var settings = WriteAMovement(folderPath);
             (settings.XmpSidecars.Ratings.Sharp, settings.XmpSidecars.Ratings.Best) = (null, 5);
 
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(Path.Combine(folderPath, "RAW"), "*.xmp").Should().HaveCount(2);
             RatingIn(Path.Combine(folderPath, "RAW", "a.xmp")).Should().Be("5");
@@ -928,19 +928,19 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(folderPath, "RAW", "a.cr3")}: 5 stars (Best), in a new sidecar");
         }
 
-        // Rate's own ratings follow the levels in each run: rejected as Trash by other limits, then, as Trash is left alone, put
+        // Measure's own ratings follow the levels in each run: rejected as Trash by other limits, then, as Trash is left alone, put
         // back, deleting the sidecars made for them
         [Test]
-        public void RatesOwnRatingsFollowTheLevels()
+        public void MeasuresOwnRatingsFollowTheLevels()
         {
             var folderPath = NewFolder("250607");
             var rawPath = Path.Combine(folderPath, "RAW");
             WriteSharpPhoto(folderPath, rawPath, "a");
             WriteSharpPhoto(folderPath, rawPath, "b");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("-1");
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 2 written");
@@ -950,7 +950,7 @@ namespace FDR.Tools.Library.Test
             reporter = new RecordingReporter();
             var settings = TrashBelow390();
             settings.XmpSidecars.Ratings.Trash = null;
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(rawPath, "*.xmp").Should().BeEmpty();
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 2 put back");
@@ -964,11 +964,11 @@ namespace FDR.Tools.Library.Test
         {
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", photo => photo with { Outputs = new() { [XmpSidecar.NoteName] = JObject.Parse("""{"rating":"many"}""") } });
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(folderPath, "RAW", "a.xmp")).Should().Be("2");
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 kept as set by hand");
@@ -986,7 +986,7 @@ namespace FDR.Tools.Library.Test
         [TestCase("high", "rating high")]
         public void ASidecarsRatingIsToldInWords(string? rating, string words)
         {
-            Rate.WordsOfWritten(rating).Should().Be(words);
+            Measure.WordsOfWritten(rating).Should().Be(words);
         }
 
         // Written only when it changes, so an unchanged sidecar keeps its date, and so do the measurements
@@ -995,7 +995,7 @@ namespace FDR.Tools.Library.Test
         {
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var sidecar = Path.Combine(folderPath, "RAW", "a.xmp");
             var measurements = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
             var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
@@ -1003,7 +1003,7 @@ namespace FDR.Tools.Library.Test
             File.SetLastWriteTimeUtc(measurements, old);
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.GetLastWriteTimeUtc(sidecar).Should().Be(old);
             File.GetLastWriteTimeUtc(measurements).Should().Be(old);
@@ -1011,7 +1011,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(folderPath, "RAW", "a.cr3")}: 2 stars (Sharp), unchanged");
         }
 
-        // One set by hand or by another program is kept, replaced when asked, everything else kept; Rate's then is put back to
+        // One set by hand or by another program is kept, replaced when asked, everything else kept; Measure's then is put back to
         // what was there when its level is left alone
         [Test]
         public void ARatingSetByHandIsKeptUnlessReplaced()
@@ -1023,14 +1023,14 @@ namespace FDR.Tools.Library.Test
             WriteLightroomSidecar(sidecar, "4");
             var bytes = File.ReadAllBytes(sidecar);
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.ReadAllBytes(sidecar).Should().Equal(bytes);
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 1 kept as set by hand");
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 4 stars kept, as set by hand, rather than 2 stars (Sharp)");
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { ReplaceRatings = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", new RateSettings { XmpSidecars = { ReplaceRatings = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("2");
             LightroomsAreKept(sidecar);
@@ -1039,7 +1039,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), replacing 4 stars");
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("4");
             LightroomsAreKept(sidecar);
@@ -1047,25 +1047,25 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, 4 stars");
         }
 
-        // Rate's changed by hand since is the user's: kept, also when Rate would have none now
+        // Measure's changed by hand since is the user's: kept, also when Measure would have none now
         [Test]
-        public void RatesRatingChangedByHandIsKept()
+        public void MeasuresRatingChangedByHandIsKept()
         {
             var folderPath = NewFolder("250607");
             var rawPath = Path.Combine(folderPath, "RAW");
             WriteSharpPhoto(folderPath, rawPath, "a");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var sidecar = Path.Combine(rawPath, "a.xmp");
             WriteLightroomSidecar(sidecar, "0");
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("0");
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: no rating kept, as set by hand, rather than Rejected (Trash)");
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("0");
             LightroomsAreKept(sidecar);
@@ -1083,7 +1083,7 @@ namespace FDR.Tools.Library.Test
             var sidecar = Path.Combine(rawPath, "a.xmp");
             WriteLightroomSidecar(sidecar, "0");
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("2");
             LightroomsAreKept(sidecar);
@@ -1091,7 +1091,7 @@ namespace FDR.Tools.Library.Test
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 2 stars (Sharp), written");
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", new RateSettings { XmpSidecars = { Ratings = { Sharp = null } } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(sidecar).Should().Be("0");
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "a.cr3")}: put back as it was before, no rating");
@@ -1108,7 +1108,7 @@ namespace FDR.Tools.Library.Test
             WriteLightroomSidecar(sidecar, "4");
             if (OperatingSystem.IsWindows()) File.SetAttributes(sidecar, FileAttributes.Hidden);
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(rawPath, "*", new EnumerationOptions { AttributesToSkip = 0 }).Select(Path.GetFileName).Should().BeEquivalentTo("a.cr3", "A.XMP");
             RatingIn(sidecar).Should().Be("4");
@@ -1127,7 +1127,7 @@ namespace FDR.Tools.Library.Test
             WriteLightroomSidecar(Path.Combine(rawPath, "a.xmp"), "0");
             if (Directory.GetFiles(rawPath).Length < 4) Assert.Ignore("The file system doesn't tell the letter cases apart");
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("2");
             RatingIn(Path.Combine(rawPath, "A.XMP")).Should().Be("4");
@@ -1135,7 +1135,7 @@ namespace FDR.Tools.Library.Test
 
             File.Delete(Path.Combine(rawPath, "a.xmp"));
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "A.XMP")).Should().Be("4");
             RatingIn(Path.Combine(rawPath, "a.XMP")).Should().Be("0");
@@ -1151,7 +1151,7 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(folderPath, rawPath, "b");
             File.WriteAllText(Path.Combine(rawPath, "a.xmp"), "not XMP at all");
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.ReadAllText(Path.Combine(rawPath, "a.xmp")).Should().Be("not XMP at all");
             RatingIn(Path.Combine(rawPath, "b.xmp")).Should().Be("2");
@@ -1172,10 +1172,10 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(second, Path.Combine(second, "RAW"), "a");
             Directory.CreateDirectory(Path.Combine(first, "RAW", "a.xmp"));
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
             reporter.Of(MessageType.Error).Should().ContainSingle().Which.Should().StartWith($"XMP sidecars that can't be written: 1 in {first}, e.g. a.xmp: ")
-                .And.EndWith(" Rate the folder again once they can be written, which takes seconds, as its measurements are kept.");
+                .And.EndWith(" Measure the folder again once they can be written, which takes seconds, as its measurements are kept.");
             reporter.Of(MessageType.Verbose).Should().Contain(message => message.StartsWith($"Can't write the XMP sidecar {Path.Combine(first, "RAW", "a.xmp")}: ", StringComparison.Ordinal));
             reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith($"XMP sidecars in {first}", StringComparison.Ordinal));
             SidecarNoteIn(first, "a.cr3").Should().BeNull();
@@ -1184,7 +1184,7 @@ namespace FDR.Tools.Library.Test
 
             Directory.Delete(Path.Combine(first, "RAW", "a.xmp"));
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
             reporter.Of(MessageType.Error).Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().EndWith("XMP sidecars: 1 written (1 new), 1 unchanged");
@@ -1198,22 +1198,22 @@ namespace FDR.Tools.Library.Test
             var second = NewFolder("250608");
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
 
-            RateWithSidecars("", "RAW", new RateSettings { ExcelList = { Write = true } }).RateFolder(new DirectoryInfo(tempFolderPath), false, token);
+            MeasureWithSidecars("", "RAW", new RateSettings { ExcelList = { Write = true } }).MeasureFolder(new DirectoryInfo(tempFolderPath), false, token);
 
             Directory.GetFiles(tempFolderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
-            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, {pfolder}_ratings.xlsx in each folder rated; the RAWs' XMP sidecars")
+            reporter.Of(MessageType.Status).Should().Contain("Outputs: the Excel list, {pfolder}_measurements.xlsx in each folder measured; the RAWs' XMP sidecars")
                 .And.EndWith("XMP sidecars: none written, as no photo has a rating to write");
             reporter.Of(MessageType.Info).Should().Contain($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
         }
 
-        // A folder of JPGs only, rated as the folder given, has no RAWs for sidecars
+        // A folder of JPGs only, measured as the folder given, has no RAWs for sidecars
         [Test]
         public void AFolderOfJpgsOnlyGetsNoSidecars()
         {
             var folderPath = NewFolder("250607");
             Write(folderPath, "a.jpg");
 
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
             reporter.Of(MessageType.Info).Should().EndWith($"No XMP sidecars in {folderPath}, as it has no RAWs: they're written for the RAWs only");
@@ -1226,7 +1226,7 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             WriteSixPlaces(folderPath);
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
             reporter.Messages.Should().NotContain(message => message.Message.Contains("XMP", StringComparison.Ordinal) || message.Message.Contains("idecar", StringComparison.Ordinal));
@@ -1242,26 +1242,26 @@ namespace FDR.Tools.Library.Test
             var rawPath = Path.Combine(folderPath, "RAW");
             WriteSharpPhoto(folderPath, rawPath, "a");
             WriteHashFile(rawPath, "a.cr3", "AAAA");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             RenamePhoto(folderPath, rawPath, "a", "c");
             File.Move(Path.Combine(rawPath, "a.xmp"), Path.Combine(rawPath, "c.xmp"));
 
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 found renamed").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
             SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
 
             File.SetLastWriteTimeUtc(Path.Combine(rawPath, "c.cr3"), File.GetLastWriteTimeUtc(Path.Combine(rawPath, "c.cr3")).AddMinutes(1));
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain($"Measurements of the 1 photo in {folderPath}: 1 measured again as changed since").And.EndWith($"XMP sidecars in {folderPath}: 1 unchanged");
             SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
 
             File.WriteAllText(Path.Combine(rawPath, "c.cr3"), "This is no RAW at all.");
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "c.xmp")).Should().Be("2");
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: none written, as none of its photos has a rating to write");
@@ -1277,7 +1277,7 @@ namespace FDR.Tools.Library.Test
             var rawPath = Path.Combine(folderPath, "RAW");
             WriteSharpPhoto(folderPath, rawPath, "a");
             WriteSharpPhoto(folderPath, rawPath, "b");
-            RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             using (var reader = new StreamReader(new GZipStream(File.OpenRead(MeasurementsFile.PathIn(new DirectoryInfo(folderPath))), CompressionMode.Decompress), Encoding.UTF8))
                 JObject.Parse(reader.ReadToEnd())["photos"]![0]!["outputs"]!.ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"xmpSidecar":{"rating":2,"made":true}}""");
@@ -1285,7 +1285,7 @@ namespace FDR.Tools.Library.Test
             var unknown = JObject.Parse("""{"tag":"green"}""");
             Tamper(folderPath, "a.cr3", photo => photo with { Outputs = new(photo.Outputs!) { ["fastStone"] = unknown } });
             reporter = new RecordingReporter();
-            RateWithSidecars("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             MeasuredIn(folderPath)[0].Outputs!.Keys.Should().BeEquivalentTo("fastStone", "xmpSidecar");
             MeasuredIn(folderPath)[0].Outputs!["fastStone"].ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"tag":"green"}""");
@@ -1293,7 +1293,7 @@ namespace FDR.Tools.Library.Test
 
             File.Delete(Path.Combine(folderPath, "b.jpg"));
             reporter = new RecordingReporter();
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             MeasuredIn(folderPath)[0].Outputs!["fastStone"].ToString(Newtonsoft.Json.Formatting.None).Should().Be("""{"tag":"green"}""");
             MeasuredIn(folderPath)[1].Gone.Should().NotBeNull();
@@ -1308,8 +1308,8 @@ namespace FDR.Tools.Library.Test
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "Levels of the 1 photo", 1, MessageType.Info);
 
-            FluentActions.Invoking(() => RateWithSidecars("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
-                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled while writing the XMP sidecars in {folderPath}; what was written so far is noted with its measurements.");
+            FluentActions.Invoking(() => MeasureWithSidecars("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Measuring cancelled while writing the XMP sidecars in {folderPath}; what was written so far is noted with its measurements.");
 
             Directory.GetFiles(folderPath, "*.xmp", SearchOption.AllDirectories).Should().BeEmpty();
             MeasuredIn(folderPath).Should().ContainSingle();
@@ -1342,20 +1342,20 @@ namespace FDR.Tools.Library.Test
             var settings = MovementWithKeywords(folderPath);
             settings.XmpSidecars.Ratings.Sharp = null;
 
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             Directory.GetFiles(rawPath, "*.xmp").Should().HaveCount(5);
             RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("3");
             FlatKeywordsIn(Path.Combine(rawPath, "a.xmp")).Should().Equal("Pose 1", "Movement 1");
             RatingIn(Path.Combine(rawPath, "c.xmp")).Should().BeNull();
             FlatKeywordsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("Pose 3", "Movement 1");
-            KeywordsWithPathsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("Rate|Pose 3", "Rate|Movement 1");
+            KeywordsWithPathsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("Measure|Pose 3", "Measure|Movement 1");
             reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars, with the poses as keywords");
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 written (5 new)");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] {
                 $"Sidecar of {Path.Combine(rawPath, "a.cr3")}: 3 stars (Best), Pose 1, Movement 1, in a new sidecar",
                 $"Sidecar of {Path.Combine(rawPath, "c.cr3")}: Pose 3, Movement 1, in a new sidecar" });
-            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(null, null, true, ["Rate|Pose 3", "Rate|Movement 1"]));
+            SidecarNoteIn(folderPath, "c.cr3").Should().Be(new XmpSidecar.Note(null, null, true, ["Measure|Pose 3", "Measure|Movement 1"]));
         }
 
         // The same keywords again leave the sidecars alone, and the measurements
@@ -1366,14 +1366,14 @@ namespace FDR.Tools.Library.Test
             var rawPath = Path.Combine(folderPath, "RAW");
             var settings = MovementWithKeywords(folderPath);
             settings.XmpSidecars.Ratings.Sharp = null;
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var old = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
             var files = new[] { Path.Combine(rawPath, "a.xmp"), Path.Combine(rawPath, "c.xmp"), MeasurementsFile.PathIn(new DirectoryInfo(folderPath)) };
             foreach (var file in files) File.SetLastWriteTimeUtc(file, old);
 
             reporter = new RecordingReporter();
             settings.XmpSidecars.ReplaceRatings = true;
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             files.Select(File.GetLastWriteTimeUtc).Should().AllBeEquivalentTo(old);
             reporter.Of(MessageType.Status).Should().Contain("Outputs: the RAWs' XMP sidecars, with the poses as keywords, replacing ratings already set");
@@ -1391,11 +1391,11 @@ namespace FDR.Tools.Library.Test
             var rawPath = Path.Combine(folderPath, "RAW");
             var settings = MovementWithKeywords(folderPath);
             settings.XmpSidecars.Ratings.Sharp = null;
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter = new RecordingReporter();
             settings.XmpSidecars.PoseKeywords = false;
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             File.Exists(Path.Combine(rawPath, "c.xmp")).Should().BeFalse();
             RatingIn(Path.Combine(rawPath, "a.xmp")).Should().Be("3");
@@ -1409,7 +1409,7 @@ namespace FDR.Tools.Library.Test
             SidecarNoteIn(folderPath, "c.cr3").Should().BeNull();
         }
 
-        // Rate's keywords of another numbering are replaced, also without a note, the user's own kept
+        // Measure's keywords of another numbering are replaced, also without a note, the user's own kept
         [Test]
         public void KeywordsOfAnotherPoseAreReplaced()
         {
@@ -1424,16 +1424,16 @@ namespace FDR.Tools.Library.Test
                   <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/"
                     xmlns:lr="http://ns.adobe.com/lightroom/1.0/" crs:Exposure2012="+0.35">
                    <dc:subject><rdf:Bag><rdf:li>bird</rdf:li><rdf:li>Pose 7</rdf:li></rdf:Bag></dc:subject>
-                   <lr:hierarchicalSubject><rdf:Bag><rdf:li>Animals|bird</rdf:li><rdf:li>Rate|Pose 7</rdf:li></rdf:Bag></lr:hierarchicalSubject>
+                   <lr:hierarchicalSubject><rdf:Bag><rdf:li>Animals|bird</rdf:li><rdf:li>Measure|Pose 7</rdf:li></rdf:Bag></lr:hierarchicalSubject>
                   </rdf:Description>
                  </rdf:RDF>
                 </x:xmpmeta>
                 """);
 
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             FlatKeywordsIn(sidecar).Should().Equal("bird", "Pose 3", "Movement 1");
-            KeywordsWithPathsIn(sidecar).Should().Equal("Animals|bird", "Rate|Pose 3", "Rate|Movement 1");
+            KeywordsWithPathsIn(sidecar).Should().Equal("Animals|bird", "Measure|Pose 3", "Measure|Movement 1");
             LightroomsAreKept(sidecar);
             reporter.Of(MessageType.Info).Should().EndWith($"XMP sidecars in {folderPath}: 5 written (4 new)");
             reporter.Of(MessageType.Verbose).Should().Contain($"Sidecar of {Path.Combine(rawPath, "c.cr3")}: Pose 3, Movement 1, in place of Pose 7");
@@ -1448,7 +1448,7 @@ namespace FDR.Tools.Library.Test
             var settings = MovementWithKeywords(folderPath);
             WriteLightroomSidecar(Path.Combine(rawPath, "c.xmp"), "4");
 
-            RateWithSidecars("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithSidecars("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             RatingIn(Path.Combine(rawPath, "c.xmp")).Should().Be("4");
             FlatKeywordsIn(Path.Combine(rawPath, "c.xmp")).Should().Equal("bird", "Pose 3", "Movement 1");
@@ -1462,8 +1462,8 @@ namespace FDR.Tools.Library.Test
         {
             var found = new PosesFound([new PhotoInPoses(3, 2, null), null, new PhotoInPoses(112, null, BestType.SharpestOfThePose)], 120, Enumerable.Repeat(new Movement([0], 1), 10).ToList(), []);
 
-            Rate.KeywordsOf(found).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 003", "Rate|Movement 02"], null, ["Rate|Pose 112"] }, options => options.WithStrictOrdering());
-            Rate.KeywordsOf(new PosesFound([new PhotoInPoses(9, 1, null)], 9, [new Movement([0], 1)], [])).Should().BeEquivalentTo(new List<string>?[] { ["Rate|Pose 9", "Rate|Movement 1"] });
+            Measure.KeywordsOf(found).Should().BeEquivalentTo(new List<string>?[] { ["Measure|Pose 003", "Measure|Movement 02"], null, ["Measure|Pose 112"] }, options => options.WithStrictOrdering());
+            Measure.KeywordsOf(new PosesFound([new PhotoInPoses(9, 1, null)], 9, [new Movement([0], 1)], [])).Should().BeEquivalentTo(new List<string>?[] { ["Measure|Pose 9", "Measure|Movement 1"] });
         }
 
         // A photo whose RAW hasn't changed takes its measurements from the file, which isn't written again, so it keeps its date.
@@ -1475,7 +1475,7 @@ namespace FDR.Tools.Library.Test
         public void AnUnchangedPhotoIsTakenFromTheFile(string jpgFolder, string rawFolder)
         {
             var (folderPath, jpgPath, _) = TwoPhotos(jpgFolder, rawFolder);
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", Sharpness50);
             var path = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
             var written = File.GetLastWriteTimeUtc(path);
@@ -1494,7 +1494,7 @@ namespace FDR.Tools.Library.Test
         public void AChangedPhotoIsMeasuredAgain(bool sizeChanged)
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", Sharpness50);
             var raw = Path.Combine(rawPath, "a.cr3");
             var date = File.GetLastWriteTimeUtc(raw);
@@ -1519,7 +1519,7 @@ namespace FDR.Tools.Library.Test
         public void MeasuringAgainLeavesThePhotosMeasuredWithoutAModel()
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", Sharpness50);
 
             RunAgain("", "RAW", folderPath, true);
@@ -1534,7 +1534,7 @@ namespace FDR.Tools.Library.Test
         public void APhotoMeasuredAnOlderWayIsMeasuredAgain()
         {
             var (folderPath, jpgPath, _) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { MeasuringVersion = Measuring.Version - 1 });
 
             RunAgain("", "RAW", folderPath);
@@ -1564,7 +1564,7 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
             WriteHashFile(rawPath, "a.cr3", "AAAA");
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             MeasuredIn(folderPath)[0].Hash.Should().Be("AAAA");
             Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { Measures = Sharpness50(photo).Measures with { Taken = null } });
             RenamePhoto(jpgPath, rawPath, "a", "c");
@@ -1600,7 +1600,7 @@ namespace FDR.Tools.Library.Test
             var jpgPath = Path.Combine(folderPath, jpgFolder);
             Directory.CreateDirectory(jpgPath);
             File.WriteAllBytes(Path.Combine(jpgPath, "PXL_1.jpg"), JpgWithExif());
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             MeasuredIn(folderPath).Single().Measures.Taken.Should().Be(new DateTime(2024, 5, 17, 6, 12, 34, 560));
             Tamper(folderPath, "PXL_1.jpg", photo => photo with { Measures = photo.Measures with { Detail = 1 } });
             File.Move(Path.Combine(jpgPath, "PXL_1.jpg"), Path.Combine(jpgPath, "PXL_2.jpg"));
@@ -1616,7 +1616,7 @@ namespace FDR.Tools.Library.Test
         public void ARenamedPhotoMeasuredAgainTakesItsPlace()
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", photo => Sharpness50(photo) with { MeasuringVersion = Measuring.Version - 1 });
             RenamePhoto(jpgPath, rawPath, "a", "c");
 
@@ -1634,7 +1634,7 @@ namespace FDR.Tools.Library.Test
             var (folderPath, _, rawPath) = TwoPhotos("", "RAW");
             File.WriteAllText(Path.Combine(rawPath, ".a.cr3.md5"), "FDR hash 9\nof another shape\n");
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured");
             MeasuredIn(folderPath).Select(photo => photo.Hash).Should().Equal(new string?[] { null, null });
@@ -1645,7 +1645,7 @@ namespace FDR.Tools.Library.Test
         public void ARawWhoseShootingTimeCantBeReadIsntTakenForARenamedPhoto()
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             File.Delete(Path.Combine(jpgPath, "a.jpg"));
             File.Delete(Path.Combine(rawPath, "a.cr3"));
             Write(jpgPath, "c.jpg");
@@ -1666,7 +1666,7 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
             WriteHashFile(rawPath, "a.cr3", "AAAA");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             RenamePhoto(jpgPath, rawPath, "a", "c");
             WriteHashFile(rawPath, "c.cr3", "CCCC");
 
@@ -1684,7 +1684,7 @@ namespace FDR.Tools.Library.Test
         public void ARenamedPhotoWithoutAHashFileIsFoundBySizeDateAndShootingTime(string jpgFolder, string rawFolder)
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             Tamper(folderPath, "a.cr3", Sharpness50);
             RenamePhoto(jpgPath, rawPath, "a", "c");
 
@@ -1700,7 +1700,7 @@ namespace FDR.Tools.Library.Test
         public void AnotherShootingTimeIsAnotherPhoto()
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var date = File.GetLastWriteTimeUtc(Path.Combine(rawPath, "a.cr3"));
             File.Delete(Path.Combine(rawPath, "a.cr3"));
             File.Delete(Path.Combine(jpgPath, "a.jpg"));
@@ -1723,7 +1723,7 @@ namespace FDR.Tools.Library.Test
         public void AGonePhotoKeepsItsMeasurementsMarked(string jpgFolder, string rawFolder, bool jpgDeleted)
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos(jpgFolder, rawFolder);
-            RateWith(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var deleted = jpgDeleted ? Path.Combine(jpgPath, "a.jpg") : Path.Combine(rawPath, "a.cr3");
             var bytes = File.ReadAllBytes(deleted);
             var date = File.GetLastWriteTimeUtc(deleted);
@@ -1756,7 +1756,7 @@ namespace FDR.Tools.Library.Test
         public void APhotoThatCantBeMeasuredAgainKeepsItsMeasurements()
         {
             var (folderPath, _, rawPath) = TwoPhotos("", "RAW");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var before = MeasuredIn(folderPath)[0];
             File.WriteAllText(Path.Combine(rawPath, "a.cr3"), "This is no RAW at all.");
 
@@ -1773,7 +1773,7 @@ namespace FDR.Tools.Library.Test
             stream.Write(Encoding.UTF8.GetBytes(text));
         }
 
-        // Measurements of a newer format are left as they are, and the folder isn't rated
+        // Measurements of a newer format are left as they are, and the folder isn't measured
         [Test]
         public void MeasurementsOfANewerFormatAreLeftAlone()
         {
@@ -1782,9 +1782,9 @@ namespace FDR.Tools.Library.Test
             WriteGzipped(path, $"{{\"format\":{MeasurementsFile.CurrentFormat + 1},\"photos\":\"of another shape\"}}");
             var bytes = File.ReadAllBytes(path);
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't rated, as they're of format {MeasurementsFile.CurrentFormat + 1}, which only a newer version can read.");
+            reporter.Of(MessageType.Warning).Should().Equal($"The measurements in {folderPath} are left as they are and its photos aren't measured, as they're of format {MeasurementsFile.CurrentFormat + 1}, which only a newer version can read.");
             reporter.Of(MessageType.Info).Should().BeEmpty();
             File.ReadAllBytes(path).Should().Equal(bytes);
         }
@@ -1800,9 +1800,9 @@ namespace FDR.Tools.Library.Test
             WritePhoto(second, Path.Combine(second, "RAW"), "a");
             WriteGzipped(MeasurementsFile.PathIn(new DirectoryInfo(first)), $"{{\"format\":{MeasurementsFile.CurrentFormat + 1}}}");
 
-            RateWithList("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithList("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
-            File.Exists(Path.Combine(first, "ratings.xlsx")).Should().BeFalse();
+            File.Exists(Path.Combine(first, "measurements.xlsx")).Should().BeFalse();
             reporter.Of(MessageType.Error).Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().EndWith("Excel lists: 1 written, 1 not written");
         }
@@ -1823,9 +1823,9 @@ namespace FDR.Tools.Library.Test
             else WriteGzipped(path, json);
             var bytes = File.ReadAllBytes(path);
 
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            var aside = Directory.GetFiles(folderPath, ".ratings-unreadable-*.json.gz").Should().ContainSingle().Subject;
+            var aside = Directory.GetFiles(folderPath, ".measurements-unreadable-*.json.gz").Should().ContainSingle().Subject;
             reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The measurements in {folderPath} can't be read, so its photos are measured afresh; the file is kept as {Path.GetFileName(aside)}. ");
             File.ReadAllBytes(aside).Should().Equal(bytes);
             reporter.Of(MessageType.Info).Should().StartWith($"Measurements of the 2 photos in {folderPath}: 2 measured");
@@ -1837,15 +1837,15 @@ namespace FDR.Tools.Library.Test
         public void CancelledWhileFindingThePosesItSaysSo()
         {
             var (folderPath, _, _) = TwoPhotos("", "RAW");
-            File.WriteAllText(Path.Combine(folderPath, "ratings.xlsx"), "the earlier list");
+            File.WriteAllText(Path.Combine(folderPath, "measurements.xlsx"), "the earlier list");
             using var tokenSource = new CancellationTokenSource();
             reporter.CancelAt(tokenSource, "AF places of the 2 photos", 1, MessageType.Info);
 
-            FluentActions.Invoking(() => RateWithList("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
-                .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled while finding the poses in {folderPath}; its measurements are kept.");
+            FluentActions.Invoking(() => MeasureWithList("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                .Should().Throw<OperationCanceledException>().WithMessage($"Measuring cancelled while finding the poses in {folderPath}; its measurements are kept.");
 
             MeasuredIn(folderPath).Should().HaveCount(2);
-            File.ReadAllText(Path.Combine(folderPath, "ratings.xlsx")).Should().Be("the earlier list");
+            File.ReadAllText(Path.Combine(folderPath, "measurements.xlsx")).Should().Be("the earlier list");
             reporter.Of(MessageType.Info).Should().NotContain(message => message.StartsWith("Poses of") || message.StartsWith("Levels of"));
         }
 
@@ -1861,8 +1861,8 @@ namespace FDR.Tools.Library.Test
             Common.MemoryForFilesAtATime = 1;
             try
             {
-                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
-                    .Should().Throw<OperationCanceledException>().WithMessage($"Rate cancelled after measuring 1 of 3 photos in {folderPath}; the measurements so far are kept.");
+                FluentActions.Invoking(() => MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                    .Should().Throw<OperationCanceledException>().WithMessage($"Measuring cancelled after 1 of 3 photos in {folderPath}; the measurements so far are kept.");
             }
             finally
             {
@@ -1879,7 +1879,7 @@ namespace FDR.Tools.Library.Test
         {
             var (folderPath, jpgPath, rawPath) = TwoPhotos("", "RAW");
             WritePhoto(jpgPath, rawPath, "c", "58");
-            RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             foreach (var photo in MeasuredIn(folderPath)) Tamper(folderPath, photo.File, measured => measured with { MeasuringVersion = Measuring.Version - 1 });
             var before = MeasuredIn(folderPath);
             using var tokenSource = new CancellationTokenSource();
@@ -1889,7 +1889,7 @@ namespace FDR.Tools.Library.Test
             Common.MemoryForFilesAtATime = 1;
             try
             {
-                FluentActions.Invoking(() => RateWith("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
+                FluentActions.Invoking(() => MeasureWith("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, tokenSource.Token))
                     .Should().Throw<OperationCanceledException>();
             }
             finally
@@ -1915,7 +1915,7 @@ namespace FDR.Tools.Library.Test
             var measures = new PhotoMeasures(800, 400, null, new Exposure(null, null, null, null), place, null, false, new SharpnessMeasure(456, 164, steepness, 100),
                 new LightMeasure(200.4, 220, 0, 0), 100, [[], [], []], [[], [], []]);
 
-            Rate.Described(measures).Should().Be(expected);
+            Measure.Described(measures).Should().Be(expected);
         }
 
         [TestCase(1 / 250.0, 4.0, 400, 600.0, "1/250 s, f/4, ISO 400, 600 mm")]
@@ -1927,7 +1927,7 @@ namespace FDR.Tools.Library.Test
         {
             var measures = new PhotoMeasures(800, 400, null, new Exposure(time, fNumber, iso, focalLength), null, "it has no RAW", false, null, null, null, [[], [], []], [[], [], []]);
 
-            Rate.Described(measures).Should().Be(expected);
+            Measure.Described(measures).Should().Be(expected);
         }
 
         // FastStone's marks in a test's own database, never the real one: FastStone closed, no network drive, a fixed time
@@ -1937,7 +1937,7 @@ namespace FDR.Tools.Library.Test
 
         private static readonly DateTime FastStoneNow = new(2026, 12, 21, 2, 8, 20);
 
-        private Rate RateWithMarks(string jpgFolder, string rawFolder, RateSettings? settings = null, Func<bool>? fastStoneRuns = null)
+        private Measure MeasureWithMarks(string jpgFolder, string rawFolder, RateSettings? settings = null, Func<bool>? fastStoneRuns = null)
         {
             settings ??= new RateSettings();
             settings.FastStoneMarks.Write = true;
@@ -1945,7 +1945,7 @@ namespace FDR.Tools.Library.Test
             if (settings.FastStoneMarks.DatabaseFolder == "") settings.FastStoneMarks.DatabaseFolder = FastStoneFolder;
             settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().StartWith(tempFolderPath);
             if (settings.FastStoneMarks.DatabaseFolder == FastStoneFolder && !File.Exists(FastStoneDatabasePath)) TestFastStone.Create(FastStoneFolder);
-            return new Rate(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
+            return new Measure(reporter, TestPlatform, new JpgAndRawFolders(jpgFolder, rawFolder), settings) { FastStoneRuns = fastStoneRuns ?? (() => false), MappedDrives = () => [], Now = () => FastStoneNow };
         }
 
         // FastStone's own place, the test's here (see TempFolderTestBase), at the start's check and for the marks
@@ -1961,8 +1961,8 @@ namespace FDR.Tools.Library.Test
             settings.FastStoneMarks.DatabaseFolder = "";
             settings.FastStoneMarks.DatabasePathOn(TestPlatform).Should().Be(databasePath).And.StartWith(tempFolderPath);
 
-            new Rate(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false, MappedDrives = () => [], Now = () => FastStoneNow }
-                .RateFolder(new DirectoryInfo(folderPath), false, token);
+            new Measure(reporter, TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false, MappedDrives = () => [], Now = () => FastStoneNow }
+                .MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Error).Should().BeEmpty();
             TestFastStone.RowsOf(databasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
@@ -1988,7 +1988,7 @@ namespace FDR.Tools.Library.Test
             WritePhoto(jpgPath, rawPath, "b");
             WriteSharpPhoto(jpgPath, rawPath, "c");
 
-            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(jpgPath));
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(jpgPath)).Should().Equal(("A.JPG", 0L, 2L), ("C.JPG", 0L, 2L));
@@ -2003,7 +2003,7 @@ namespace FDR.Tools.Library.Test
         }
 
         // The RAW's modified JPGs too, with or without its own beside them, each with its own note: one rated by hand is kept for itself
-        // alone, and replaced with the replacing on. The next run knows all of Rate's marks again, and leaves the measurements' file as
+        // alone, and replaced with the replacing on. The next run knows all of Measure's marks again, and leaves the measurements' file as
         // it is. In each of the four ways the folders can be set.
         [TestCase("", "RAW")]
         [TestCase("", "")]
@@ -2021,7 +2021,7 @@ namespace FDR.Tools.Library.Test
             var database = TestFastStone.Create(FastStoneFolder);
             TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(jpgPath)), "AC.JPG", 0, 4);
 
-            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             MarksIn(jpgPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 4", "AM.JPG 2", "AM2.JPG 2", "B CROP.JPG 2");
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 4 set, 1 kept as set by hand");
@@ -2031,22 +2031,22 @@ namespace FDR.Tools.Library.Test
             var measurementsPath = MeasurementsFile.PathIn(new DirectoryInfo(folderPath));
             var written = File.GetLastWriteTimeUtc(measurementsPath);
             reporter = new RecordingReporter();
-            RateWithMarks(jpgFolder, rawFolder).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks(jpgFolder, rawFolder).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 4 unchanged, 1 kept as set by hand");
             File.GetLastWriteTimeUtc(measurementsPath).Should().Be(written);
 
-            RateWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             MarksIn(jpgPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 2", "AM.JPG 2", "AM2.JPG 2", "B CROP.JPG 2");
 
-            RateWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks(jpgFolder, rawFolder, new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             MarksIn(jpgPath).Where(marks => marks.Contains(".JPG")).Should().BeEquivalentTo("A.JPG 0", "AC.JPG 4", "AM.JPG 0", "AM2.JPG 0", "B CROP.JPG 0");
         }
 
         // "A.JPG 2", "A.JPG T" for the tag, "A.JPG 0" unmarked
         private string[] MarksIn(string path) => TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(path)).Select(row => $"{row.Name} {(row.Tag == 1 ? "T" : "")}{(row.Tag == 1 && row.Rating == 0 ? "" : row.Rating)}").ToArray();
 
-        // Work was put into it, and Cleanup would delete its RAW too once it's gone; a mark Rate set there before is put back. Its
+        // Work was put into it, and Cleanup would delete its RAW too once it's gone; a mark Measure set there before is put back. Its
         // own JPG gets the mark, and one set by hand on the modified one stays, also with the replacing on.
         [Test]
         public void AModifiedJpgIsNeverMarkedAsTrash()
@@ -2056,13 +2056,13 @@ namespace FDR.Tools.Library.Test
             Write(folderPath, "ac.jpg", "am.jpg");
             var database = TestFastStone.Create(FastStoneFolder);
             TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(folderPath)), "AC.JPG", 0, 4);
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             MarksIn(folderPath).Should().BeEquivalentTo("A.JPG 2", "AC.JPG 4", "AM.JPG 2");
 
             reporter = new RecordingReporter();
             var settings = TrashBelow390();
             settings.FastStoneMarks.ReplaceMarks = true;
-            RateWithMarks("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             MarksIn(folderPath).Should().BeEquivalentTo("A.JPG T", "AC.JPG 4", "AM.JPG 0");
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set, 1 put back");
@@ -2078,7 +2078,7 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "250607_010");
             Write(folderPath, "250607_010c.jpg", "250607_010-015p.jpg", "250607_010-015p2.jpg");
 
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             MarksIn(folderPath).Should().BeEquivalentTo("250607_010.JPG 2", "250607_010C.JPG 2");
             reporter.Of(MessageType.Verbose).Should().Contain(new[] { $"No FastStone mark on {Path.Combine(folderPath, "250607_010-015p.jpg")}: it's a panorama, and the level is of its first photo alone",
@@ -2095,13 +2095,13 @@ namespace FDR.Tools.Library.Test
             var settings = TrashBelow390();
             settings.FastStoneMarks.Marks.Trash = null;
 
-            RateWithMarks("", "RAW", settings).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", settings).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: none set, as none of its photos has a mark to set");
             reporter.Of(MessageType.Verbose).Should().NotContain(message => message.StartsWith("No FastStone mark", StringComparison.Ordinal));
         }
 
-        // The RAWs, or both, each file with its own note; the files no longer chosen get back what they had, a row Rate added left
+        // The RAWs, or both, each file with its own note; the files no longer chosen get back what they had, a row Measure added left
         // unmarked, the JPG's here, the RAW its rating set by hand
         [Test]
         public void TheRawsOrBothGetTheMarksAndTheOnesNoLongerChosenArePutBack()
@@ -2112,7 +2112,7 @@ namespace FDR.Tools.Library.Test
             var database = TestFastStone.Create(FastStoneFolder);
             TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(rawPath)), "A.CR3", 0, 4);
 
-            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws, ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws, ReplaceMarks = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Status).Should().Contain("Outputs: FastStone's marks on the RAWs, replacing marks already set");
             TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(rawPath));
@@ -2122,7 +2122,7 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().Be(new FastStone.Note(null, new FastStone.FileNote(2, new FastStone.Marks(false, 4))));
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.JpgsAndRaws, ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.JpgsAndRaws, ReplaceMarks = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Status).Should().Contain("Outputs: FastStone's marks on the JPGs and the RAWs, replacing marks already set");
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
@@ -2131,7 +2131,7 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().Be(new FastStone.Note(new FastStone.FileNote(2, FastStone.Marks.None), new FastStone.FileNote(2, new FastStone.Marks(false, 4))));
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(rawPath)).Should().Equal(("A.CR3", 0L, 4L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 unchanged, 1 put back");
@@ -2139,7 +2139,7 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
         }
 
-        // A mark set by hand is kept, or replaced with the replacing on, what was there noted; put back when Rate's mark no longer
+        // A mark set by hand is kept, or replaced with the replacing on, what was there noted; put back when Measure's mark no longer
         // applies, here as its level is left alone now
         [Test]
         public void AMarkSetByHandIsKeptOrReplacedAndPutBack()
@@ -2149,7 +2149,7 @@ namespace FDR.Tools.Library.Test
             var database = TestFastStone.Create(FastStoneFolder);
             TestFastStone.AddFile(database, TestFastStone.AddFolder(database, TestFastStone.NameOf(folderPath)), "A.JPG", 0, 3);
 
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 kept as set by hand");
@@ -2157,7 +2157,7 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().BeNull();
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { ReplaceMarks = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 2L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 replaced");
@@ -2165,7 +2165,7 @@ namespace FDR.Tools.Library.Test
             MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, new FastStone.Marks(false, 3)));
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Marks = { Sharp = null } } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Marks = { Sharp = null } } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 put back");
@@ -2173,17 +2173,17 @@ namespace FDR.Tools.Library.Test
             MeasuredIn(folderPath).Should().OnlyContain(photo => photo.Outputs == null);
         }
 
-        // Rate's own marks are brought up to date; its tag left beside a rating set by hand since is taken off, the rating staying,
+        // Measure's own marks are brought up to date; its tag left beside a rating set by hand since is taken off, the rating staying,
         // and the mark is the user's from then on
         [Test]
-        public void RatesOwnMarksAreUpdatedAndItsTagBesideARatingSetByHandTakenOff()
+        public void MeasuresOwnMarksAreUpdatedAndItsTagBesideARatingSetByHandTakenOff()
         {
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 1L, 0L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 set");
@@ -2192,20 +2192,20 @@ namespace FDR.Tools.Library.Test
 
             TestFastStone.Execute(FastStoneDatabasePath, "UPDATE FileList SET ratings = 3");
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 3L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 tag taken off");
-            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: Rate's tag taken off, as rated 3 stars by hand");
+            reporter.Of(MessageType.Verbose).Should().Contain($"FastStone's mark of {Path.Combine(folderPath, "a.jpg")}: Measure's tag taken off, as rated 3 stars by hand");
             MarkNoteIn(folderPath, "a.cr3").Should().BeNull();
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {folderPath}: 1 kept as set by hand");
         }
 
-        // The marks follow the folder renamed in FastStone, which keeps its marks, so Rate's own are still its own; a folder renamed
+        // The marks follow the folder renamed in FastStone, which keeps its marks, so Measure's own are still its own; a folder renamed
         // elsewhere is one FastStone doesn't know, its marks staying with the old path, so its files are taken as never marked
         [Test]
         public void TheMarksFollowAFolderRenamedInFastStoneNotOneRenamedElsewhere()
@@ -2213,13 +2213,13 @@ namespace FDR.Tools.Library.Test
             var rootPath = NewFolder("2025");
             var folderPath = Path.Combine(rootPath, "250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var renamed = Path.Combine(rootPath, "250607_Pécs");
             Directory.Move(folderPath, renamed);
             TestFastStone.Execute(FastStoneDatabasePath, "UPDATE FolderList SET folderName = $name", ("$name", TestFastStone.NameOf(renamed)));
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(renamed), false, token);
+            MeasureWithMarks("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(renamed), false, token);
 
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(renamed)).Should().Equal(("A.JPG", 1L, 0L));
             reporter.Of(MessageType.Info).Should().EndWith($"FastStone's marks in {renamed}: 1 set");
@@ -2227,7 +2227,7 @@ namespace FDR.Tools.Library.Test
             var elsewhere = Path.Combine(rootPath, "250607_Győr");
             Directory.Move(renamed, elsewhere);
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(elsewhere), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(elsewhere), false, token);
 
             TestFastStone.FolderNames(FastStoneDatabasePath).Should().Equal(TestFastStone.NameOf(renamed), TestFastStone.NameOf(elsewhere));
             TestFastStone.RowsOf(FastStoneDatabasePath, TestFastStone.NameOf(elsewhere)).Should().Equal(("A.JPG", 0L, 2L));
@@ -2242,9 +2242,9 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
 
-            var rating = () => RateWithMarks("", "RAW", null, () => true).RateFolder(new DirectoryInfo(folderPath), false, token);
+            var measuring = () => MeasureWithMarks("", "RAW", null, () => true).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.");
+            measuring.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Measure again, as its marks can only be written while it's closed.");
             MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
             TestFastStone.FolderNames(FastStoneDatabasePath).Should().BeEmpty();
         }
@@ -2254,14 +2254,14 @@ namespace FDR.Tools.Library.Test
         {
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            var rate = RateWithMarks("", "RAW");
+            var measure = MeasureWithMarks("", "RAW");
             using var fastStone = TestFastStone.Connect(FastStoneDatabasePath);
             TestFastStone.Execute(fastStone, "PRAGMA locking_mode=EXCLUSIVE");
             TestFastStone.Execute(fastStone, "BEGIN EXCLUSIVE");
 
-            var rating = () => rate.RateFolder(new DirectoryInfo(folderPath), false, token);
+            var measuring = () => measure.MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Rate again, as its marks can only be written while it's closed.");
+            measuring.Should().Throw<InvalidOperationException>().WithMessage("FastStone is open: close it and run Measure again, as its marks can only be written while it's closed.");
             MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
         }
 
@@ -2272,16 +2272,16 @@ namespace FDR.Tools.Library.Test
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
             var settings = new RateSettings { FastStoneMarks = { Write = true, DatabaseFolder = FastStoneFolder } };
 
-            var rating = () => new Rate(reporter, TestPlatformOn(false), new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false }.RateFolder(new DirectoryInfo(folderPath), false, token);
+            var measuring = () => new Measure(reporter, TestPlatformOn(false), new JpgAndRawFolders("", "RAW"), settings) { FastStoneRuns = () => false }.MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            rating.Should().Throw<InvalidOperationException>().WithMessage("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write).");
+            measuring.Should().Throw<InvalidOperationException>().WithMessage("FastStone's marks are for Windows only, as FastStone is: turn them off on this computer (RateSettings.FastStoneMarks.Write).");
             MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
         }
 
         // Every file's marks are checked at the start, those of other folders too
         [TestCase("missing", "FastStone's marks can't be set, as there's no FSIV.db in {0}: set the folder where FastStone keeps its database (RateSettings.FastStoneMarks.DatabaseFolder).")]
-        [TestCase("version", "FastStone's marks can't be set, as its database is of version 11, which Rate doesn't know, only 10.")]
-        [TestCase("values", "FastStone's marks can't be set, as its database has tags and ratings Rate doesn't know (0 and 7), maybe of another version.")]
+        [TestCase("version", "FastStone's marks can't be set, as its database is of version 11, which Measure doesn't know, only 10.")]
+        [TestCase("values", "FastStone's marks can't be set, as its database has tags and ratings Measure doesn't know (0 and 7), maybe of another version.")]
         public void FastStonesDatabaseMissingOrUnknownAtTheStartStopsTheRun(string what, string message)
         {
             var folderPath = NewFolder("250607");
@@ -2293,17 +2293,17 @@ namespace FDR.Tools.Library.Test
                 TestFastStone.AddFile(database, TestFastStone.AddFolder(database, @"F:\OTHER\"), "A.JPG", 0, 7);
             }
 
-            var rating = () => RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { DatabaseFolder = databaseFolder } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            var measuring = () => MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { DatabaseFolder = databaseFolder } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            rating.Should().Throw<InvalidOperationException>().WithMessage(string.Format(message, databaseFolder));
+            measuring.Should().Throw<InvalidOperationException>().WithMessage(string.Format(message, databaseFolder));
             MeasurementsFile.Read(new DirectoryInfo(folderPath)).Should().BeNull();
         }
 
-        // FastStone started while Rate measured: each folder's marks left out with an error of its own, the run going on, nothing
+        // FastStone started while Measure measured: each folder's marks left out with an error of its own, the run going on, nothing
         // noted; its database locked then is the same. Run again once it's closed, the marks are set.
         [TestCase(false)]
         [TestCase(true)]
-        public void FastStoneStartedWhileRateMeasuredLeavesEachFoldersMarksOut(bool byTheLock)
+        public void FastStoneStartedWhileMeasuringLeavesEachFoldersMarksOut(bool byTheLock)
         {
             var rootPath = NewFolder("2025");
             var first = Path.Combine(rootPath, "250607");
@@ -2328,26 +2328,26 @@ namespace FDR.Tools.Library.Test
 
             try
             {
-                RateWithMarks("", "RAW", null, Runs).RateFolder(new DirectoryInfo(rootPath), false, token);
+                MeasureWithMarks("", "RAW", null, Runs).MeasureFolder(new DirectoryInfo(rootPath), false, token);
             }
             finally
             {
                 fastStone?.Dispose();
             }
 
-            reporter.Of(MessageType.Error).Should().Equal(new[] { first, second }.Select(folder => $"FastStone's marks in {folder} were left out, as FastStone is open: close it and rate the folder again, which takes seconds, as its measurements are kept."));
+            reporter.Of(MessageType.Error).Should().Equal(new[] { first, second }.Select(folder => $"FastStone's marks in {folder} were left out, as FastStone is open: close it and measure the folder again, which takes seconds, as its measurements are kept."));
             reporter.Of(MessageType.Status).Should().NotContain(message => message.StartsWith("FastStone's marks: ", StringComparison.Ordinal));
             TestFastStone.FolderNames(FastStoneDatabasePath).Should().BeEmpty();
             MarkNoteIn(first, "a.cr3").Should().BeNull();
 
             reporter = new RecordingReporter();
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(rootPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(rootPath), false, token);
 
             reporter.Of(MessageType.Error).Should().BeEmpty();
             reporter.Of(MessageType.Status).Should().EndWith("FastStone's marks: 2 set");
         }
 
-        // A database changed meanwhile, its values ones Rate doesn't know in the folder's rows, leaves the folder's marks out
+        // A database changed meanwhile, its values ones Measure doesn't know in the folder's rows, leaves the folder's marks out
         [Test]
         public void ADatabaseRefusedWhenAFoldersMarksAreSetLeavesThemOut()
         {
@@ -2362,9 +2362,9 @@ namespace FDR.Tools.Library.Test
                 return false;
             }
 
-            RateWithMarks("", "RAW", null, Runs).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", null, Runs).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
-            reporter.Of(MessageType.Error).Should().Equal($"FastStone's marks in {folderPath} were left out, as its database has tags and ratings Rate doesn't know (0 and 7), maybe of another version.");
+            reporter.Of(MessageType.Error).Should().Equal($"FastStone's marks in {folderPath} were left out, as its database has tags and ratings Measure doesn't know (0 and 7), maybe of another version.");
             TestFastStone.RowsOf(database, TestFastStone.NameOf(folderPath)).Should().Equal(("A.JPG", 0L, 7L));
         }
 
@@ -2374,14 +2374,14 @@ namespace FDR.Tools.Library.Test
         {
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
-            RateWithMarks("", "RAW").RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW").MeasureFolder(new DirectoryInfo(folderPath), false, token);
             var measurements = Path.Combine(folderPath, MeasurementsFile.FileName);
             File.SetAttributes(measurements, File.GetAttributes(measurements) | FileAttributes.ReadOnly);
 
             reporter = new RecordingReporter();
             try
             {
-                RateWithMarks("", "RAW", TrashBelow390()).RateFolder(new DirectoryInfo(folderPath), false, token);
+                MeasureWithMarks("", "RAW", TrashBelow390()).MeasureFolder(new DirectoryInfo(folderPath), false, token);
             }
             finally
             {
@@ -2401,20 +2401,20 @@ namespace FDR.Tools.Library.Test
             var folderPath = NewFolder("250607");
             WriteSharpPhoto(folderPath, Path.Combine(folderPath, "RAW"), "a");
 
-            RateWithMarks("", "RAW", new RateSettings { XmpSidecars = { Write = true } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { XmpSidecars = { Write = true } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             SidecarNoteIn(folderPath, "a.cr3").Should().Be(new XmpSidecar.Note(2, null, true));
             MarkNoteIn(folderPath, "a.cr3").Should().Be(JpgNote(2, FastStone.Marks.None));
         }
 
-        // A folder of JPGs only, rated as the folder given, has none for marks on the RAWs; its JPGs not chosen are looked at still
+        // A folder of JPGs only, measured as the folder given, has none for marks on the RAWs; its JPGs not chosen are looked at still
         [Test]
         public void AFolderOfJpgsOnlyHasNoRawsForTheMarks()
         {
             var folderPath = NewFolder("Resized");
             Write(folderPath, "a.jpg");
 
-            RateWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).RateFolder(new DirectoryInfo(folderPath), false, token);
+            MeasureWithMarks("", "RAW", new RateSettings { FastStoneMarks = { Files = MarkedFiles.Raws } }).MeasureFolder(new DirectoryInfo(folderPath), false, token);
 
             reporter.Of(MessageType.Info).Should().Contain($"No FastStone marks in {folderPath}, as it has no RAWs: they're set on the RAWs only")
                 .And.EndWith($"FastStone's marks in {folderPath}: none set, as none of its photos has a mark to set");

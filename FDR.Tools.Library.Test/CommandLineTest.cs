@@ -86,12 +86,12 @@ namespace FDR.Tools.Library.Test
             CommandLine.MandatoryOptionsOf(Operation.Hash).Should().BeEmpty();
             UsersOf(CommandLineOption.Config).Should().Equal(Operation.Import, Operation.Convert, Operation.Rename, Operation.Resize);
             UsersOf(CommandLineOption.Reference).Should().Equal(Operation.Diff);
-            UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize, Operation.Rate);
+            UsersOf(CommandLineOption.Force).Should().Equal(Operation.Import, Operation.Resize, Operation.Measure);
             CommandLine.OptionalOptionsOf(Operation.Cleanup).Should().Equal(CommandLineOption.Simulate);
             CommandLine.OptionalOptionsOf(Operation.Rename).Should().Equal(CommandLineOption.Simulate);
             UsersOf(CommandLineOption.Simulate).Should().Equal(Operation.Rename, Operation.Cleanup);
             // A shared option (no command names it) is valid for the commands it names, or for every one
-            UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Convert, Operation.Rename, Operation.Resize, Operation.Rate, Operation.Cleanup, Operation.FolderInfo, Operation.Library, Operation.Web);
+            UsersOf(CommandLineOption.ConfigFile).Should().Equal(Operation.Import, Operation.Convert, Operation.Rename, Operation.Resize, Operation.Measure, Operation.Cleanup, Operation.FolderInfo, Operation.Library, Operation.Web);
             UsersOf(CommandLineOption.Verbose).Should().Equal(Enum.GetValues<Operation>());
 
             static Operation[] UsersOf(CommandLineOption option) => Enum.GetValues<Operation>().Where(command => CommandLine.IsUsedBy(option, command)).ToArray();

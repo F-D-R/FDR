@@ -9,7 +9,7 @@ using NUnit.Framework;
 
 namespace FDR.Tools.Library.Test
 {
-    // The AI model's settings, what its folder holds as model.json describes it, and what Rate says of it at the start. The
+    // The AI model's settings, what its folder holds as model.json describes it, and what Measure says of it at the start. The
     // folders are the test's own, with made-up files, but for ONNX Runtime's native library, which the test project's package has
     // for every system; never the real model folder, as TestPlatform's places are in the test's folder.
     public class AiModelTest : TempFolderTestBase
@@ -103,7 +103,7 @@ namespace FDR.Tools.Library.Test
             var model = AiModel.Check(TestPlatform, ModelFolder);
 
             model.Should().Be(new AiModelState(AiModelStateType.NotInstalled, ModelFolder, null, null, null));
-            model.Status.Should().Be($"Not installed in {ModelFolder}. Without it, Rate measures the sharpness at the camera's AF place.");
+            model.Status.Should().Be($"Not installed in {ModelFolder}. Without it, the sharpness is measured at the camera's AF place.");
         }
 
         // In the order model.json is checked for them, each 4-byte floats: the finders' 384 weights and bias with the place correction
@@ -315,8 +315,8 @@ namespace FDR.Tools.Library.Test
             AiModel.CheckBeforeUse(TestPlatform, ModelFolder).Status.Should().Be($"Can't be used: {AiModel.RuntimeFileNameOn(TestPlatform)} isn't ONNX Runtime.");
         }
 
-        // A JPG with its RAW, of a camera whose AF place isn't read, rated with the settings changed as the test says
-        private RecordingReporter RateWithTheModel(Action<AiModelSettings> change, Platform? platform = null)
+        // A JPG with its RAW, of a camera whose AF place isn't read, measured with the settings changed as the test says
+        private RecordingReporter MeasureWithTheModel(Action<AiModelSettings> change, Platform? platform = null)
         {
             var folder = Path.Combine(tempFolderPath, "Photos");
             Directory.CreateDirectory(Path.Combine(folder, "RAW"));
@@ -325,7 +325,7 @@ namespace FDR.Tools.Library.Test
             var settings = new RateSettings();
             change(settings.AiModel);
             var reporter = new RecordingReporter();
-            new Rate(reporter, platform ?? TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = TestGraphicsCards.None }.RateFolder(new DirectoryInfo(folder), false, CancellationToken.None);
+            new Measure(reporter, platform ?? TestPlatform, new JpgAndRawFolders("", "RAW"), settings) { GraphicsCards = TestGraphicsCards.None }.MeasureFolder(new DirectoryInfo(folder), false, CancellationToken.None);
             return reporter;
         }
 
@@ -333,7 +333,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARunSaysTheModelIsTurnedOff()
         {
-            var reporter = RateWithTheModel(model => model.Use = false);
+            var reporter = MeasureWithTheModel(model => model.Use = false);
 
             var statuses = reporter.Of(MessageType.Status);
             statuses[statuses.FindIndex(line => line.StartsWith("Outputs: ", StringComparison.Ordinal)) + 1].Should().Be($"AI model: turned off in the settings, {SimplerWay}");
@@ -345,7 +345,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARunSaysTheModelIsntInstalledAndWhereItIs()
         {
-            var reporter = RateWithTheModel(model => { });
+            var reporter = MeasureWithTheModel(model => { });
 
             var statuses = reporter.Of(MessageType.Status);
             statuses[statuses.FindIndex(line => line.StartsWith("Outputs: ", StringComparison.Ordinal)) + 1]
@@ -359,7 +359,7 @@ namespace FDR.Tools.Library.Test
         {
             WriteModelFolder(TestPlatform, description => description["Format"] = 2);
 
-            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+            var reporter = MeasureWithTheModel(model => model.Folder = ModelFolder);
 
             reporter.Of(MessageType.Warning).Should().Equal($"The AI model in {ModelFolder} can't be used, as its format (2) needs a newer version of this program, {SimplerWay}.");
             reporter.Of(MessageType.Status).Should().Contain("Measuring done: 1 photo in 1 folder").And.NotContain(line => line.StartsWith("AI model", StringComparison.Ordinal));
@@ -370,7 +370,7 @@ namespace FDR.Tools.Library.Test
         {
             WriteModelFolder(TestPlatform);
 
-            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+            var reporter = MeasureWithTheModel(model => model.Folder = ModelFolder);
 
             reporter.Of(MessageType.Warning).Should().ContainSingle().Which.Should().StartWith($"The AI model in {ModelFolder} can't be used, as {AiModel.RuntimeFileNameOn(TestPlatform)} can't be loaded: ")
                 .And.EndWith($", {SimplerWay}.");
@@ -379,7 +379,7 @@ namespace FDR.Tools.Library.Test
         [Test]
         public void ARunWarnsWithoutAPlaceForTheModel()
         {
-            var reporter = RateWithTheModel(model => { }, new Platform(OperatingSystem.IsWindows(), TestPlatform.ApplicationDataFolderPath, ""));
+            var reporter = MeasureWithTheModel(model => { }, new Platform(OperatingSystem.IsWindows(), TestPlatform.ApplicationDataFolderPath, ""));
 
             reporter.Of(MessageType.Warning).Should().Equal($"The AI model can't be used, as this system has no place for this computer's own data, so the model folder has to be set, {SimplerWay}.");
         }
@@ -390,7 +390,7 @@ namespace FDR.Tools.Library.Test
         {
             TestAnimals.WriteModelFolder(TestPlatform, ModelFolder);
 
-            var reporter = RateWithTheModel(model => model.Folder = ModelFolder);
+            var reporter = MeasureWithTheModel(model => model.Folder = ModelFolder);
 
             reporter.Of(MessageType.Status).Should().Contain($"AI model: version 1, in {ModelFolder}, running on the processor, as this computer has no separate graphics card");
             reporter.Of(MessageType.Warning).Should().BeEmpty();

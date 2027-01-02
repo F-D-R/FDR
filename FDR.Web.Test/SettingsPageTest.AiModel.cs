@@ -12,7 +12,7 @@ using NUnit.Framework;
 
 namespace FDR.Web.Test
 {
-    // The Rate tab's AI model: its switch, the graphics card and its folder first, and what the folder holds, as the page loads it and as its script asks
+    // The Measure tab's AI model: its switch, the graphics card and its folder first, and what the folder holds, as the page loads it and as its script asks
     // while the folder is typed. The model folders are the test's own, with made-up files (see TestModelFolders); the default place
     // is the test's too (see WebTestBase.TestPlatform).
     public partial class SettingsPageTest
@@ -39,12 +39,12 @@ namespace FDR.Web.Test
         [Test]
         public async Task TheAiModelComesFirstWithItsSwitchFolderAndStatus()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
-            var tab = page.GetElementById("rate")!;
+            var tab = page.GetElementById("measure")!;
             var model = tab.QuerySelector(".rate-model")!;
             model.PreviousElementSibling!.TextContent.Trim().Should().Be("Judging the photos");
-            model.NextElementSibling!.TextContent.Trim().Should().Be("Rating limits");
+            model.NextElementSibling!.TextContent.Trim().Should().Be("Sharpness limits");
             model.QuerySelectorAll("[data-rate-setting]").Select(field => field.GetAttribute("data-rate-setting")).Should().Equal(UseAiModel, UseGraphicsCard, ModelFolderSetting);
             var use = (IHtmlInputElement)RateFieldOf(page, UseAiModel);
             use.IsChecked.Should().BeTrue();
@@ -52,7 +52,7 @@ namespace FDR.Web.Test
             ((IHtmlInputElement)RateFieldOf(page, UseGraphicsCard)).IsChecked.Should().BeTrue();
             ((IHtmlInputElement)RateFieldOf(page, ModelFolderSetting)).Value.Should().BeEmpty();
             page.GetElementById("Rate_AiModel_FolderPlace").Should().NotBeNull("the script shows the default place there");
-            page.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {DefaultModelFolderPath}. Without it, Rate measures the sharpness at the camera's AF place.");
+            page.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {DefaultModelFolderPath}. Without it, the sharpness is measured at the camera's AF place.");
             var link = (IHtmlAnchorElement)model.QuerySelector("a")!;
             (link.TextContent.Trim(), link.Href, link.Target).Should().Be(("How to install the AI model", "https://github.com/F-D-R/FDR/blob/master/docs/model.md", "_blank"));
             link.ClassList.Should().Equal("text-decoration-none");
@@ -67,9 +67,9 @@ namespace FDR.Web.Test
         {
             ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Use"] = use });
 
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
-            var options = page.GetElementById("rate")!.QuerySelector(".rate-model .rate-options");
+            var options = page.GetElementById("measure")!.QuerySelector(".rate-model .rate-options");
             options.Should().NotBeNull();
             options!.ClassList.Contains("d-none").Should().Be(!use);
             options.Contains(RateFieldOf(page, UseGraphicsCard)).Should().BeTrue();
@@ -88,7 +88,7 @@ namespace FDR.Web.Test
             TestModelFolders.Write(TestPlatform, TestModelFolderPath, change == "" ? null : description => description["Format"] = 2);
             ChangeTheRateSettings(settings => settings["AiModel"] = new JObject { ["Use"] = use, ["Folder"] = TestModelFolderPath });
 
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
             var status = page.GetElementById("AiModelStatus")!.TextContent;
             if (change == "")
@@ -109,7 +109,7 @@ namespace FDR.Web.Test
 
             DefaultModelFolderPath.Should().StartWith(tempFolderPath);
             ((string?)answer["folder"]).Should().Be(DefaultModelFolderPath);
-            ((string?)answer["status"]).Should().Be($"Not installed in {DefaultModelFolderPath}. Without it, Rate measures the sharpness at the camera's AF place.");
+            ((string?)answer["status"]).Should().Be($"Not installed in {DefaultModelFolderPath}. Without it, the sharpness is measured at the camera's AF place.");
         }
 
         [Test]
@@ -139,7 +139,7 @@ namespace FDR.Web.Test
         public async Task SaveWritesTheModelsSettings()
         {
             var before = TheConfigurationsFile;
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, UseAiModel, "false"));
             changes.RateSettings.Add(RateChangeOf(page, UseGraphicsCard, "false"));
@@ -150,14 +150,14 @@ namespace FDR.Web.Test
             MessagesOf(after).Should().Equal(Saved);
             before["RateSettings"]!["AiModel"] = new JObject { ["Use"] = false, ["UseGraphicsCard"] = false, ["Folder"] = TestModelFolderPath };
             JToken.DeepEquals(TheConfigurationsFile, before).Should().BeTrue(TheConfigurationsFile.ToString());
-            after.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {TestModelFolderPath}. Without it, Rate measures the sharpness at the camera's AF place.");
+            after.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {TestModelFolderPath}. Without it, the sharpness is measured at the camera's AF place.");
         }
 
         [Test]
         public async Task AModelFolderThatIsntAFullPathIsntSaved()
         {
             var before = File.ReadAllText(ConfigurationsFilePath);
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, ModelFolderSetting, "Model"));
 
@@ -173,10 +173,10 @@ namespace FDR.Web.Test
         {
             SetTheModelFolder(TestModelFolderPath);
 
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
             ((IHtmlInputElement)RateFieldOf(page, ModelFolderSetting)).Value.Should().Be(TestModelFolderPath);
-            page.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {TestModelFolderPath}. Without it, Rate measures the sharpness at the camera's AF place.");
+            page.GetElementById("AiModelStatus")!.TextContent.Should().Be($"Not installed in {TestModelFolderPath}. Without it, the sharpness is measured at the camera's AF place.");
         }
     }
 }

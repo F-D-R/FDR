@@ -13,11 +13,11 @@ using Newtonsoft.Json;
 
 namespace FDR.Tools.Library
 {
-    // The AI model's settings in Rate's: whether it's used, whether on the graphics card, and the folder it was unzipped into, all
+    // The AI model's settings in Measure's: whether it's used, whether on the graphics card, and the folder it was unzipped into, all
     // this computer's own
     public sealed class AiModelSettings
     {
-        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 4 s a photo, or 2 s on a separate graphics card, and tells photos of two poses apart by the animal's head. Off, or without the model, Rate measures it at the camera's AF place.")]
+        [Display(Name = "Use AI model", Description = "Measures the sharpness at the eye the AI model finds, which does better than the camera's AF place but takes about 4 s a photo, or 2 s on a separate graphics card, and tells photos of two poses apart by the animal's head. Off, or without the model, Measure measures it at the camera's AF place.")]
         [Sync(SyncType.ThisComputersOwn, Reason)]
         public bool Use { get; set; } = true;
 
@@ -50,11 +50,11 @@ namespace FDR.Tools.Library
     // The folder is null where the system has no place for it. ForGraphicsCards tells whether it has the files a graphics card needs.
     public sealed record AiModelState(AiModelStateType Type, string? Folder, int? Version, string? System, string? Reason, bool ForGraphicsCards = false)
     {
-        // As the Rate tab shows it
+        // As the Measure tab shows it
         public string Status => Type switch
         {
             AiModelStateType.Installed => $"Installed: version {Version}, for {AiModel.NameOfSystem(System!)}.",
-            AiModelStateType.NotInstalled => $"Not installed in {Folder}. Without it, Rate measures the sharpness at the camera's AF place.",
+            AiModelStateType.NotInstalled => $"Not installed in {Folder}. Without it, the sharpness is measured at the camera's AF place.",
             _ => $"Can't be used: {Reason}.",
         };
     }
@@ -259,7 +259,7 @@ namespace FDR.Tools.Library
 
         private static AiModelState CantBeUsed(string? folder, string reason) => new(AiModelStateType.CantBeUsed, folder, null, null, reason);
 
-        // Reused while a file's size and date stay the same, as about 160 MB take a while, and the Rate tab asks while a folder is typed
+        // Reused while a file's size and date stay the same, as about 160 MB take a while, and the Measure tab asks while a folder is typed
         private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Fingerprint)> fingerprints = new();
 
         private static string FingerprintOf(string path)

@@ -14,14 +14,14 @@ using NUnit.Framework;
 
 namespace FDR.Web.Test
 {
-    // The Rate page: the folder, the run's options, the outputs' settings for this run only, which the page's script sends as
+    // The Measure page: the folder, the run's options, the outputs' settings for this run only, which the page's script sends as
     // JSON in a hidden field, and Measure again. A run gets the configurations file's settings with the page's options; the
-    // file isn't changed. A run's photos are the tests' own, which Rate lists without a level, as they have no AF place.
-    public class RatePageTest : WebTestBase
+    // file isn't changed. A run's photos are the tests' own, which Measure lists without a level, as they have no AF place.
+    public class MeasurePageTest : WebTestBase
     {
-        private const string Address = "/Rate";
+        private const string Address = "/Measure";
 
-        private const string CantBeRead = "Rate didn't run, as the page's options couldn't be read.";
+        private const string CantBeRead = "Measure didn't run, as the page's options couldn't be read.";
 
         [SetUp]
         public void WriteTheConfigurationsFresh() => WriteTheConfigurationsFile(TestConfigurations);
@@ -39,19 +39,19 @@ namespace FDR.Web.Test
 
         private string FolderWithAPhoto()
         {
-            var folder = NewFolder("Rate " + Guid.NewGuid());
+            var folder = NewFolder("Measure " + Guid.NewGuid());
             WritePhoto(folder);
             return folder;
         }
 
-        // As the page's script fills it in at Rate: the options' settings, each with its text
+        // As the page's script fills it in at Measure: the options' settings, each with its text
         private static void SetOptions(IHtmlFormElement form, string options) => ((IHtmlInputElement)form.Elements.Single(element => element.GetAttribute("name") == "Options")).Value = options;
 
         private static string OptionsOf(params (string Setting, string Value)[] options) => JsonConvert.SerializeObject(options.Select(option => new { option.Setting, option.Value }));
 
         private static IElement RateFieldOf(IDocument page, string setting) => page.QuerySelectorAll($"[data-rate-setting='{setting}']").Single();
 
-        private static bool OptionsAreOpen(IDocument page) => page.GetElementById("RateOptions")!.ClassList.Contains("show") && page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded") == "true";
+        private static bool OptionsAreOpen(IDocument page) => page.GetElementById("MeasureOptions")!.ClassList.Contains("show") && page.QuerySelector("a[href='#MeasureOptions']")!.GetAttribute("aria-expanded") == "true";
 
         // The AI model's on/off and the outputs' settings, but the graphics card, the model's folder and FastStone's database folder,
         // which are each computer's own and set on the Settings page
@@ -60,14 +60,14 @@ namespace FDR.Web.Test
             .Where(setting => setting is not ($"{nameof(RateSettings.FastStoneMarks)}.{nameof(FastStoneMarkSettings.DatabaseFolder)}" or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.UseGraphicsCard)}"
                 or $"{nameof(RateSettings.AiModel)}.{nameof(AiModelSettings.Folder)}")).ToArray();
 
-        // The page sent, as the user fills it in, and the page it answers with when Rate doesn't run
+        // The page sent, as the user fills it in, and the page it answers with when Measure doesn't run
         private async Task<IHtmlDocument> NotRun(string folder, string options)
         {
             var form = FormOf(await OpenPage(Address));
             Fill(form, "Folder", folder);
             SetOptions(form, options);
             using var response = await SendForm(form);
-            response.StatusCode.Should().Be(HttpStatusCode.OK, "Rate shouldn't run");
+            response.StatusCode.Should().Be(HttpStatusCode.OK, "Measure shouldn't run");
             return await PageOf(response);
         }
 
@@ -81,15 +81,15 @@ namespace FDR.Web.Test
         }
 
         [Test]
-        public async Task TheMenuHasRateAfterResizeWithAStar()
+        public async Task TheMenuHasMeasureAfterResizeWithAGauge()
         {
             var page = await OpenPage("/");
 
             var links = page.QuerySelectorAll("nav a.nav-link").ToList();
-            var rate = links.Single(link => link.GetAttribute("href") == Address);
-            rate.TextContent.Trim().Should().Be("Rate");
-            rate.QuerySelector("span.fa-star").Should().NotBeNull();
-            links[links.IndexOf(rate) - 1].GetAttribute("href").Should().Be("/Resize");
+            var measure = links.Single(link => link.GetAttribute("href") == Address);
+            measure.TextContent.Trim().Should().Be("Measure");
+            measure.QuerySelector("span.fa-gauge-high").Should().NotBeNull();
+            links[links.IndexOf(measure) - 1].GetAttribute("href").Should().Be("/Resize");
         }
 
         // Closed at first, the page's script naming the outputs turned on beside it by their short names, or what it shows for none
@@ -104,9 +104,9 @@ namespace FDR.Web.Test
 
             var page = await OpenPage(Address);
 
-            page.GetElementById("RateOptions")!.ClassList.Should().Contain("collapse").And.NotContain("show");
-            page.QuerySelector("a[href='#RateOptions']")!.GetAttribute("aria-expanded").Should().Be("false");
-            page.GetElementById("RateOutputs")!.GetAttribute("data-none").Should().Be("Measurement only");
+            page.GetElementById("MeasureOptions")!.ClassList.Should().Contain("collapse").And.NotContain("show");
+            page.QuerySelector("a[href='#MeasureOptions']")!.GetAttribute("aria-expanded").Should().Be("false");
+            page.GetElementById("MeasureOutputs")!.GetAttribute("data-none").Should().Be("Measurement only");
             page.QuerySelectorAll(".rate-output .rate-switch").Select(output => (output.GetAttribute("data-short-name"), ((IHtmlInputElement)output.QuerySelector("input")!).IsChecked))
                 .Should().Equal(("Excel", true), ("XMP", false), ("FastStone", true));
         }
@@ -120,7 +120,7 @@ namespace FDR.Web.Test
 
             var page = await OpenPage(Address);
 
-            var options = page.GetElementById("RateOptions")!;
+            var options = page.GetElementById("MeasureOptions")!;
             options.QuerySelectorAll("[data-rate-setting]").Select(field => field.GetAttribute("data-rate-setting")).Should().Equal(Options);
             ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("list.xlsx");
             options.TextContent.Should().NotContain("this computer only");
@@ -147,14 +147,14 @@ namespace FDR.Web.Test
 
             var page = await OpenPage(Address);
 
-            var model = page.GetElementById("RateOptions")!.QuerySelector(".rate-switch")!;
+            var model = page.GetElementById("MeasureOptions")!.QuerySelector(".rate-switch")!;
             model.ParentElement!.ClassList.Should().Contain("rate-model");
             model.GetAttribute("data-short-name").Should().Be("AI model");
             var use = (IHtmlInputElement)RateFieldOf(page, "AiModel.Use");
             (use.IsChecked, use.IsDisabled).Should().Be((true, true));
             model.QuerySelector("label")!.ClassList.Should().Contain("text-secondary");
             model.QuerySelector(".form-text")!.TextContent.Trim().Should().Be(change == ""
-                ? $"Not installed in {Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model")}. Without it, Rate measures the sharpness at the camera's AF place."
+                ? $"Not installed in {Path.Combine(TestPlatform.LocalApplicationDataFolderPath, "FDR", "Model")}. Without it, the sharpness is measured at the camera's AF place."
                 : "Can't be used: its format (2) needs a newer version of this program.");
         }
 
@@ -257,7 +257,7 @@ namespace FDR.Web.Test
         public async Task MeasureAgainReachesTheRun()
         {
             var folder = FolderWithAPhoto();
-            string MeasurementsLine(Rate.MeasurementType how) => $"Measurements of the 1 photo in {folder}: 1 {how.GetDisplayName()}";
+            string MeasurementsLine(Measure.MeasurementType how) => $"Measurements of the 1 photo in {folder}: 1 {how.GetDisplayName()}";
 
             var (_, first) = await Run(Address, form => Fill(form, "Folder", folder));
             var (_, second) = await Run(Address, form => Fill(form, "Folder", folder));
@@ -267,9 +267,9 @@ namespace FDR.Web.Test
                 Tick(form, "Force", true);
             });
 
-            LinesOf(first).Should().Contain(MeasurementsLine(Rate.MeasurementType.New));
-            LinesOf(second).Should().Contain(MeasurementsLine(Rate.MeasurementType.FromTheEarlier));
-            LinesOf(third).Should().Contain(MeasurementsLine(Rate.MeasurementType.FromTheEarlier)).And.Contain(line => line.StartsWith("\"Measure again\" (-force) changed nothing", StringComparison.Ordinal));
+            LinesOf(first).Should().Contain(MeasurementsLine(Measure.MeasurementType.New));
+            LinesOf(second).Should().Contain(MeasurementsLine(Measure.MeasurementType.FromTheEarlier));
+            LinesOf(third).Should().Contain(MeasurementsLine(Measure.MeasurementType.FromTheEarlier)).And.Contain(line => line.StartsWith("\"Measure again\" (-force) changed nothing", StringComparison.Ordinal));
             LinesOf(second).Should().NotContain(line => line.StartsWith("\"Measure again\"", StringComparison.Ordinal));
         }
 
@@ -304,12 +304,12 @@ namespace FDR.Web.Test
 
             ErrorsOf(page).Should().Equal(CantBeRead);
             OptionsAreOpen(page).Should().BeTrue();
-            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("{pfolder}_ratings.xlsx", "the options show the file's values");
+            ((IHtmlInputElement)RateFieldOf(page, "ExcelList.Name")).Value.Should().Be("{pfolder}_measurements.xlsx", "the options show the file's values");
         }
 
-        // Rate can't make its settings from scratch, nor know the JPG and RAW folders
+        // Measure can't make its settings from scratch, nor know the JPG and RAW folders
         [Test]
-        public async Task AConfigurationsFileThatCantBeLoadedStopsRate()
+        public async Task AConfigurationsFileThatCantBeLoadedStopsMeasure()
         {
             var folder = FolderWithAPhoto();
             BreakTheConfigurationsFile();
@@ -319,8 +319,8 @@ namespace FDR.Web.Test
 
             foreach (var page in new[] { opened, sent })
             {
-                ErrorsOf(page).Should().ContainSingle().Which.Should().StartWith("Rate can't run, as its settings and the JPG and RAW folders can't be loaded: ");
-                page.GetElementById("RateOptions")!.TextContent.Trim().Should().Be("Rate's options can't be shown, as the configurations can't be loaded.");
+                ErrorsOf(page).Should().ContainSingle().Which.Should().StartWith("Measure can't run, as its settings and the JPG and RAW folders can't be loaded: ");
+                page.GetElementById("MeasureOptions")!.TextContent.Trim().Should().Be("Measure's options can't be shown, as the configurations can't be loaded.");
             }
             Directory.GetFiles(folder).Should().Equal(Path.Combine(folder, "photo.jpg"));
         }

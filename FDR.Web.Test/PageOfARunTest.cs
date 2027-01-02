@@ -13,8 +13,8 @@ using NUnit.Framework;
 namespace FDR.Web.Test
 {
     // The link in a run's result line, back to the page the run was started on: filled in as it was sent, with nothing run by
-    // opening it. Import's actions with configurations of their own are in ImportPageTest, Rate's options in RatePageTest and
-    // RateOffWindowsTest.
+    // opening it. Import's actions with configurations of their own are in ImportPageTest, Measure's options in MeasurePageTest and
+    // MeasureOffWindowsTest.
     public class PageOfARunTest : WebTestBase
     {
         private const string SpareRename = "/Rename?config=spare-rename";

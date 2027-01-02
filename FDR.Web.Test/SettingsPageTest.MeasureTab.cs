@@ -11,11 +11,11 @@ using NUnit.Framework;
 
 namespace FDR.Web.Test
 {
-    // The Rate tab: Rate's settings as RateSettingFields lists them, and Save of what was changed on it, which the page's script
+    // The Measure tab: Measure's settings as RateSettingFields lists them, and Save of what was changed on it, which the page's script
     // sends with the tab's other changes, each with its value as the page loaded it
     public partial class SettingsPageTest
     {
-        private const string RateTab = "?tab=rate";
+        private const string MeasureTab = "?tab=measure";
 
         private const string Likeness = "Poses.LikenessPercent";
         private const string FrameShift = "Poses.FrameShiftPercent";
@@ -40,13 +40,13 @@ namespace FDR.Web.Test
         private void ChangeTheRateSettings(Action<JObject> change) => ChangeTheConfigurationsFile(configurations => change((JObject)configurations["RateSettings"]!));
 
         [Test]
-        public async Task TheRateTabShowsRatesSettingsInItsTwoParts()
+        public async Task TheMeasureTabShowsMeasuresSettingsInItsTwoParts()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
-            var tab = page.GetElementById("rate")!;
+            var tab = page.GetElementById("measure")!;
             tab.QuerySelectorAll("h5:not(.modal-title)").Select(heading => heading.TextContent.Trim()).Should().Equal("Judging the photos", "Outputs");
-            tab.QuerySelectorAll("h6").Select(heading => heading.TextContent.Trim()).Should().Equal("Rating limits", "Same pose", "Movement sequences");
+            tab.QuerySelectorAll("h6").Select(heading => heading.TextContent.Trim()).Should().Equal("Sharpness limits", "Same pose", "Movement sequences");
             tab.QuerySelectorAll("[data-rate-setting]").Select(field => field.GetAttribute("data-rate-setting")).Should().BeEquivalentTo(RateSettingFields.All.Select(field => field.Setting));
         }
 
@@ -63,7 +63,7 @@ namespace FDR.Web.Test
             });
             var inTheFile = RateSettingsInTheFile;
 
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
             foreach (var field in RateSettingFields.All)
             {
@@ -86,9 +86,9 @@ namespace FDR.Web.Test
         [Test]
         public async Task ThisComputersOwnSettingsAreMarkedSo()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
-            var marked = page.GetElementById("rate")!.QuerySelectorAll("small[data-bs-title]").Select(note => (Text: note.TextContent.Trim(), Help: note.GetAttribute("data-bs-title"))).ToList();
+            var marked = page.GetElementById("measure")!.QuerySelectorAll("small[data-bs-title]").Select(note => (Text: note.TextContent.Trim(), Help: note.GetAttribute("data-bs-title"))).ToList();
             marked.Should().Equal(RateSettingFields.All.Where(field => field.ThisComputersOwnHelp != null)
                 .Select(field => (field.Setting.EndsWith(".Use", StringComparison.Ordinal) || field.Setting.EndsWith(".Write", StringComparison.Ordinal) ? "– on/off: this computer only" : "– this computer only", field.ThisComputersOwnHelp)));
             marked.Select(note => note.Text).Should().Equal("– on/off: this computer only", "– this computer only", "– this computer only", "– on/off: this computer only", "– on/off: this computer only", "– on/off: this computer only", "– this computer only");
@@ -100,7 +100,7 @@ namespace FDR.Web.Test
         {
             ChangeTheRateSettings(settings => settings["ExcelList"] = new JObject { ["Write"] = true });
 
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
             page.QuerySelectorAll(".rate-output").Select(output => (((IHtmlInputElement)output.QuerySelector(".rate-switch input")!).IsChecked, output.QuerySelector(".rate-options")!.ClassList.Contains("d-none")))
                 .Should().Equal((true, false), (false, true), (false, true));
@@ -110,7 +110,7 @@ namespace FDR.Web.Test
         public async Task SaveWritesARateSettingChanged()
         {
             var before = TheConfigurationsFile;
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, Likeness, "80"));
 
@@ -127,7 +127,7 @@ namespace FDR.Web.Test
         public async Task AnEmptiedRateSettingIsWrittenAsNull()
         {
             ChangeTheRateSettings(settings => settings["SharpnessLimits"] = new JObject { ["Eye"] = new JObject { ["TrashBelow"] = 300 } });
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, TrashBelow, " "));
 
@@ -142,7 +142,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task RateSettingsAreSavedWithThePagesOtherChanges()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.Deletes.Add(DeleteOf(page, Rename, "spare-rename"));
             changes.RateSettings.Add(RateChangeOf(page, Likeness, "80"));
@@ -164,7 +164,7 @@ namespace FDR.Web.Test
         public async Task RateSettingsWithErrorsSaveNothing(string likeness, string frameShift, params string[] errors)
         {
             var before = File.ReadAllText(ConfigurationsFilePath);
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.Deletes.Add(DeleteOf(page, Rename, "spare-rename"));
             changes.RateSettings.Add(RateChangeOf(page, Likeness, likeness));
@@ -180,7 +180,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task ARateSettingChangedMeanwhileStopsTheSave()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
             var changes = new PageChanges();
             changes.RateSettings.Add(RateChangeOf(page, Likeness, "80"));
             changes.RateSettings.Add(RateChangeOf(page, FrameShift, "20"));
@@ -189,7 +189,7 @@ namespace FDR.Web.Test
 
             var after = await Save(page, changes);
 
-            ErrorsOf(after).Should().Equal($"Nothing was saved, as another program meanwhile changed the Rate setting \"Same pose, likeness\". {MakeThemAgain}");
+            ErrorsOf(after).Should().Equal($"Nothing was saved, as another program meanwhile changed the Measure setting \"Same pose, likeness\". {MakeThemAgain}");
             File.ReadAllText(ConfigurationsFilePath).Should().Be(theirs);
             RateFieldOf(after, Likeness).GetAttribute("data-loaded").Should().Be("70", "the page shows the file as it is now");
         }
@@ -242,7 +242,7 @@ namespace FDR.Web.Test
         [Test]
         public async Task OnWindowsFastStonesMarksHaveTheDatabaseFoldersPlaceAndNoNote()
         {
-            var page = await OpenPage(Address + RateTab);
+            var page = await OpenPage(Address + MeasureTab);
 
             var id = RateFieldOf(page, "FastStoneMarks.DatabaseFolder").Id;
             page.GetElementById(id + "Place").Should().NotBeNull();

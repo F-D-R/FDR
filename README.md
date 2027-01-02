@@ -14,7 +14,7 @@ The commands follow a photo's way from the card to the archive:
 | `-convert` | Makes a JPG of each RAW: the largest JPEG image the camera put inside it, with the RAW's EXIF. Fast, and ready for culling in any viewer. |
 | `-rename` | Names the photos by their shooting time, e.g. `261214_001.cr3`, keeping a RAW and its JPG together. With a folder in the pattern, e.g. `RAW/{name}`, it moves them too. |
 | `-resize` | Makes smaller copies for the web, a TV or social media. |
-| `-rate` | Helps you cull: measures how sharp each photo is where the camera focused, calls it Trash, Soft or Sharp, and finds the best of each pose. It can write this into an Excel list, the RAWs' XMP sidecars and, on Windows, FastStone's marks. It deletes no photos. So far it can judge only those of the Canon EOS R5 and R5 Mark II. More in [How Rate judges a photo](docs/rate.md). |
+| `-measure` | Helps you cull: measures how sharp each photo is where the camera focused, calls it Trash, Soft or Sharp, and finds the best of each pose. It can write this into an Excel list, the RAWs' XMP sidecars and, on Windows, FastStone's marks. It deletes no photos. So far it can judge only those of the Canon EOS R5 and R5 Mark II. More in [How Measure judges a photo](docs/measure.md). |
 | `-cleanup` | After culling the JPGs: deletes the RAWs whose JPG you deleted. Try it with `-simulate` first, which deletes nothing. |
 | `-hash` | Gives each photo a small hash file next to it, after checking that the photo is whole. |
 | `-verify` | Checks the photos against their hash files. A damaged photo gets `_invalid` in its name, and its name back once it's restored. |
@@ -29,7 +29,7 @@ Convert takes RAWs from Canon (CR3, CR2, CRW), Nikon (NEF) and Sony (ARW), and D
 
 - The [.NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) ASP.NET Core Runtime, which runs both the command line and the web.
 - Windows or Linux. On Linux, start the command line as `dotnet FDR.dll`.
-- For Rate's better measuring, the AI model, a separate download: see [The AI model](docs/model.md).
+- For Measure's better results, the AI model, a separate download: see [The AI model](docs/model.md).
 
 ## Getting it
 
@@ -78,7 +78,7 @@ dotnet test FDR.sln
 - `FDR`: the command line.
 - `FDR.Web`: the web, an ASP.NET Core Razor Pages app.
 - `FDR.Web.Shared`: the parts of the web another app can use too: the pages' frame and style, the folder selector, and the filters and the photos of the photo library.
-- `FDR.Tuning`: the tool for tuning the AI model and Rate's limits, for the development only, not part of a release. `dotnet run --project FDR.Tuning` starts it at http://localhost:5100. Published to a folder, it can run beside a fresh build, with another `"Port"` in the copy's own `appsettings.json`.
+- `FDR.Tuning`: the tool for tuning the AI model and Measure's limits, for the development only, not part of a release. `dotnet run --project FDR.Tuning` starts it at http://localhost:5100. Published to a folder, it can run beside a fresh build, with another `"Port"` in the copy's own `appsettings.json`.
 - `FDR.Tools.Library.Test`, `FDR.Test`, `FDR.Web.Test`, `FDR.Tuning.Test`: the tests (NUnit).
 - `FDRTools`: the old Windows program, no longer built.
 - `docs/analysis.md`: the design notes and the record of the changes.

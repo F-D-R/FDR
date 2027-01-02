@@ -14,7 +14,7 @@ namespace FDR.Tuning
         // On another animal than the one the photo should be judged by, or on a reflection
         [Display(Name = "Wrong animal")]
         WrongAnimal,
-        // There's a head, but none was clear for the model, so Rate wouldn't use it
+        // There's a head, but none was clear for the model, so Measure wouldn't use it
         [Display(Name = "Not found")]
         NotFound,
         // There are other animals, but the model saw none of them
